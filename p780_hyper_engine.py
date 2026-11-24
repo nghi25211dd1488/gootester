@@ -269,18 +269,46 @@ def run_p780_single_account_pipeline(
             "timestamp": datetime.datetime.now().isoformat(),
         }
 
-    print(f"  [3/4] ⚡ Đang chạy Hành trình 5 Tab Chuẩn (Persistent Pipe <5ms/tap)...")
+    print(f"  [3/4] ⚡ Đang chạy Hành trình UI ({'5-Tab Tako Curriculum' if app_pkg == 'com.takolingo.app' else 'Universal Stateful UI Graph Explorer'})...")
     pipe = PersistentAdbSession(serial)
     actions = 0
     try:
-        for tab_x in (66, 213, 360, 507, 654):
-            pipe.tap(tab_x, 1344)
-            actions += 1
-            time.sleep(1.4)
-            if tab_x in (66, 213):
-                pipe.swipe(360, 1050, 360, 440, 280)
+        if app_pkg == "com.takolingo.app":
+            for tab_x in (66, 213, 360, 507, 654):
+                pipe.tap(tab_x, 1344)
                 actions += 1
-                time.sleep(1.1)
+                time.sleep(1.4)
+                if tab_x in (66, 213):
+                    pipe.swipe(360, 1050, 360, 440, 280)
+                    actions += 1
+                    time.sleep(1.1)
+        else:
+            # Universal Multi-Tenant Customer App UI Graph Explorer
+            visited_coords = set()
+            avoid_words = ("đăng xuất", "logout", "sign out", "delete", "xóa", "uninstall", "close")
+            for step_i in range(6):
+                dismiss_system_popups_watchdog(adb_fn, serial)
+                ui_nodes = dump_compose_nodes(adb_fn, serial)
+                candidates = []
+                for n in ui_nodes:
+                    if not n.get("clickable"):
+                        continue
+                    lbl = (n.get("text", "") + " " + n.get("desc", "")).strip().lower()
+                    if any(w in lbl for w in avoid_words):
+                        continue
+                    key = (round(n["cx"] / 30), round(n["cy"] / 30))
+                    if key not in visited_coords and 80 < n["cy"] < 1460:
+                        candidates.append((key, n))
+                if candidates:
+                    chosen_key, chosen_node = candidates[0]
+                    visited_coords.add(chosen_key)
+                    pipe.tap(chosen_node["cx"], chosen_node["cy"])
+                    actions += 1
+                    time.sleep(1.3)
+                else:
+                    pipe.swipe(360, 1050, 360, 440, 280)
+                    actions += 1
+                    time.sleep(1.1)
     finally:
         pipe.close()
 

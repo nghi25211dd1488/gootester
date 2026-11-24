@@ -1,7 +1,9 @@
--- GOOtester.com Production Enterprise D1 Schema (v9.0)
--- Includes: Multi-Tenant Auth (PBKDF2), Rate Limiting, Credit Ledger, Audit Logs,
--- Lease-based Self-Healing Job Queue, Daily Check-ins Telemetry, and Privacy-Masked Fleet.
+-- GOOtester.com Production Enterprise D1 Schema (v10.0)
+-- Includes: Multi-Tenant Auth (PBKDF2 + Google/GitHub OAuth), Dodo Payments Orders & Webhooks,
+-- System Settings, Rate Limiting, Credit Ledger, Audit Logs, Lease Job Queue, and Privacy-Masked Fleet.
 
+DROP TABLE IF EXISTS system_settings;
+DROP TABLE IF EXISTS payment_orders;
 DROP TABLE IF EXISTS audit_logs;
 DROP TABLE IF EXISTS credit_ledger;
 DROP TABLE IF EXISTS rate_limits;
@@ -13,7 +15,7 @@ DROP TABLE IF EXISTS device_heartbeats;
 DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS users;
 
--- 1. Users Table (PBKDF2-SHA256 Password Hashing + Role & Credit Balance)
+-- 1. Users Table
 CREATE TABLE users (
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
@@ -28,7 +30,7 @@ CREATE TABLE users (
   last_login_at TEXT DEFAULT (datetime('now'))
 );
 
--- 2. Authenticated Sessions Table (HttpOnly + Bearer Session Management)
+-- 2. Authenticated Sessions Table
 CREATE TABLE sessions (
   token TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -39,18 +41,47 @@ CREATE TABLE sessions (
 );
 CREATE INDEX idx_sessions_user ON sessions(user_id);
 
--- 3. Edge Sliding-Window Rate Limiter (Brute-Force & Spam Protection)
+-- 3. Edge Sliding-Window Rate Limiter
 CREATE TABLE rate_limits (
   bucket_key TEXT PRIMARY KEY,
   hit_count INTEGER DEFAULT 1,
   window_start TEXT DEFAULT (datetime('now'))
 );
 
--- 4. Immutable Credit Transaction Ledger
+-- 4. Dodo Payments Orders & Checkout Sessions Table
+CREATE TABLE payment_orders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  user_email TEXT NOT NULL,
+  plan_tier TEXT NOT NULL,
+  amount_usd INTEGER NOT NULL,
+  credits_granted INTEGER DEFAULT 1,
+  provider TEXT DEFAULT 'dodopayments',
+  dodo_session_id TEXT,
+  dodo_payment_id TEXT,
+  dodo_product_id TEXT,
+  webhook_id TEXT,
+  checkout_url TEXT,
+  status TEXT DEFAULT 'pending',
+  created_at TEXT DEFAULT (datetime('now')),
+  paid_at TEXT
+);
+CREATE INDEX idx_orders_user ON payment_orders(user_id);
+CREATE INDEX idx_orders_status ON payment_orders(status);
+
+-- 5. System & Dodo Payments Configuration Table (Managed via /admin)
+CREATE TABLE system_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+-- 6. Immutable Credit Transaction Ledger
 CREATE TABLE credit_ledger (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,
   campaign_id TEXT,
+  order_id TEXT,
   delta INTEGER NOT NULL,
   balance_after INTEGER NOT NULL,
   reason TEXT NOT NULL,
@@ -58,7 +89,7 @@ CREATE TABLE credit_ledger (
 );
 CREATE INDEX idx_ledger_user ON credit_ledger(user_id);
 
--- 5. Security & Operational Audit Logs
+-- 7. Security & Operational Audit Logs
 CREATE TABLE audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT,
@@ -70,7 +101,7 @@ CREATE TABLE audit_logs (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
--- 6. Customer Campaigns Table (Multi-Tenant Scoped + Pre-Flight Verification Metadata)
+-- 8. Customer Campaigns Table
 CREATE TABLE campaigns (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -105,7 +136,7 @@ CREATE TABLE campaigns (
 CREATE INDEX idx_campaigns_user ON campaigns(user_id);
 CREATE INDEX idx_campaigns_status ON campaigns(status);
 
--- 7. Daily 14-Day Check-In Telemetry & Cryptographic Proof Log
+-- 9. Daily 14-Day Check-In Telemetry & Cryptographic Proof Log
 CREATE TABLE daily_checkins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   campaign_id TEXT NOT NULL,
@@ -123,7 +154,7 @@ CREATE TABLE daily_checkins (
 );
 CREATE INDEX idx_checkins_campaign ON daily_checkins(campaign_id);
 
--- 8. Privacy-Safe Tester Nodes (Internal hardware mapping never exposed to client APIs)
+-- 10. Privacy-Safe Tester Nodes
 CREATE TABLE tester_nodes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   campaign_id TEXT NOT NULL,
@@ -144,7 +175,7 @@ CREATE TABLE tester_nodes (
 );
 CREATE INDEX idx_testers_campaign ON tester_nodes(campaign_id);
 
--- 9. Self-Healing Lease-Based Hardware Job Queue
+-- 11. Self-Healing Lease-Based Hardware Job Queue
 CREATE TABLE job_queue (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   campaign_id TEXT NOT NULL,
@@ -165,7 +196,7 @@ CREATE TABLE job_queue (
 );
 CREATE INDEX idx_jobs_status_lease ON job_queue(status, device_serial, leased_until);
 
--- 10. Internal Hardware Node Heartbeats (Protected by HMAC-SHA256)
+-- 12. Internal Hardware Node Heartbeats
 CREATE TABLE device_heartbeats (
   serial TEXT PRIMARY KEY,
   model TEXT NOT NULL,
@@ -178,22 +209,43 @@ CREATE TABLE device_heartbeats (
   last_seen_at TEXT DEFAULT (datetime('now'))
 );
 
--- Seed Owner Workspace Account
-INSERT INTO users (id, email, name, avatar_url, auth_provider, password_hash, password_salt, credits, role)
-VALUES (
+-- Seed System & Dodo Payments Settings
+INSERT INTO system_settings (key, value) VALUES
+('dodo_mode', 'test'),
+('dodo_api_key', ''),
+('dodo_webhook_secret', 'whsec_Z29vdGVzdGVyX2RvZG9fc2lnbmluZ19zZWNyZXRfMjAyNg=='),
+('dodo_product_basic', 'pdt_gootester_basic_14'),
+('dodo_product_standard', 'pdt_gootester_standard_24'),
+('dodo_product_premium', 'pdt_gootester_premium_49'),
+('default_google_group', 'testers@gootester.com');
+
+-- Seed Super-Admin Owner Accounts
+INSERT INTO users (id, email, name, avatar_url, auth_provider, password_hash, password_salt, credits, role) VALUES
+('usr_owner_01', 'tungbipdz@gmail.com', 'Tung Nguyen', 'https://api.dicebear.com/7.x/shapes/svg?seed=gootester', 'google', 'pbkdf2:100000:seeded_oauth_account', 'seeded_salt_01', 3, 'admin'),
+('usr_owner_02', 'hello-tako@users.noreply.github.com', 'hello-tako', 'https://avatars.githubusercontent.com/u/1?v=4', 'github', 'pbkdf2:100000:seeded_oauth_account', 'seeded_salt_02', 3, 'admin');
+
+-- Seed Sample Paid Dodo Payments Order
+INSERT INTO payment_orders (
+  id, user_id, user_email, plan_tier, amount_usd, credits_granted, provider,
+  dodo_session_id, dodo_payment_id, dodo_product_id, webhook_id, status, paid_at
+) VALUES (
+  'ord_dodo_seed01',
   'usr_owner_01',
   'tungbipdz@gmail.com',
-  'Tung Nguyen',
-  'https://api.dicebear.com/7.x/shapes/svg?seed=gootester',
-  'google',
-  'pbkdf2:100000:seeded_oauth_account',
-  'seeded_salt_01',
-  3,
-  'admin'
+  'standard',
+  24,
+  1,
+  'dodopayments',
+  'cks_dodo_live_98a7bc12',
+  'pay_dodo_7712399a',
+  'pdt_gootester_standard_24',
+  'msg_2p9xK8LmN1qR4vW',
+  'paid',
+  datetime('now', '-1 hour')
 );
 
-INSERT INTO credit_ledger (user_id, campaign_id, delta, balance_after, reason)
-VALUES ('usr_owner_01', 'camp_takolingo_01', 3, 3, 'Initial workspace provisioning');
+INSERT INTO credit_ledger (user_id, campaign_id, order_id, delta, balance_after, reason) VALUES
+('usr_owner_01', 'camp_takolingo_01', 'ord_dodo_seed01', 3, 3, 'Dodo Payments Standard Plan + Founder Bonus Credits');
 
 -- Seed Primary Campaign: Tako JLPT (com.takolingo.app)
 INSERT INTO campaigns (
@@ -237,7 +289,6 @@ Testers provided actionable feedback on Google OAuth account switching, portrait
 Across 15 active devices and 14 consecutive daily test runs, automated Android Vitals telemetry confirmed an average RAM PSS footprint of 83.03 MB, 95.4% smooth frames (4.6% jank), 100% crash-free sessions (0 FATAL EXCEPTION), and 0 ANRs.'
 );
 
--- Seed Day 1 Check-In Proof Record
 INSERT INTO daily_checkins (campaign_id, day_number, date_str, testers_active, avg_ram_mb, avg_jank_pct, crash_count, anr_count, proof_sha256, status)
 VALUES (
   'camp_takolingo_01',
@@ -252,7 +303,6 @@ VALUES (
   'verified'
 );
 
--- Seed 15 Privacy-Masked Flagship Tester Nodes
 INSERT INTO tester_nodes (campaign_id, slot_index, public_alias, flagship_model, region, android_version, opted_in, last_run_day, ram_pss_mb, jank_pct, proof_sha256, status, internal_email, internal_serial) VALUES
 ('camp_takolingo_01', 1, 't***01@gootester-pool.io', 'Google Pixel 8 Pro', 'US-East', 'Android 14', 1, 1, 85.56, 4.1, '9f86d081884c7d65', 'active', 'tungbipdz@gmail.com', 'cdaa0854'),
 ('camp_takolingo_01', 2, 't***02@gootester-pool.io', 'Samsung Galaxy S24', 'US-West', 'Android 14', 1, 1, 83.03, 3.8, '7c4a8d09ca3762af', 'active', 'vanlanghighschool.edu@gmail.com', 'cdaa0854'),

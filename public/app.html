@@ -588,8 +588,11 @@
     </div>
 
     <div class="user-bar">
-      <span class="credit-pill" id="userCreditsPill" onclick="addDemoCredit()" title="Click to add a test credit">
-        ⚡ 1 App Credit
+      <a id="adminPortalBtn" href="/admin" class="btn-pill outline hidden" style="padding:6px 13px; font-size:12px; border-color:#EA4335; color:#EA4335; font-weight:700;">
+        🛡️ Admin Portal ↗
+      </a>
+      <span class="credit-pill" id="userCreditsPill" onclick="openDodoModal()" title="Click to buy App Credits via Dodo Payments">
+        ⚡ 1 App Credit • + Buy
       </span>
       <div class="user-pill">
         <img id="userAvatarImg" src="https://api.dicebear.com/7.x/shapes/svg?seed=gootester" alt="" class="user-avatar">
@@ -925,13 +928,16 @@
       <div class="day-strip-grid" id="dashDayStrip"></div>
     </div>
 
-    <!-- Clean Sub-Tabs: Flagship Fleet vs Production Access Kit -->
+    <!-- Clean Sub-Tabs: Flagship Fleet vs Production Access Kit vs Billing & Dodo Orders -->
     <div class="subview-tabs">
       <button id="subTabFleet" class="subview-btn active" onclick="switchSubTab('fleet')">
         📱 Active Flagship Devices (15)
       </button>
       <button id="subTabKit" class="subview-btn" onclick="switchSubTab('kit')">
         📝 Day-14 Production Access Kit
+      </button>
+      <button id="subTabBilling" class="subview-btn" onclick="switchSubTab('billing')">
+        💳 Billing &amp; Dodo Payments
       </button>
     </div>
 
@@ -958,8 +964,57 @@
         <pre id="dashAnswersPre" class="mono" style="background:var(--bg-paper); border:1px solid var(--border-soft); border-radius:16px; padding:18px; font-size:12.5px; white-space:pre-wrap; line-height:1.6; color:var(--ink-primary);"></pre>
       </div>
     </div>
+
+    <!-- Sub-View 3: Dodo Payments Billing & Credit Ledger -->
+    <div id="subViewBilling" class="hidden">
+      <div class="wizard-card" style="padding:28px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+          <div>
+            <div class="mono" style="font-size:11px; font-weight:700; color:var(--goo-cobalt);">DODO PAYMENTS • BILLING &amp; INVOICES</div>
+            <h3 style="font-size:21px; font-weight:800;">Per-App Credits &amp; Payment History</h3>
+          </div>
+          <button class="btn-pill primary" onclick="openDodoModal()">
+            💳 Buy App Credit via Dodo Payments ↗
+          </button>
+        </div>
+        <div id="dashOrdersList" style="display:flex; flex-direction:column; gap:10px;"></div>
+      </div>
+    </div>
   </section>
 </main>
+
+<!-- Dodo Payments Checkout Modal -->
+<div id="dodoCheckoutModal" class="hidden" style="position:fixed; inset:0; background:rgba(14,34,43,0.48); backdrop-filter:blur(4px); z-index:300; display:flex; align-items:center; justify-content:center; padding:20px;">
+  <div style="background:#FFFFFF; border-radius:26px; max-width:540px; width:100%; padding:30px; box-shadow:0 28px 64px rgba(14,34,43,0.25);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <span class="mono" style="font-size:11px; font-weight:700; color:var(--goo-cobalt);">🔒 DODO PAYMENTS CHECKOUT</span>
+      <button onclick="closeDodoModal()" style="border:none; background:transparent; font-size:18px; cursor:pointer;">✕</button>
+    </div>
+    <h3 style="font-size:23px; font-weight:800; margin-bottom:6px;">Buy a Per-App Testing Credit</h3>
+    <p style="font-size:13.5px; color:var(--ink-muted); margin-bottom:18px;">
+      One-time payment via Dodo Payments. Credits never expire and include our 100% Production Access money-back guarantee.
+    </p>
+
+    <div class="plan-picker-grid" style="margin-bottom:20px;">
+      <div class="plan-option" id="dodoOpt_basic" onclick="selectDodoPlan('basic')">
+        <div style="font-weight:800; font-size:16px;">Basic · $14</div>
+        <div class="mono" style="font-size:11px; color:var(--ink-muted); margin-top:2px;">12 testers • 14d</div>
+      </div>
+      <div class="plan-option selected" id="dodoOpt_standard" onclick="selectDodoPlan('standard')">
+        <div style="font-weight:800; font-size:16px;">Standard · $24 ★</div>
+        <div class="mono" style="font-size:11px; color:var(--ink-secondary); margin-top:2px;">15 testers • 16d</div>
+      </div>
+      <div class="plan-option" id="dodoOpt_premium" onclick="selectDodoPlan('premium')">
+        <div style="font-weight:800; font-size:16px;">Premium · $49</div>
+        <div class="mono" style="font-size:11px; color:var(--ink-muted); margin-top:2px;">25 testers • 21d</div>
+      </div>
+    </div>
+
+    <button id="btnStartDodoCheckout" class="btn-pill primary" style="width:100%; padding:13px 20px; font-size:14.5px;" onclick="launchDodoCheckoutSession()">
+      Continue to Dodo Payments Checkout ($24) ↗
+    </button>
+  </div>
+</div>
 
 <div class="toast-banner" id="toastBanner"></div>
 
@@ -1005,9 +1060,31 @@
   function renderDashboard(data) {
     const user = data.user || {};
     document.getElementById('userNameText').textContent = user.name || user.email || 'Developer';
-    document.getElementById('userCreditsPill').textContent = `⚡ ${user.credits ?? 1} App Credit${(user.credits === 1) ? '' : 's'}`;
+    document.getElementById('userCreditsPill').textContent = `⚡ ${user.credits ?? 1} App Credit${(user.credits === 1) ? '' : 's'} • + Buy`;
     if (user.avatar_url) {
       document.getElementById('userAvatarImg').src = user.avatar_url;
+    }
+    const admBtn = document.getElementById('adminPortalBtn');
+    if (admBtn) {
+      admBtn.classList.toggle('hidden', user.role !== 'admin');
+    }
+
+    const orders = data.orders || [];
+    const ordersEl = document.getElementById('dashOrdersList');
+    if (ordersEl) {
+      ordersEl.innerHTML = orders.length === 0
+        ? `<div style="font-size:13.5px; color:var(--ink-muted);">No Dodo Payments orders yet.</div>`
+        : orders.map(o => `
+          <div style="display:flex; align-items:center; justify-content:space-between; background:var(--bg-paper); border:1px solid var(--border-soft); border-radius:14px; padding:12px 16px; flex-wrap:wrap; gap:8px;">
+            <div>
+              <div style="font-weight:700; font-size:14px;">Dodo Payments • ${o.plan_tier.toUpperCase()} Plan ($${o.amount_usd})</div>
+              <div class="mono" style="font-size:11.5px; color:var(--ink-muted);">Order: ${o.id} • Session: ${o.dodo_session_id || '-'} • Payment: ${o.dodo_payment_id || 'pending'}</div>
+            </div>
+            <span class="mono" style="font-size:11px; font-weight:700; padding:4px 10px; border-radius:99px; background:${o.status === 'paid' ? 'var(--pastel-mint)' : 'var(--pastel-amber)'}; color:${o.status === 'paid' ? '#149E63' : '#9E6200'};">
+              ${o.status.toUpperCase()} • +${o.credits_granted} Credit
+            </span>
+          </div>
+        `).join('');
     }
 
     const campaigns = data.campaigns || [];
@@ -1160,6 +1237,9 @@
       } else {
         errEl.textContent = out.error || 'Could not create app.';
         errEl.style.display = 'block';
+        if (out.needs_payment) {
+          openDodoModal(selectedWizardTier);
+        }
       }
     } catch (e) {
       errEl.textContent = 'Network error creating app.';
@@ -1242,11 +1322,55 @@
   }
 
   function switchSubTab(tab) {
-    const isFleet = tab === 'fleet';
-    document.getElementById('subTabFleet').classList.toggle('active', isFleet);
-    document.getElementById('subTabKit').classList.toggle('active', !isFleet);
-    document.getElementById('subViewFleet').classList.toggle('hidden', !isFleet);
-    document.getElementById('subViewKit').classList.toggle('hidden', isFleet);
+    ['fleet', 'kit', 'billing'].forEach(t => {
+      const cap = t.charAt(0).toUpperCase() + t.slice(1);
+      const btn = document.getElementById('subTab' + cap);
+      const view = document.getElementById('subView' + cap);
+      if (btn) btn.classList.toggle('active', t === tab);
+      if (view) view.classList.toggle('hidden', t !== tab);
+    });
+  }
+
+  let selectedDodoTier = 'standard';
+  const dodoPrices = { basic: 14, standard: 24, premium: 49 };
+
+  function openDodoModal(defaultTier) {
+    if (defaultTier) selectDodoPlan(defaultTier);
+    document.getElementById('dodoCheckoutModal').classList.remove('hidden');
+  }
+
+  function closeDodoModal() {
+    document.getElementById('dodoCheckoutModal').classList.add('hidden');
+  }
+
+  function selectDodoPlan(tier) {
+    selectedDodoTier = tier;
+    ['basic', 'standard', 'premium'].forEach(t => {
+      const el = document.getElementById('dodoOpt_' + t);
+      if (el) el.classList.toggle('selected', t === tier);
+    });
+    document.getElementById('btnStartDodoCheckout').textContent =
+      `Continue to Dodo Payments Checkout ($${dodoPrices[tier] || 24}) ↗`;
+  }
+
+  async function launchDodoCheckoutSession() {
+    const btn = document.getElementById('btnStartDodoCheckout');
+    btn.textContent = '⏳ Creating Dodo Payments Checkout Session...';
+    try {
+      const res = await fetch('/api/app/checkout/dodo', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ plan_tier: selectedDodoTier })
+      });
+      const out = await res.json();
+      if (out.ok && out.checkout_url) {
+        window.location.href = out.checkout_url;
+      } else {
+        btn.textContent = 'Retry Dodo Checkout';
+      }
+    } catch (e) {
+      btn.textContent = 'Retry Dodo Checkout';
+    }
   }
 
   function copyProductionKit() {
@@ -1255,16 +1379,12 @@
     showToast('Copied all 3 Google Play Production Access answers!');
   }
 
-  async function addDemoCredit() {
-    const res = await fetch('/api/app/credits/add', {
-      method: 'POST',
-      headers: getAuthHeaders()
-    });
-    const out = await res.json();
-    if (out.ok) {
-      document.getElementById('userCreditsPill').textContent = `⚡ ${out.credits} App Credits`;
-      showToast('Added +1 App Credit to your workspace!');
-    }
+  const initParams = new URLSearchParams(window.location.search);
+  if (initParams.get('checkout') === 'success') {
+    setTimeout(() => {
+      showToast('Dodo Payments Checkout Complete — +1 App Credit Added!');
+    }, 400);
+    window.history.replaceState({}, '', '/app');
   }
 
   async function signOut() {

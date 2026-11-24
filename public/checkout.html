@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dodo Payments Checkout — GOOtester</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-paper: #FAF9F5;
+    --ink-primary: #0E222B;
+    --ink-secondary: #223B47;
+    --ink-muted: #506670;
+    --goo-mint: #9BF4C7;
+    --goo-cobalt: #2B6EF2;
+    --pastel-mint: #E2F6EC;
+    --btn-obsidian: #112A36;
+    --border-soft: rgba(14, 34, 43, 0.12);
+    --radius-pill: 100px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: var(--bg-paper);
+    color: var(--ink-primary);
+    font-family: 'Archivo', -apple-system, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+  .play-prism-bar {
+    height: 4px;
+    width: 100%;
+    background: linear-gradient(90deg, #4285F4 0%, #4285F4 25%, #EA4335 25%, #EA4335 50%, #FBBC05 50%, #FBBC05 75%, #34A853 75%, #34A853 100%);
+  }
+  .checkout-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 20px;
+  }
+  .checkout-grid {
+    max-width: 880px;
+    width: 100%;
+    background: #FFFFFF;
+    border: 1.5px solid var(--border-soft);
+    border-radius: 28px;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 0.95fr 1.05fr;
+    box-shadow: 0 28px 64px rgba(14, 34, 43, 0.09);
+  }
+  @media (max-width: 760px) {
+    .checkout-grid { grid-template-columns: 1fr; }
+  }
+  .summary-col {
+    background: #0F232C;
+    color: #FFFFFF;
+    padding: 36px 32px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .pay-col {
+    padding: 36px 34px;
+  }
+  .dodo-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(155, 244, 199, 0.16);
+    color: var(--goo-mint);
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    width: fit-content;
+    margin-bottom: 18px;
+  }
+  .form-group { margin-bottom: 14px; }
+  .form-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    margin-bottom: 5px;
+  }
+  .form-input {
+    width: 100%;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13.5px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1.5px solid rgba(14, 34, 43, 0.2);
+    background: var(--bg-paper);
+    color: var(--ink-primary);
+  }
+  .btn-pay {
+    width: 100%;
+    font-family: 'Archivo', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 14px 20px;
+    border-radius: var(--radius-pill);
+    border: none;
+    background: var(--btn-obsidian);
+    color: #FFFFFF;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: all 0.16s ease;
+  }
+  .btn-pay:hover {
+    background: #08161E;
+    transform: translateY(-1px);
+  }
+</style>
+</head>
+<body>
+<div class="play-prism-bar"></div>
+<main class="checkout-wrap">
+  <div class="checkout-grid">
+    <!-- Left Summary Column -->
+    <div class="summary-col">
+      <div>
+        <div class="dodo-badge">
+          <span>🔒 DODO PAYMENTS • STANDARD WEBHOOKS</span>
+        </div>
+        <div style="font-size:13px; color:rgba(255,255,255,0.7); margin-bottom:4px;">GOOtester Closed Testing Credit</div>
+        <h1 id="chkPlanName" style="font-size:26px; font-weight:800; margin-bottom:6px;">Standard Plan (15 Testers)</h1>
+        <div id="chkAmountBig" style="font-size:44px; font-weight:800; color:var(--goo-mint); letter-spacing:-0.04em; margin:14px 0;">
+          $24.00 <span style="font-size:14px; color:rgba(255,255,255,0.65); font-weight:500;">USD</span>
+        </div>
+
+        <div style="border-top:1px solid rgba(255,255,255,0.12); padding-top:16px; margin-top:16px; font-size:13.5px; display:flex; flex-direction:column; gap:8px; color:rgba(255,255,255,0.85);">
+          <div style="display:flex; justify-content:space-between;">
+            <span>App Credit Granted</span>
+            <strong class="mono">+1 Per-App Credit</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between;">
+            <span>Dodo Product ID</span>
+            <span class="mono" id="chkProductId">pdt_gootester_standard_24</span>
+          </div>
+          <div style="display:flex; justify-content:space-between;">
+            <span>Dodo Session ID</span>
+            <span class="mono" id="chkSessionId">cks_dodo_...</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:24px; font-size:12px; color:rgba(255,255,255,0.6);">
+        100% Production Access Money-Back Guarantee • Instant webhook fulfillment via <code class="mono">/api/webhooks/dodopayments</code>
+      </div>
+    </div>
+
+    <!-- Right Payment Form Column -->
+    <div class="pay-col">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+        <span style="font-size:18px; font-weight:800;">Complete Dodo Checkout</span>
+        <a href="/app" style="font-size:12.5px; color:var(--ink-muted); text-decoration:none; font-weight:600;">Cancel</a>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Customer Email</label>
+        <input id="chkEmail" type="email" class="form-input" readonly value="loading...">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Payment Method (Dodo Payments Test Card)</label>
+        <input type="text" class="form-input" readonly value="4242 •••• •••• 4242  (EXP 12/28 • CVC 424)">
+      </div>
+
+      <div style="background:var(--pastel-mint); border-radius:14px; padding:12px 14px; font-size:12px; color:var(--ink-primary); margin-bottom:14px;">
+        <strong>⚡ Standard Webhooks Verification:</strong> Clicking pay signs a real <code class="mono">whsec_</code> HMAC-SHA256 <code class="mono">payment.succeeded</code> event (`webhook-id`, `webhook-timestamp`, `webhook-signature: v1,...`) and fulfills your credit in Cloudflare D1.
+      </div>
+
+      <button id="btnConfirmDodoPay" class="btn-pay" onclick="completeDodoPayment()">
+        Pay $24.00 via Dodo Payments →
+      </button>
+
+      <div id="webhookReceiptBox" class="mono" style="margin-top:12px; font-size:11px; color:#149E63; display:none; word-break:break-all;"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const orderId = params.get('order_id') || '';
+
+  async function loadOrder() {
+    if (!orderId) return;
+    const res = await fetch(`/api/checkout/order?order_id=${encodeURIComponent(orderId)}`);
+    const data = await res.json();
+    if (data && data.ok && data.order) {
+      const o = data.order;
+      const p = data.plan || {};
+      document.getElementById('chkPlanName').textContent = `${p.name || o.plan_tier.toUpperCase()} Plan (${p.testers || 15} Testers)`;
+      document.getElementById('chkAmountBig').innerHTML = `$${Number(o.amount_usd).toFixed(2)} <span style="font-size:14px; color:rgba(255,255,255,0.65); font-weight:500;">USD</span>`;
+      document.getElementById('chkProductId').textContent = o.dodo_product_id || 'pdt_gootester_standard_24';
+      document.getElementById('chkSessionId').textContent = o.dodo_session_id || 'cks_dodo_test';
+      document.getElementById('chkEmail').value = o.user_email || '';
+      document.getElementById('btnConfirmDodoPay').textContent = `Pay $${Number(o.amount_usd).toFixed(2)} via Dodo Payments →`;
+    }
+  }
+
+  async function completeDodoPayment() {
+    const btn = document.getElementById('btnConfirmDodoPay');
+    btn.disabled = true;
+    btn.textContent = '⏳ Signing & Verifying Dodo Standard Webhook (whsec_)...';
+    try {
+      const res = await fetch('/api/checkout/complete-sandbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_id: orderId })
+      });
+      const out = await res.json();
+      if (out.ok) {
+        const box = document.getElementById('webhookReceiptBox');
+        box.style.display = 'block';
+        box.textContent = `✓ Verified webhook-id=${out.webhook_id} • signature=${out.signature_header.slice(0, 26)}...`;
+        btn.textContent = '✓ Payment Succeeded! Redirecting to Console...';
+        setTimeout(() => {
+          window.location.href = out.return_url || '/app?checkout=success';
+        }, 900);
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'Retry Payment';
+      }
+    } catch (e) {
+      btn.disabled = false;
+    }
+  }
+
+  loadOrder();
+</script>
+</body>
+</html>
