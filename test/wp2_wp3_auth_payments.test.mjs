@@ -973,6 +973,121 @@ test("A04: Role changes require step-up, block self-change & last-admin demotion
   db.close();
 });
 
+test("A04-oauth-stepup: Passwordless OAuth admin exchanges fresh IdP session once for step-up and rejects stale/replayed/revoked proofs", async () => {
+  const db = createMigratedD1();
+  const env = makeEnv(db);
+
+  // Seed passwordless Google admin with linked active verified identity
+  await db.batch([
+    db.prepare(`
+      INSERT INTO users (id, email, name, auth_provider, email_verified, password_hash, role)
+      VALUES ('usr_oauth_admin_1', 'oauth-admin@example.test', 'OAuth Admin', 'google', 1, NULL, 'admin')
+    `),
+    db.prepare(`
+      INSERT INTO user_identities (id, user_id, provider, provider_subject, provider_email, email_verified)
+      VALUES ('idn_oauth_admin_g', 'usr_oauth_admin_1', 'google', 'google-admin-sub-777', 'oauth-admin@example.test', 1)
+    `)
+  ]);
+
+  // 1. OAuth login preserves safe relative /admin/devices next path & sets fresh step_up_at on session
+  const start = await startOAuthFlow(env, "google", { origin: TEST_ORIGIN, nextPath: "/admin/devices?tab=v12c" });
+  assert.equal(start.ok, true);
+  const cbRes = await completeOAuthCallback(
+    env,
+    "google",
+    makeRequest("/api/auth/google/callback", { headers: { Cookie: `gootester_oauth_bind=${start.browser_nonce}` } }),
+    {
+      code: "code_oauth_admin_1",
+      state: start.state,
+      origin: TEST_ORIGIN,
+      fetchFn: async (url) => {
+        if (String(url).includes("oauth2.googleapis.com/token")) {
+          return new Response(JSON.stringify({ access_token: "goog_admin_tok" }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            sub: "google-admin-sub-777",
+            email: "oauth-admin@example.test",
+            email_verified: true,
+            name: "OAuth Admin"
+          }),
+          { status: 200 }
+        );
+      }
+    }
+  );
+  assert.equal(cbRes.ok, true);
+  assert.equal(cbRes.next_path, "/admin/devices?tab=v12c");
+
+  const sessionTok = cookieValueFromSetCookie(cbRes.setCookieHeaders[0], "gootester_session");
+  const authedReq = makeRequest("/api/admin/stepup", {
+    method: "POST",
+    headers: { Cookie: `gootester_session=${sessionTok}` }
+  });
+  const meBefore = await getAuthenticatedUserV12(authedReq, env);
+  assert.equal(meBefore?.has_password, false);
+  assert.equal(meBefore?.fresh_idp_stepup_available, true);
+
+  // 2. Exchange fresh OAuth session ONCE for admin_stepup token
+  const stepUpRes = await issueAdminStepUpToken(env, meBefore, {
+    oauthFreshSession: true,
+    request: authedReq
+  });
+  assert.equal(stepUpRes.ok, true);
+  assert.equal(stepUpRes.method, "oauth_idp_reauth");
+  assert.ok(stepUpRes.stepup_token);
+
+  // Verify fresh_idp_stepup_available is now FALSE (step_up_at atomically cleared)
+  const meAfter = await getAuthenticatedUserV12(authedReq, env);
+  assert.equal(meAfter?.fresh_idp_stepup_available, false);
+
+  // Verify the minted token passes verifyAdminStepUp(consume: true)
+  const verifiedStepUp = await verifyAdminStepUp(env, meAfter, stepUpRes.stepup_token, { consume: true });
+  assert.equal(verifiedStepUp.ok, true);
+
+  // 3. Replaying oauthFreshSession on the same session MUST fail with 403 STEPUP_REAUTH_REQUIRED
+  const replayRes = await issueAdminStepUpToken(env, meAfter, {
+    oauthFreshSession: true,
+    request: authedReq
+  });
+  assert.equal(replayRes.ok, false);
+  assert.equal(replayRes.status, 403);
+  assert.equal(replayRes.code, "STEPUP_REAUTH_REQUIRED");
+
+  // 4. Stale step_up_at (> 300 seconds ago) MUST fail with 403 STEPUP_REAUTH_REQUIRED
+  await db.prepare("UPDATE sessions SET step_up_at = datetime('now', '-305 seconds') WHERE user_id = 'usr_oauth_admin_1'").run();
+  const meStale = await getAuthenticatedUserV12(authedReq, env);
+  assert.equal(meStale?.fresh_idp_stepup_available, false);
+  const staleRes = await issueAdminStepUpToken(env, meStale, {
+    oauthFreshSession: true,
+    request: authedReq
+  });
+  assert.equal(staleRes.ok, false);
+  assert.equal(staleRes.status, 403);
+  assert.equal(staleRes.code, "STEPUP_REAUTH_REQUIRED");
+
+  // 5. Revoked OAuth identity MUST fail even if step_up_at is fresh
+  await db.batch([
+    db.prepare("UPDATE sessions SET step_up_at = datetime('now') WHERE user_id = 'usr_oauth_admin_1'"),
+    db.prepare("UPDATE user_identities SET revoked_at = datetime('now') WHERE user_id = 'usr_oauth_admin_1'")
+  ]);
+  const noOAuthRes = await issueAdminStepUpToken(env, meAfter, {
+    oauthFreshSession: true,
+    request: authedReq
+  });
+  assert.equal(noOAuthRes.ok, false);
+  assert.equal(noOAuthRes.status, 403);
+  assert.equal(noOAuthRes.code, "STEPUP_REAUTH_REQUIRED");
+
+  // 6. Open-redirect nextPath values are rejected
+  const evilStart = await startOAuthFlow(env, "google", { origin: TEST_ORIGIN, nextPath: "//evil.example.test/admin" });
+  assert.equal(evilStart.ok, true);
+  const stateRow = await db.prepare("SELECT next_path FROM oauth_states ORDER BY rowid DESC LIMIT 1").first();
+  assert.equal(stateRow?.next_path, "");
+
+  db.close();
+});
+
 // ============================================================================
 // WP2: A05 — Session Storage (Hash-Only), Expiry, Logout All, & Password KDF
 // ============================================================================

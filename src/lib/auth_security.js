@@ -556,10 +556,11 @@ export async function createSessionForUserV12(env, userId, request, options = {}
   const dbTokenKey = `v12:${sessionHash}`;
   const ip = getClientIp(request);
   const ua = (request?.headers?.get("User-Agent") || "").slice(0, 180);
+  const stepUpExpr = options.stepUpAtNow === true ? "datetime('now')" : "NULL";
 
   await env.DB.prepare(`
-    INSERT INTO sessions (token, session_hash, user_id, ip_address, user_agent, expires_at, idle_expires_at, revoked_at)
-    VALUES (?, ?, ?, ?, ?, datetime('now', ?), datetime('now', ?), NULL)
+    INSERT INTO sessions (token, session_hash, user_id, ip_address, user_agent, expires_at, idle_expires_at, revoked_at, step_up_at)
+    VALUES (?, ?, ?, ?, ?, datetime('now', ?), datetime('now', ?), NULL, ${stepUpExpr})
   `).bind(
     dbTokenKey,
     sessionHash,
@@ -590,7 +591,9 @@ export async function getAuthenticatedUserV12(request, env, options = {}) {
 
   const sessionHash = await sha256Hex(rawToken);
   const row = await env.DB.prepare(`
-    SELECT s.session_hash, s.expires_at, s.idle_expires_at, s.revoked_at,
+    SELECT s.session_hash, s.expires_at, s.idle_expires_at, s.revoked_at, s.step_up_at,
+           (s.step_up_at IS NOT NULL AND s.step_up_at >= datetime('now', '-300 seconds')) AS fresh_idp_stepup_int,
+           (u.password_hash IS NOT NULL AND u.password_hash != '') AS has_password_int,
            u.id, u.email, u.name, u.avatar_url, u.auth_provider, u.email_verified, u.credits, u.role
     FROM sessions s
     JOIN users u ON u.id = s.user_id
@@ -623,6 +626,8 @@ export async function getAuthenticatedUserV12(request, env, options = {}) {
     email_verified: Number(row.email_verified || 0),
     credits: Number(row.credits || 0),
     role: row.role,
+    has_password: Boolean(Number(row.has_password_int || 0)),
+    fresh_idp_stepup_available: Boolean(Number(row.fresh_idp_stepup_int || 0)),
     session_hash_prefix: sessionHash.slice(0, 12)
   };
 }
@@ -1189,8 +1194,13 @@ export async function confirmPasswordReset(env, { token, new_password }, reqMeta
 // ============================================================================
 
 function sanitizeNextPath(nextPath) {
-  if (nextPath === "/admin") return "/admin";
-  if (nextPath === "/app") return "/app";
+  if (typeof nextPath !== "string") return "";
+  const trimmed = nextPath.trim();
+  if (!trimmed || trimmed.length > 200) return "";
+  if (trimmed.includes("..") || trimmed.includes("//") || /[\r\n\0\\]/.test(trimmed)) return "";
+  if (/^\/(?:admin|app)(?:\/[a-zA-Z0-9._~/-]*)?(?:\?[a-zA-Z0-9._~=&%-]*)?$/.test(trimmed)) {
+    return trimmed;
+  }
   return "";
 }
 
@@ -1573,7 +1583,7 @@ export async function completeOAuthCallback(
       UPDATE users SET name = ?, last_login_at = datetime('now') WHERE id = ?
     `).bind(displayName || existingIdentity.name, existingIdentity.id).run();
 
-    const session = await createSessionForUserV12(env, existingIdentity.id, request);
+    const session = await createSessionForUserV12(env, existingIdentity.id, request, { stepUpAtNow: true });
     await writeRedactedAuditLog(env, {
       userId: existingIdentity.id,
       actorType: "user",
@@ -1622,7 +1632,7 @@ export async function completeOAuthCallback(
           .bind(collisionUser.id)
       ]);
 
-      const session = await createSessionForUserV12(env, collisionUser.id, request);
+      const session = await createSessionForUserV12(env, collisionUser.id, request, { stepUpAtNow: true });
       await writeRedactedAuditLog(env, {
         userId: collisionUser.id,
         actorType: "user",
@@ -1737,7 +1747,7 @@ export async function completeOAuthCallback(
         ]);
 
         if (Number(insertRes?.meta?.changes || 0) === 1) {
-          const session = await createSessionForUserV12(env, collisionUser.id, request);
+          const session = await createSessionForUserV12(env, collisionUser.id, request, { stepUpAtNow: true });
           await writeRedactedAuditLog(env, {
             userId: collisionUser.id,
             actorType: "user",
@@ -2215,12 +2225,96 @@ export async function issueAdminStepUpToken(env, adminUser, proof = {}, reqMeta 
       return { ok: false, status: 403, code: "INVALID_STEPUP_CREDENTIALS", message: "Re-authentication failed." };
     }
     verifiedMethod = "password_reauth";
+  } else if (proof.oauthFreshSession === true) {
+    const cookies = parseCookies(proof.request);
+    const rawSessionToken = cookies.get(SESSION_COOKIE_NAME) || "";
+    if (!rawSessionToken || rawSessionToken.length < 16 || rawSessionToken.length > 256) {
+      await writeRedactedAuditLog(env, {
+        userId: adminUser.id,
+        actorType: "admin",
+        eventType: "admin.stepup_failed",
+        targetId: adminUser.id,
+        ipAddress: reqMeta.ipAddress || "0.0.0.0",
+        requestId: reqMeta.requestId,
+        metadata: { reason: "missing_session_cookie" },
+        outcome: "denied"
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "STEPUP_REAUTH_REQUIRED",
+        message: "Fresh Google or GitHub re-authentication is required to issue an admin step-up token."
+      };
+    }
+
+    const activeOAuthIdentity = await env.DB.prepare(`
+      SELECT id, provider
+      FROM user_identities
+      WHERE user_id = ?
+        AND provider IN ('google', 'github')
+        AND revoked_at IS NULL
+        AND email_verified = 1
+      LIMIT 1
+    `).bind(adminUser.id).first();
+
+    if (!activeOAuthIdentity) {
+      await writeRedactedAuditLog(env, {
+        userId: adminUser.id,
+        actorType: "admin",
+        eventType: "admin.stepup_failed",
+        targetId: adminUser.id,
+        ipAddress: reqMeta.ipAddress || "0.0.0.0",
+        requestId: reqMeta.requestId,
+        metadata: { reason: "no_verified_oauth_identity" },
+        outcome: "denied"
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "STEPUP_REAUTH_REQUIRED",
+        message: "Active verified Google or GitHub identity is required for OAuth step-up."
+      };
+    }
+
+    const sessionHash = await sha256Hex(rawSessionToken);
+    const consumeRes = await env.DB.prepare(`
+      UPDATE sessions
+      SET step_up_at = NULL
+      WHERE session_hash = ?
+        AND user_id = ?
+        AND revoked_at IS NULL
+        AND expires_at > datetime('now')
+        AND (idle_expires_at IS NULL OR idle_expires_at > datetime('now'))
+        AND step_up_at IS NOT NULL
+        AND step_up_at >= datetime('now', '-300 seconds')
+    `).bind(sessionHash, adminUser.id).run();
+
+    if (Number(consumeRes?.meta?.changes || 0) !== 1) {
+      await writeRedactedAuditLog(env, {
+        userId: adminUser.id,
+        actorType: "admin",
+        eventType: "admin.stepup_failed",
+        targetId: adminUser.id,
+        ipAddress: reqMeta.ipAddress || "0.0.0.0",
+        requestId: reqMeta.requestId,
+        metadata: { reason: "fresh_oauth_window_expired_or_consumed" },
+        outcome: "denied"
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "STEPUP_REAUTH_REQUIRED",
+        message: "Your OAuth re-authentication window expired or was already used. Re-authenticate via Google or GitHub to continue."
+      };
+    }
+
+    verifiedMethod = "oauth_idp_reauth";
   } else {
     return {
       ok: false,
       status: 403,
       code: "STEPUP_PROOF_REQUIRED",
-      message: "Fresh authentication proof (password or Cloudflare Access assertion) is required."
+      message: "Fresh authentication proof (password, fresh OAuth re-authentication, or Cloudflare Access assertion) is required."
     };
   }
 

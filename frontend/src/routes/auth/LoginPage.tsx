@@ -100,17 +100,30 @@ export const LoginPage: React.FC = () => {
     setFieldErrors({});
     setFormErrors([]);
 
-    if (password.length < 8) {
+    const isPasswordlessOAuthAdmin = user?.has_password === false;
+
+    if (!isPasswordlessOAuthAdmin && password.length < 8) {
       setFieldErrors({ password: "Enter your account password (at least 8 characters)." });
       setFormErrors(["Enter your account password to complete admin step-up verification."]);
       return;
     }
 
+    if (isPasswordlessOAuthAdmin && !user?.fresh_idp_stepup_available) {
+      setFormErrors(["Re-authenticate via Google or GitHub to complete admin step-up verification."]);
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await apiClient.requestAdminStepUp({ password });
-      setPassword("");
-      markStepUpVerified();
+      if (isPasswordlessOAuthAdmin) {
+        await apiClient.requestAdminStepUp({ oauth_fresh_session: true });
+        markStepUpVerified();
+        await refreshAuth();
+      } else {
+        await apiClient.requestAdminStepUp({ password });
+        setPassword("");
+        markStepUpVerified();
+      }
       navigate(nextPath.startsWith("/admin") ? nextPath : "/admin", { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -250,10 +263,20 @@ export const LoginPage: React.FC = () => {
   };
 
   if (isStepUpMode) {
+    const isPasswordlessOAuthAdmin = user?.has_password === false;
+    const freshIdpAvailable = Boolean(user?.fresh_idp_stepup_available);
+    const adminReturnPath = nextPath.startsWith("/admin") ? nextPath : "/admin";
+    const buildStepUpOAuthHref = (provider: "google" | "github") =>
+      `/api/auth/${provider}/start?next=${encodeURIComponent(adminReturnPath)}`;
+
     return (
       <AuthShell
         title="Admin step-up re-authentication"
-        subtitle={`Re-enter the password for ${user?.email || "your admin account"} before performing sensitive operations.`}
+        subtitle={
+          isPasswordlessOAuthAdmin
+            ? `Confirm your identity for ${user?.email || "your admin account"} via Google or GitHub before performing sensitive operations.`
+            : `Re-enter the password for ${user?.email || "your admin account"} before performing sensitive operations.`
+        }
         footer={
           <p className="gt-small gt-muted">
             <Link to="/admin">Return to Admin Dashboard</Link>
@@ -266,21 +289,52 @@ export const LoginPage: React.FC = () => {
             <AlertBanner tone="error" message={serverError.message} requestId={serverError.requestId} />
           ) : null}
 
-          <FormField id="stepup-password" label="Account password" required error={fieldErrors.password}>
-            <PasswordField
-              id="stepup-password"
-              className={fieldErrors.password ? "gt-input-error" : undefined}
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </FormField>
+          {isPasswordlessOAuthAdmin ? (
+            freshIdpAvailable ? (
+              <>
+                <AlertBanner
+                  tone="info"
+                  title="Fresh OAuth sign-in available"
+                  message="Your Google/GitHub login is within the 5-minute freshness window and can be exchanged once for an admin step-up token."
+                />
+                <Button type="submit" variant="primary" fullWidth loading={submitting} disabled={submitting}>
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  <span>Confirm admin identity via OAuth</span>
+                </Button>
+              </>
+            ) : (
+              <div className="gt-stack-sm">
+                <p className="gt-small gt-muted">
+                  Your account uses passwordless OAuth. Re-authenticate with your identity provider to mint a fresh
+                  step-up window:
+                </p>
+                <a href={buildStepUpOAuthHref("google")} className="gt-cta-link gt-cta-secondary gt-cta-full">
+                  Re-authenticate via Google
+                </a>
+                <a href={buildStepUpOAuthHref("github")} className="gt-cta-link gt-cta-secondary gt-cta-full">
+                  Re-authenticate via GitHub
+                </a>
+              </div>
+            )
+          ) : (
+            <>
+              <FormField id="stepup-password" label="Account password" required error={fieldErrors.password}>
+                <PasswordField
+                  id="stepup-password"
+                  className={fieldErrors.password ? "gt-input-error" : undefined}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </FormField>
 
-          <Button type="submit" variant="primary" fullWidth loading={submitting} disabled={submitting}>
-            <ShieldCheck size={16} aria-hidden="true" />
-            <span>Confirm admin identity</span>
-          </Button>
+              <Button type="submit" variant="primary" fullWidth loading={submitting} disabled={submitting}>
+                <ShieldCheck size={16} aria-hidden="true" />
+                <span>Confirm admin identity</span>
+              </Button>
+            </>
+          )}
         </form>
       </AuthShell>
     );

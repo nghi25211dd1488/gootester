@@ -11,6 +11,7 @@ import { apiClient, clearAdminStepUpToken } from "../api/client";
 import type {
   AdminAnalyticsResponse,
   AdminOverviewResponse,
+  AdminV12cHardwareOverviewResponse,
   AlertItem,
   CampaignDetailResponse,
   CampaignSummary,
@@ -1172,5 +1173,270 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
       }
     });
     expect(results.violations).toEqual([]);
+  });
+
+  it("Wave2-2A: Passwordless OAuth admin uses fresh IdP step-up or explicit Google/GitHub re-auth links in StepUpActionModal & OpsStepUpBar", async () => {
+    const oauthAdminFresh: UserProfile = {
+      ...ADMIN_USER,
+      auth_provider: "google",
+      has_password: false,
+      fresh_idp_stepup_available: true
+    };
+    vi.spyOn(apiClient, "getMe").mockResolvedValue({
+      ok: true,
+      authenticated: true,
+      user: oauthAdminFresh
+    });
+    vi.spyOn(apiClient, "getAdminOverview").mockResolvedValue(makeMockOverview({ admin_user: oauthAdminFresh }));
+    const stepUpSpy = vi.spyOn(apiClient, "requestAdminStepUp").mockResolvedValue({
+      ok: true,
+      stepup_token: "stepup_oauth_mem_123",
+      method: "oauth_idp_reauth"
+    });
+    const deviceSpy = vi.spyOn(apiClient, "adminDeviceAction").mockResolvedValue({ ok: true });
+
+    const { unmount } = renderWithProviders(<AdminDevicesPage />, ["/admin/devices"]);
+    await screen.findByText("dev_sim_001");
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByLabelText(/Administrator step-up password/i)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/Fresh OAuth sign-in verified within the last 5 minutes/i)).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText(/Operational reason/i), "Verified P780 hardware via OAuth step-up");
+    await user.click(within(dialog).getByRole("button", { name: "Approve Device" }));
+
+    await waitFor(() => {
+      expect(stepUpSpy).toHaveBeenCalledWith({ oauth_fresh_session: true });
+      expect(deviceSpy).toHaveBeenCalledWith({
+        action: "approve",
+        device_id: "dev_sim_002",
+        reason: "Verified P780 hardware via OAuth step-up"
+      });
+    });
+
+    unmount();
+    clearAdminStepUpToken();
+
+    // When fresh_idp_stepup_available is false -> shows explicit Google / GitHub re-auth links and disables confirm
+    const oauthAdminStale: UserProfile = {
+      ...oauthAdminFresh,
+      fresh_idp_stepup_available: false
+    };
+    vi.spyOn(apiClient, "getMe").mockResolvedValue({
+      ok: true,
+      authenticated: true,
+      user: oauthAdminStale
+    });
+    vi.spyOn(apiClient, "getAdminOverview").mockResolvedValue(makeMockOverview({ admin_user: oauthAdminStale }));
+
+    renderWithProviders(<AdminDevicesPage />, ["/admin/devices"]);
+    await screen.findByText("dev_sim_001");
+
+    await user.click(screen.getByRole("button", { name: "Verify step-up" }));
+    const barDialog = await screen.findByRole("dialog");
+    const googleLink = within(barDialog).getByRole("link", { name: /Re-authenticate via Google/i });
+    const githubLink = within(barDialog).getByRole("link", { name: /Re-authenticate via GitHub/i });
+    expect(googleLink.getAttribute("href")).toMatch(/^\/api\/auth\/google\/start\?next=/);
+    expect(githubLink.getAttribute("href")).toMatch(/^\/api\/auth\/github\/start\?next=/);
+  });
+
+  it("Wave2-2B: AdminDevicesPage renders V12-C Hardware QA Engine panel, telemetry, opaque identities, jobs, artifacts, and passes axe-core", async () => {
+    const v12cOverview: AdminV12cHardwareOverviewResponse = {
+      ok: true,
+      config: {
+        qa_max_identities_limit: 20,
+        qa_v12c_engine_enabled: true,
+        hard_max_limit: 20,
+        min_limit: 1
+      },
+      queue_summary: {
+        queued_count: 1,
+        paused_count: 0,
+        active_leased_count: 0,
+        completed_count: 2,
+        partial_count: 0,
+        blocked_count: 1,
+        failed_count: 0,
+        dead_letter_count: 0,
+        cancelled_count: 0
+      },
+      devices: [
+        {
+          device_id: "dev_tinno_p780_01",
+          label: "TINNO P780 Physical QA Unit",
+          status: "active",
+          owner_approved: true,
+          observed_model: "P780",
+          observed_android_ver: "11",
+          last_heartbeat_at: "2026-11-24T12:00:00Z",
+          capabilities: { v12c: true },
+          health: {
+            connection_state: "ready",
+            battery_pct: 94,
+            thermal_c: null,
+            free_storage_mb: 12400,
+            connectivity: "wifi",
+            unsafe_halt_reason: null,
+            observed_at: "2026-11-24T12:00:00Z"
+          },
+          identity_inventory: { enabled: 20, disabled: 0, revoked: 0 },
+          current_job: null
+        }
+      ],
+      approved_identities: [
+        {
+          id: "qaid_01",
+          device_id: "dev_tinno_p780_01",
+          opaque_id: "qa_acct_01",
+          display_label: "QA Identity 01",
+          status: "enabled",
+          created_at: "2026-11-24T11:00:00Z",
+          updated_at: "2026-11-24T11:00:00Z"
+        }
+      ],
+      jobs: [
+        {
+          id: "qajob_v12c_01",
+          job_id: "qajob_v12c_01",
+          campaign_id: "camp_demo_01",
+          release_id: "rel_01",
+          app_package: "com.example.habitpro",
+          operation_type: "v12c_sequential_qa",
+          status: "queued",
+          aggregate_outcome: null,
+          assigned_device_id: "dev_tinno_p780_01",
+          attempt_no: 1,
+          max_attempts: 3,
+          fencing_token: 4,
+          selection_mode: "all_approved",
+          requested_identities: ["qa_acct_01"],
+          max_identities_limit: 20,
+          excluded_identities_count: 0,
+          test_suite_version: "v12c.1",
+          deadline_at: null,
+          paused_at: null,
+          paused_reason: null,
+          allow_anonymous_smoke: true,
+          identity_counts: { planned: 20, completed: 1, failed: 0, blocked: 0, skipped: 0, cancelled: 0, excluded: 0 },
+          last_error_code: null,
+          last_error_message: null,
+          leased_until: null,
+          created_at: "2026-11-24T11:50:00Z",
+          updated_at: "2026-11-24T11:55:00Z",
+          completed_at: null,
+          qa_category: "automated_device_qa",
+          counts_toward_human_testers: false,
+          counts_toward_google_play_eligibility: false
+        }
+      ],
+      attempt_identities: [
+        {
+          id: "attid_01",
+          job_id: "qajob_v12c_01",
+          attempt_no: 1,
+          opaque_id: "qa_acct_01",
+          sequence_no: 1,
+          lifecycle_state: "completed",
+          session_verified: false,
+          anonymous_smoke: true,
+          block_or_fail_reason: null,
+          started_at: "2026-11-24T11:51:00Z",
+          completed_at: "2026-11-24T11:52:00Z",
+          checkpoint_at: "2026-11-24T11:52:00Z"
+        }
+      ],
+      case_results: [
+        {
+          id: "case_01",
+          attempt_identity_id: "attid_01",
+          opaque_id: "qa_acct_01",
+          job_id: "qajob_v12c_01",
+          attempt_no: 1,
+          case_id: "smoke_launch_tour",
+          severity: "high",
+          outcome: "passed",
+          expected_summary: "App launches without crash",
+          actual_summary: "Launched cleanly",
+          duration_ms: 4200,
+          metrics: { ram_pss_mb: 118.4, crash_count: 0, anr_count: 0 },
+          evidence_artifact_id: "art_01",
+          created_at: "2026-11-24T11:52:00Z"
+        }
+      ],
+      evidence_artifacts: [
+        {
+          id: "art_01",
+          run_id: "run_01",
+          job_id: "qajob_v12c_01",
+          campaign_id: "camp_demo_01",
+          kind: "summary_json",
+          storage_ref: "local://redacted/summary.json",
+          sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+          expected_sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+          byte_size: 512,
+          redacted: true,
+          artifact_status: "present",
+          case_id: "smoke_launch_tour",
+          opaque_id: "qa_acct_01",
+          retention_days: 30,
+          source: "device_runner",
+          run_outcome: "passed",
+          evidence_status: "verified",
+          rejection_reason: null,
+          created_at: "2026-11-24T11:52:00Z"
+        }
+      ],
+      qa_category: "automated_device_qa",
+      counts_toward_human_testers: false
+    };
+
+    vi.spyOn(apiClient, "getAdminOverview").mockResolvedValue(makeMockOverview());
+    vi.spyOn(apiClient, "getAdminV12cHardwareOverview").mockResolvedValue(v12cOverview);
+    const toggleSpy = vi.spyOn(apiClient, "toggleV12cEngine").mockResolvedValue({
+      ok: true,
+      enabled: false,
+      previous_enabled: true,
+      drain_mode: "cancel_active",
+      drained_or_cancelled_jobs: 1,
+      cancelled_pending_identities: 1
+    });
+
+    const { container } = renderWithProviders(<AdminDevicesPage />, ["/admin/devices"]);
+    await screen.findByRole("heading", { name: /V12-C Sequential Hardware QA Engine/i });
+
+    expect(screen.getByText(/counts_toward_human_testers: false/i)).toBeInTheDocument();
+    expect(screen.getByText("V12-C Engine Enabled")).toBeInTheDocument();
+    expect(screen.getByText("94 %")).toBeInTheDocument();
+    expect(screen.getByText("12400 MB")).toBeInTheDocument();
+    expect(screen.getByText("Not measured")).toBeInTheDocument(); // null thermal_c
+    expect(screen.getAllByText("qa_acct_01").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("qajob_v12c_01")).toBeInTheDocument();
+    expect(screen.getByText(/RAM: 118.4 MB · Crashes: 0 · ANRs: 0/i)).toBeInTheDocument();
+    expect(screen.getByText("SHA-256 Verified")).toBeInTheDocument();
+
+    // Run WCAG 2.2 AA axe-core check on AdminDevicesPage with V12-C panel rendered
+    const axeResults = await axe.run(container, {
+      rules: {
+        "color-contrast": { enabled: false }
+      }
+    });
+    expect(axeResults.violations).toEqual([]);
+
+    // Verify audited engine toggle via StepUpActionModal
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Disable Engine/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/Operational toggle reason/i), "Maintenance window for P780 lab");
+    await user.type(within(dialog).getByLabelText(/Administrator step-up password/i), "AdminPass123!");
+    await user.click(within(dialog).getByRole("button", { name: /Disable V12-C Engine/i }));
+
+    await waitFor(() => {
+      expect(toggleSpy).toHaveBeenCalledWith({
+        enabled: false,
+        reason: "Maintenance window for P780 lab"
+      });
+    });
   });
 });
