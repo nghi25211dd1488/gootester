@@ -13,9 +13,9 @@ import {
 const PANELS = ['panelAuthMain', 'panelVerifyEmail', 'panelPasswordReset', 'panelOAuthLink', 'panelAdminStepup'];
 
 const VALID_PLANS = {
-  basic: 'Basic ($14 / app)',
-  standard: 'Standard ($24 / app)',
-  premium: 'Premium ($49 / app)'
+  basic: 'Basic ($6 / app)',
+  standard: 'Standard ($12 / app)',
+  premium: 'Premium ($20 / app)'
 };
 
 export function createLoginState(searchStr = '') {

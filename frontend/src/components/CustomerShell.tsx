@@ -19,9 +19,9 @@ import { SafeLink, cx, useOptionalAuth, useOptionalPathname } from "./utils";
 
 const PRIMARY_CUSTOMER_NAV = [
   { href: "/app", label: "My Apps", icon: LayoutGrid, exact: true },
-  { href: "/app/new", label: "Add App", icon: PlusCircle, exact: false },
+  { href: "/app/new", label: "Start New App", icon: PlusCircle, exact: false },
   { href: "/app/billing", label: "Billing", icon: CreditCard, exact: false },
-  { href: "/app/support", label: "Support", icon: HelpCircle, exact: false }
+  { href: "/app/support", label: "Help & Support", icon: HelpCircle, exact: false }
 ] as const;
 
 const SECONDARY_CUSTOMER_NAV = [

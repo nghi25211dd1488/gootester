@@ -30,29 +30,34 @@ import { SafeLink, cx, useOptionalAuth, useOptionalPathname } from "./utils";
 
 const ADMIN_NAV_GROUPS = [
   {
-    label: "Operations",
+    label: "1. Queue & Onboarding",
     items: [
       { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
-      { href: "/admin/orders", label: "Orders", icon: ShoppingBag, exact: false },
       { href: "/admin/campaigns", label: "Campaigns", icon: FolderKanban, exact: false },
-      { href: "/admin/testers", label: "Testers", icon: Users, exact: false },
-      { href: "/admin/devices", label: "Devices", icon: Smartphone, exact: false },
-      { href: "/admin/jobs", label: "Jobs", icon: Cpu, exact: false },
-      { href: "/admin/alerts", label: "Alerts", icon: Bell, exact: false },
-      { href: "/admin/retests-refunds", label: "Retests & Refunds", icon: RefreshCw, exact: false },
       { href: "/admin/support", label: "Support", icon: Headphones, exact: false }
     ]
   },
   {
-    label: "Finance & KPIs",
+    label: "2. Testing & Hardware",
     items: [
-      { href: "/admin/payments", label: "Payments", icon: CreditCard, exact: false },
+      { href: "/admin/testers", label: "Testers", icon: Users, exact: false },
+      { href: "/admin/devices", label: "Devices", icon: Smartphone, exact: false },
+      { href: "/admin/jobs", label: "Jobs", icon: Cpu, exact: false },
+      { href: "/admin/alerts", label: "Alerts", icon: Bell, exact: false }
+    ]
+  },
+  {
+    label: "3. Billing & Promos",
+    items: [
+      { href: "/admin/payments", label: "Payments & Promos", icon: CreditCard, exact: false },
+      { href: "/admin/orders", label: "Orders", icon: ShoppingBag, exact: false },
+      { href: "/admin/retests-refunds", label: "Retests & Refunds", icon: RefreshCw, exact: false },
       { href: "/admin/costs", label: "Costs", icon: DollarSign, exact: false },
       { href: "/admin/analytics", label: "Analytics", icon: BarChart3, exact: false }
     ]
   },
   {
-    label: "System & Security",
+    label: "4. Trust & Controls",
     items: [
       { href: "/admin/users", label: "Users & RBAC", icon: ShieldCheck, exact: false },
       { href: "/admin/audit", label: "Audit Logs", icon: FileSearch, exact: false },

@@ -13,8 +13,10 @@ import {
 } from "../../components";
 import { ApiClientError, type CampaignSummary } from "../../api/types";
 import { formatTimestampUtc, safeLocalNextPath } from "../../design/tokens";
+import { JourneyStepper } from "../../features/customer/JourneyStepper";
 import { useCustomerDashboard } from "../../features/customer/hooks";
 import { useAuth } from "../../hooks/useAuth";
+import { getCampaignJourneyState, getHumanStatus } from "../../lib/statusLabels";
 import "../../features/customer/customer.css";
 
 type FilterBucket = "all" | "action_needed" | "active" | "ready" | "completed";
@@ -63,11 +65,20 @@ export const CustomerMyAppsPage: React.FC = () => {
   }, [campaigns, bucket, search]);
 
   const greetingName = user?.name ? `, ${user.name}` : "";
+  const highestStep = useMemo<1 | 2 | 3 | 4>(() => {
+    if (campaigns.length === 0) return 1;
+    let maxStep: 1 | 2 | 3 | 4 = 2;
+    for (const c of campaigns) {
+      const s = getCampaignJourneyState(c).step;
+      if (s > maxStep) maxStep = s;
+    }
+    return maxStep;
+  }, [campaigns]);
 
   return (
     <CustomerShell
       title={`My apps${greetingName}`}
-      subtitle="Track your per-app Google Play closed testing campaigns, payment verification, and next required steps."
+      subtitle="Follow your calm 4-step path from adding your Android app to Google Play Production Access."
       actions={
         <Link to="/app/new" className="gt-cta-link gt-cta-primary">
           <Plus size={17} aria-hidden="true" />
@@ -76,6 +87,8 @@ export const CustomerMyAppsPage: React.FC = () => {
       }
     >
       <div className="gt-stack-lg">
+        <JourneyStepper currentStep={highestStep} />
+
         {dashboardQuery.isError ? (
           <AlertBanner
             tone="error"
@@ -178,11 +191,16 @@ export const CustomerMyAppsPage: React.FC = () => {
           <div className="gt-grid-2">
             {filtered.map((camp) => {
               const detailHref = `/app/campaigns/${encodeURIComponent(camp.id)}`;
-              const nextHref = safeLocalNextPath(camp.next_action?.href, detailHref);
-              const nextLabel = camp.next_action?.label || "Open campaign";
+              const journey = getCampaignJourneyState(camp);
+              const serviceMeta = getHumanStatus(camp.service_state);
+              const paymentMeta = getHumanStatus(camp.payment_state);
+              const nextHref = safeLocalNextPath(camp.next_action?.href, journey.primaryCtaHref);
+              const nextLabel = camp.next_action?.label || journey.primaryCtaLabel;
+              const tierLabel = camp.tier.charAt(0).toUpperCase() + camp.tier.slice(1);
               return (
                 <Card key={camp.id}>
                   <div className="gt-stack-md">
+                    {/* 1. App Identity + Single Plain-English Status */}
                     <div className="gt-campaign-card-header">
                       <div className="gt-row">
                         <span className="gt-app-monogram" aria-hidden="true">
@@ -195,33 +213,47 @@ export const CustomerMyAppsPage: React.FC = () => {
                           <div className="gt-small gt-mono gt-muted">{camp.app_package}</div>
                         </div>
                       </div>
-                      <StatusChip status={camp.service_state} />
+                      <StatusChip
+                        status={camp.service_state}
+                        label={serviceMeta.label}
+                        tone={serviceMeta.tone}
+                      />
                     </div>
 
-                    <dl className="gt-meta-list">
-                      <div>
-                        <dt>Plan tier</dt>
-                        <dd>{camp.tier.charAt(0).toUpperCase() + camp.tier.slice(1)}</dd>
+                    {/* 2. Calm 4-Step Progress Bar */}
+                    <div className="gt-progress-wrap">
+                      <div className="gt-row-between">
+                        <strong className="gt-small">{journey.stepTitle}</strong>
+                        <span className="gt-small gt-muted">
+                          {tierLabel} plan · {paymentMeta.label}
+                        </span>
                       </div>
-                      <div>
-                        <dt>Payment status</dt>
-                        <dd>
-                          <StatusChip status={camp.payment_state} />
-                        </dd>
+                      <div
+                        className="gt-progress-segments"
+                        role="progressbar"
+                        aria-label={`${camp.app_name} journey progress`}
+                        aria-valuemin={1}
+                        aria-valuemax={4}
+                        aria-valuenow={journey.step}
+                        aria-valuetext={journey.stepTitle}
+                      >
+                        {[1, 2, 3, 4].map((seg) => (
+                          <span
+                            key={seg}
+                            className={`gt-progress-segment ${
+                              seg <= journey.segmentsCompleted
+                                ? "gt-progress-segment--done"
+                                : seg === journey.step
+                                  ? "gt-progress-segment--active"
+                                  : ""
+                            }`}
+                          />
+                        ))}
                       </div>
-                      <div>
-                        <dt>Setup state</dt>
-                        <dd>
-                          <StatusChip status={camp.setup_state} />
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Human testing</dt>
-                        <dd>
-                          <StatusChip status={camp.human_testing_state} />
-                        </dd>
-                      </div>
-                    </dl>
+                    </div>
+
+                    {/* 3. Plain-English Next-Step Summary */}
+                    <p className="gt-small gt-muted gt-m-0">{journey.summary}</p>
 
                     {camp.provenance === "legacy_unverified" ? (
                       <div>
@@ -229,13 +261,14 @@ export const CustomerMyAppsPage: React.FC = () => {
                       </div>
                     ) : null}
 
+                    {/* 4. Single Contextual Primary CTA + Subtle Overview Link */}
                     <div className="gt-row-between gt-card-actions-bar">
                       <span className="gt-small gt-muted">
                         Updated {formatTimestampUtc(camp.as_of)}
                       </span>
                       <div className="gt-row">
-                        <Link to={detailHref} className="gt-cta-link gt-cta-secondary">
-                          Details
+                        <Link to={detailHref} className="gt-small">
+                          Overview
                         </Link>
                         <Link to={nextHref} className="gt-cta-link gt-cta-primary">
                           <span>{nextLabel}</span>

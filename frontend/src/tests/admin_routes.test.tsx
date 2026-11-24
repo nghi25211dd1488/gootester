@@ -1008,6 +1008,13 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
       page: { items: [makeMockOrder()], next_cursor: null, total: 1 },
       as_of: "2026-11-24T12:00:00Z"
     });
+    vi.spyOn(apiClient, "getAdminPromos").mockResolvedValue({
+      ok: true,
+      promos: [],
+      recent_redemptions: [],
+      summary: { total_codes: 0, active_count: 0, exhausted_count: 0, total_redemptions: 0 },
+      as_of: "2026-11-24T12:00:00Z"
+    });
 
     renderWithProviders(<AdminPaymentsPage />, ["/admin/payments"]);
     await screen.findByText(/Encrypted Secrets Status Vault/i);
@@ -1016,6 +1023,9 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
     expect(screen.getAllByText("Configured").length).toBeGreaterThanOrEqual(4);
     expect(screen.getAllByText("Not Configured").length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/whsec_/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Basic \(\$6\) Product ID/i)).toBeInTheDocument();
+    expect(screen.getByText(/Standard \(\$12\) Product ID/i)).toBeInTheDocument();
+    expect(screen.getByText(/Premium \(\$20\) Product ID/i)).toBeInTheDocument();
   });
 
   it("A14 AdminCostsPage: shows explicit unconfigured billing feed state and zero invented costs", async () => {
@@ -1090,7 +1100,7 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
     });
 
     renderWithProviders(<AdminSettingsPage />, ["/admin/settings"]);
-    await screen.findByText(/\$14 Basic/i);
+    await screen.findByText(/\$6 Basic/i);
     expect(screen.getByRole("heading", { name: "System Configuration" })).toBeInTheDocument();
 
     const user = userEvent.setup();
@@ -1451,5 +1461,158 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
         reason: "Maintenance window for P780 lab"
       });
     });
+  });
+
+  it("Wave5: AdminPaymentsPage syncs $6/$12/$20 Dodo products, issues copy-once 100% promo codes, revokes codes with step-up, and passes axe-core", async () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+    vi.spyOn(apiClient, "getAdminOverview").mockResolvedValue(makeMockOverview());
+    vi.spyOn(apiClient, "getAdminOrders").mockResolvedValue({
+      ok: true,
+      page: { items: [makeMockOrder()], next_cursor: null, total: 1 },
+      as_of: "2026-11-25T00:00:00Z"
+    });
+    vi.spyOn(apiClient, "getAdminPromos").mockResolvedValue({
+      ok: true,
+      promos: [
+        {
+          id: "prm_existing_01",
+          code_hint: "BETA****77",
+          discount_pct: 100,
+          allowed_tiers: ["basic", "standard"],
+          max_redemptions: 5,
+          redeemed_count: 1,
+          remaining_redemptions: 4,
+          status: "active",
+          expires_at: null,
+          note: "Beta launch cohort",
+          created_by: "usr_admin_01",
+          created_at: "2026-11-24T12:00:00Z",
+          updated_at: "2026-11-24T12:00:00Z"
+        }
+      ],
+      recent_redemptions: [
+        {
+          id: "prmr_01",
+          promo_code_id: "prm_existing_01",
+          code_hint: "BETA****77",
+          user_id: "usr_cust_01",
+          user_email_masked: "in***@example.test",
+          campaign_id: "camp_demo_01",
+          app_name: "HabitPro Indie",
+          app_package: "com.example.habitpro",
+          order_id: "ord_promo_01",
+          plan_tier: "standard",
+          original_amount_cents: 1200,
+          discount_pct: 100,
+          discount_cents: 1200,
+          final_amount_cents: 0,
+          redeemed_at: "2026-11-25T00:00:00Z"
+        }
+      ],
+      summary: { total_codes: 1, active_count: 1, exhausted_count: 0, total_redemptions: 1 },
+      as_of: "2026-11-25T00:00:00Z"
+    });
+    const syncSpy = vi.spyOn(apiClient, "syncDodoProducts").mockResolvedValue({
+      ok: true,
+      environment: "live",
+      products_found: 3,
+      created_products: [
+        { tier: "basic", product_id: "pdt_live_6", name: "GOOtester Basic", amount_cents: 600, currency: "USD" }
+      ],
+      synced_products: {
+        basic: "pdt_live_6",
+        standard: "pdt_live_12",
+        premium: "pdt_live_20"
+      }
+    });
+    const createPromoSpy = vi.spyOn(apiClient, "createAdminPromo").mockResolvedValue({
+      ok: true,
+      issued_code: "GOO-LAUNCH-9999",
+      promo: {
+        id: "prm_new_01",
+        code_hint: "GOO-****99",
+        discount_pct: 100,
+        allowed_tiers: ["basic", "standard", "premium"],
+        max_redemptions: 1,
+        redeemed_count: 0,
+        remaining_redemptions: 1,
+        status: "active",
+        expires_at: null,
+        note: "Indie launch grant",
+        created_by: "usr_admin_01",
+        created_at: "2026-11-25T00:00:00Z",
+        updated_at: "2026-11-25T00:00:00Z"
+      }
+    });
+    const actionPromoSpy = vi.spyOn(apiClient, "actionAdminPromo").mockResolvedValue({
+      ok: true,
+      promo: {
+        id: "prm_existing_01",
+        code_hint: "BETA****77",
+        discount_pct: 100,
+        allowed_tiers: ["basic", "standard"],
+        max_redemptions: 5,
+        redeemed_count: 1,
+        remaining_redemptions: 4,
+        status: "paused",
+        expires_at: null,
+        note: "Beta launch cohort",
+        created_by: "usr_admin_01",
+        created_at: "2026-11-24T12:00:00Z",
+        updated_at: "2026-11-25T00:05:00Z"
+      }
+    });
+
+    const { container } = renderWithProviders(<AdminPaymentsPage />, ["/admin/payments"]);
+    const betaMatches = await screen.findAllByText("BETA****77");
+    expect(betaMatches.length).toBeGreaterThanOrEqual(2);
+
+    // 4-group sidebar present
+    expect(screen.getByText("1. Queue & Onboarding")).toBeInTheDocument();
+    expect(screen.getByText("3. Billing & Promos")).toBeInTheDocument();
+
+    const user = userEvent.setup();
+
+    // Sync $6 / $12 / $20 Dodo Products
+    await user.click(screen.getByRole("button", { name: /Sync \$6 \/ \$12 \/ \$20 Dodo Products/i }));
+    const syncDialog = await screen.findByRole("dialog");
+    await user.type(within(syncDialog).getByLabelText(/Administrator step-up password/i), "AdminPass123!");
+    await user.click(within(syncDialog).getByRole("button", { name: /Sync \$6 \/ \$12 \/ \$20 Products/i }));
+    await waitFor(() => {
+      expect(syncSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Synced 3 tier mapping\(s\) \(1 created/i)).toBeInTheDocument();
+    });
+
+    // Create 100% Promo Code (copy-once display, zero web storage)
+    await user.type(screen.getByLabelText(/Internal audit note/i), "Indie launch grant");
+    await user.click(screen.getByRole("button", { name: /Create 100% Promo Code/i }));
+    const promoDialog = await screen.findByRole("dialog");
+    await user.type(within(promoDialog).getByLabelText(/Audit justification/i), "Approved launch code");
+    await user.type(within(promoDialog).getByLabelText(/Administrator step-up password/i), "AdminPass123!");
+    await user.click(within(promoDialog).getByRole("button", { name: /Create Promo Code/i }));
+    await waitFor(() => {
+      expect(createPromoSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("GOO-LAUNCH-9999")).toBeInTheDocument();
+    });
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    // Pause existing promo code
+    await user.click(screen.getByRole("button", { name: /^Pause$/i }));
+    const pauseDialog = await screen.findByRole("dialog");
+    await user.type(within(pauseDialog).getByLabelText(/Operational reason/i), "Campaign batch ended");
+    await user.type(within(pauseDialog).getByLabelText(/Administrator step-up password/i), "AdminPass123!");
+    await user.click(within(pauseDialog).getByRole("button", { name: /Pause Code/i }));
+    await waitFor(() => {
+      expect(actionPromoSpy).toHaveBeenCalledWith("prm_existing_01", {
+        action: "pause",
+        reason: "Campaign batch ended"
+      });
+    });
+
+    // WCAG 2.2 AA axe-core check
+    const axeResults = await axe.run(container, {
+      rules: { "color-contrast": { enabled: false } }
+    });
+    expect(axeResults.violations).toEqual([]);
   });
 });

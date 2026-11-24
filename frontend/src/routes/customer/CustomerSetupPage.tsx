@@ -10,14 +10,14 @@ import {
   CustomerShell,
   FormField,
   Skeleton,
-  StatusChip,
-  StepTracker
+  StatusChip
 } from "../../components";
 import { apiClient } from "../../api/client";
 import { playOptInUrlSchema } from "../../api/schemas";
 import { ApiClientError } from "../../api/types";
 import { formatTimestampUtc, OFFICIAL_GOOGLE_CLOSED_TESTING_URL } from "../../design/tokens";
 import { CampaignSubNav } from "../../features/customer/CampaignSubNav";
+import { JourneyStepper } from "../../features/customer/JourneyStepper";
 import { isPaymentVerified, useCampaignDetail } from "../../features/customer/hooks";
 import "../../features/customer/customer.css";
 
@@ -163,14 +163,10 @@ export const CustomerSetupPage: React.FC = () => {
       <div className="gt-stack-lg">
         {detail ? <CampaignSubNav detail={detail} activeTab="setup" /> : null}
 
-        <StepTracker
-          ariaLabel="Campaign onboarding steps"
-          steps={[
-            { id: "details", label: "1. App details", status: "complete" },
-            { id: "plan", label: "2. Select plan", status: "complete" },
-            { id: "checkout", label: "3. Payment", status: paid ? "complete" : "blocked" },
-            { id: "setup", label: "4. Play Console setup", status: paid ? "current" : "blocked" }
-          ]}
+        <JourneyStepper
+          currentStep={3}
+          completedUpTo={paid ? 2 : 1}
+          campaignId={campaign?.id}
         />
 
         {detailQuery.isLoading ? (

@@ -151,6 +151,14 @@ import {
   recordSetupPreflightState
 } from "./lib/v12b_routes.js";
 
+import {
+  createAdminPromo,
+  handleAdminPromoAction,
+  listAdminPromos,
+  previewPromoCode,
+  redeemPromoCode
+} from "./lib/promo_codes.js";
+
 const VALID_PLAN_PARAMS = new Set(["basic", "standard", "premium"]);
 
 function normalizeEnv(env) {
@@ -321,6 +329,9 @@ function looksLikeStaticAssetPath(normPath) {
   );
 }
 
+const DRAFT_POLICY_VERSION_DEFAULT = "v12-draft-pending-owner-approval";
+const POLICY_VERSION_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}$/;
+
 async function getDefaultGoogleGroup(env) {
   try {
     const row = await env.DB.prepare(
@@ -331,6 +342,31 @@ async function getDefaultGoogleGroup(env) {
     }
   } catch (_) {}
   return "testers@gootester.com";
+}
+
+async function getPolicyVersions(env) {
+  const versions = {
+    terms: DRAFT_POLICY_VERSION_DEFAULT,
+    privacy: DRAFT_POLICY_VERSION_DEFAULT,
+    refund: DRAFT_POLICY_VERSION_DEFAULT
+  };
+  try {
+    const res = await env.DB.prepare(
+      "SELECT key, value FROM system_settings WHERE key IN ('policy_terms_version', 'policy_privacy_version', 'policy_refund_version')"
+    ).all();
+    for (const row of res?.results || []) {
+      const val = typeof row?.value === "string" ? row.value.trim() : "";
+      if (!val) continue;
+      if (row.key === "policy_terms_version") versions.terms = val;
+      if (row.key === "policy_privacy_version") versions.privacy = val;
+      if (row.key === "policy_refund_version") versions.refund = val;
+    }
+  } catch (_) {}
+  const ownerApproved =
+    !versions.terms.toLowerCase().includes("draft") &&
+    !versions.privacy.toLowerCase().includes("draft") &&
+    !versions.refund.toLowerCase().includes("draft");
+  return { ...versions, owner_approved: ownerApproved };
 }
 
 async function hasActiveAdminStepUp(env, adminUser, request, fetchFn) {
@@ -718,7 +754,7 @@ export default {
         if (method !== "GET") {
           return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
         }
-        const [inv, defaultGroup, availability, settings] = await Promise.all([
+        const [inv, defaultGroup, availability, settings, policyVersions] = await Promise.all([
           getDeviceInventory(env, { limit: 1, offset: 0 }).catch(() => ({
             active_approved_count: 0,
             total_registered_count: 0
@@ -728,6 +764,7 @@ export default {
             ok: true,
             as_of: new Date().toISOString(),
             sales_enabled: false,
+            sales_recruitment_mode: "strict_pre_enrolled",
             roster_summary: { available_humans: 0, verified_active_testers: 0 },
             plans: Object.fromEntries(
               Object.entries(PLAN_TERMS_V12A).map(([k, p]) => [
@@ -736,17 +773,20 @@ export default {
                   ...p,
                   verified_supply: 0,
                   purchasable: false,
+                  fulfillment_mode: "strict_pre_enrolled",
                   capacity_status: "blocked_insufficient_capacity",
                   block_reason: "INSUFFICIENT_VERIFIED_TESTER_CAPACITY"
                 }
               ])
             )
           })),
-          getDodoSettings(env)
+          getDodoSettings(env),
+          getPolicyVersions(env)
         ]);
         const dodoEnv = resolveDodoEnvironment(env, settings);
         const asOf = availability?.as_of || new Date().toISOString();
         const verifiedAvailableTesters = Number(availability?.roster_summary?.available_humans ?? 0);
+        const salesRecruitmentMode = availability?.sales_recruitment_mode || "strict_pre_enrolled";
 
         // Merge authoritative Rev 2 capacity availability into plans & pricing (INV-05 Single Source of Truth)
         const plansWithCapacity = {};
@@ -763,6 +803,7 @@ export default {
             verified_available_testers: verifiedAvailableTesters,
             available: purchasable,
             purchasable,
+            fulfillment_mode: capPlan.fulfillment_mode || salesRecruitmentMode,
             capacity_status: capPlan.capacity_status || (purchasable ? "available" : "blocked_insufficient_capacity"),
             block_reason: capPlan.block_reason ?? (purchasable ? null : "INSUFFICIENT_VERIFIED_TESTER_CAPACITY")
           };
@@ -787,21 +828,19 @@ export default {
             verified_available_testers: verifiedAvailableTesters,
             human_capacity: {
               sales_enabled: Boolean(availability?.sales_enabled),
+              sales_recruitment_mode: salesRecruitmentMode,
               available_verified_humans: verifiedAvailableTesters,
               verified_active_testers: Number(availability?.roster_summary?.verified_active_testers ?? 0),
               roster_summary: availability?.roster_summary || null
             },
             scope_note:
-              "Managed Google Play closed testing with real consented human testers; automated physical device QA is optional operational QA and never substitutes for human testers. Plans with insufficient verified human capacity are blocked from checkout.",
+              salesRecruitmentMode === "managed_on_demand"
+                ? "Managed Google Play closed testing with real consented human testers recruited after Play Console setup is confirmed; automated physical device QA is optional operational QA and never substitutes for human testers."
+                : "Managed Google Play closed testing with real consented human testers; automated physical device QA is optional operational QA and never substitutes for human testers. Plans with insufficient verified human capacity are blocked from checkout.",
             as_of: asOf,
             plans: plansWithCapacity,
             pricing: plansWithCapacity,
-            policy_versions: {
-              terms: "v12-draft-pending-owner-approval",
-              privacy: "v12-draft-pending-owner-approval",
-              refund: "v12-draft-pending-owner-approval",
-              owner_approved: false
-            },
+            policy_versions: policyVersions,
             support_channel: {
               enabled: true,
               email: "support@gootester.com",
@@ -1700,6 +1739,40 @@ export default {
           }
         }
 
+        // 100% Promo Code Preview & Atomic Redemption (/api/app/promo/*)
+        if (url.pathname === "/api/app/promo/preview") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `promo_preview:${user.id}:${clientIp}`, 20, 60, true);
+          if (!rl.allowed) {
+            return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          }
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await previewPromoCode(env, user, parsedBody.data, { clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/promo/redeem") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `promo_redeem:${user.id}:${clientIp}`, 10, 60, true);
+          if (!rl.allowed) {
+            return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          }
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await redeemPromoCode(env, user, parsedBody.data, {
+            idempotencyKey: headerIdem || undefined,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
         // Tenant-isolated QA artifact read (QA-09)
         const artMatch = url.pathname.match(/^\/api\/app\/artifacts\/([A-Za-z0-9_-]{3,80})$/);
         if (artMatch) {
@@ -2086,7 +2159,8 @@ export default {
             availability,
             supportCasesRes,
             refundCasesRes,
-            v12cHardware
+            v12cHardware,
+            policyVersions
           ] = await Promise.all([
             getAdminOverviewV12(env, { limit, offset }),
             getPaymentDiscrepancyReport(env),
@@ -2140,11 +2214,20 @@ export default {
               .bind(limit, offset)
               .all()
               .catch(() => ({ results: [] })),
-            getAdminV12cHardwareOverview(env, { limit }).catch(() => null)
+            getAdminV12cHardwareOverview(env, { limit }).catch(() => null),
+            getPolicyVersions(env)
           ]);
 
           const discrepancyReport = buildEnrichedDiscrepancyReport(rawDisc);
-          const fullSettings = { ...settings, default_google_group: defaultGroup };
+          const fullSettings = {
+            ...settings,
+            default_google_group: defaultGroup,
+            sales_capacity_enabled: availability ? (availability.sales_enabled ? "true" : "false") : "true",
+            sales_recruitment_mode: availability?.sales_recruitment_mode || "strict_pre_enrolled",
+            policy_terms_version: policyVersions.terms,
+            policy_privacy_version: policyVersions.privacy,
+            policy_refund_version: policyVersions.refund
+          };
           const adminAuditDtos = (adminCore.audit_logs || []).map((a) => ({
             id: a.id,
             action: a.event_type,
@@ -2458,25 +2541,76 @@ export default {
             "dodo_product_basic",
             "dodo_product_standard",
             "dodo_product_premium",
-            "default_google_group"
+            "default_google_group",
+            "sales_capacity_enabled",
+            "sales_recruitment_mode",
+            "policy_terms_version",
+            "policy_privacy_version",
+            "policy_refund_version"
           ];
+          const policyKeys = new Set([
+            "policy_terms_version",
+            "policy_privacy_version",
+            "policy_refund_version"
+          ]);
           const stmts = [];
           const updatedKeys = [];
           for (const key of allowedKeys) {
-            if (typeof parsedBody.data?.[key] === "string" && parsedBody.data[key].trim()) {
-              const val = parsedBody.data[key].trim().slice(0, 160);
-              if (key === "dodo_mode" && val !== "test" && val !== "live") {
-                return errorEnvelope(request, 400, "INVALID_DODO_MODE", "dodo_mode must be 'test' or 'live'.", requestId, corsHeaders);
+            const rawVal = parsedBody.data?.[key];
+            if (rawVal === undefined || rawVal === null) continue;
+            let val = "";
+            if (key === "sales_capacity_enabled") {
+              if (typeof rawVal === "boolean") {
+                val = rawVal ? "true" : "false";
+              } else if (typeof rawVal === "string" && (rawVal.trim().toLowerCase() === "true" || rawVal.trim().toLowerCase() === "false")) {
+                val = rawVal.trim().toLowerCase();
+              } else {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_SALES_CAPACITY_ENABLED",
+                  "sales_capacity_enabled must be 'true' or 'false'.",
+                  requestId,
+                  corsHeaders
+                );
               }
-              stmts.push(
-                env.DB.prepare(
-                  `INSERT INTO system_settings (key, value, updated_at)
-                   VALUES (?, ?, datetime('now'))
-                   ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
-                ).bind(key, val)
-              );
-              updatedKeys.push(key);
+            } else {
+              if (typeof rawVal !== "string" || !rawVal.trim()) continue;
+              val = rawVal.trim().slice(0, 160);
             }
+
+            if (key === "dodo_mode" && val !== "test" && val !== "live") {
+              return errorEnvelope(request, 400, "INVALID_DODO_MODE", "dodo_mode must be 'test' or 'live'.", requestId, corsHeaders);
+            }
+            if (key === "sales_recruitment_mode" && val !== "strict_pre_enrolled" && val !== "managed_on_demand") {
+              return errorEnvelope(
+                request,
+                400,
+                "INVALID_SALES_RECRUITMENT_MODE",
+                "sales_recruitment_mode must be 'strict_pre_enrolled' or 'managed_on_demand'.",
+                requestId,
+                corsHeaders
+              );
+            }
+            if (policyKeys.has(key) && !POLICY_VERSION_RE.test(val)) {
+              return errorEnvelope(
+                request,
+                400,
+                "INVALID_POLICY_VERSION",
+                `${key} must be an alphanumeric version identifier (3..64 chars, e.g. 'v12-2026-11-25').`,
+                requestId,
+                corsHeaders
+              );
+            }
+
+            stmts.push(
+              env.DB.prepare(
+                `INSERT INTO system_settings (key, value, updated_at)
+                 VALUES (?, ?, datetime('now'))
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+              ).bind(key, val)
+            );
+            updatedKeys.push(key);
           }
           if (stmts.length > 0) {
             await env.DB.batch(stmts);
@@ -2525,7 +2659,7 @@ export default {
           }
 
           const apiBase = getDodoApiBase(dodoEnv);
-          const listResp = await fetchFn(`${apiBase}/products`, {
+          const listResp = await fetchFn(`${apiBase}/products?page_size=100`, {
             method: "GET",
             headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }
           });
@@ -2547,15 +2681,102 @@ export default {
             dodo_product_standard: settings.dodo_product_standard,
             dodo_product_premium: settings.dodo_product_premium
           };
-          for (const [key, keyword] of [
-            ["dodo_product_basic", "basic"],
-            ["dodo_product_standard", "standard"],
-            ["dodo_product_premium", "premium"]
-          ]) {
-            const found = items.find((p) => String(p?.name || "").toLowerCase().includes(keyword));
-            if (found?.product_id) {
-              syncedIds[key] = String(found.product_id).trim();
+          const createdProducts = [];
+          const tierSpecs = [
+            {
+              tierKey: "basic",
+              settingKey: "dodo_product_basic",
+              name: "GOOtester Basic — 12 Testers / 14 Days",
+              description:
+                "Managed Google Play closed testing coordination for 1 Android app: target 12 consented human testers across a 14-day service window."
+            },
+            {
+              tierKey: "standard",
+              settingKey: "dodo_product_standard",
+              name: "GOOtester Standard — 15 Testers / 14 Days + 2d Buffer",
+              description:
+                "Managed Google Play closed testing coordination for 1 Android app: target 15 consented human testers across a 14-day service window plus 2 buffer days."
+            },
+            {
+              tierKey: "premium",
+              settingKey: "dodo_product_premium",
+              name: "GOOtester Premium — 25 Testers / 21 Days + 3d Buffer",
+              description:
+                "Managed Google Play closed testing coordination for 1 Android app: target 25 consented human testers across a 21-day extended service window plus 3 buffer days."
             }
+          ];
+
+          for (const spec of tierSpecs) {
+            const plan = PRICING_PLANS_V12[spec.tierKey];
+            const found = items.find((p) => {
+              const prodName = String(p?.name || "").toLowerCase();
+              if (!prodName.includes("gootester") || !prodName.includes(spec.tierKey)) {
+                return false;
+              }
+              const rawPrice = p?.price?.price ?? p?.price_detail?.price ?? null;
+              const rawCurrency = String(p?.price?.currency ?? p?.price_detail?.currency ?? "USD")
+                .trim()
+                .toUpperCase();
+              return (
+                Boolean(p?.product_id) &&
+                rawCurrency === "USD" &&
+                rawPrice !== null &&
+                Number(rawPrice) === plan.amount_cents
+              );
+            });
+
+            if (found?.product_id) {
+              syncedIds[spec.settingKey] = String(found.product_id).trim();
+              continue;
+            }
+
+            const createResp = await fetchFn(`${apiBase}/products`, {
+              method: "POST",
+              headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+              body: JSON.stringify({
+                name: spec.name,
+                description: spec.description,
+                tax_category: "saas",
+                price: {
+                  type: "one_time_price",
+                  currency: "USD",
+                  price: plan.amount_cents,
+                  discount: 0,
+                  purchasing_power_parity: false,
+                  tax_inclusive: false
+                }
+              })
+            });
+            if (!createResp.ok) {
+              return errorEnvelope(
+                request,
+                502,
+                "DODO_PRODUCT_CREATE_FAILED",
+                `Dodo Payments failed creating '${spec.tierKey}' product ($${plan.price_usd}) with HTTP ${createResp.status} in ${dodoEnv} environment.`,
+                requestId,
+                corsHeaders
+              );
+            }
+            const createdJson = await createResp.json().catch(() => ({}));
+            const newProdId = typeof createdJson?.product_id === "string" ? createdJson.product_id.trim() : "";
+            if (!newProdId) {
+              return errorEnvelope(
+                request,
+                502,
+                "DODO_PRODUCT_CREATE_INVALID_RESPONSE",
+                `Dodo Payments did not return a product_id when creating '${spec.tierKey}' product.`,
+                requestId,
+                corsHeaders
+              );
+            }
+            syncedIds[spec.settingKey] = newProdId;
+            createdProducts.push({
+              tier: spec.tierKey,
+              product_id: newProdId,
+              name: spec.name,
+              amount_cents: plan.amount_cents,
+              currency: "USD"
+            });
           }
 
           const stmts = Object.entries(syncedIds)
@@ -2576,17 +2797,66 @@ export default {
             targetId: "dodopayments",
             ipAddress: clientIp,
             requestId,
-            metadata: { environment: dodoEnv, products_found: items.length },
+            metadata: {
+              environment: dodoEnv,
+              products_found: items.length,
+              created_count: createdProducts.length,
+              created_tiers: createdProducts.map((c) => c.tier)
+            },
             outcome: "success"
           });
 
           return jsonEnvelope(
             request,
-            { environment: dodoEnv, products_found: items.length, synced_products: syncedIds },
+            {
+              environment: dodoEnv,
+              products_found: items.length,
+              created_products: createdProducts,
+              synced_products: syncedIds
+            },
             200,
             requestId,
             corsHeaders
           );
+        }
+
+        // Admin 100% Promo Code Management (/api/admin/promos & /api/admin/promos/:id/action)
+        if (url.pathname === "/api/admin/promos") {
+          if (method === "GET") {
+            const res = await listAdminPromos(env);
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192, { allowEmpty: true });
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const stepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+            if (!stepUp.ok) {
+              return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+            }
+            const res = await createAdminPromo(env, user, parsedBody.data || {}, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        const adminPromoActionMatch = /^\/api\/admin\/promos\/([A-Za-z0-9_-]{3,80})\/action$/.exec(url.pathname);
+        if (adminPromoActionMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const stepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+          if (!stepUp.ok) {
+            return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+          }
+          const res = await handleAdminPromoAction(env, user, decodeURIComponent(adminPromoActionMatch[1]), parsedBody.data, {
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
         // V12-B Admin Operations Endpoints

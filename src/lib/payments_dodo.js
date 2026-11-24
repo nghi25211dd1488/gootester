@@ -32,9 +32,9 @@ export const PRICING_PLANS_V12 = Object.freeze({
   basic: Object.freeze({
     tier: "basic",
     name: "Basic",
-    amount_cents: 1400,
-    price_cents: 1400,
-    price_usd: 14,
+    amount_cents: 600,
+    price_cents: 600,
+    price_usd: 6,
     currency: "USD",
     quantity: 1,
     testers_target: 12,
@@ -47,9 +47,9 @@ export const PRICING_PLANS_V12 = Object.freeze({
   standard: Object.freeze({
     tier: "standard",
     name: "Standard",
-    amount_cents: 2400,
-    price_cents: 2400,
-    price_usd: 24,
+    amount_cents: 1200,
+    price_cents: 1200,
+    price_usd: 12,
     currency: "USD",
     quantity: 1,
     testers_target: 15,
@@ -62,9 +62,9 @@ export const PRICING_PLANS_V12 = Object.freeze({
   premium: Object.freeze({
     tier: "premium",
     name: "Premium",
-    amount_cents: 4900,
-    price_cents: 4900,
-    price_usd: 49,
+    amount_cents: 2000,
+    price_cents: 2000,
+    price_usd: 20,
     currency: "USD",
     quantity: 1,
     testers_target: 25,
@@ -2195,7 +2195,7 @@ export async function getPaymentDiscrepancyReport(env) {
   ] = await Promise.all([
     env.DB.prepare(`
       SELECT
-        (SELECT COUNT(*) FROM payment_orders WHERE status = 'paid' OR lifecycle_state = 'paid') AS paid_orders_count,
+        (SELECT COUNT(*) FROM payment_orders WHERE (status = 'paid' OR lifecycle_state = 'paid') AND COALESCE(provider, 'dodopayments') != 'promo_100') AS paid_orders_count,
         (SELECT COUNT(*) FROM payment_orders WHERE lifecycle_state IN ('refunded', 'partially_refunded')) AS refunded_orders_count,
         (SELECT COUNT(*) FROM payment_orders WHERE lifecycle_state = 'disputed') AS disputed_orders_count,
         (SELECT COUNT(*) FROM payment_fulfillments) AS fulfillments_count,
@@ -2210,7 +2210,8 @@ export async function getPaymentDiscrepancyReport(env) {
         COUNT(*) AS paid_order_count,
         COALESCE(SUM(COALESCE(amount_cents, amount_usd * 100)), 0) AS total_amount_cents
       FROM payment_orders
-      WHERE status = 'paid' OR lifecycle_state = 'paid'
+      WHERE (status = 'paid' OR lifecycle_state = 'paid')
+        AND COALESCE(provider, 'dodopayments') != 'promo_100'
       GROUP BY COALESCE(currency, 'USD'), COALESCE(environment, 'live')
       ORDER BY environment, currency
     `).all(),
@@ -2232,7 +2233,9 @@ export async function getPaymentDiscrepancyReport(env) {
       SELECT po.id, po.campaign_id, po.environment, po.dodo_payment_id, po.amount_cents, po.currency, po.paid_at
       FROM payment_orders po
       LEFT JOIN payment_fulfillments pf ON pf.order_id = po.id
-      WHERE (po.status = 'paid' OR po.lifecycle_state = 'paid') AND pf.id IS NULL
+      WHERE (po.status = 'paid' OR po.lifecycle_state = 'paid')
+        AND COALESCE(po.provider, 'dodopayments') != 'promo_100'
+        AND pf.id IS NULL
       ORDER BY po.created_at DESC
       LIMIT 100
     `).all(),

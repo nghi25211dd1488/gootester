@@ -644,6 +644,117 @@
 
 .gt-card-actions-bar { margin-top: var(--gt-space-4); padding-top: var(--gt-space-3); border-top: 1px solid var(--gt-color-border); }
 
+/* Calm 4-step journey progress bar & disclosures */
+.gt-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gt-progress-segments {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.gt-progress-segment {
+  height: 7px;
+  border-radius: var(--gt-radius-pill);
+  background: var(--gt-color-border);
+}
+
+.gt-progress-segment--done {
+  background: var(--gt-color-success);
+}
+
+.gt-progress-segment--active {
+  background: var(--gt-color-lime);
+  border: 1px solid var(--gt-color-ink);
+}
+
+.gt-next-action-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gt-space-4);
+  padding: var(--gt-space-5);
+  border-radius: var(--gt-radius-lg);
+  background: var(--gt-color-lime-tint);
+  border: 1px solid var(--gt-color-ink);
+}
+
+.gt-disclosure {
+  background: var(--gt-color-surface);
+  border: 1px solid var(--gt-color-border);
+  border-radius: var(--gt-radius-lg);
+  padding: var(--gt-space-4) var(--gt-space-5);
+}
+
+.gt-disclosure__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gt-space-3);
+  min-height: var(--gt-layout-min-control-height);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--gt-color-ink);
+  cursor: pointer;
+}
+
+.gt-disclosure__summary:focus-visible {
+  outline: 3px solid var(--gt-color-focus);
+  outline-offset: 2px;
+  border-radius: var(--gt-radius-sm);
+}
+
+.gt-disclosure__body {
+  margin-top: var(--gt-space-4);
+  padding-top: var(--gt-space-4);
+  border-top: 1px solid var(--gt-color-border);
+}
+
+/* 100% Promo Code Checkout Box */
+.gt-promo-box {
+  background: var(--gt-color-surface-muted);
+  border: 1px solid var(--gt-color-border);
+  border-radius: var(--gt-radius-md);
+  padding: var(--gt-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gt-space-3);
+}
+
+.gt-promo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gt-space-2);
+  align-items: stretch;
+}
+
+.gt-promo-row .gt-input {
+  flex: 1 1 200px;
+}
+
+.gt-promo-breakdown {
+  background: var(--gt-color-success-bg);
+  border: 1px solid var(--gt-color-success);
+  border-radius: var(--gt-radius-md);
+  padding: var(--gt-space-3) var(--gt-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gt-space-2);
+}
+
+.gt-availability-helper {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gt-color-muted);
+}
+
 @media (max-width: 390px) {
   .gt-day-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

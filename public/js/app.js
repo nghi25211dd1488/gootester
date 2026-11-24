@@ -18,9 +18,9 @@ import {
 } from './dom.js';
 
 const TIER_META = {
-  basic: { priceCents: 1400, priceUsd: 14, label: 'Basic · 12 humans · 14 service days (+0 buffer)' },
-  standard: { priceCents: 2400, priceUsd: 24, label: 'Standard · 15 humans · 14 service days (+2 buffer)' },
-  premium: { priceCents: 4900, priceUsd: 49, label: 'Premium · 25 humans · 21 service days (+3 buffer)' }
+  basic: { priceCents: 600, priceUsd: 6, label: 'Basic · 12 humans · 14 service days (+0 buffer)' },
+  standard: { priceCents: 1200, priceUsd: 12, label: 'Standard · 15 humans · 14 service days (+2 buffer)' },
+  premium: { priceCents: 2000, priceUsd: 20, label: 'Premium · 25 humans · 21 service days (+3 buffer)' }
 };
 
 const API_KEYS_PAGE_SIZE = 5;

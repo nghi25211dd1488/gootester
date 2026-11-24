@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../api/client";
 import { AuthProvider } from "../hooks/useAuth";
@@ -97,8 +98,8 @@ const SYNTHETIC_PUBLIC_SUMMARY: PublicSummaryResponse = {
   pricing: {
     basic: {
       name: "Basic",
-      price_usd: 14,
-      amount_cents: 1400,
+      price_usd: 6,
+      amount_cents: 600,
       currency: "USD",
       testers_target: 12,
       duration_days: 14,
@@ -107,8 +108,8 @@ const SYNTHETIC_PUBLIC_SUMMARY: PublicSummaryResponse = {
     },
     standard: {
       name: "Standard",
-      price_usd: 24,
-      amount_cents: 2400,
+      price_usd: 12,
+      amount_cents: 1200,
       currency: "USD",
       testers_target: 15,
       duration_days: 14,
@@ -117,8 +118,8 @@ const SYNTHETIC_PUBLIC_SUMMARY: PublicSummaryResponse = {
     },
     premium: {
       name: "Premium",
-      price_usd: 49,
-      amount_cents: 4900,
+      price_usd: 20,
+      amount_cents: 2000,
       currency: "USD",
       testers_target: 25,
       duration_days: 21,
@@ -506,8 +507,8 @@ describe("Public routes (P01-P06)", () => {
     expect(screen.queryByText(/Guaranteed approval/i)).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText("$14")).toBeInTheDocument();
-      expect(screen.getByText("$24")).toBeInTheDocument();
+      expect(screen.getByText("$6")).toBeInTheDocument();
+      expect(screen.getByText("$12")).toBeInTheDocument();
     });
     expect(screen.getByText(/Capacity unavailable/i)).toBeInTheDocument();
   });
@@ -515,7 +516,7 @@ describe("Public routes (P01-P06)", () => {
   it("P02 Pricing matches server amounts and clarifies Premium days are not a Google requirement", async () => {
     renderWithProviders(<PricingPage />, ["/pricing"]);
     await waitFor(() => {
-      expect(screen.getAllByText("$24").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("$12").length).toBeGreaterThan(0);
     });
     expect(screen.getByText(/not a Google requirement/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Capacity unavailable/i })).toBeDisabled();
@@ -751,7 +752,7 @@ describe("Customer Console routes (C01-C17)", () => {
       ok: true,
       order_id: "ord_new_001",
       checkout_url: "https://evil-phishing.example.test/pay",
-      amount_cents: 2400,
+      amount_cents: 1200,
       currency: "USD",
       status: "pending"
     });
@@ -763,7 +764,7 @@ describe("Customer Console routes (C01-C17)", () => {
       ["/app/campaigns/cmp_demo_001/checkout"]
     );
 
-    const payBtn = await screen.findByRole("button", { name: /Pay \$24 with Dodo Payments/i });
+    const payBtn = await screen.findByRole("button", { name: /Pay \$12 with Dodo Payments/i });
     await user.click(payBtn);
 
     await waitFor(() => {
@@ -1081,5 +1082,158 @@ describe("System routes (X01)", () => {
     renderWithProviders(<GenericErrorPage />, ["/error?mode=maintenance&request_id=req_503_ok"]);
     expect(screen.getByText(/Scheduled maintenance in progress/i)).toBeInTheDocument();
     expect(screen.getByText(/HTTP 503/i)).toBeInTheDocument();
+  });
+});
+
+describe("Wave 5 Open Sales ($6/$12/$20), 100% Promo Checkout & Calm 4-Step Redesign", () => {
+  it("renders enabled $6/$12/$20 CTAs with honest managed_recruitment_open helper copy", async () => {
+    vi.spyOn(apiClient, "getPublicSummary").mockResolvedValue({
+      ...SYNTHETIC_PUBLIC_SUMMARY,
+      policy_versions: {
+        terms: "v12-2026-11-25",
+        privacy: "v12-2026-11-25",
+        refund: "v12-2026-11-25",
+        owner_approved: true
+      },
+      pricing: {
+        basic: {
+          ...SYNTHETIC_PUBLIC_SUMMARY.pricing.basic,
+          price_usd: 6,
+          amount_cents: 600,
+          available: true,
+          purchasable: true,
+          capacity_status: "managed_recruitment_open",
+          fulfillment_mode: "managed_on_demand"
+        },
+        standard: {
+          ...SYNTHETIC_PUBLIC_SUMMARY.pricing.standard,
+          price_usd: 12,
+          amount_cents: 1200,
+          available: true,
+          purchasable: true,
+          capacity_status: "managed_recruitment_open",
+          fulfillment_mode: "managed_on_demand"
+        },
+        premium: {
+          ...SYNTHETIC_PUBLIC_SUMMARY.pricing.premium,
+          price_usd: 20,
+          amount_cents: 2000,
+          available: true,
+          purchasable: true,
+          capacity_status: "managed_recruitment_open",
+          fulfillment_mode: "managed_on_demand"
+        }
+      }
+    });
+
+    renderWithProviders(<PricingPage />, ["/pricing"]);
+    await waitFor(() => {
+      expect(screen.getAllByText("$6").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("$12").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("$20").length).toBeGreaterThan(0);
+    });
+    expect(screen.getByRole("link", { name: /Choose Basic/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Choose Standard/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Choose Premium/i })).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Managed human tester recruitment starts after Play Console setup/i).length
+    ).toBeGreaterThanOrEqual(3);
+  });
+
+  it("applies a 100% promo code on checkout, displays $0.00 breakdown, activates, and routes to /setup", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, "getCustomerCampaignDetail").mockResolvedValue(
+      makeCampaignDetail({
+        campaign: {
+          ...makeCampaignDetail().campaign,
+          payment_state: "unpaid",
+          service_state: "awaiting_payment"
+        }
+      })
+    );
+    const previewSpy = vi.spyOn(apiClient, "previewPromo").mockResolvedValue({
+      ok: true,
+      valid: true,
+      promo_code_id: "prm_test_01",
+      code_hint: "LAUN****99",
+      discount_pct: 100,
+      plan_tier: "standard",
+      original_amount_cents: 1200,
+      discount_cents: 1200,
+      final_amount_cents: 0,
+      currency: "USD",
+      grants_instant_activation: true,
+      remaining_redemptions: 1,
+      expires_at: null
+    });
+    const redeemSpy = vi.spyOn(apiClient, "redeemPromo").mockResolvedValue({
+      ok: true,
+      idempotent_replay: false,
+      redemption_id: "prmr_test_01",
+      promo_code_id: "prm_test_01",
+      code_hint: "LAUN****99",
+      order_id: "ord_promo_01",
+      campaign_id: "cmp_demo_001",
+      plan_tier: "standard",
+      original_amount_cents: 1200,
+      discount_pct: 100,
+      discount_cents: 1200,
+      final_amount_cents: 0,
+      currency: "USD",
+      entitlement_source: "admin_waiver",
+      campaign_status: "awaiting_setup",
+      next_url: "/app/campaigns/cmp_demo_001/setup"
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/app/campaigns/:id/checkout" element={<CustomerCheckoutPage />} />
+        <Route path="/app/campaigns/:id/setup" element={<div>SetupPageReached</div>} />
+      </Routes>,
+      ["/app/campaigns/cmp_demo_001/checkout"]
+    );
+
+    const promoInput = await screen.findByPlaceholderText(/Enter promo code/i);
+    await user.type(promoInput, "LAUNCH-2026-99");
+    await user.click(screen.getByRole("button", { name: /^Apply$/i }));
+
+    await waitFor(() => {
+      expect(previewSpy).toHaveBeenCalledWith({
+        campaign_id: "cmp_demo_001",
+        plan_tier: "standard",
+        promo_code: "LAUNCH-2026-99"
+      });
+      expect(screen.getByText(/\$0\.00 USD/i)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Activate Now \(\$0\.00\)/i }));
+
+    await waitFor(() => {
+      expect(redeemSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          campaign_id: "cmp_demo_001",
+          plan_tier: "standard",
+          promo_code: "LAUNCH-2026-99"
+        }),
+        expect.any(String)
+      );
+      expect(screen.getByText("SetupPageReached")).toBeInTheDocument();
+    });
+  });
+
+  it("renders calm 4-step journey without raw snake_case badges and passes axe-core WCAG 2.2 AA", async () => {
+    const { container } = renderWithProviders(<CustomerMyAppsPage />, ["/app"]);
+    await waitFor(() => {
+      expect(screen.getByText("com.indiedev.habitspark")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("navigation", { name: /4-step Google Play closed testing journey/i })).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: /journey progress/i })).toBeInTheDocument();
+    expect(screen.queryByText(/\bactive_testing\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\bpaid_verified\b/)).not.toBeInTheDocument();
+
+    const results = await axe.run(container, {
+      rules: { "color-contrast": { enabled: false } }
+    });
+    expect(results.violations).toEqual([]);
   });
 });

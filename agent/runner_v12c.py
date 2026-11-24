@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -257,6 +258,89 @@ def detect_security_challenge(
         if node_pkg in SECURITY_CHALLENGE_PACKAGES and ("sign in" in combined or "account" in combined):
             return f"security_challenge_blocked:node_package:{node_pkg}"
     return None
+
+
+QA_IDENTITY_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}$")
+ACTIVITY_COMPONENT_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)/([a-zA-Z0-9._$]+)$")
+
+
+def _resolve_launcher_component(
+    serial: str,
+    package_name: str,
+    *,
+    runner_fn: Optional[RunnerFn] = None,
+) -> str:
+    """Resolve launcher `<package>/<activity>` via read-only `cmd package resolve-activity --brief`."""
+    rc_res, out_res, _ = safe_adb_exec(
+        serial,
+        "shell",
+        "cmd",
+        "package",
+        "resolve-activity",
+        "--brief",
+        package_name,
+        timeout=8,
+        runner_fn=runner_fn,
+    )
+    if rc_res == 0 and out_res:
+        for raw_line in reversed(out_res.splitlines()):
+            line = raw_line.strip()
+            if not line:
+                continue
+            m = ACTIVITY_COMPONENT_RE.match(line)
+            if m and m.group(1) == package_name:
+                return f"{m.group(1)}/{m.group(2)}"
+    return f"{package_name}/.MainActivity"
+
+
+def default_qa_intent_identity_switcher(
+    serial: str,
+    package_name: str,
+    identity: ApprovedIdentity,
+    *,
+    runner_fn: Optional[RunnerFn] = None,
+) -> tuple[bool, str]:
+    """
+    Authorized non-destructive QA fixture switcher for developer-owned apps.
+    Passes opaque QA fixture ID via `am start -W -f 0x24000000 -n <component> --es gootester_qa_identity <id>`.
+    NEVER runs `pm clear`, NEVER mutates Google accounts, and NEVER passes emails or credentials.
+    """
+    if not is_valid_android_package(package_name):
+        return False, "invalid_package_name"
+
+    opaque_id = getattr(identity, "id", None)
+    if (
+        not isinstance(opaque_id, str)
+        or "@" in opaque_id
+        or not QA_IDENTITY_ID_RE.match(opaque_id)
+    ):
+        return False, "invalid_qa_identity_id"
+
+    component = _resolve_launcher_component(serial, package_name, runner_fn=runner_fn)
+    rc_start, out_start, err_start = safe_adb_exec(
+        serial,
+        "shell",
+        "am",
+        "start",
+        "-W",
+        "-f",
+        "0x24000000",
+        "-n",
+        component,
+        "--es",
+        "gootester_qa_identity",
+        opaque_id,
+        timeout=12,
+        runner_fn=runner_fn,
+    )
+    combined = f"{out_start} {err_start}".strip()
+    combined_lower = combined.lower()
+    if rc_start == 124:
+        return False, "qa_intent_switch_timeout"
+    if rc_start != 0 or "error:" in combined_lower or "securityexception" in combined_lower:
+        safe_err = redact_log_text(combined, serials=[serial])[:140]
+        return False, f"qa_intent_switch_failed:rc={rc_start}:{safe_err}" if safe_err else f"qa_intent_switch_failed:rc={rc_start}"
+    return True, "qa_intent_switched"
 
 
 def default_session_verifier(
@@ -1252,8 +1336,12 @@ def run_v12c_qa_job(
             rec.transition("awaiting_identity", timestamp=_iso(now_fn()))
 
             # Optional supported developer-provided identity switch hook (never bypasses security prompts!)
+            skip_monkey_launch = False
             if identity_switch_fn is not None:
-                sw_ok, sw_reason = identity_switch_fn(serial, package_name, ident)
+                if identity_switch_fn is default_qa_intent_identity_switcher:
+                    sw_ok, sw_reason = identity_switch_fn(serial, package_name, ident, runner_fn=runner_fn)
+                else:
+                    sw_ok, sw_reason = identity_switch_fn(serial, package_name, ident)
                 if cancel_check_fn and cancel_check_fn():
                     rec.transition("cancelled", reason_code="JOB_CANCELLED", timestamp=_iso(now_fn()))
                     safe_adb_exec(serial, "shell", "input", "keyevent", "3", timeout=5, runner_fn=runner_fn)
@@ -1273,37 +1361,41 @@ def run_v12c_qa_job(
                         checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
                     )
                     continue
+                fg_after_switch, _ = get_foreground_package(serial, runner_fn=runner_fn)
+                if fg_after_switch == package_name:
+                    skip_monkey_launch = True
 
-            # Launch target app safely
-            rc_launch, _, launch_err = safe_adb_exec(
-                serial,
-                "shell",
-                "monkey",
-                "-p",
-                package_name,
-                "-c",
-                "android.intent.category.LAUNCHER",
-                "1",
-                timeout=10,
-                runner_fn=runner_fn,
-            )
-            if rc_launch == 124:
-                rec.transition("failed", reason_code="ADB_TIMEOUT", error_message="App launch timed out", timestamp=_iso(now_fn()))
-                _persist_checkpoint(
-                    checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
+            # Launch target app safely (skip redundant monkey launch when identity switcher already foregrounded the app)
+            if not skip_monkey_launch:
+                rc_launch, _, launch_err = safe_adb_exec(
+                    serial,
+                    "shell",
+                    "monkey",
+                    "-p",
+                    package_name,
+                    "-c",
+                    "android.intent.category.LAUNCHER",
+                    "1",
+                    timeout=10,
+                    runner_fn=runner_fn,
                 )
-                continue
-            if rc_launch != 0:
-                rec.transition(
-                    "failed",
-                    reason_code="APP_LAUNCH_FAILED",
-                    error_message=redact_log_text(launch_err, extra_secrets=extra_secrets, serials=[serial])[:160],
-                    timestamp=_iso(now_fn()),
-                )
-                _persist_checkpoint(
-                    checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
-                )
-                continue
+                if rc_launch == 124:
+                    rec.transition("failed", reason_code="ADB_TIMEOUT", error_message="App launch timed out", timestamp=_iso(now_fn()))
+                    _persist_checkpoint(
+                        checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
+                    )
+                    continue
+                if rc_launch != 0:
+                    rec.transition(
+                        "failed",
+                        reason_code="APP_LAUNCH_FAILED",
+                        error_message=redact_log_text(launch_err, extra_secrets=extra_secrets, serials=[serial])[:160],
+                        timestamp=_iso(now_fn()),
+                    )
+                    _persist_checkpoint(
+                        checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
+                    )
+                    continue
 
             _sleep(0.3)
 

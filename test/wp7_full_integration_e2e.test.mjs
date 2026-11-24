@@ -408,7 +408,7 @@ test("E2E-3 (P01-P10, E01-E10, Q01-Q09, S02, B04-B05): Complete Dodo Checkout/Ra
           JSON.stringify({
             payment_id: dodoPaymentId,
             status: "succeeded",
-            total_amount: 2400,
+            total_amount: 1200,
             currency: "USD",
             product_cart: [{ product_id: "pdt_test_standard_v12", quantity: 1 }],
             metadata: lastCreatedOrderMeta
@@ -515,7 +515,7 @@ test("E2E-3 (P01-P10, E01-E10, Q01-Q09, S02, B04-B05): Complete Dodo Checkout/Ra
       data: {
         payment_id: dodoPaymentId,
         status: "succeeded",
-        total_amount: 2400,
+        total_amount: 1200,
         currency: "USD",
         product_cart: [{ product_id: "pdt_test_standard_v12", quantity: 1 }],
         metadata: lastCreatedOrderMeta
@@ -753,7 +753,7 @@ test("E2E-3 (P01-P10, E01-E10, Q01-Q09, S02, B04-B05): Complete Dodo Checkout/Ra
       type: "refund.succeeded",
       data: {
         payment_id: dodoPaymentId,
-        amount: 2400,
+        amount: 1200,
         is_partial: false,
         metadata: { order_id: orderId }
       }

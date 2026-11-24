@@ -15,6 +15,7 @@ import {
 import { apiClient } from "../../api/client";
 import { formatMoneyMinor, formatTimestampUtc, safeLocalNextPath } from "../../design/tokens";
 import { useAuth } from "../../hooks/useAuth";
+import { getHumanStatus } from "../../lib/statusLabels";
 import {
   OpsDonutChart,
   OpsErrorState,
@@ -228,60 +229,93 @@ export const AdminDashboardPage: React.FC = () => {
           />
         </div>
 
-        {/* Truthful Real-Time Queues */}
-        <Card title="Operational Queues" subtitle="Direct drill-down into actionable fulfillment and health queues">
-          <div className="ops-queue-grid">
-            <Link to="/admin/campaigns?stage=setup_incomplete" className="ops-queue-link">
-              <div className="ops-queue-meta">
-                <span className="ops-queue-label">Awaiting Setup Review</span>
-                <span className="ops-queue-value">{overview.metrics.pending_setup_reviews_count ?? 0}</span>
+        {/* Calm 4-Step Daily Operations Queue */}
+        <Card
+          title="Daily Operations Queue"
+          subtitle="Clear, prioritized 4-step operator workflow — start at Step 1 and work across"
+        >
+          <div className="ops-daily-queue">
+            <Link
+              to="/admin/campaigns?stage=setup_incomplete"
+              className={`ops-daily-card ${(overview.metrics.pending_setup_reviews_count ?? 0) > 0 ? "ops-daily-card--attention" : ""}`}
+            >
+              <div className="gt-stack-xs">
+                <span className="ops-daily-step">Step 1 · Onboarding</span>
+                <strong>Awaiting Setup Review</strong>
+                <span className="ops-daily-num">{overview.metrics.pending_setup_reviews_count ?? 0}</span>
+                <span className="gt-small gt-muted">Verify Play Console group &amp; opt-in links</span>
               </div>
-              <ArrowRight size={18} aria-hidden="true" />
+              <span className="ops-inline-link">
+                Review setups <ArrowRight size={15} aria-hidden="true" />
+              </span>
             </Link>
 
-            <Link to="/admin/devices" className="ops-queue-link">
-              <div className="ops-queue-meta">
-                <span className="ops-queue-label">Approved Hardware Devices</span>
-                <span className="ops-queue-value">
-                  {overview.metrics.approved_devices_count} / {overview.registered_devices.length}
-                </span>
-              </div>
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
-
-            <Link to="/admin/jobs?status=dead_letter" className="ops-queue-link">
-              <div className="ops-queue-meta">
-                <span className="ops-queue-label">Dead-Letter QA Jobs</span>
-                <span className="ops-queue-value">{overview.metrics.dead_letter_jobs_count}</span>
-              </div>
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
-
-            <Link to="/admin/payments" className="ops-queue-link">
-              <div className="ops-queue-meta">
-                <span className="ops-queue-label">Payment Discrepancies</span>
-                <span className="ops-queue-value">
+            <Link
+              to="/admin/payments"
+              className={`ops-daily-card ${
+                overview.discrepancy_report.review_required_count +
+                  overview.discrepancy_report.unmatched_events_count >
+                0
+                  ? "ops-daily-card--attention"
+                  : ""
+              }`}
+            >
+              <div className="gt-stack-xs">
+                <span className="ops-daily-step">Step 2 · Billing &amp; Promos</span>
+                <strong>Payment Discrepancies</strong>
+                <span className="ops-daily-num">
                   {overview.discrepancy_report.review_required_count +
                     overview.discrepancy_report.unmatched_events_count}
                 </span>
+                <span className="gt-small gt-muted">Reconcile orders &amp; issue 100% promo codes</span>
               </div>
-              <ArrowRight size={18} aria-hidden="true" />
+              <span className="ops-inline-link">
+                Open billing <ArrowRight size={15} aria-hidden="true" />
+              </span>
             </Link>
 
-            <Link to="/admin/support" className="ops-queue-link">
-              <div className="ops-queue-meta">
-                <span className="ops-queue-label">Open Support Tickets</span>
-                <span className="ops-queue-value">{overview.metrics.open_support_tickets_count ?? 0}</span>
+            <Link
+              to="/admin/support"
+              className={`ops-daily-card ${
+                (overview.metrics.open_support_tickets_count ?? 0) +
+                  (overview.metrics.pending_retest_refunds_count ?? 0) >
+                0
+                  ? "ops-daily-card--attention"
+                  : ""
+              }`}
+            >
+              <div className="gt-stack-xs">
+                <span className="ops-daily-step">Step 3 · Developer Care</span>
+                <strong>Open Support &amp; Retests</strong>
+                <span className="ops-daily-num">
+                  {(overview.metrics.open_support_tickets_count ?? 0) +
+                    (overview.metrics.pending_retest_refunds_count ?? 0)}
+                </span>
+                <span className="gt-small gt-muted">
+                  {overview.metrics.open_support_tickets_count ?? 0} tickets ·{" "}
+                  {overview.metrics.pending_retest_refunds_count ?? 0} retest/refund requests
+                </span>
               </div>
-              <ArrowRight size={18} aria-hidden="true" />
+              <span className="ops-inline-link">
+                Open queue <ArrowRight size={15} aria-hidden="true" />
+              </span>
             </Link>
 
-            <Link to="/admin/retests-refunds" className="ops-queue-link">
-              <div className="ops-queue-meta">
-                <span className="ops-queue-label">Pending Retests / Refunds</span>
-                <span className="ops-queue-value">{overview.metrics.pending_retest_refunds_count ?? 0}</span>
+            <Link
+              to="/admin/jobs?status=dead_letter"
+              className={`ops-daily-card ${overview.metrics.dead_letter_jobs_count > 0 ? "ops-daily-card--attention" : ""}`}
+            >
+              <div className="gt-stack-xs">
+                <span className="ops-daily-step">Step 4 · Hardware Lab</span>
+                <strong>Dead-Letter QA Jobs</strong>
+                <span className="ops-daily-num">{overview.metrics.dead_letter_jobs_count}</span>
+                <span className="gt-small gt-muted">
+                  Approved devices: {overview.metrics.approved_devices_count} / {overview.registered_devices.length}
+                </span>
               </div>
-              <ArrowRight size={18} aria-hidden="true" />
+              <span className="ops-inline-link">
+                Inspect QA jobs <ArrowRight size={15} aria-hidden="true" />
+              </span>
             </Link>
           </div>
         </Card>
@@ -408,7 +442,8 @@ export const AdminDashboardPage: React.FC = () => {
                   header: "Payment",
                   render: (row) => {
                     const st = String(row["payment_status"] || "unknown");
-                    return <StatusChip status={st} label={formatStatusLabel(st)} tone={getOpsStatusTone(st)} />;
+                    const meta = getHumanStatus(st);
+                    return <StatusChip status={st} label={meta.label} tone={getOpsStatusTone(st)} />;
                   }
                 },
                 {
@@ -416,7 +451,8 @@ export const AdminDashboardPage: React.FC = () => {
                   header: "Stage",
                   render: (row) => {
                     const st = String(row["status"] || "unknown");
-                    return <StatusChip status={st} label={formatStatusLabel(st)} tone={getOpsStatusTone(st)} />;
+                    const meta = getHumanStatus(st);
+                    return <StatusChip status={st} label={meta.label} tone={getOpsStatusTone(st)} />;
                   }
                 }
               ]}

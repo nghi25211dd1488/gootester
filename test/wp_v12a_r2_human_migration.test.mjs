@@ -373,9 +373,9 @@ test('Rev2-T02: Capacity gate blocks sales when roster < target, enforces 1-huma
     assert.equal(emptyAvail.plans.standard.block_reason, 'INSUFFICIENT_VERIFIED_TESTER_CAPACITY');
     assert.equal(emptyAvail.plans.premium.purchasable, false);
     assert.equal(emptyAvail.plans.premium.block_reason, 'INSUFFICIENT_VERIFIED_TESTER_CAPACITY');
-    assert.equal(emptyAvail.plans.basic.price_usd, 14);
-    assert.equal(emptyAvail.plans.standard.price_usd, 24);
-    assert.equal(emptyAvail.plans.premium.price_usd, 49);
+    assert.equal(emptyAvail.plans.basic.price_usd, 6);
+    assert.equal(emptyAvail.plans.standard.price_usd, 12);
+    assert.equal(emptyAvail.plans.premium.price_usd, 20);
 
     const blockedHold = await reserveCapacityForOrder(env, {
       order_id: 'ord_a',
@@ -1004,7 +1004,7 @@ test('Rev2-T06: Feedback & report versioning, independent Google rejection -> su
       order_id: 'ord_sup',
       campaign_id: 'camp_sup',
       case_type: 'refund',
-      requested_amount_minor: 700,
+      requested_amount_minor: 300,
       reason: 'Partial refund request under approved policy',
       idempotency_key: 'idem_refund_1',
     });
@@ -1014,7 +1014,7 @@ test('Rev2-T06: Feedback & report versioning, independent Google rejection -> su
       order_id: 'ord_sup',
       campaign_id: 'camp_sup',
       case_type: 'refund',
-      requested_amount_minor: 700,
+      requested_amount_minor: 300,
       reason: 'Partial refund request under approved policy',
       idempotency_key: 'idem_refund_1',
     });
@@ -1026,7 +1026,7 @@ test('Rev2-T06: Feedback & report versioning, independent Google rejection -> su
       order_id: 'ord_sup',
       campaign_id: 'camp_sup',
       case_type: 'refund',
-      requested_amount_minor: 1400,
+      requested_amount_minor: 600,
       reason: 'Changed amount',
       idempotency_key: 'idem_refund_1',
     });
@@ -1048,7 +1048,7 @@ test('Rev2-T06: Feedback & report versioning, independent Google rejection -> su
       env,
       ADMIN_NO_STEPUP,
       refReq1.case.id,
-      { action: 'approve', approved_amount_minor: 700 },
+      { action: 'approve', approved_amount_minor: 300 },
       { requireStepUp: true }
     );
     assert.equal(noStepUp.ok, false);
@@ -1056,7 +1056,7 @@ test('Rev2-T06: Feedback & report versioning, independent Google rejection -> su
     assert.equal(noStepUp.code, 'ADMIN_STEP_UP_REQUIRED');
 
     // Legal refund progression: approve -> execute (refund_pending) -> confirm_partial (partially_refunded)
-    assert.equal((await reviewRetestOrRefund(env, ADMIN_ACTOR, refReq1.case.id, { action: 'approve', approved_amount_minor: 700 }, { requireStepUp: true })).case.status, 'approved');
+    assert.equal((await reviewRetestOrRefund(env, ADMIN_ACTOR, refReq1.case.id, { action: 'approve', approved_amount_minor: 300 }, { requireStepUp: true })).case.status, 'approved');
     const execRes = await reviewRetestOrRefund(env, ADMIN_ACTOR, refReq1.case.id, { action: 'execute' }, { requireStepUp: true });
     assert.equal(execRes.case.status, 'refund_pending'); // PAY-24: pending until provider confirms!
     const confRes = await reviewRetestOrRefund(env, ADMIN_ACTOR, refReq1.case.id, {
@@ -1492,6 +1492,74 @@ test('Rev2-T12: campaigns.testers_assigned stays synced to active tester_assignm
 
     const dto = await computeHumanSummaryDTO(env, 'camp_sync', { nowMs: t0 + 7000 });
     assert.equal(dto.assigned_count, 2);
+  } finally {
+    d1.close();
+  }
+});
+
+// ============================================================================
+// TEST 13: Wave 5 Truthful managed_on_demand Open-Sales Mode (ZERO Fake Testers)
+// ============================================================================
+test('Wave5-T13: managed_on_demand opens $6/$12/$20 sales with 0 fake testers, holds/commits honestly & honors OPS-02 kill-switch', async () => {
+  const d1 = createMigratedD1();
+  const env = { DB: d1, APP_ENV: 'production' };
+  try {
+    await seedBaseUsersAndCampaign(d1, { campaignId: 'camp_mod_1', orderId: 'ord_mod_1', planTier: 'standard', paid: false });
+
+    // Default (strict_pre_enrolled) blocks when testers = 0
+    const strictAvail = await getPlanAvailability(env);
+    assert.equal(strictAvail.sales_recruitment_mode, 'strict_pre_enrolled');
+    assert.equal(strictAvail.roster_summary.available_humans, 0);
+    assert.equal(strictAvail.plans.standard.purchasable, false);
+
+    // Enable truthful managed_on_demand mode — ZERO fake testers rows inserted!
+    await d1.prepare("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('sales_recruitment_mode', 'managed_on_demand')").run();
+    const modAvail = await getPlanAvailability(env);
+    assert.equal(modAvail.sales_recruitment_mode, 'managed_on_demand');
+    assert.equal(modAvail.roster_summary.available_humans, 0, 'Must report truthful 0 real DB testers');
+    assert.equal(modAvail.plans.basic.amount_minor, 600);
+    assert.equal(modAvail.plans.standard.amount_minor, 1200);
+    assert.equal(modAvail.plans.premium.amount_minor, 2000);
+    for (const tier of ['basic', 'standard', 'premium']) {
+      assert.equal(modAvail.plans[tier].purchasable, true);
+      assert.equal(modAvail.plans[tier].fulfillment_mode, 'managed_on_demand');
+      assert.equal(modAvail.plans[tier].capacity_status, 'managed_recruitment_open');
+      assert.equal(modAvail.plans[tier].block_reason, null);
+    }
+
+    // Reserve capacity inserts 'held' with MANAGED_ON_DEMAND_RECRUITMENT reason
+    const holdRes = await reserveCapacityForOrder(env, {
+      order_id: 'ord_mod_1',
+      campaign_id: 'camp_mod_1',
+      plan_tier: 'standard',
+    });
+    assert.equal(holdRes.ok, true);
+    assert.equal(holdRes.reservation.status, 'held');
+    assert.equal(holdRes.reservation.reason, 'MANAGED_ON_DEMAND_RECRUITMENT');
+
+    // Commit on payment commits with COMMITTED_MANAGED_RECRUITMENT_QUEUE & advances draft -> recruiting
+    const commitRes = await commitOrBlockCapacityOnPayment(env, {
+      order_id: 'ord_mod_1',
+      campaign_id: 'camp_mod_1',
+      plan_tier: 'standard',
+    });
+    assert.equal(commitRes.ok, true);
+    assert.equal(commitRes.reservation_status, 'committed');
+    assert.equal(commitRes.fulfillment_state, 'fulfilled');
+    assert.equal(commitRes.shortfall_count, 0);
+    assert.equal(commitRes.reservation.reason, 'COMMITTED_MANAGED_RECRUITMENT_QUEUE');
+
+    const campAfter = await d1.prepare("SELECT delivery_state FROM campaigns WHERE id = 'camp_mod_1'").first();
+    assert.equal(campAfter.delivery_state, 'recruiting');
+    assert.equal(await d1.prepare("SELECT COUNT(*) AS cnt FROM testers").first('cnt'), 0, 'ZERO fake testers rows permitted');
+    assert.equal(await d1.prepare("SELECT COUNT(*) AS cnt FROM service_windows WHERE campaign_id = 'camp_mod_1'").first('cnt'), 0, 'Service window stays pending until setup & real recruitment start');
+
+    // OPS-02 kill-switch STILL blocks sales even when sales_recruitment_mode = managed_on_demand
+    await d1.prepare("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('sales_capacity_enabled', 'false')").run();
+    const pausedAvail = await getPlanAvailability(env);
+    assert.equal(pausedAvail.sales_enabled, false);
+    assert.equal(pausedAvail.plans.basic.purchasable, false);
+    assert.equal(pausedAvail.plans.basic.block_reason, 'SALES_CAPACITY_PAUSED');
   } finally {
     d1.close();
   }

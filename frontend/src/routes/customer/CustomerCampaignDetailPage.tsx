@@ -20,7 +20,9 @@ import {
   safeLocalNextPath
 } from "../../design/tokens";
 import { CampaignSubNav } from "../../features/customer/CampaignSubNav";
+import { JourneyStepper } from "../../features/customer/JourneyStepper";
 import { isPaymentVerified, useCampaignDetail } from "../../features/customer/hooks";
+import { getCampaignJourneyState, getHumanStatus } from "../../lib/statusLabels";
 import "../../features/customer/customer.css";
 
 export const CustomerCampaignDetailPage: React.FC = () => {
@@ -73,8 +75,31 @@ export const CustomerCampaignDetailPage: React.FC = () => {
           }
         />
       ) : (
+        (() => {
+          const journey = getCampaignJourneyState(campaign);
+          const ctaHref = safeLocalNextPath(campaign.next_action?.href, journey.primaryCtaHref);
+          const ctaLabel = campaign.next_action?.label || journey.primaryCtaLabel;
+          return (
         <div className="gt-stack-lg">
           <CampaignSubNav detail={detail} activeTab="overview" />
+
+          <JourneyStepper
+            currentStep={journey.step}
+            completedUpTo={journey.segmentsCompleted}
+            campaignId={campaign.id}
+          />
+
+          {/* NEXT ACTION REQUIRED CARD */}
+          <section className="gt-next-action-card" aria-label="Next action required">
+            <div className="gt-stack-xs">
+              <strong className="gt-small">Next Action · {journey.stepTitle}</strong>
+              <p className="gt-m-0">{journey.summary}</p>
+            </div>
+            <Link to={ctaHref} className="gt-cta-link gt-cta-primary">
+              <span>{ctaLabel}</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </section>
 
           {/* EVIDENCE GAPS ALERT */}
           {detail.human_testing.gaps.length > 0 ? (
@@ -151,8 +176,8 @@ export const CustomerCampaignDetailPage: React.FC = () => {
                     id: "payment",
                     label: "One-time payment or authorized entitlement",
                     description: detail.entitlement
-                      ? `${detail.entitlement.source_type === "admin_waiver" ? "Admin waiver (non-revenue)" : "Verified Dodo payment"} · ${detail.entitlement.status}`
-                      : `Payment state: ${campaign.payment_state.replace(/_/g, " ")}`,
+                      ? `${detail.entitlement.source_type === "admin_waiver" ? "Activated via Promo / Waiver" : "Verified Dodo payment"} · ${getHumanStatus(detail.entitlement.status).label}`
+                      : `Payment: ${getHumanStatus(campaign.payment_state).label}`,
                     status: isPaymentVerified(campaign.payment_state)
                       ? "complete"
                       : campaign.payment_state === "pending" || campaign.payment_state === "awaiting_payment"
@@ -165,7 +190,7 @@ export const CustomerCampaignDetailPage: React.FC = () => {
                   {
                     id: "setup",
                     label: "Google Play Closed testing setup",
-                    description: `Setup state: ${campaign.setup_state.replace(/_/g, " ")} · Ops review: ${detail.setup.admin_review_state.replace(/_/g, " ")}`,
+                    description: `${getHumanStatus(campaign.setup_state).label} · Ops review: ${getHumanStatus(detail.setup.admin_review_state).label}`,
                     status:
                       campaign.setup_state === "ready_for_recruitment"
                         ? "complete"
@@ -179,7 +204,7 @@ export const CustomerCampaignDetailPage: React.FC = () => {
                   {
                     id: "human",
                     label: "Human closed testing & evidence",
-                    description: `Human testing state: ${campaign.human_testing_state.replace(/_/g, " ")}`,
+                    description: getHumanStatus(campaign.human_testing_state).label,
                     status:
                       campaign.human_testing_state === "completed" ||
                       campaign.human_testing_state === "service_window_ended"
@@ -198,8 +223,8 @@ export const CustomerCampaignDetailPage: React.FC = () => {
                     id: "production",
                     label: "Production Access preparation & Google outcome",
                     description: detail.latest_google_decision
-                      ? `${detail.latest_google_decision.decision_state.replace(/_/g, " ")} (${detail.latest_google_decision.source.replace(/_/g, " ")})`
-                      : "Google decision: not reported",
+                      ? `${getHumanStatus(detail.latest_google_decision.decision_state).label} (${getHumanStatus(detail.latest_google_decision.source).label})`
+                      : "Google decision: Not reported yet",
                     status:
                       detail.latest_google_decision?.decision_state === "reported_approved" ||
                       detail.latest_google_decision?.decision_state === "verified_outcome"
@@ -215,23 +240,27 @@ export const CustomerCampaignDetailPage: React.FC = () => {
               />
             </Card>
 
-            {/* SEPARATE AUTOMATED HARDWARE QA PANEL */}
-            <Card
-              title="Automated Device QA (Supplemental)"
-              subtitle="Optional technical crash/stability diagnostics — NEVER counted as human closed testers."
-              actions={
-                <Link
-                  to={`/app/campaigns/${encodeURIComponent(campaign.id)}/activity`}
-                  className="gt-small"
-                >
-                  View QA runs
-                </Link>
-              }
-            >
-              <div className="gt-stack-md">
+            {/* SEPARATE AUTOMATED HARDWARE QA PANEL (Collapsible Technical Diagnostics) */}
+            <details className="gt-disclosure" open>
+              <summary className="gt-disclosure__summary">
+                <span>Automated Device QA (Supplemental)</span>
+                <StatusChip status={detail.qa_summary.last_run_state} />
+              </summary>
+              <div className="gt-disclosure__body gt-stack-md">
+                <div className="gt-row-between">
+                  <p className="gt-small gt-muted gt-m-0">
+                    Optional technical crash/stability diagnostics — NEVER counted as human closed testers.
+                  </p>
+                  <Link
+                    to={`/app/campaigns/${encodeURIComponent(campaign.id)}/activity`}
+                    className="gt-small"
+                  >
+                    View QA runs
+                  </Link>
+                </div>
+
                 <div className="gt-row">
                   <Cpu size={16} aria-hidden="true" />
-                  <StatusChip status={detail.qa_summary.last_run_state} />
                   <span className="gt-small gt-muted">
                     Runs: {detail.qa_summary.run_count ?? "Not measured"} ({detail.qa_summary.passed_count} passed ·{" "}
                     {detail.qa_summary.failed_count} failed · {detail.qa_summary.inconclusive_count} inconclusive)
@@ -296,51 +325,57 @@ export const CustomerCampaignDetailPage: React.FC = () => {
                   {detail.qa_summary.source} · Updated {formatTimestampUtc(detail.qa_summary.as_of)}
                 </p>
               </div>
-            </Card>
+            </details>
           </div>
 
-          {/* IMMUTABLE RELEASE VERSIONS */}
-          <Card
-            title="Immutable release versions"
-            subtitle="Historical QA runs and tester feedback stay bound to the exact release version observed."
-            actions={
-              <Link to="/app/integrations" className="gt-small">
-                Optional CI release API
-              </Link>
-            }
-          >
-            {detail.releases.length === 0 ? (
-              <p className="gt-small gt-muted gt-m-0">
-                No release versions registered yet. Releases are added when you update app metadata or trigger optional CI release registration.
-              </p>
-            ) : (
-              <div className="gt-table-region" role="region" aria-label="Registered releases" tabIndex={0}>
-                <table className="gt-table">
-                  <caption className="gt-sr-only">Immutable app release versions</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Version Name</th>
-                      <th scope="col">Version Code</th>
-                      <th scope="col">Package ID</th>
-                      <th scope="col">Origin</th>
-                      <th scope="col">Recorded (UTC)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detail.releases.map((rel) => (
-                      <tr key={rel.id}>
-                        <td className="gt-mono">{rel.version_name}</td>
-                        <td className="gt-mono">{rel.version_code}</td>
-                        <td className="gt-mono">{rel.app_package}</td>
-                        <td><ProvenanceBadge provenance={rel.source_origin} /></td>
-                        <td>{formatTimestampUtc(rel.created_at)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          {/* IMMUTABLE RELEASE VERSIONS (Collapsible Technical Details) */}
+          <details className="gt-disclosure">
+            <summary className="gt-disclosure__summary">
+              <span>Immutable release versions ({detail.releases.length})</span>
+              <span className="gt-small gt-muted">Technical version lineage</span>
+            </summary>
+            <div className="gt-disclosure__body gt-stack-md">
+              <div className="gt-row-between">
+                <p className="gt-small gt-muted gt-m-0">
+                  Historical QA runs and tester feedback stay bound to the exact release version observed.
+                </p>
+                <Link to="/app/integrations" className="gt-small">
+                  Optional CI release API
+                </Link>
               </div>
-            )}
-          </Card>
+              {detail.releases.length === 0 ? (
+                <p className="gt-small gt-muted gt-m-0">
+                  No release versions registered yet. Releases are added when you update app metadata or trigger optional CI release registration.
+                </p>
+              ) : (
+                <div className="gt-table-region" role="region" aria-label="Registered releases" tabIndex={0}>
+                  <table className="gt-table">
+                    <caption className="gt-sr-only">Immutable app release versions</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Version Name</th>
+                        <th scope="col">Version Code</th>
+                        <th scope="col">Package ID</th>
+                        <th scope="col">Origin</th>
+                        <th scope="col">Recorded (UTC)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.releases.map((rel) => (
+                        <tr key={rel.id}>
+                          <td className="gt-mono">{rel.version_name}</td>
+                          <td className="gt-mono">{rel.version_code}</td>
+                          <td className="gt-mono">{rel.app_package}</td>
+                          <td><ProvenanceBadge provenance={rel.source_origin} /></td>
+                          <td>{formatTimestampUtc(rel.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </details>
 
           <div className="gt-row">
             <Link to={`/app/campaigns/${encodeURIComponent(campaign.id)}/testers`} className="gt-cta-link gt-cta-secondary">
@@ -355,6 +390,8 @@ export const CustomerCampaignDetailPage: React.FC = () => {
             </Link>
           </div>
         </div>
+          );
+        })()
       )}
     </CustomerShell>
   );

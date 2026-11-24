@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------------------
  * Enforces INV-01, INV-03, INV-04, INV-05, INV-06, INV-11, INV-12 across:
  * - Real consented human tester registry (1 real person = at most 1 count per campaign)
- * - Live verified human capacity calculation & sales gating ($14/12, $24/15, $49/25)
+ * - Live verified human capacity calculation & sales gating ($6/12, $12/15, $20/25)
  * - Atomic capacity reservations with expiry & post-payment shortfall protection (`blocked_shortfall`)
  * - Developer-selected target countries & region compatibility (NO forced "all countries")
  * - Contractual service windows (starts ONLY after setup ready + actual recruitment start)
@@ -25,7 +25,7 @@ import {
   validatePlayOptInUrl,
 } from "./evidence_qa.js";
 
-export const TERMS_VERSION_CURRENT = "v12a-rev2-2026-11-24";
+export const TERMS_VERSION_CURRENT = "v12-2026-11-25";
 export const DEFAULT_CAPACITY_HOLD_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const DEFAULT_MAX_OBSERVATION_GAP_MS = 48 * 60 * 60 * 1000; // 48 hours
 export const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -34,8 +34,8 @@ export const PLAN_TERMS_V12A = Object.freeze({
   basic: Object.freeze({
     tier: "basic",
     name: "Basic",
-    amount_minor: 1400,
-    price_usd: 14,
+    amount_minor: 600,
+    price_usd: 6,
     currency: "USD",
     target_testers: 12,
     service_days: 14,
@@ -45,8 +45,8 @@ export const PLAN_TERMS_V12A = Object.freeze({
   standard: Object.freeze({
     tier: "standard",
     name: "Standard",
-    amount_minor: 2400,
-    price_usd: 24,
+    amount_minor: 1200,
+    price_usd: 12,
     currency: "USD",
     target_testers: 15,
     service_days: 14,
@@ -56,8 +56,8 @@ export const PLAN_TERMS_V12A = Object.freeze({
   premium: Object.freeze({
     tier: "premium",
     name: "Premium",
-    amount_minor: 4900,
-    price_usd: 49,
+    amount_minor: 2000,
+    price_usd: 20,
     currency: "USD",
     target_testers: 25,
     service_days: 21,
@@ -859,6 +859,20 @@ async function isSalesPausedByFlag(env) {
   return false;
 }
 
+export async function getSalesRecruitmentMode(env) {
+  try {
+    const row = await env.DB.prepare(
+      "SELECT value FROM system_settings WHERE key = 'sales_recruitment_mode' LIMIT 1"
+    ).first();
+    if (row && String(row.value).trim().toLowerCase() === "managed_on_demand") {
+      return "managed_on_demand";
+    }
+  } catch {
+    // default fail-closed to strict_pre_enrolled when system_settings unavailable
+  }
+  return "strict_pre_enrolled";
+}
+
 /**
  * Gale-Ryser exact bipartite feasibility check (INV-05 / CAM-09):
  * Given per-tester remaining capacities `remainingSlots[]` (each tester contributes at most 1 slot per campaign)
@@ -929,8 +943,9 @@ export async function getPlanAvailability(env, options = {}) {
   const allowedProvenances = getAllowedTesterProvenances(env);
   const provPlaceholders = allowedProvenances.map(() => "?").join(", ");
 
-  const [salesPaused, testersRes, resRes] = await Promise.all([
+  const [salesPaused, salesRecruitmentMode, testersRes, resRes] = await Promise.all([
     isSalesPausedByFlag(env),
+    getSalesRecruitmentMode(env),
     env.DB.prepare(
       `SELECT t.id, t.regions_json, t.capacity_limit, t.provenance,
               COALESCE((
@@ -1022,6 +1037,11 @@ export async function getPlanAvailability(env, options = {}) {
       purchasable = false;
       capacityStatus = "sales_paused";
       blockReason = "SALES_CAPACITY_PAUSED";
+    } else if (salesRecruitmentMode === "managed_on_demand") {
+      purchasable = true;
+      capacityStatus =
+        availableHumans >= plan.target_testers ? "available" : "managed_recruitment_open";
+      blockReason = null;
     } else if (
       availableHumans < plan.target_testers ||
       !canFulfillCampaignDemands(remainingSlotsList, [...pendingCampaignDemands, plan.target_testers])
@@ -1035,6 +1055,7 @@ export async function getPlanAvailability(env, options = {}) {
       ...plan,
       verified_supply: availableHumans,
       purchasable,
+      fulfillment_mode: salesRecruitmentMode,
       capacity_status: capacityStatus,
       block_reason: blockReason,
     };
@@ -1044,6 +1065,7 @@ export async function getPlanAvailability(env, options = {}) {
     ok: true,
     as_of: ts,
     sales_enabled: !salesPaused,
+    sales_recruitment_mode: salesRecruitmentMode,
     roster_summary: {
       verified_active_testers: eligibleTesters.length,
       distinct_available_humans: distinctAvailableHumans,
@@ -1137,6 +1159,83 @@ export async function reserveCapacityForOrder(env, input = {}, ctx = {}) {
       code: "RESERVATION_NOT_ACTIVE",
       error: `Existing capacity reservation for order is in terminal state '${existing.status}'.`,
       reservation: existing,
+    };
+  }
+
+  const salesRecruitmentMode = await getSalesRecruitmentMode(env);
+  if (salesRecruitmentMode === "managed_on_demand") {
+    const availability = await getPlanAvailability(env, {
+      target_countries: targetCountries,
+      excludeOrderId: orderId,
+      nowMs,
+    });
+    const availableHumans = availability.roster_summary.available_humans;
+    const holdReason =
+      availableHumans >= plan.target_testers ? null : "MANAGED_ON_DEMAND_RECRUITMENT";
+    const resId = randomId("cap_", 10);
+    try {
+      await env.DB.prepare(
+        `INSERT INTO capacity_reservations (
+           id, order_id, campaign_id, plan_tier, reserved_humans, target_regions_json,
+           status, shortfall_count, reason, expires_at, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, 'held', 0, ?, ?, ?, ?)`
+      )
+        .bind(
+          resId,
+          orderId,
+          campaignId,
+          plan.tier,
+          plan.target_testers,
+          JSON.stringify(targetCountries),
+          holdReason,
+          expiresAt,
+          ts,
+          ts
+        )
+        .run();
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (msg.includes("UNIQUE") && msg.includes("order_id")) {
+        const raced = await env.DB.prepare("SELECT * FROM capacity_reservations WHERE order_id = ? LIMIT 1")
+          .bind(orderId)
+          .first();
+        if (raced && raced.plan_tier === plan.tier && (raced.status === "held" || raced.status === "committed")) {
+          return {
+            ok: true,
+            status: 200,
+            idempotent_replay: true,
+            fulfillment_mode: "managed_on_demand",
+            reservation: raced,
+          };
+        }
+      }
+      throw err;
+    }
+
+    const reservation = await env.DB.prepare("SELECT * FROM capacity_reservations WHERE id = ? LIMIT 1")
+      .bind(resId)
+      .first();
+
+    await recordCampaignEvent(env, {
+      campaignId,
+      dimension: "capacity",
+      fromState: "none",
+      toState: "held",
+      actorId: ctx.actorId || null,
+      reason:
+        holdReason === "MANAGED_ON_DEMAND_RECRUITMENT"
+          ? `Held managed on-demand recruitment slot (${plan.target_testers} target humans) for order ${orderId}`
+          : `Reserved ${plan.target_testers} human tester slots for order ${orderId}`,
+      requestId: ctx.requestId || null,
+      nowMs,
+    });
+
+    return {
+      ok: true,
+      status: 201,
+      idempotent_replay: false,
+      fulfillment_mode: "managed_on_demand",
+      reservation,
     };
   }
 
@@ -1357,12 +1456,16 @@ export async function commitOrBlockCapacityOnPayment(env, input = {}, ctx = {}) 
   }
 
   // Re-evaluate LIVE verified capacity excluding this order's own prior hold
-  const availability = await getPlanAvailability(env, {
-    target_countries: targetCountries,
-    excludeOrderId: orderId,
-    nowMs,
-  });
+  const [availability, salesRecruitmentMode] = await Promise.all([
+    getPlanAvailability(env, {
+      target_countries: targetCountries,
+      excludeOrderId: orderId,
+      nowMs,
+    }),
+    getSalesRecruitmentMode(env),
+  ]);
   const availableHumans = availability.roster_summary.available_humans;
+  const isManagedOnDemand = salesRecruitmentMode === "managed_on_demand";
 
   // Check if prior hold expired OR live verified supply dropped below target_testers
   const holdExpired =
@@ -1371,7 +1474,12 @@ export async function commitOrBlockCapacityOnPayment(env, input = {}, ctx = {}) 
       : false;
   const hasSufficientCapacity = availableHumans >= plan.target_testers;
 
-  if (hasSufficientCapacity) {
+  if (hasSufficientCapacity || isManagedOnDemand) {
+    const commitReason = hasSufficientCapacity
+      ? holdExpired
+        ? "COMMITTED_AFTER_HOLD_EXPIRY_WITH_LIVE_SUPPLY"
+        : "COMMITTED_ON_PAYMENT"
+      : "COMMITTED_MANAGED_RECRUITMENT_QUEUE";
     const resId = existing ? existing.id : randomId("cap_", 10);
     const stmts = [];
     if (existing) {
@@ -1387,7 +1495,7 @@ export async function commitOrBlockCapacityOnPayment(env, input = {}, ctx = {}) 
            WHERE id = ?`
         ).bind(
           campaignId,
-          holdExpired ? "COMMITTED_AFTER_HOLD_EXPIRY_WITH_LIVE_SUPPLY" : "COMMITTED_ON_PAYMENT",
+          commitReason,
           ts,
           ts,
           existing.id
@@ -1399,7 +1507,7 @@ export async function commitOrBlockCapacityOnPayment(env, input = {}, ctx = {}) 
           `INSERT INTO capacity_reservations (
              id, order_id, campaign_id, plan_tier, reserved_humans, target_regions_json,
              status, shortfall_count, reason, expires_at, committed_at, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, 'committed', 0, 'COMMITTED_ON_PAYMENT', ?, ?, ?, ?)`
+           ) VALUES (?, ?, ?, ?, ?, ?, 'committed', 0, ?, ?, ?, ?, ?)`
         ).bind(
           resId,
           orderId,
@@ -1407,6 +1515,7 @@ export async function commitOrBlockCapacityOnPayment(env, input = {}, ctx = {}) 
           plan.tier,
           plan.target_testers,
           JSON.stringify(targetCountries),
+          commitReason,
           ts,
           ts,
           ts,
@@ -1424,10 +1533,13 @@ export async function commitOrBlockCapacityOnPayment(env, input = {}, ctx = {}) 
     );
 
     if (campaignId) {
+      const deliveryCaseSql = isManagedOnDemand
+        ? "CASE WHEN delivery_state IN ('draft', 'blocked_capacity') THEN 'recruiting' ELSE delivery_state END"
+        : "CASE WHEN delivery_state = 'blocked_capacity' THEN 'recruiting' ELSE delivery_state END";
       stmts.push(
         env.DB.prepare(
           `UPDATE campaigns
-           SET delivery_state = CASE WHEN delivery_state = 'blocked_capacity' THEN 'recruiting' ELSE delivery_state END,
+           SET delivery_state = ${deliveryCaseSql},
                updated_at = ?
            WHERE id = ?`
         ).bind(ts, campaignId)
@@ -1445,7 +1557,9 @@ export async function commitOrBlockCapacityOnPayment(env, input = {}, ctx = {}) 
       fromState: existing?.status || "none",
       toState: "committed",
       actorId: ctx.actorId || null,
-      reason: "Payment settled and verified human tester capacity committed",
+      reason: hasSufficientCapacity
+        ? "Payment settled and verified human tester capacity committed"
+        : "Payment settled and queued for managed on-demand human tester recruitment",
       requestId: ctx.requestId || null,
       nowMs,
     });
@@ -1456,6 +1570,7 @@ export async function commitOrBlockCapacityOnPayment(env, input = {}, ctx = {}) 
       idempotent_replay: false,
       reservation_status: "committed",
       fulfillment_state: "fulfilled",
+      fulfillment_mode: salesRecruitmentMode,
       paid_order_intact: true,
       shortfall_count: 0,
       available_humans: availableHumans,

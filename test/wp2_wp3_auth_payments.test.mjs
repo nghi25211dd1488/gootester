@@ -65,8 +65,10 @@ import {
   verifyEmailToken,
   writeRedactedAuditLog
 } from "../src/lib/auth_security.js";
+import worker from "../src/worker.js";
 import {
   PRICING_PLANS_V12,
+  TERMS_VERSION_V12,
   createDodoCheckoutOrder,
   getPaymentDiscrepancyReport,
   grantAdminWaiver,
@@ -1612,7 +1614,7 @@ test("P01 & P02: Signed payment.succeeded fulfills exactly once; checkout.comple
   );
   assert.equal(createRes.ok, true);
   assert.ok(capturedIdemKey.startsWith("checkout_"));
-  assert.equal(createRes.amount_cents, 2400);
+  assert.equal(createRes.amount_cents, 1200);
   assert.equal(createRes.lifecycle_state, "awaiting_payment");
 
   // P02: Bad signature, stale timestamp, malformed payload -> reject with ZERO DB mutation
@@ -1621,7 +1623,7 @@ test("P01 & P02: Signed payment.succeeded fulfills exactly once; checkout.comple
     data: {
       payment_id: "pay_test_p01",
       status: "succeeded",
-      total_amount: 2400,
+      total_amount: 1200,
       currency: "USD",
       product_cart: [{ product_id: "pdt_test_standard", quantity: 1 }],
       metadata: {
@@ -1629,7 +1631,7 @@ test("P01 & P02: Signed payment.succeeded fulfills exactly once; checkout.comple
         user_id: user.id,
         campaign_id: "camp_pay_1",
         plan_tier: "standard",
-        expected_amount_cents: "2400",
+        expected_amount_cents: "1200",
         currency: "USD",
         environment: "test"
       }
@@ -1792,7 +1794,7 @@ test("P03 & P04: Missing metadata, untrusted browser return params, and amount/c
     paymentPayload: {
       payment_id: "pay_p03_missing_meta",
       status: "succeeded",
-      total_amount: 2400,
+      total_amount: 1200,
       currency: "USD",
       product_cart: [{ product_id: "pdt_test_standard", quantity: 1 }],
       metadata: { order_id: ordMissingMeta } // Missing user_id & campaign_id!
@@ -1803,7 +1805,7 @@ test("P03 & P04: Missing metadata, untrusted browser return params, and amount/c
 
   // P04: Test each mismatch vector individually (amount, currency, product, quantity, environment)
   const cases = [
-    { name: "amount", camp: "camp_p04_amt", override: { total_amount: 1400 }, expectedReason: "AMOUNT_MISMATCH" },
+    { name: "amount", camp: "camp_p04_amt", override: { total_amount: 600 }, expectedReason: "AMOUNT_MISMATCH" },
     { name: "currency", camp: "camp_p04_cur", override: { currency: "EUR" }, expectedReason: "CURRENCY_MISMATCH" },
     { name: "product", camp: "camp_p04_prd", override: { product_cart: [{ product_id: "pdt_test_basic", quantity: 1 }] }, expectedReason: "PRODUCT_ID_MISMATCH" },
     { name: "quantity", camp: "camp_p04_qty", override: { product_cart: [{ product_id: "pdt_test_standard", quantity: 2 }] }, expectedReason: "QUANTITY_MISMATCH" },
@@ -1815,7 +1817,7 @@ test("P03 & P04: Missing metadata, untrusted browser return params, and amount/c
     const payload = {
       payment_id: `pay_${c.camp}`,
       status: "succeeded",
-      total_amount: c.override.total_amount ?? 2400,
+      total_amount: c.override.total_amount ?? 1200,
       currency: c.override.currency ?? "USD",
       product_cart: c.override.product_cart ?? [{ product_id: "pdt_test_standard", quantity: 1 }],
       metadata: {
@@ -1883,7 +1885,7 @@ test("P05 & P06: Same payment ID blocked on second order; concurrent webhook + b
   const payment1Obj = {
     payment_id: "pay_shared_race_001",
     status: "succeeded",
-    total_amount: 2400,
+    total_amount: 1200,
     currency: "USD",
     product_cart: [{ product_id: "pdt_test_standard", quantity: 1 }],
     metadata: {
@@ -1939,7 +1941,7 @@ test("P05 & P06: Same payment ID blocked on second order; concurrent webhook + b
     paymentPayload: {
       payment_id: "pay_shared_race_001", // Reused payment_id!
       status: "succeeded",
-      total_amount: 2400,
+      total_amount: 1200,
       currency: "USD",
       product_cart: [{ product_id: "pdt_test_standard", quantity: 1 }],
       metadata: {
@@ -1992,7 +1994,7 @@ test("P07: Checkout timeout saves durable pending order settled safely by webhoo
   // Confirm durable pending order exists in DB BEFORE provider responded
   const pendingRow = await db.prepare("SELECT lifecycle_state, amount_cents FROM payment_orders WHERE id = ?").bind(timeoutRes.order_id).first();
   assert.equal(pendingRow.lifecycle_state, "checkout_pending");
-  assert.equal(pendingRow.amount_cents, 1400);
+  assert.equal(pendingRow.amount_cents, 600);
 
   // Transient 503 during checkout.completed lookup stays retryable on same webhook-id
   const chkEvent = {
@@ -2016,7 +2018,7 @@ test("P07: Checkout timeout saves durable pending order settled safely by webhoo
         JSON.stringify({
           payment_id: "pay_p07_late",
           status: "succeeded",
-          total_amount: 1400,
+          total_amount: 600,
           currency: "USD",
           product_cart: [{ product_id: "pdt_test_basic", quantity: 1 }],
           metadata: {
@@ -2081,7 +2083,7 @@ test("P08: Partial refund, full refund, and dispute lifecycle preserve historica
         data: {
           payment_id: "pay_p08",
           status: "succeeded",
-          total_amount: 4900,
+          total_amount: 2000,
           currency: "USD",
           product_cart: [{ product_id: "pdt_test_premium", quantity: 1 }],
           metadata: { order_id: ord.order_id, user_id: user.id, campaign_id: "camp_p08", environment: "test" }
@@ -2097,7 +2099,7 @@ test("P08: Partial refund, full refund, and dispute lifecycle preserve historica
     await createSignedWebhookRequest(
       {
         type: "refund.succeeded",
-        data: { payment_id: "pay_p08", amount: 1500, is_partial: true, metadata: { order_id: ord.order_id } }
+        data: { payment_id: "pay_p08", amount: 1000, is_partial: true, metadata: { order_id: ord.order_id } }
       },
       { webhookId: "msg_p08_partial_refund" }
     )
@@ -2131,7 +2133,7 @@ test("P08: Partial refund, full refund, and dispute lifecycle preserve historica
   const fullRefund = await handleDodoWebhook(
     env,
     await createSignedWebhookRequest(
-      { type: "refund.succeeded", data: { payment_id: "pay_p08", amount: 4900, is_partial: false, metadata: { order_id: ord.order_id } } },
+      { type: "refund.succeeded", data: { payment_id: "pay_p08", amount: 2000, is_partial: false, metadata: { order_id: ord.order_id } } },
       { webhookId: "msg_p08_full_refund" }
     )
   );
@@ -2175,7 +2177,7 @@ test("P09: Repeated checkout blocked once entitled; concurrent second paid order
     paymentPayload: {
       payment_id: "pay_p09_a",
       status: "succeeded",
-      total_amount: 2400,
+      total_amount: 1200,
       currency: "USD",
       product_cart: [{ product_id: "pdt_test_standard", quantity: 1 }],
       metadata: { order_id: ordA.order_id, user_id: user.id, campaign_id: "camp_p09", environment: "test" }
@@ -2200,7 +2202,7 @@ test("P09: Repeated checkout blocked once entitled; concurrent second paid order
     paymentPayload: {
       payment_id: "pay_p09_b",
       status: "succeeded",
-      total_amount: 1400,
+      total_amount: 600,
       currency: "USD",
       product_cart: [{ product_id: "pdt_test_basic", quantity: 1 }],
       metadata: { order_id: ordB.order_id, user_id: user.id, campaign_id: "camp_p09", environment: "test" }
@@ -2225,7 +2227,7 @@ test("P09: Repeated checkout blocked once entitled; concurrent second paid order
     paymentPayload: {
       payment_id: "pay_p09_distinct_second",
       status: "succeeded",
-      total_amount: 2400,
+      total_amount: 1200,
       currency: "USD",
       product_cart: [{ product_id: "pdt_test_standard", quantity: 1 }],
       metadata: { order_id: ordA.order_id, user_id: user.id, campaign_id: "camp_p09", environment: "test" }
@@ -2263,7 +2265,7 @@ test("P09: Repeated checkout blocked once entitled; concurrent second paid order
       paymentPayload: {
         payment_id: "pay_p09_race_1",
         status: "succeeded",
-        total_amount: 2400,
+        total_amount: 1200,
         currency: "USD",
         product_cart: [{ product_id: "pdt_test_standard", quantity: 1 }],
         metadata: { order_id: rOrd1.order_id, user_id: user.id, campaign_id: "camp_p09_race", environment: "test" }
@@ -2278,7 +2280,7 @@ test("P09: Repeated checkout blocked once entitled; concurrent second paid order
       paymentPayload: {
         payment_id: "pay_p09_race_2",
         status: "succeeded",
-        total_amount: 1400,
+        total_amount: 600,
         currency: "USD",
         product_cart: [{ product_id: "pdt_test_basic", quantity: 1 }],
         metadata: { order_id: rOrd2.order_id, user_id: user.id, campaign_id: "camp_p09_race", environment: "test" }
@@ -2368,7 +2370,7 @@ test("P10: Admin waiver creates audited non-payment entitlement with zero fake o
     paymentPayload: {
       payment_id: "pay_p10_test_in_live",
       status: "succeeded",
-      total_amount: 2400,
+      total_amount: 1200,
       currency: "USD",
       product_cart: [{ product_id: "pdt_test_standard", quantity: 1 }],
       metadata: { order_id: testOrder.order_id, user_id: customer.id, campaign_id: "camp_env_iso", environment: "test" }
@@ -2419,6 +2421,432 @@ test("P10: Admin waiver creates audited non-payment entitlement with zero fake o
   assert.equal(report.review_required_orders.length, 1);
   assert.equal(report.review_required_orders[0].id, testOrder.order_id);
   assert.equal(report.has_discrepancies, true);
+
+  db.close();
+});
+
+// ============================================================================
+// Wave 5: INV-03 Historical Pricing Snapshot Preservation ($24 vs new $6/$12/$20)
+// ============================================================================
+
+test("Wave5-INV03: Historical 2400-cent order preserves 2400 while new $6/$12/$20 checkouts snapshot 600/1200/2000 & v12-2026-11-25", async () => {
+  const db = createMigratedD1();
+  const env = makeEnv(db);
+  await seedConsentedTesters(db, 30, { capacityLimit: 5 });
+
+  assert.equal(TERMS_VERSION_V12, "v12-2026-11-25");
+  assert.equal(PRICING_PLANS_V12.basic.amount_cents, 600);
+  assert.equal(PRICING_PLANS_V12.standard.amount_cents, 1200);
+  assert.equal(PRICING_PLANS_V12.premium.amount_cents, 2000);
+
+  const user = await seedVerifiedUser(db, { id: "usr_inv03", email: "inv03@example.test" });
+  await seedCampaign(db, { id: "camp_hist_tako", userId: user.id, planTier: "standard" });
+  await seedCampaign(db, { id: "camp_new_std", userId: user.id, planTier: "standard" });
+
+  // Seed historical $24 (2400-cent) order ord_live_takolingo_01
+  await db.prepare(`
+    INSERT INTO payment_orders (
+      id, user_id, user_email, campaign_id, plan_tier, amount_usd, amount_cents, currency,
+      quantity, provider, environment, dodo_product_id, status, lifecycle_state, terms_version, paid_at
+    ) VALUES (
+      'ord_live_takolingo_01', ?, ?, 'camp_hist_tako', 'standard', 24, 2400, 'USD',
+      1, 'dodopayments', 'live', 'pdt_legacy_24', 'paid', 'paid', 'v12a-rev2-2026-11-24', datetime('now', '-5 days')
+    )
+  `).bind(user.id, user.email).run();
+
+  // New $12 Standard checkout snapshots 1200 cents and v12-2026-11-25
+  const newOrder = await createDodoCheckoutOrder(
+    env,
+    user,
+    { campaign_id: "camp_new_std", plan_tier: "standard" },
+    {
+      origin: TEST_ORIGIN,
+      fetchFn: async () =>
+        new Response(JSON.stringify({ session_id: "cks_inv03_new", checkout_url: "https://test.dodopayments.com/c/inv03" }), { status: 200 })
+    }
+  );
+  assert.equal(newOrder.ok, true);
+  assert.equal(newOrder.amount_cents, 1200);
+  assert.equal(newOrder.plan_snapshot.amount_cents, 1200);
+  assert.equal(newOrder.plan_snapshot.terms_version, "v12-2026-11-25");
+
+  // Historical order remains untouched at 2400 cents (INV-03)
+  const histRow = await db.prepare("SELECT amount_usd, amount_cents, terms_version FROM payment_orders WHERE id = 'ord_live_takolingo_01'").first();
+  assert.equal(histRow.amount_usd, 24);
+  assert.equal(histRow.amount_cents, 2400);
+  assert.equal(histRow.terms_version, "v12a-rev2-2026-11-24");
+
+  const newRow = await db.prepare("SELECT amount_usd, amount_cents, terms_version FROM payment_orders WHERE id = ?").bind(newOrder.order_id).first();
+  assert.equal(newRow.amount_usd, 12);
+  assert.equal(newRow.amount_cents, 1200);
+  assert.equal(newRow.terms_version, "v12-2026-11-25");
+
+  db.close();
+});
+
+// ============================================================================
+// Wave 5: Admin Settings + Dynamic Policy Versions + Upgraded /api/admin/dodo/sync
+// ============================================================================
+
+test("Wave5-DodoSync-Settings: Admin settings update open-sales/policy versions & /api/admin/dodo/sync reuses exact $6 and creates $12/$20 products", async () => {
+  const db = createMigratedD1();
+  const createdPayloads = [];
+  const env = makeEnv(db, {
+    __TEST_FETCH: async (u, init = {}) => {
+      const urlStr = String(u);
+      if (urlStr === "https://test.dodopayments.com/products?page_size=100" && (init.method || "GET") === "GET") {
+        return new Response(
+          JSON.stringify({
+            items: [
+              // Matching $6 Basic product -> MUST reuse!
+              { product_id: "pdt_existing_basic_6", name: "GOOtester Basic — 12 Testers / 14 Days", price: { price: 600, currency: "USD" } },
+              // Legacy $24 Standard product -> MUST NOT reuse (wrong price)!
+              { product_id: "pdt_legacy_std_24", name: "GOOtester Standard — Legacy", price: { price: 2400, currency: "USD" } },
+              // Non-GOOtester product at $20 -> MUST NOT reuse!
+              { product_id: "pdt_unrelated_20", name: "Other Brand Premium", price: { price: 2000, currency: "USD" } }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (urlStr === "https://test.dodopayments.com/products" && init.method === "POST") {
+        const body = JSON.parse(String(init.body || "{}"));
+        createdPayloads.push(body);
+        const tierTag = body.name.toLowerCase().includes("standard") ? "std_12" : "prem_20";
+        return new Response(JSON.stringify({ product_id: `pdt_created_${tierTag}` }), { status: 201 });
+      }
+      throw new Error(`Unexpected Dodo fetch: ${init.method || "GET"} ${urlStr}`);
+    }
+  });
+
+  const admin = await seedVerifiedUser(db, {
+    id: "usr_w5_admin",
+    email: "admin-w5@example.test",
+    password: "AdminWave5Password!1",
+    role: "admin"
+  });
+  const adminSess = await createSessionForUserV12(env, admin.id);
+  const adminCookie = `gootester_session=${adminSess.rawToken}`;
+
+  async function workerReq(method, pathname, { cookie = "", stepUp = "", body = null } = {}) {
+    const headers = { Origin: TEST_ORIGIN };
+    if (cookie) headers.Cookie = cookie;
+    if (stepUp) headers["X-Admin-StepUp-Token"] = stepUp;
+    if (body !== null) headers["Content-Type"] = "application/json";
+    const resp = await worker.fetch(
+      new Request(`${TEST_ORIGIN}${pathname}`, { method, headers, body: body !== null ? JSON.stringify(body) : undefined }),
+      env
+    );
+    const json = await resp.json().catch(() => null);
+    return { status: resp.status, json };
+  }
+
+  // 1. Default summary starts draft-gated and strict capacity blocked when 0 testers
+  const pubBefore = await workerReq("GET", "/api/public/summary");
+  assert.equal(pubBefore.status, 200);
+  assert.equal(pubBefore.json.policy_versions.owner_approved, false);
+  assert.equal(pubBefore.json.plans.standard.amount_cents, 1200);
+  assert.equal(pubBefore.json.plans.standard.purchasable, false);
+
+  // 2. Update settings via POST /api/admin/settings with step-up
+  const su1 = await issueAdminStepUpToken(env, admin, { password: "AdminWave5Password!1" });
+  const setRes = await workerReq("POST", "/api/admin/settings", {
+    cookie: adminCookie,
+    stepUp: su1.stepup_token,
+    body: {
+      sales_capacity_enabled: "true",
+      sales_recruitment_mode: "managed_on_demand",
+      policy_terms_version: "v12-2026-11-25",
+      policy_privacy_version: "v12-2026-11-25",
+      policy_refund_version: "v12-2026-11-25",
+      reason: "Owner approved pricing & managed open sales"
+    }
+  });
+  assert.equal(setRes.status, 200);
+  assert.equal(setRes.json.updated_keys.length, 5);
+
+  // 3. Public summary now reflects owner_approved=true and managed_recruitment_open with 0 real testers
+  const pubAfter = await workerReq("GET", "/api/public/summary");
+  assert.equal(pubAfter.status, 200);
+  assert.equal(pubAfter.json.policy_versions.owner_approved, true);
+  assert.equal(pubAfter.json.policy_versions.terms, "v12-2026-11-25");
+  assert.equal(pubAfter.json.verified_available_testers, 0);
+  assert.equal(pubAfter.json.plans.basic.purchasable, true);
+  assert.equal(pubAfter.json.plans.standard.purchasable, true);
+  assert.equal(pubAfter.json.plans.premium.purchasable, true);
+  assert.equal(pubAfter.json.plans.standard.capacity_status, "managed_recruitment_open");
+  assert.equal(pubAfter.json.plans.standard.fulfillment_mode, "managed_on_demand");
+
+  // 4. POST /api/admin/dodo/sync reuses $6 Basic and creates $12 Standard & $20 Premium
+  const su2 = await issueAdminStepUpToken(env, admin, { password: "AdminWave5Password!1" });
+  const syncRes = await workerReq("POST", "/api/admin/dodo/sync", {
+    cookie: adminCookie,
+    stepUp: su2.stepup_token,
+    body: {}
+  });
+  assert.equal(syncRes.status, 200);
+  assert.equal(syncRes.json.products_found, 3);
+  assert.equal(syncRes.json.created_products.length, 2);
+  assert.equal(syncRes.json.synced_products.dodo_product_basic, "pdt_existing_basic_6");
+  assert.equal(syncRes.json.synced_products.dodo_product_standard, "pdt_created_std_12");
+  assert.equal(syncRes.json.synced_products.dodo_product_premium, "pdt_created_prem_20");
+  assert.deepEqual(
+    createdPayloads.map((p) => p.price.price),
+    [1200, 2000]
+  );
+
+  // Persisted in system_settings
+  const savedStd = await db.prepare("SELECT value FROM system_settings WHERE key = 'dodo_product_standard'").first();
+  assert.equal(savedStd.value, "pdt_created_std_12");
+
+  db.close();
+});
+
+// ============================================================================
+// Wave 5 Part A: 100% Promo Code Engine — Atomic Claim, Race, Idempotency & Step-Up
+// ============================================================================
+
+test("Wave5-PromoEngine: 100% promo preview/redeem, atomic max_redemptions=1 race, idempotency, lifecycle rejection, zero payment_fulfillments inflation & admin step-up", async () => {
+  const db = createMigratedD1();
+  const env = makeEnv(db);
+
+  // Enable truthful managed_on_demand mode (0 testers in DB!)
+  await db.prepare("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('sales_recruitment_mode', 'managed_on_demand')").run();
+
+  const admin = await seedVerifiedUser(db, {
+    id: "usr_promo_admin",
+    email: "promo-admin@example.test",
+    password: "PromoAdminPass!123",
+    role: "admin"
+  });
+  const cust1 = await seedVerifiedUser(db, { id: "usr_promo_c1", email: "promo-c1@example.test" });
+  const cust2 = await seedVerifiedUser(db, { id: "usr_promo_c2", email: "promo-c2@example.test" });
+
+  await seedCampaign(db, { id: "camp_pr_1", userId: cust1.id, planTier: "standard" });
+  await seedCampaign(db, { id: "camp_pr_2", userId: cust2.id, planTier: "standard" });
+  await seedCampaign(db, { id: "camp_pr_tier", userId: cust1.id, planTier: "premium" });
+
+  const adminCookie = `gootester_session=${(await createSessionForUserV12(env, admin.id)).rawToken}`;
+  const c1Cookie = `gootester_session=${(await createSessionForUserV12(env, cust1.id)).rawToken}`;
+  const c2Cookie = `gootester_session=${(await createSessionForUserV12(env, cust2.id)).rawToken}`;
+
+  async function req(method, pathname, { cookie = "", stepUp = "", idem = "", body = null } = {}) {
+    const headers = { Origin: TEST_ORIGIN };
+    if (cookie) headers.Cookie = cookie;
+    if (stepUp) headers["X-Admin-StepUp-Token"] = stepUp;
+    if (idem) headers["Idempotency-Key"] = idem;
+    if (body !== null) headers["Content-Type"] = "application/json";
+    const resp = await worker.fetch(
+      new Request(`${TEST_ORIGIN}${pathname}`, { method, headers, body: body !== null ? JSON.stringify(body) : undefined }),
+      env
+    );
+    const json = await resp.json().catch(() => null);
+    return { status: resp.status, json };
+  }
+
+  // 1. Admin promo creation requires admin role + step-up
+  const noStep = await req("POST", "/api/admin/promos", {
+    cookie: adminCookie,
+    body: { discount_pct: 100, max_redemptions: 1 }
+  });
+  assert.equal(noStep.status, 403);
+
+  const custDenied = await req("GET", "/api/admin/promos", { cookie: c1Cookie });
+  assert.equal(custDenied.status, 403);
+
+  // 2. Create auto-generated 100% promo (max_redemptions=1, basic+standard only)
+  const suCreate1 = await issueAdminStepUpToken(env, admin, { password: "PromoAdminPass!123" });
+  const created1 = await req("POST", "/api/admin/promos", {
+    cookie: adminCookie,
+    stepUp: suCreate1.stepup_token,
+    body: {
+      discount_pct: 100,
+      allowed_tiers: ["basic", "standard"],
+      max_redemptions: 1,
+      note: "Launch partner beta grant"
+    }
+  });
+  assert.equal(created1.status, 201);
+  assert.match(created1.json.issued_code, /^GOO-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  const issuedCode1 = created1.json.issued_code;
+  const promoId1 = created1.json.promo.id;
+
+  // Verify plaintext code is NEVER stored in promo_codes or audit_logs or returned by GET /api/admin/promos!
+  const rawDbRow = await db.prepare("SELECT * FROM promo_codes WHERE id = ?").bind(promoId1).first();
+  assert.equal(rawDbRow.code_hash, await sha256Hex(issuedCode1));
+  assert.equal(JSON.stringify(rawDbRow).includes(issuedCode1), false);
+  const listAfterCreate = await req("GET", "/api/admin/promos", { cookie: adminCookie });
+  assert.equal(listAfterCreate.status, 200);
+  assert.equal(JSON.stringify(listAfterCreate.json).includes(issuedCode1), false);
+
+  // 3. Preview rejects disallowed tier ('premium') with 422, accepts 'standard' with $12 -> $0 breakdown
+  const badTier = await req("POST", "/api/app/promo/preview", {
+    cookie: c1Cookie,
+    body: { campaign_id: "camp_pr_tier", plan_tier: "premium", promo_code: issuedCode1 }
+  });
+  assert.equal(badTier.status, 422);
+  assert.equal(badTier.json.error.code, "PROMO_TIER_NOT_ALLOWED");
+
+  const goodPreview = await req("POST", "/api/app/promo/preview", {
+    cookie: c1Cookie,
+    body: { campaign_id: "camp_pr_1", plan_tier: "standard", promo_code: issuedCode1.toLowerCase() }
+  });
+  assert.equal(goodPreview.status, 200);
+  assert.equal(goodPreview.json.valid, true);
+  assert.equal(goodPreview.json.original_amount_cents, 1200);
+  assert.equal(goodPreview.json.discount_cents, 1200);
+  assert.equal(goodPreview.json.final_amount_cents, 0);
+  assert.equal(goodPreview.json.grants_instant_activation, true);
+
+  // 4. Atomic max_redemptions=1 race across TWO distinct users/campaigns -> strictly 1 winner!
+  const [raceA, raceB] = await Promise.all([
+    req("POST", "/api/app/promo/redeem", {
+      cookie: c1Cookie,
+      idem: "idem_promo_race_c1",
+      body: { campaign_id: "camp_pr_1", plan_tier: "standard", promo_code: issuedCode1 }
+    }),
+    req("POST", "/api/app/promo/redeem", {
+      cookie: c2Cookie,
+      idem: "idem_promo_race_c2",
+      body: { campaign_id: "camp_pr_2", plan_tier: "standard", promo_code: issuedCode1 }
+    })
+  ]);
+  const winners = [raceA, raceB].filter((r) => r.status === 201);
+  const losers = [raceA, raceB].filter((r) => r.status === 409);
+  assert.equal(winners.length, 1, "Exactly one concurrent redeemer may claim max_redemptions=1");
+  assert.equal(losers.length, 1);
+  assert.equal(losers[0].json.error.code, "PROMO_EXHAUSTED");
+
+  const winner = winners[0];
+  const winnerCookie = winner === raceA ? c1Cookie : c2Cookie;
+  const winnerIdem = winner === raceA ? "idem_promo_race_c1" : "idem_promo_race_c2";
+  const winnerCampId = winner.json.campaign_id;
+
+  // Verify winner DB state: $0 order, immutable 1200 plan_snapshot, admin_waiver entitlement, awaiting_setup,
+  // ZERO payment_fulfillments, ZERO fake testers, ZERO discrepancy anomalies!
+  const promoAfter = await db.prepare("SELECT redeemed_count, status FROM promo_codes WHERE id = ?").bind(promoId1).first();
+  assert.equal(promoAfter.redeemed_count, 1);
+  assert.equal(promoAfter.status, "exhausted");
+
+  assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM payment_fulfillments").first()).c, 0, "100% promo MUST NEVER insert into payment_fulfillments");
+  assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM testers").first()).c, 0, "100% promo MUST NEVER fabricate testers rows");
+
+  const ordRow = await db.prepare("SELECT amount_usd, amount_cents, discount_cents, promo_code_id, provider, plan_snapshot_id FROM payment_orders WHERE id = ?").bind(winner.json.order_id).first();
+  assert.equal(ordRow.amount_usd, 0);
+  assert.equal(ordRow.amount_cents, 0);
+  assert.equal(ordRow.discount_cents, 1200);
+  assert.equal(ordRow.promo_code_id, promoId1);
+  assert.equal(ordRow.provider, "promo_100");
+
+  const snapRow = await db.prepare("SELECT amount_minor, tier FROM plan_snapshots WHERE id = ?").bind(ordRow.plan_snapshot_id).first();
+  assert.equal(snapRow.amount_minor, 1200);
+  assert.equal(snapRow.tier, "standard");
+
+  const entRow = await db.prepare("SELECT source_type, reason, status FROM campaign_entitlements WHERE campaign_id = ?").bind(winnerCampId).first();
+  assert.equal(entRow.source_type, "admin_waiver");
+  assert.ok(entRow.reason.startsWith("PROMO_100_REDEEMED:"));
+  assert.equal(entRow.status, "active");
+
+  const campRow = await db.prepare("SELECT status, delivery_state, payment_status FROM campaigns WHERE id = ?").bind(winnerCampId).first();
+  assert.equal(campRow.status, "awaiting_setup");
+  assert.equal(campRow.delivery_state, "recruiting");
+  assert.equal(campRow.payment_status, "waived_admin");
+
+  const disc = await getPaymentDiscrepancyReport(env);
+  assert.equal(disc.paid_total_cents, 0);
+  assert.equal(disc.counts.paid_orders_count, 0);
+  assert.equal(disc.paid_without_fulfillment.length, 0);
+  assert.equal(disc.has_discrepancies, false);
+
+  // 5. Idempotent retry returns 200 receipt WITHOUT incrementing redeemed_count
+  const replayRes = await req("POST", "/api/app/promo/redeem", {
+    cookie: winnerCookie,
+    idem: winnerIdem,
+    body: { campaign_id: winnerCampId, plan_tier: "standard", promo_code: issuedCode1 }
+  });
+  assert.equal(replayRes.status, 200);
+  assert.equal(replayRes.json.idempotent_replay, true);
+  assert.equal(replayRes.json.order_id, winner.json.order_id);
+  assert.equal((await db.prepare("SELECT redeemed_count FROM promo_codes WHERE id = ?").bind(promoId1).first()).redeemed_count, 1);
+
+  // 6. Pause, activate, revoke & expiry rejections
+  const suCreate2 = await issueAdminStepUpToken(env, admin, { password: "PromoAdminPass!123" });
+  const created2 = await req("POST", "/api/admin/promos", {
+    cookie: adminCookie,
+    stepUp: suCreate2.stepup_token,
+    body: { code: "LAUNCH100", discount_pct: 100, max_redemptions: 5 }
+  });
+  assert.equal(created2.status, 201);
+  const promoId2 = created2.json.promo.id;
+
+  const suPause = await issueAdminStepUpToken(env, admin, { password: "PromoAdminPass!123" });
+  const paused = await req("POST", `/api/admin/promos/${promoId2}/action`, {
+    cookie: adminCookie,
+    stepUp: suPause.stepup_token,
+    body: { action: "pause", reason: "Hold campaign cohort" }
+  });
+  assert.equal(paused.status, 200);
+  assert.equal(paused.json.promo.status, "paused");
+
+  const loserCookie = winner === raceA ? c2Cookie : c1Cookie;
+  const loserCampId = winner === raceA ? "camp_pr_2" : "camp_pr_1";
+  const prevPaused = await req("POST", "/api/app/promo/preview", {
+    cookie: loserCookie,
+    body: { campaign_id: loserCampId, promo_code: "LAUNCH100" }
+  });
+  assert.equal(prevPaused.status, 409);
+  assert.equal(prevPaused.json.error.code, "PROMO_PAUSED");
+
+  // Re-activate then revoke
+  const suAct = await issueAdminStepUpToken(env, admin, { password: "PromoAdminPass!123" });
+  assert.equal((await req("POST", `/api/admin/promos/${promoId2}/action`, {
+    cookie: adminCookie,
+    stepUp: suAct.stepup_token,
+    body: { action: "activate", reason: "Resume cohort" }
+  })).status, 200);
+
+  const suRev = await issueAdminStepUpToken(env, admin, { password: "PromoAdminPass!123" });
+  assert.equal((await req("POST", `/api/admin/promos/${promoId2}/action`, {
+    cookie: adminCookie,
+    stepUp: suRev.stepup_token,
+    body: { action: "revoke", reason: "Promo leaked publicly" }
+  })).status, 200);
+
+  const prevRevoked = await req("POST", "/api/app/promo/preview", {
+    cookie: loserCookie,
+    body: { campaign_id: loserCampId, promo_code: "LAUNCH100" }
+  });
+  assert.equal(prevRevoked.status, 409);
+  assert.equal(prevRevoked.json.error.code, "PROMO_REVOKED");
+
+  // Expired promo code rejected with 410 PROMO_EXPIRED
+  const expHash = await sha256Hex("EXPIRED100");
+  await db.prepare(`
+    INSERT INTO promo_codes (id, code_hash, code_hint, discount_pct, allowed_tiers_json, max_redemptions, status, expires_at, created_by)
+    VALUES ('prm_expired_1', ?, 'EXPI***00', 100, '["basic","standard","premium"]', 5, 'active', '2020-01-01T00:00:00Z', ?)
+  `).bind(expHash, admin.id).run();
+  const prevExp = await req("POST", "/api/app/promo/preview", {
+    cookie: loserCookie,
+    body: { campaign_id: loserCampId, promo_code: "EXPIRED100" }
+  });
+  assert.equal(prevExp.status, 410);
+  assert.equal(prevExp.json.error.code, "PROMO_EXPIRED");
+
+  // Campaign already entitled cannot redeem a second promo
+  const suCreate3 = await issueAdminStepUpToken(env, admin, { password: "PromoAdminPass!123" });
+  const created3 = await req("POST", "/api/admin/promos", {
+    cookie: adminCookie,
+    stepUp: suCreate3.stepup_token,
+    body: { code: "SECOND100", discount_pct: 100, max_redemptions: 2 }
+  });
+  assert.equal(created3.status, 201);
+  const dupEnt = await req("POST", "/api/app/promo/redeem", {
+    cookie: winnerCookie,
+    idem: "idem_second_promo_attempt",
+    body: { campaign_id: winnerCampId, promo_code: "SECOND100" }
+  });
+  assert.equal(dupEnt.status, 409);
+  assert.equal(dupEnt.json.error.code, "CAMPAIGN_ALREADY_ENTITLED");
 
   db.close();
 });

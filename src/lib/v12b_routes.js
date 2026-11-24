@@ -225,6 +225,8 @@ function buildOrderDto(row, entitlement = null) {
     review_reason: row.review_reason || null,
     dodo_session_id: row.dodo_session_id || null,
     dodo_payment_id: row.dodo_payment_id || null,
+    promo_code_id: row.promo_code_id || null,
+    discount_cents: Number(row.discount_cents || 0),
     created_at: row.created_at,
     paid_at: row.paid_at || null
   };
@@ -773,8 +775,8 @@ export async function handleCustomerRetestRefund(env, user, campaignId, method, 
   if (camp.user_id !== user.id) return { ok: false, status: 403, code: "FORBIDDEN", message: "Access denied." };
 
   const policySetting = await env.DB.prepare("SELECT value FROM system_settings WHERE key = 'policy_refund_version' LIMIT 1").first();
-  const policyVersion = policySetting?.value || "v12-draft-pending-owner-approval";
-  const ownerApprovedPolicy = !policyVersion.includes("draft");
+  const policyVersion = (typeof policySetting?.value === "string" && policySetting.value.trim()) || "v12-draft-pending-owner-approval";
+  const ownerApprovedPolicy = !policyVersion.toLowerCase().includes("draft");
 
   if (method === "GET") {
     const [rowsRes, entitlement] = await Promise.all([
@@ -1647,7 +1649,8 @@ export async function handleAdminAlerts(env, adminUser, request, method, body, {
 
 export async function handleAdminRetestRefund(env, adminUser, request, method, body, { fetchFn, clientIp, requestId }) {
   const policySetting = await env.DB.prepare("SELECT value FROM system_settings WHERE key = 'policy_refund_version' LIMIT 1").first();
-  const policyVersion = policySetting?.value || "v12-draft-pending-owner-approval";
+  const policyVersion = (typeof policySetting?.value === "string" && policySetting.value.trim()) || "v12-draft-pending-owner-approval";
+  const ownerApprovedPolicy = !policyVersion.toLowerCase().includes("draft");
 
   if (method === "GET") {
     const res = await env.DB.prepare(
@@ -1656,7 +1659,14 @@ export async function handleAdminRetestRefund(env, adminUser, request, method, b
        LEFT JOIN campaigns c ON c.id = r.campaign_id
        ORDER BY r.created_at DESC LIMIT 100`
     ).all();
-    return { ok: true, status: 200, items: res.results || [], policy_version: policyVersion, as_of: new Date().toISOString() };
+    return {
+      ok: true,
+      status: 200,
+      items: res.results || [],
+      policy_version: policyVersion,
+      owner_approved_policy: ownerApprovedPolicy,
+      as_of: new Date().toISOString()
+    };
   }
 
   const stepUp = await verifyAdminStepUp(env, adminUser, request, { consume: true, fetchFn });

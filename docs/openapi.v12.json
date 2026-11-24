@@ -211,7 +211,11 @@
           "campaign_id": { "type": ["string", "null"] },
           "plan_tier": { "type": "string", "enum": ["basic", "standard", "premium"] },
           "plan_snapshot_id": { "type": ["string", "null"] },
-          "amount_cents": { "type": "integer", "enum": [1400, 2400, 4900] },
+          "amount_cents": {
+            "type": "integer",
+            "enum": [0, 600, 1200, 2000, 1400, 2400, 4900],
+            "description": "Active pricing tiers: 600 ($6 Basic), 1200 ($12 Standard), 2000 ($20 Premium), 0 ($0 100% promo). Historical INV-03 orders retain snapshotted amounts (1400, 2400, 4900)."
+          },
           "currency": { "type": "string", "const": "USD" },
           "target_testers": { "type": "integer", "enum": [12, 15, 25] },
           "service_days": { "type": "integer", "enum": [14, 21] },
@@ -939,9 +943,42 @@
         "responses": { "200": { "description": "Settings saved" } }
       }
     },
+    "/api/app/promo/preview": {
+      "post": {
+        "summary": "Validate a promo code against a customer-owned campaign and return exact server-computed discount breakdown",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Valid promo breakdown" }, "404": { "description": "Promo or campaign not found" }, "409": { "description": "Exhausted, paused, revoked, or already entitled" }, "410": { "description": "Expired promo code" } }
+      }
+    },
+    "/api/app/promo/redeem": {
+      "post": {
+        "summary": "Atomically and idempotently redeem a 100% promo code to activate a campaign at $0.00 without inflating payment_fulfillments",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "201": { "description": "Promo redeemed and campaign activated" }, "200": { "description": "Idempotent replay receipt" }, "409": { "description": "Exhausted, conflict, or already entitled" }, "410": { "description": "Expired promo code" } }
+      }
+    },
+    "/api/admin/promos": {
+      "get": {
+        "summary": "List promo codes (masked hints only, zero plaintext codes) and recent redemptions",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Promo catalog and recent redemptions" } }
+      },
+      "post": {
+        "summary": "Create a promo code (auto-generates GOO-XXXX-XXXX if omitted, returns issued_code once, stores hash + hint only; step-up required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "201": { "description": "Promo code created and issued_code returned once" } }
+      }
+    },
+    "/api/admin/promos/{id}/action": {
+      "post": {
+        "summary": "Pause, activate, or revoke an existing promo code with mandatory audit reason (step-up required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Promo code state updated" } }
+      }
+    },
     "/api/admin/dodo/sync": {
       "post": {
-        "summary": "Verify Dodo Payments API connectivity and sync non-secret product ID mappings (step-up required; never exposes secret values)",
+        "summary": "Verify Dodo Payments API connectivity, reuse or create $6/$12/$20 USD products, and persist non-secret product ID mappings (step-up required; never exposes secret values)",
         "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
         "responses": { "200": { "description": "Product IDs synced" }, "400": { "description": "Missing key or provider error" }, "403": { "description": "Admin step-up required" } }
       }
