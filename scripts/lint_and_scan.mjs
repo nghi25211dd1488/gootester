@@ -136,7 +136,7 @@ for (const file of publicFiles) {
 try {
   const trackedSensitive = execFileSync(
     "git",
-    ["ls-files", "--", "reports", "config.json", "accounts.json", ".env", ".env.agent", ".env.local"],
+    ["ls-files", "--", "reports", "config.json", "accounts.json", ".env", ".env.agent", ".env.local", ".env.v12c.local"],
     { encoding: "utf8", cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] }
   )
     .split("\n")

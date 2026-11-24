@@ -186,7 +186,7 @@ test('Rev2-T01: 0003 migration, preflight_legacy.sql anomalies, multi-tenant app
   const m3Path = path.join(MIGRATIONS_DIR, '0003_v12a_rev2_domain_contracts.sql');
   const m3Sql = fs.readFileSync(m3Path, 'utf8');
   assert.equal(scanSqlForDestructiveDdl(m3Sql, '0003_v12a_rev2_domain_contracts.sql'), true);
-  assert.equal(MIGRATION_FILES.length, 3);
+  assert.ok(MIGRATION_FILES.length >= 3);
   assert.equal(MIGRATION_FILES[2].version, '0003_v12a_rev2_domain_contracts');
 
   // Build synthetic V11 DB covering EVERY diagnostic check from contracts/preflight_legacy.sql
@@ -266,7 +266,7 @@ test('Rev2-T01: 0003 migration, preflight_legacy.sql anomalies, multi-tenant app
     assert.equal(report.reconciliation_ok, true, JSON.stringify(report, null, 2));
     assert.equal(report.phantom_roster_inflated, false);
     assert.deepEqual(report.foreign_key_violations, []);
-    assert.equal(report.schema_migrations.length, 3);
+    assert.ok(report.schema_migrations.length >= 3);
 
     // 3. Verify owner-scoped applications created independently for u1 & u2 with same package_id (no forced all-countries)
     const apps = db.prepare('SELECT id, user_id, package_id, all_countries_required FROM applications ORDER BY user_id ASC').all();

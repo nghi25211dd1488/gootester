@@ -33,6 +33,11 @@ export const MIGRATION_FILES = [
     filename: '0003_v12a_rev2_domain_contracts.sql',
     filePath: path.join(MIGRATIONS_DIR, '0003_v12a_rev2_domain_contracts.sql'),
   },
+  {
+    version: '0005_v12c_hardware_qa_engine',
+    filename: '0005_v12c_hardware_qa_engine.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0005_v12c_hardware_qa_engine.sql'),
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -84,6 +89,10 @@ export const V12_TABLES = [
   'report_versions',
   'legacy_reconciliation',
   'idempotency_receipts',
+  'qa_approved_identities',
+  'qa_attempt_identities',
+  'qa_case_results',
+  'device_health_events',
 ];
 
 const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({
@@ -886,12 +895,15 @@ export function applyMigrationsAndBackfill(db, options = {}) {
   const m1Meta = MIGRATION_FILES[0];
   const m2Meta = MIGRATION_FILES[1];
   const m3Meta = MIGRATION_FILES[2];
+  const m5Meta = MIGRATION_FILES[3];
   const m1Sql = fs.readFileSync(m1Meta.filePath, 'utf8');
   const m2Sql = fs.readFileSync(m2Meta.filePath, 'utf8');
   const m3Sql = fs.readFileSync(m3Meta.filePath, 'utf8');
+  const m5Sql = fs.readFileSync(m5Meta.filePath, 'utf8');
   scanSqlForDestructiveDdl(m1Sql, m1Meta.filename);
   scanSqlForDestructiveDdl(m2Sql, m2Meta.filename);
   scanSqlForDestructiveDdl(m3Sql, m3Meta.filename);
+  scanSqlForDestructiveDdl(m5Sql, m5Meta.filename);
 
   const migrationResults = [];
 
@@ -918,11 +930,18 @@ export function applyMigrationsAndBackfill(db, options = {}) {
   });
   migrationResults.push(r3);
 
+  // 4. Apply 0005 additive V12-C sequential hardware QA engine migration (supports simulated interruption)
+  const r5 = applyMigrationFile(rawDb, m5Meta.version, m5Sql, {
+    recordInLedger: true,
+    stopAfterStatement: options.stopAfterMigration5Statement ?? null,
+  });
+  migrationResults.push(r5);
+
   const testersCountBeforeBackfill = Number(
     rawDb.prepare('SELECT COUNT(*) AS cnt FROM testers').get().cnt
   );
 
-  // 4. Deterministic, idempotent backfill & anomaly quarantine inside atomic transaction
+  // 5. Deterministic, idempotent backfill & anomaly quarantine inside atomic transaction
   const backfillStats = {
     campaigns_tagged_legacy: 0,
     daily_checkins_tagged_legacy: 0,
@@ -940,6 +959,7 @@ export function applyMigrationsAndBackfill(db, options = {}) {
     plan_snapshots_backfilled: 0,
     mismatched_order_owners_quarantined: 0,
     legacy_reconciliation_rows_added: 0,
+    v12c_qa_jobs_reconciled: 0,
   };
 
   const failAt = options.failBackfillAt ?? null;
@@ -1513,6 +1533,25 @@ export function applyMigrationsAndBackfill(db, options = {}) {
       );
       backfillStats.legacy_reconciliation_rows_added += Number(rInfo.changes);
     }
+
+    // 3l. V12-C (C-029): Reconcile pre-existing terminal qa_jobs non-destructively without altering status/qa_runs/job_queue
+    backfillStats.v12c_qa_jobs_reconciled = Number(
+      rawDb
+        .prepare(
+          `UPDATE qa_jobs
+           SET aggregate_outcome = CASE
+                 WHEN status = 'succeeded' THEN 'complete'
+                 WHEN status IN ('failed', 'dead_letter') THEN 'failed'
+                 WHEN status = 'canceled' THEN 'cancelled'
+                 WHEN status = 'inconclusive' THEN 'partial'
+                 ELSE aggregate_outcome
+               END,
+               test_suite_version = COALESCE(NULLIF(test_suite_version, ''), 'v12a.legacy')
+           WHERE aggregate_outcome IS NULL
+             AND status IN ('succeeded', 'failed', 'dead_letter', 'canceled', 'inconclusive')`
+        )
+        .run().changes
+    );
 
     rawDb.exec('COMMIT;');
   } catch (err) {

@@ -415,7 +415,25 @@ CREATE TABLE IF NOT EXISTS qa_jobs (
   last_error_message TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  completed_at TEXT
+  completed_at TEXT,
+  selection_mode TEXT CHECK(selection_mode IS NULL OR selection_mode IN (
+    'explicit_list', 'all_approved', 'single_identity', 'legacy_compat'
+  )),
+  requested_identities_json TEXT,
+  max_identities_limit INTEGER DEFAULT 20 CHECK(
+    max_identities_limit IS NULL OR (max_identities_limit >= 1 AND max_identities_limit <= 20)
+  ),
+  test_suite_version TEXT DEFAULT 'v12c.1',
+  deadline_at TEXT,
+  fencing_token INTEGER NOT NULL DEFAULT 0 CHECK(fencing_token >= 0),
+  aggregate_outcome TEXT CHECK(aggregate_outcome IS NULL OR aggregate_outcome IN (
+    'complete', 'partial', 'failed', 'blocked', 'cancelled'
+  )),
+  paused_at TEXT,
+  paused_reason TEXT,
+  allow_anonymous_smoke INTEGER NOT NULL DEFAULT 0 CHECK(allow_anonymous_smoke IN (0, 1)),
+  identity_counts_json TEXT,
+  excluded_identities_count INTEGER NOT NULL DEFAULT 0 CHECK(excluded_identities_count >= 0)
 );
 
 CREATE TABLE IF NOT EXISTS qa_runs (
@@ -464,7 +482,15 @@ CREATE TABLE IF NOT EXISTS qa_artifacts (
   sha256 TEXT NOT NULL,
   byte_size INTEGER NOT NULL CHECK(byte_size >= 0),
   redacted INTEGER NOT NULL DEFAULT 1 CHECK(redacted IN (0, 1)),
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  artifact_status TEXT NOT NULL DEFAULT 'present' CHECK(
+    artifact_status IN ('present', 'missing', 'hash_mismatch', 'redacted_excluded')
+  ),
+  expected_sha256 TEXT,
+  case_id TEXT,
+  opaque_id TEXT,
+  retention_days INTEGER DEFAULT 30 CHECK(retention_days IS NULL OR retention_days > 0),
+  source TEXT DEFAULT 'device_runner'
 );
 
 CREATE TABLE IF NOT EXISTS human_tester_enrollments (
@@ -819,6 +845,74 @@ CREATE TABLE IF NOT EXISTS idempotency_receipts (
 );
 
 -- ============================================================================
+-- V12-C SEQUENTIAL HARDWARE QA ENGINE TABLES (0005)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS qa_approved_identities (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL REFERENCES registered_devices(device_id) ON DELETE RESTRICT,
+  opaque_id TEXT NOT NULL CHECK(length(trim(opaque_id)) >= 2 AND instr(opaque_id, '@') = 0),
+  display_label TEXT NOT NULL CHECK(length(trim(display_label)) >= 1 AND instr(display_label, '@') = 0),
+  status TEXT NOT NULL DEFAULT 'enabled' CHECK(status IN ('enabled', 'disabled', 'revoked')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(device_id, opaque_id)
+);
+
+CREATE TABLE IF NOT EXISTS qa_attempt_identities (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES qa_jobs(id) ON DELETE RESTRICT,
+  attempt_no INTEGER NOT NULL CHECK(attempt_no >= 1),
+  opaque_id TEXT NOT NULL CHECK(length(trim(opaque_id)) >= 2 AND instr(opaque_id, '@') = 0),
+  sequence_no INTEGER NOT NULL CHECK(sequence_no >= 1),
+  lifecycle_state TEXT NOT NULL DEFAULT 'planned' CHECK(lifecycle_state IN (
+    'planned', 'awaiting_identity', 'verified', 'running',
+    'completed', 'failed', 'skipped', 'blocked', 'cancelled'
+  )),
+  session_verified INTEGER NOT NULL DEFAULT 0 CHECK(session_verified IN (0, 1)),
+  anonymous_smoke INTEGER NOT NULL DEFAULT 0 CHECK(anonymous_smoke IN (0, 1)),
+  block_or_fail_reason TEXT,
+  started_at TEXT,
+  completed_at TEXT,
+  checkpoint_at TEXT,
+  UNIQUE(job_id, attempt_no, opaque_id)
+);
+
+CREATE TABLE IF NOT EXISTS qa_case_results (
+  id TEXT PRIMARY KEY,
+  attempt_identity_id TEXT NOT NULL REFERENCES qa_attempt_identities(id) ON DELETE RESTRICT,
+  job_id TEXT NOT NULL REFERENCES qa_jobs(id) ON DELETE RESTRICT,
+  attempt_no INTEGER NOT NULL CHECK(attempt_no >= 1),
+  case_id TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'medium',
+  outcome TEXT NOT NULL CHECK(outcome IN (
+    'passed', 'assertion_failed', 'app_crash', 'anr',
+    'infra_failure', 'timeout', 'blocked', 'skipped'
+  )),
+  expected_summary TEXT,
+  actual_summary TEXT,
+  duration_ms INTEGER CHECK(duration_ms IS NULL OR duration_ms >= 0),
+  metrics_json TEXT,
+  evidence_artifact_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(attempt_identity_id, case_id)
+);
+
+CREATE TABLE IF NOT EXISTS device_health_events (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL REFERENCES registered_devices(device_id) ON DELETE RESTRICT,
+  connection_state TEXT NOT NULL CHECK(connection_state IN ('ready', 'offline', 'unauthorized', 'disconnected')),
+  os_version TEXT,
+  model TEXT,
+  battery_pct INTEGER CHECK(battery_pct IS NULL OR (battery_pct >= 0 AND battery_pct <= 100)),
+  thermal_c REAL,
+  free_storage_mb INTEGER CHECK(free_storage_mb IS NULL OR free_storage_mb >= 0),
+  connectivity TEXT,
+  unsafe_halt_reason TEXT,
+  observed_at TEXT NOT NULL
+);
+
+-- ============================================================================
 -- INDEXES
 -- ============================================================================
 
@@ -947,3 +1041,19 @@ CREATE INDEX IF NOT EXISTS idx_legacy_reconciliation_class
   ON legacy_reconciliation(source_table, classification);
 CREATE INDEX IF NOT EXISTS idx_idempotency_receipts_exp
   ON idempotency_receipts(expires_at);
+CREATE INDEX IF NOT EXISTS idx_qa_approved_identities_device_status
+  ON qa_approved_identities(device_id, status, opaque_id);
+CREATE INDEX IF NOT EXISTS idx_qa_attempt_identities_job_attempt
+  ON qa_attempt_identities(job_id, attempt_no, sequence_no);
+CREATE INDEX IF NOT EXISTS idx_qa_attempt_identities_job_opaque_state
+  ON qa_attempt_identities(job_id, opaque_id, lifecycle_state, session_verified);
+CREATE INDEX IF NOT EXISTS idx_qa_case_results_attempt_identity
+  ON qa_case_results(attempt_identity_id, outcome);
+CREATE INDEX IF NOT EXISTS idx_qa_case_results_job_attempt
+  ON qa_case_results(job_id, attempt_no, case_id);
+CREATE INDEX IF NOT EXISTS idx_device_health_events_device_time
+  ON device_health_events(device_id, observed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_qa_jobs_v12c_dispatch
+  ON qa_jobs(status, paused_at, fencing_token);
+CREATE INDEX IF NOT EXISTS idx_qa_artifacts_status_case
+  ON qa_artifacts(run_id, artifact_status, case_id);
