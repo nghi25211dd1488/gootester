@@ -1443,6 +1443,108 @@ export default {
           });
           return jsonResponse({ ok: true });
         }
+
+        // POST /api/admin/dodo/sync -> Verify Dodo API Key & Auto-Provision/Sync 3 Products ($14, $24, $49)
+        if (url.pathname === "/api/admin/dodo/sync" && request.method === "POST") {
+          const body = await request.json().catch(() => ({}));
+          const settings = await getSystemSettingsMap(env);
+          const mode = (body.dodo_mode || settings.dodo_mode || "test").trim();
+          const apiKey = (body.dodo_api_key || settings.dodo_api_key || env.DODO_PAYMENTS_API_KEY || "").trim();
+
+          if (!apiKey) {
+            return jsonResponse({
+              ok: false,
+              error: "Please enter your Dodo Payments API Bearer Key first."
+            }, 400);
+          }
+
+          const apiBase = mode === "live"
+            ? "https://live.dodopayments.com"
+            : "https://test.dodopayments.com";
+
+          try {
+            const listResp = await fetch(`${apiBase}/products`, {
+              method: "GET",
+              headers: {
+                "Authorization": `Bearer ${apiKey}`,
+                "Content-Type": "application/json"
+              }
+            });
+
+            if (!listResp.ok) {
+              const errText = await listResp.text().catch(() => "");
+              return jsonResponse({
+                ok: false,
+                status: listResp.status,
+                error: `Dodo API authentication returned HTTP ${listResp.status}. Please check your API key and mode (${mode}). ${errText.slice(0, 120)}`
+              }, 400);
+            }
+
+            const listData = await listResp.json().catch(() => ({}));
+            const items = Array.isArray(listData.items) ? listData.items : (Array.isArray(listData) ? listData : []);
+
+            const syncedIds = {
+              dodo_product_basic: settings.dodo_product_basic,
+              dodo_product_standard: settings.dodo_product_standard,
+              dodo_product_premium: settings.dodo_product_premium
+            };
+
+            const desired = [
+              { key: "dodo_product_basic", name: "GOOtester Basic (12 Testers / 14 Days)", price_cents: 1400 },
+              { key: "dodo_product_standard", name: "GOOtester Standard (15 Testers / 16 Days)", price_cents: 2400 },
+              { key: "dodo_product_premium", name: "GOOtester Premium (25 Testers / 21 Days)", price_cents: 4900 }
+            ];
+
+            for (const d of desired) {
+              const found = items.find((p) => (p.name || "").toLowerCase().includes(d.key.split("_").pop()));
+              if (found && found.product_id) {
+                syncedIds[d.key] = found.product_id;
+              } else {
+                // Attempt to auto-create the product in Dodo Payments
+                const createResp = await fetch(`${apiBase}/products`, {
+                  method: "POST",
+                  headers: {
+                    "Authorization": `Bearer ${apiKey}`,
+                    "Content-Type": "application/json"
+                  },
+                  body: JSON.stringify({
+                    name: d.name,
+                    description: d.name,
+                    price: {
+                      type: "one_time_price",
+                      price: d.price_cents,
+                      currency: "USD",
+                      discount: 0,
+                      purchasing_power_parity: false
+                    },
+                    tax_category: "saas"
+                  })
+                });
+                const created = await createResp.json().catch(() => ({}));
+                if (createResp.ok && created.product_id) {
+                  syncedIds[d.key] = created.product_id;
+                }
+              }
+            }
+
+            await env.DB.batch([
+              env.DB.prepare("INSERT INTO system_settings (key, value, updated_at) VALUES ('dodo_mode', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(mode),
+              env.DB.prepare("INSERT INTO system_settings (key, value, updated_at) VALUES ('dodo_api_key', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(apiKey),
+              env.DB.prepare("INSERT INTO system_settings (key, value, updated_at) VALUES ('dodo_product_basic', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(syncedIds.dodo_product_basic),
+              env.DB.prepare("INSERT INTO system_settings (key, value, updated_at) VALUES ('dodo_product_standard', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(syncedIds.dodo_product_standard),
+              env.DB.prepare("INSERT INTO system_settings (key, value, updated_at) VALUES ('dodo_product_premium', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(syncedIds.dodo_product_premium)
+            ]);
+
+            return jsonResponse({
+              ok: true,
+              mode,
+              products_found: items.length,
+              synced_products: syncedIds
+            });
+          } catch (e) {
+            return jsonResponse({ ok: false, error: String(e.message || e) }, 500);
+          }
+        }
       }
 
       // =====================================================================

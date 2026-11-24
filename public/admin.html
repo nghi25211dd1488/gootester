@@ -3,385 +3,457 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>GOOtester Super-Admin — Operations, Dodo Payments & Hardware Fleet</title>
+<title>Admin — gootester.com</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg-paper: #FAF9F5;
-    --ink-primary: #0E222B;
-    --ink-secondary: #223B47;
-    --ink-muted: #506670;
-    --goo-mint: #9BF4C7;
-    --goo-cobalt: #2B6EF2;
-    --pastel-mint: #E2F6EC;
-    --pastel-cobalt: #E5EEFF;
-    --pastel-amber: #FBF0D9;
-    --pastel-coral: #FCE7E3;
-    --btn-obsidian: #112A36;
-    --dark-abyss: #0F232C;
-    --border-soft: rgba(14, 34, 43, 0.11);
-    --border-strong: rgba(14, 34, 43, 0.22);
-    --radius-pill: 100px;
+    --paper: #F7F9F5;
+    --white: #FFFFFF;
+    --ink: #16382C;
+    --ink-soft: #284B3E;
+    --muted: #586F64;
+
+    --forest-btn: #234D3D;
+    --forest-btn-hover: #18392C;
+    --lime: #D8EEB4;
+    --sage-card: #E8EFE2;
+    --lavender-card: #EAE6F0;
+
+    --dark-forest: #18362B;
+    --border: rgba(22, 56, 44, 0.09);
+    --border-strong: rgba(22, 56, 44, 0.17);
+    --pill: 100px;
   }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background-color: var(--bg-paper);
-    color: var(--ink-primary);
-    font-family: 'Archivo', -apple-system, sans-serif;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
     line-height: 1.5;
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
   }
   .mono { font-family: 'IBM Plex Mono', monospace; }
-  .play-prism-bar {
-    height: 4px;
-    width: 100%;
-    background: linear-gradient(90deg, #4285F4 0%, #4285F4 25%, #EA4335 25%, #EA4335 50%, #FBBC05 50%, #FBBC05 75%, #34A853 75%, #34A853 100%);
-  }
 
-  .admin-topbar {
+  .topbar {
     position: sticky;
     top: 0;
     z-index: 100;
-    background: #0F232C;
-    color: #FFFFFF;
-    padding: 13px 24px;
-    border-bottom: 1px solid rgba(155, 244, 199, 0.18);
+    background: rgba(247, 249, 245, 0.90);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 32px;
   }
   .topbar-inner {
-    max-width: 1220px;
+    max-width: 1160px;
     margin: 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 16px;
     flex-wrap: wrap;
   }
-  .brand-lockup {
+  .brand-row {
     display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand {
+    display: inline-flex;
     align-items: center;
     gap: 10px;
     text-decoration: none;
-    color: #FFFFFF;
+    color: var(--ink);
   }
-  .brand-wordmark {
-    font-size: 20px;
-    letter-spacing: -0.04em;
-    display: flex;
-    align-items: center;
+  .brand img {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    object-fit: cover;
   }
-  .brand-wordmark .goo-part { font-weight: 800; }
-  .brand-wordmark .goo-goggles {
-    background: var(--goo-mint);
-    color: var(--ink-primary);
-    padding: 2px 5px;
-    border-radius: 99px;
-    margin: 0 2px;
-    font-size: 15px;
+  .brand span {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.035em;
   }
-  .admin-badge {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 10.5px;
-    font-weight: 700;
-    background: #EA4335;
-    color: #FFFFFF;
-    padding: 3px 9px;
-    border-radius: var(--radius-pill);
-    text-transform: uppercase;
+  .tag-admin {
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--sage-card);
+    color: var(--ink);
+    padding: 3px 11px;
+    border-radius: var(--pill);
   }
 
-  .btn-pill {
+  .btn-forest {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--forest-btn);
+    color: #FFFFFF;
+    font-family: 'Archivo', sans-serif;
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 9px 18px;
+    border-radius: var(--pill);
+    border: none;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.16s ease;
+  }
+  .btn-forest:hover { background: var(--forest-btn-hover); }
+
+  .btn-soft {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
+    background: var(--white);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
     font-family: 'Archivo', sans-serif;
     font-size: 13px;
-    font-weight: 600;
-    padding: 8px 16px;
-    border-radius: var(--radius-pill);
-    border: 1px solid transparent;
-    cursor: pointer;
+    font-weight: 500;
+    padding: 8px 15px;
+    border-radius: var(--pill);
     text-decoration: none;
-    transition: all 0.15s ease;
-    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.15s ease;
   }
-  .btn-pill.primary { background: var(--btn-obsidian); color: #FFFFFF; }
-  .btn-pill.cobalt { background: var(--goo-cobalt); color: #FFFFFF; }
-  .btn-pill.mint { background: var(--goo-mint); color: var(--ink-primary); font-weight: 700; }
-  .btn-pill.outline { background: #FFFFFF; color: var(--ink-primary); border-color: var(--border-strong); }
+  .btn-soft:hover { background: var(--sage-card); }
 
-  .admin-container {
-    max-width: 1220px;
+  .container {
+    max-width: 1160px;
     margin: 0 auto;
-    padding: 28px 24px 72px;
+    padding: 36px 32px 80px;
+  }
+  @media (max-width: 640px) {
+    .container { padding: 24px 20px 64px; }
   }
 
-  .kpi-4-grid {
+  /* Metrics Row */
+  .metrics-4 {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 16px;
-    margin-bottom: 24px;
+    margin-bottom: 32px;
   }
   @media (max-width: 900px) {
-    .kpi-4-grid { grid-template-columns: repeat(2, 1fr); }
+    .metrics-4 { grid-template-columns: repeat(2, 1fr); }
   }
-  .kpi-card {
-    background: #FFFFFF;
-    border: 1.5px solid var(--border-soft);
-    border-radius: 20px;
-    padding: 20px;
+  .metric-tile {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 22px 24px;
   }
-  .kpi-card.mint { background: var(--pastel-mint); }
-  .kpi-label {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--ink-muted);
-    text-transform: uppercase;
+  .metric-tile.sage { background: var(--sage-card); border-color: transparent; }
+  .metric-label {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-bottom: 6px;
   }
-  .kpi-val {
+  .metric-num {
     font-size: 32px;
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    margin: 4px 0;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+  }
+  .metric-note {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 6px;
   }
 
-  .admin-tabs {
-    display: inline-flex;
-    background: #ECEAE2;
-    padding: 4px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-soft);
-    gap: 4px;
-    margin-bottom: 22px;
+  /* Clean Tab Bar */
+  .nav-tabs {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 14px;
+    margin-bottom: 26px;
     flex-wrap: wrap;
   }
-  .admin-tab-btn {
-    border: none;
+  .tab-link {
     background: transparent;
+    border: none;
     font-family: 'Archivo', sans-serif;
-    font-size: 13.5px;
-    font-weight: 700;
-    color: var(--ink-muted);
-    padding: 9px 18px;
-    border-radius: var(--radius-pill);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 7px 15px;
+    border-radius: var(--pill);
     cursor: pointer;
   }
-  .admin-tab-btn.active {
-    background: var(--btn-obsidian);
+  .tab-link.active {
+    background: var(--ink);
     color: #FFFFFF;
+    font-weight: 600;
   }
 
-  .panel-card {
-    background: #FFFFFF;
-    border: 1.5px solid var(--border-soft);
-    border-radius: 24px;
-    padding: 26px;
+  .card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 26px;
+    padding: 32px;
     margin-bottom: 22px;
   }
-  .form-grid-2 {
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+  }
+  .card-title {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  .card-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* Dodo Connect Steps Strip */
+  .dodo-connect-strip {
+    background: var(--sage-card);
+    border-radius: 20px;
+    padding: 20px 22px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .grid-2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 720px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
     gap: 14px;
   }
   @media (max-width: 720px) {
-    .form-grid-2 { grid-template-columns: 1fr; }
+    .grid-3 { grid-template-columns: 1fr; }
   }
-  .form-group { margin-bottom: 14px; }
-  .form-label {
+  .field { margin-bottom: 14px; }
+  .label {
     display: block;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--ink-secondary);
-    margin-bottom: 5px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 6px;
   }
-  .form-input {
+  .input {
     width: 100%;
     font-family: 'IBM Plex Mono', monospace;
     font-size: 13px;
-    padding: 10px 14px;
+    padding: 11px 14px;
     border-radius: 12px;
-    border: 1.5px solid var(--border-strong);
-    background: var(--bg-paper);
-    color: var(--ink-primary);
+    border: 1px solid var(--border-strong);
+    background: var(--paper);
+    color: var(--ink);
+    outline: none;
+  }
+  .input:focus {
+    background: var(--white);
+    border-color: var(--ink);
   }
 
-  table.admin-table {
+  table.clean-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 13.5px;
   }
-  table.admin-table th {
+  table.clean-table th {
     text-align: left;
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 11px;
-    text-transform: uppercase;
-    color: var(--ink-muted);
-    padding: 10px 12px;
-    border-bottom: 1.5px solid var(--border-soft);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
   }
-  table.admin-table td {
-    padding: 12px;
-    border-bottom: 1px solid var(--border-soft);
+  table.clean-table td {
+    padding: 13px 14px;
+    border-bottom: 1px solid var(--border);
     vertical-align: middle;
   }
+  table.clean-table tr:last-child td { border-bottom: none; }
 
   .hidden { display: none !important; }
-  .toast-banner {
+  .toast {
     position: fixed;
     bottom: 24px;
     right: 24px;
     z-index: 999;
-    background: var(--btn-obsidian);
+    background: var(--ink);
     color: #FFFFFF;
     padding: 12px 20px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--pill);
     font-size: 13.5px;
-    font-weight: 600;
+    font-weight: 500;
     display: none;
-    border: 1px solid var(--goo-mint);
   }
 </style>
 </head>
 <body>
-<div class="play-prism-bar"></div>
 
-<header class="admin-topbar">
+<header class="topbar">
   <div class="topbar-inner">
-    <div style="display:flex; align-items:center; gap:12px;">
-      <a href="/app" class="brand-lockup">
-        <div class="brand-wordmark">
-          <span class="goo-part">G<span class="goo-goggles">OO</span></span><span>tester</span>
-        </div>
+    <div class="brand-row">
+      <a href="/app" class="brand">
+        <img src="/assets/gootester_mascot.jpg" alt="gootester">
+        <span>gootester.com</span>
       </a>
-      <span class="admin-badge">🛡️ SUPER-ADMIN PORTAL</span>
+      <span class="tag-admin">Admin</span>
     </div>
 
     <div style="display:flex; align-items:center; gap:10px;">
-      <button class="btn-pill mint" onclick="triggerCronOrchestrator()">
-        ⚡ Run 14-Day Cron Orchestrator
-      </button>
-      <a href="/app" class="btn-pill outline" style="background:rgba(255,255,255,0.1); color:#FFF; border-color:rgba(255,255,255,0.2);">
-        ← Back to User Console
-      </a>
+      <button class="btn-soft" onclick="triggerCronOrchestrator()">Run daily scheduler</button>
+      <a href="/app" class="btn-soft">Console →</a>
     </div>
   </div>
 </header>
 
-<main class="admin-container">
+<main class="container">
   <!-- KPI Row -->
-  <div class="kpi-4-grid">
-    <div class="kpi-card mint">
-      <div class="kpi-label">DODO PAYMENTS REVENUE</div>
-      <div class="kpi-val" id="admKpiRevenue">$24</div>
-      <div style="font-size:12.5px; color:var(--ink-secondary); font-weight:600;" id="admKpiOrdersSub">1 paid order</div>
+  <div class="metrics-4">
+    <div class="metric-tile sage">
+      <div class="metric-label">Revenue</div>
+      <div class="metric-num" id="admKpiRevenue">$48</div>
+      <div class="metric-note" id="admKpiOrdersSub">2 paid orders</div>
     </div>
-    <div class="kpi-card">
-      <div class="kpi-label">REGISTERED DEVELOPERS</div>
-      <div class="kpi-val" id="admKpiUsers">2</div>
-      <div style="font-size:12.5px; color:var(--ink-muted);">Google, GitHub &amp; Email OAuth</div>
+    <div class="metric-tile">
+      <div class="metric-label">Developers</div>
+      <div class="metric-num" id="admKpiUsers">4</div>
+      <div class="metric-note">Google, GitHub &amp; Email</div>
     </div>
-    <div class="kpi-card">
-      <div class="kpi-label">ACTIVE 14-DAY CAMPAIGNS</div>
-      <div class="kpi-val" id="admKpiCampaigns">1</div>
-      <div style="font-size:12.5px; color:#149E63; font-weight:600;">15 Flagship Nodes / Campaign</div>
+    <div class="metric-tile">
+      <div class="metric-label">Active campaigns</div>
+      <div class="metric-num" id="admKpiCampaigns">1</div>
+      <div class="metric-note">14-day testing tracks</div>
     </div>
-    <div class="kpi-card">
-      <div class="kpi-label">INTERNAL HARDWARE NODE</div>
-      <div class="kpi-val" id="admKpiHardware">ONLINE</div>
-      <div class="mono" style="font-size:11.5px; color:var(--ink-muted);" id="admKpiHardwareSub">TINNO P780 (cdaa0854)</div>
+    <div class="metric-tile">
+      <div class="metric-label">Hardware node</div>
+      <div class="metric-num" id="admKpiHardware">100%</div>
+      <div class="metric-note mono" style="font-size:11.5px;" id="admKpiHardwareSub">cdaa0854 · 8 accounts</div>
     </div>
   </div>
 
-  <!-- Admin Navigation Tabs -->
-  <div class="admin-tabs">
-    <button id="admTabDodo" class="admin-tab-btn active" onclick="switchAdminTab('dodo')">
-      💳 Dodo Payments &amp; Orders
-    </button>
-    <button id="admTabCampaigns" class="admin-tab-btn" onclick="switchAdminTab('campaigns')">
-      📱 All Campaigns &amp; 14-Day Control
-    </button>
-    <button id="admTabUsers" class="admin-tab-btn" onclick="switchAdminTab('users')">
-      👥 Users &amp; Credits
-    </button>
-    <button id="admTabHardware" class="admin-tab-btn" onclick="switchAdminTab('hardware')">
-      🤖 Physical P780 Fleet, Queue &amp; Audit
-    </button>
-  </div>
+  <!-- Navigation Tabs -->
+  <nav class="nav-tabs">
+    <button id="admTabDodo" class="tab-link active" onclick="switchAdminTab('dodo')">Dodo Payments</button>
+    <button id="admTabCampaigns" class="tab-link" onclick="switchAdminTab('campaigns')">Campaigns</button>
+    <button id="admTabUsers" class="tab-link" onclick="switchAdminTab('users')">Developers</button>
+    <button id="admTabHardware" class="tab-link" onclick="switchAdminTab('hardware')">Hardware &amp; Queue</button>
+  </nav>
 
-  <!-- TAB 1: DODO PAYMENTS CONFIGURATION & ORDERS -->
+  <!-- TAB 1: DODO PAYMENTS CONNECTION & ORDERS -->
   <section id="admViewDodo">
-    <div class="panel-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+    <div class="card">
+      <div class="card-head">
         <div>
-          <div class="mono" style="font-size:11px; font-weight:700; color:var(--goo-cobalt);">DODO PAYMENTS INTEGRATION (STANDARD WEBHOOKS + CHECKOUT SESSIONS API)</div>
-          <h2 style="font-size:22px; font-weight:800;">Dodo Payments Gateway &amp; Product Mapping</h2>
+          <h2 class="card-title">Dodo Payments production connection</h2>
+          <p class="card-sub">Connect your Dodo Payments account to process live checkout sessions and verify Standard Webhooks.</p>
         </div>
-        <button class="btn-pill primary" onclick="saveDodoSettings()">
-          💾 Save Dodo Configuration
-        </button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-soft" onclick="verifyAndSyncDodoProducts()">Verify &amp; sync 3 products</button>
+          <button class="btn-forest" onclick="saveDodoSettings()">Save configuration</button>
+        </div>
       </div>
 
-      <div style="background:var(--pastel-cobalt); border-radius:16px; padding:14px 18px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+      <!-- Direct Dodo Payments Dashboard Deep Links -->
+      <div class="dodo-connect-strip">
         <div>
-          <div style="font-size:12px; font-weight:700; color:var(--ink-secondary);">Dodo Payments Webhook Endpoint URL (Developer → Webhooks):</div>
-          <code class="mono" style="font-size:13.5px; font-weight:700; color:var(--goo-cobalt);" id="admWebhookUrl">https://totentung.tech/api/webhooks/dodopayments</code>
+          <div style="font-size:14.5px; font-weight:600; color:var(--ink);">Quick links to Dodo Payments dashboard</div>
+          <div style="font-size:13px; color:var(--muted);">Open your Dodo Payments portal to generate an API key and register the webhook endpoint below.</div>
         </div>
-        <button class="btn-pill cobalt" onclick="copyWebhookUrl()">Copy Webhook URL 📋</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a href="https://app.dodopayments.com" target="_blank" rel="noopener" class="btn-forest" style="padding:8px 16px; font-size:13px;">
+            Sign in to Dodo Payments ↗
+          </a>
+          <a href="https://app.dodopayments.com/developer/api-keys" target="_blank" rel="noopener" class="btn-soft">
+            1. Get API key ↗
+          </a>
+          <a href="https://app.dodopayments.com/developer/webhooks" target="_blank" rel="noopener" class="btn-soft">
+            2. Add webhook ↗
+          </a>
+        </div>
       </div>
 
-      <div class="form-grid-2">
-        <div class="form-group">
-          <label class="form-label">Dodo Environment Mode (`test` or `live`)</label>
-          <select id="setDodoMode" class="form-input">
-            <option value="test">test (https://test.dodopayments.com)</option>
-            <option value="live">live (https://live.dodopayments.com)</option>
+      <div id="dodoSyncFeedback" style="display:none; padding:12px 16px; border-radius:14px; background:var(--sage-card); font-size:13.5px; margin-bottom:18px;"></div>
+
+      <div style="background:var(--paper); border:1px solid var(--border-strong); border-radius:16px; padding:13px 16px; margin-bottom:20px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+        <div>
+          <div style="font-size:12px; color:var(--muted);">Webhook endpoint URL (paste in Dodo Payments → Developer → Webhooks)</div>
+          <code class="mono" style="font-size:13.5px; font-weight:600; color:var(--ink);" id="admWebhookUrl">https://totentung.tech/api/webhooks/dodopayments</code>
+        </div>
+        <button class="btn-soft" onclick="copyWebhookUrl()">Copy URL</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label class="label">Environment mode</label>
+          <select id="setDodoMode" class="input">
+            <option value="test">test (test.dodopayments.com)</option>
+            <option value="live">live (live.dodopayments.com)</option>
           </select>
         </div>
-        <div class="form-group">
-          <label class="form-label">Dodo API Bearer Token (`DODO_PAYMENTS_API_KEY`)</label>
-          <input id="setDodoApiKey" type="password" class="form-input" placeholder="Paste Dodo Bearer API Key (leave empty for Hosted Sandbox)">
+        <div class="field">
+          <label class="label">Dodo API Bearer Key</label>
+          <input id="setDodoApiKey" type="password" class="input" placeholder="Paste your Dodo Bearer API Key">
         </div>
-        <div class="form-group">
-          <label class="form-label">Dodo Webhook Signing Secret (`whsec_...`)</label>
-          <input id="setDodoWhsec" type="text" class="form-input">
+        <div class="field">
+          <label class="label">Webhook signing secret (whsec_...)</label>
+          <input id="setDodoWhsec" type="text" class="input">
         </div>
-        <div class="form-group">
-          <label class="form-label">Default Google Group</label>
-          <input id="setGoogleGroup" type="text" class="form-input">
+        <div class="field">
+          <label class="label">Google Group email</label>
+          <input id="setGoogleGroup" type="text" class="input">
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px;">
-        <div class="form-group">
-          <label class="form-label">Basic ($14) Dodo Product ID</label>
-          <input id="setProdBasic" type="text" class="form-input">
+      <div class="grid-3">
+        <div class="field">
+          <label class="label">Basic ($14) Product ID</label>
+          <input id="setProdBasic" type="text" class="input">
         </div>
-        <div class="form-group">
-          <label class="form-label">Standard ($24) Dodo Product ID</label>
-          <input id="setProdStandard" type="text" class="form-input">
+        <div class="field">
+          <label class="label">Standard ($24) Product ID</label>
+          <input id="setProdStandard" type="text" class="input">
         </div>
-        <div class="form-group">
-          <label class="form-label">Premium ($49) Dodo Product ID</label>
-          <input id="setProdPremium" type="text" class="form-input">
+        <div class="field">
+          <label class="label">Premium ($49) Product ID</label>
+          <input id="setProdPremium" type="text" class="input">
         </div>
       </div>
     </div>
 
-    <div class="panel-card">
-      <h3 style="font-size:19px; font-weight:800; margin-bottom:14px;">Dodo Payments Orders &amp; Webhook Fulfillment Log</h3>
+    <div class="card" style="padding:24px 28px;">
+      <h3 class="card-title" style="margin-bottom:14px;">Orders</h3>
       <div style="overflow-x:auto;">
-        <table class="admin-table">
+        <table class="clean-table">
           <thead>
             <tr>
-              <th>Order ID</th>
+              <th>Order</th>
               <th>Customer</th>
               <th>Plan</th>
               <th>Amount</th>
-              <th>Dodo Session / Payment ID</th>
+              <th>Session / Payment</th>
               <th>Webhook ID</th>
               <th>Status</th>
             </tr>
@@ -392,21 +464,21 @@
     </div>
   </section>
 
-  <!-- TAB 2: ALL CAMPAIGNS & 14-DAY FLEET CONTROL -->
+  <!-- TAB 2: CAMPAIGNS -->
   <section id="admViewCampaigns" class="hidden">
-    <div class="panel-card">
-      <h2 style="font-size:21px; font-weight:800; margin-bottom:14px;">All Customer 14-Day Campaigns</h2>
+    <div class="card" style="padding:24px 28px;">
+      <h2 class="card-title" style="margin-bottom:14px;">All campaigns</h2>
       <div style="overflow-x:auto;">
-        <table class="admin-table">
+        <table class="clean-table">
           <thead>
             <tr>
-              <th>App &amp; Package</th>
-              <th>Owner</th>
+              <th>App</th>
+              <th>Developer</th>
               <th>Plan</th>
-              <th>Progress</th>
-              <th>Vitals (RAM / Jank)</th>
+              <th>Day</th>
+              <th>Vitals</th>
               <th>Status</th>
-              <th>Admin Actions</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="admCampaignsTbody"></tbody>
@@ -415,20 +487,20 @@
     </div>
   </section>
 
-  <!-- TAB 3: USERS & CREDITS -->
+  <!-- TAB 3: DEVELOPERS -->
   <section id="admViewUsers" class="hidden">
-    <div class="panel-card">
-      <h2 style="font-size:21px; font-weight:800; margin-bottom:14px;">Registered Developers &amp; App Credit Management</h2>
+    <div class="card" style="padding:24px 28px;">
+      <h2 class="card-title" style="margin-bottom:14px;">Developers</h2>
       <div style="overflow-x:auto;">
-        <table class="admin-table">
+        <table class="clean-table">
           <thead>
             <tr>
-              <th>User</th>
+              <th>Name</th>
               <th>Email</th>
-              <th>Auth Provider</th>
+              <th>Provider</th>
               <th>Role</th>
-              <th>App Credits</th>
-              <th>Adjust Credits / Role</th>
+              <th>Credits</th>
+              <th>Adjust</th>
             </tr>
           </thead>
           <tbody id="admUsersTbody"></tbody>
@@ -437,30 +509,25 @@
     </div>
   </section>
 
-  <!-- TAB 4: INTERNAL PHYSICAL HARDWARE & LEASE JOB QUEUE -->
+  <!-- TAB 4: HARDWARE & QUEUE -->
   <section id="admViewHardware" class="hidden">
-    <div class="panel-card" style="background:var(--dark-abyss); color:#FFFFFF;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-        <div>
-          <div class="mono" style="font-size:11px; color:var(--goo-mint); font-weight:700;">INTERNAL HARDWARE BRIDGE (HMAC-SHA256 AUTHENTICATED)</div>
-          <h2 style="font-size:21px; font-weight:800;">Physical Android Node Telemetry (Admin-Only)</h2>
-        </div>
-      </div>
+    <div class="card" style="background:var(--dark-forest); color:#EDF3EC; border:none;">
+      <div style="font-size:13px; color:var(--lime); margin-bottom:4px;">Connected physical node</div>
       <div id="admDevicesBox"></div>
     </div>
 
-    <div class="panel-card">
-      <h3 style="font-size:19px; font-weight:800; margin-bottom:14px;">Lease-Based Hardware Job Queue (`job_queue`)</h3>
+    <div class="card" style="padding:24px 28px;">
+      <h3 class="card-title" style="margin-bottom:14px;">Hardware job queue</h3>
       <div style="overflow-x:auto;">
-        <table class="admin-table">
+        <table class="clean-table">
           <thead>
             <tr>
-              <th>Job ID</th>
-              <th>Campaign / Package</th>
+              <th>ID</th>
+              <th>Package</th>
               <th>Day</th>
-              <th>Target Account</th>
+              <th>Account</th>
               <th>Attempts</th>
-              <th>Proof SHA-256</th>
+              <th>Proof hash</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -471,19 +538,16 @@
   </section>
 </main>
 
-<div class="toast-banner" id="toastBanner"></div>
+<div class="toast" id="toastBanner"></div>
 
 <script>
   function getAuthHeaders() {
-    const token = localStorage.getItem('gootester_token') || '';
-    const headers = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = 'Bearer ' + token;
-    return headers;
+    return { 'Content-Type': 'application/json' };
   }
 
   function showToast(msg) {
     const el = document.getElementById('toastBanner');
-    el.textContent = '✓ ' + msg;
+    el.textContent = msg;
     el.style.display = 'block';
     setTimeout(() => { el.style.display = 'none'; }, 3000);
   }
@@ -504,9 +568,7 @@
         return;
       }
       const data = await res.json();
-      if (data && data.ok) {
-        renderAdmin(data);
-      }
+      if (data && data.ok) renderAdmin(data);
     } catch (e) {
       console.error(e);
     }
@@ -515,15 +577,15 @@
   function renderAdmin(data) {
     const m = data.metrics || {};
     document.getElementById('admKpiRevenue').textContent = `$${m.total_revenue_usd || 0}`;
-    document.getElementById('admKpiOrdersSub').textContent = `${m.paid_orders_count || 0} paid / ${m.total_orders_count || 0} total orders`;
+    document.getElementById('admKpiOrdersSub').textContent = `${m.paid_orders_count || 0} paid orders`;
     document.getElementById('admKpiUsers').textContent = String(m.total_users_count || 0);
     document.getElementById('admKpiCampaigns').textContent = String(m.active_campaigns_count || 0);
 
     const devs = data.devices || [];
     if (devs.length > 0) {
       const d = devs[0];
-      document.getElementById('admKpiHardware').textContent = `🔋 ${d.battery}`;
-      document.getElementById('admKpiHardwareSub').textContent = `${d.model} (${d.serial}) • ${(d.accounts || []).length} OAuth Accounts`;
+      document.getElementById('admKpiHardware').textContent = d.battery;
+      document.getElementById('admKpiHardwareSub').textContent = `${d.serial} · ${(d.accounts || []).length} OAuth accounts`;
     }
 
     const s = data.settings || {};
@@ -538,96 +600,83 @@
       document.getElementById('admWebhookUrl').textContent = data.webhook_endpoint;
     }
 
-    // Orders table
-    const orders = data.orders || [];
-    document.getElementById('admOrdersTbody').innerHTML = orders.map(o => `
+    document.getElementById('admOrdersTbody').innerHTML = (data.orders || []).map(o => `
       <tr>
-        <td class="mono" style="font-weight:700;">${o.id}</td>
+        <td class="mono" style="font-size:12.5px;">${o.id}</td>
         <td>${o.user_email}</td>
-        <td><span class="mono" style="text-transform:uppercase; font-weight:700;">${o.plan_tier}</span></td>
-        <td style="font-weight:800;">$${o.amount_usd}</td>
-        <td class="mono" style="font-size:12px;">${o.dodo_session_id || '-'}<br><span style="color:var(--ink-muted);">${o.dodo_payment_id || ''}</span></td>
-        <td class="mono" style="font-size:12px;">${o.webhook_id || '-'}</td>
-        <td>
-          <span class="mono" style="font-size:11px; font-weight:700; padding:4px 9px; border-radius:99px; background:${o.status === 'paid' ? 'var(--pastel-mint)' : 'var(--pastel-amber)'}; color:${o.status === 'paid' ? '#149E63' : '#9E6200'};">
-            ${o.status.toUpperCase()}
-          </span>
-        </td>
+        <td style="text-transform:capitalize;">${o.plan_tier}</td>
+        <td style="font-weight:600;">$${o.amount_usd}</td>
+        <td class="mono" style="font-size:12px; color:var(--muted);">${o.dodo_payment_id || o.dodo_session_id || '-'}</td>
+        <td class="mono" style="font-size:12px; color:var(--muted);">${o.webhook_id || '-'}</td>
+        <td><span style="font-size:12px; font-weight:600; background:${o.status === 'paid' ? 'var(--sage-card)' : '#F5EEDB'}; padding:3px 10px; border-radius:99px;">${o.status}</span></td>
       </tr>
     `).join('');
 
-    // Campaigns table
-    const camps = data.campaigns || [];
-    document.getElementById('admCampaignsTbody').innerHTML = camps.map(c => `
+    document.getElementById('admCampaignsTbody').innerHTML = (data.campaigns || []).map(c => `
       <tr>
         <td>
-          <div style="font-weight:800;">${c.app_name}</div>
-          <div class="mono" style="font-size:12px; color:var(--ink-muted);">${c.app_package}</div>
+          <div style="font-weight:600;">${c.app_name}</div>
+          <div class="mono" style="font-size:12px; color:var(--muted);">${c.app_package}</div>
         </td>
-        <td class="mono" style="font-size:12px;">${c.owner_email || c.user_id}</td>
-        <td class="mono" style="text-transform:uppercase; font-weight:700;">${c.plan_tier} ($${c.price_usd})</td>
-        <td class="mono" style="font-weight:700;">Day ${c.current_day} / ${c.target_days} (+${c.buffer_days}d)</td>
-        <td class="mono" style="font-size:12px;">${Number(c.avg_ram_mb || 83).toFixed(1)} MB • ${Number(c.avg_jank_pct || 4.6).toFixed(1)}% jank</td>
-        <td><span class="mono" style="font-size:11px; font-weight:700; background:var(--pastel-mint); color:#149E63; padding:3px 9px; border-radius:99px;">${c.status.toUpperCase()}</span></td>
+        <td style="color:var(--muted);">${c.owner_email || c.user_id}</td>
+        <td style="text-transform:capitalize;">${c.plan_tier} ($${c.price_usd})</td>
+        <td>Day ${c.current_day} of ${c.target_days}</td>
+        <td class="mono" style="font-size:12px;">${Number(c.avg_ram_mb || 83).toFixed(1)} MB · ${Number(c.avg_jank_pct || 4.6).toFixed(1)}%</td>
+        <td><span style="font-size:12px; font-weight:600; background:var(--sage-card); padding:3px 10px; border-radius:99px;">${c.status}</span></td>
         <td>
           <div style="display:flex; gap:6px;">
-            <button class="btn-pill outline" style="padding:5px 11px; font-size:11.5px;" onclick="adminCampaignAction('${c.id}', 'advance_day')">+1 Day</button>
-            <button class="btn-pill mint" style="padding:5px 11px; font-size:11.5px;" onclick="adminCampaignAction('${c.id}', 'dispatch_p780')">🚀 Run P780</button>
+            <button class="btn-soft" style="padding:5px 11px; font-size:12px;" onclick="adminCampaignAction('${c.id}', 'advance_day')">+1 day</button>
+            <button class="btn-soft" style="padding:5px 11px; font-size:12px;" onclick="adminCampaignAction('${c.id}', 'dispatch_p780')">Dispatch node</button>
           </div>
         </td>
       </tr>
     `).join('');
 
-    // Users table
-    const users = data.users || [];
-    document.getElementById('admUsersTbody').innerHTML = users.map(u => `
+    document.getElementById('admUsersTbody').innerHTML = (data.users || []).map(u => `
       <tr>
-        <td style="font-weight:700;">${u.name}</td>
+        <td style="font-weight:600;">${u.name}</td>
         <td class="mono" style="font-size:12.5px;">${u.email}</td>
-        <td><span class="mono" style="font-size:11px; background:var(--pastel-cobalt); color:var(--goo-cobalt); padding:3px 8px; border-radius:99px;">${u.auth_provider}</span></td>
-        <td><span class="mono" style="font-size:11px; font-weight:700;">${u.role.toUpperCase()}</span></td>
-        <td class="mono" style="font-size:15px; font-weight:800;">⚡ ${u.credits}</td>
+        <td style="color:var(--muted);">${u.auth_provider}</td>
+        <td>${u.role}</td>
+        <td style="font-weight:600;">${u.credits}</td>
         <td>
           <div style="display:flex; gap:6px;">
-            <button class="btn-pill outline" style="padding:5px 10px; font-size:11.5px;" onclick="adjustUserCredits('${u.id}', 1)">+1 Credit</button>
-            <button class="btn-pill outline" style="padding:5px 10px; font-size:11.5px;" onclick="adjustUserCredits('${u.id}', 5)">+5 Credits</button>
-            <button class="btn-pill outline" style="padding:5px 10px; font-size:11.5px;" onclick="adjustUserCredits('${u.id}', -1)">-1</button>
+            <button class="btn-soft" style="padding:4px 10px; font-size:12px;" onclick="adjustUserCredits('${u.id}', 1)">+1</button>
+            <button class="btn-soft" style="padding:4px 10px; font-size:12px;" onclick="adjustUserCredits('${u.id}', 5)">+5</button>
+            <button class="btn-soft" style="padding:4px 10px; font-size:12px;" onclick="adjustUserCredits('${u.id}', -1)">-1</button>
           </div>
         </td>
       </tr>
     `).join('');
 
-    // Hardware Devices & Jobs
     document.getElementById('admDevicesBox').innerHTML = devs.map(d => `
-      <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(155,244,199,0.25); border-radius:16px; padding:16px;">
+      <div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-          <div style="font-size:16px; font-weight:800;">${d.model} • Serial: <code class="mono" style="color:var(--goo-mint);">${d.serial}</code></div>
-          <span class="mono" style="font-size:12px; background:var(--goo-mint); color:var(--ink-primary); padding:3px 10px; border-radius:99px; font-weight:700;">● ${d.status.toUpperCase()} • 🔋 ${d.battery}</span>
+          <div style="font-size:18px; font-weight:600; color:#FFFFFF;">${d.model} · <span class="mono" style="color:var(--lime);">${d.serial}</span></div>
+          <span style="font-size:12px; background:var(--lime); color:var(--ink); padding:3px 11px; border-radius:99px; font-weight:600;">${d.status} · ${d.battery}</span>
         </div>
-        <div class="mono" style="font-size:12px; color:rgba(255,255,255,0.8);">
-          Enrolled Google OAuth Accounts (${(d.accounts || []).length}): ${(d.accounts || []).join(' • ')}
+        <div class="mono" style="font-size:12px; color:rgba(237,243,236,0.75);">
+          Accounts (${(d.accounts || []).length}): ${(d.accounts || []).join(' · ')}
         </div>
       </div>
-    `).join('') || '<div style="font-size:13px;">No physical hardware heartbeat yet.</div>';
+    `).join('') || '<div>No hardware heartbeat yet.</div>';
 
-    const jobs = data.jobs || [];
-    document.getElementById('admJobsTbody').innerHTML = jobs.map(j => `
+    document.getElementById('admJobsTbody').innerHTML = (data.jobs || []).map(j => `
       <tr>
-        <td class="mono" style="font-weight:700;">#${j.id}</td>
-        <td><div style="font-weight:700;">${j.app_package}</div><div class="mono" style="font-size:11px; color:var(--ink-muted);">${j.campaign_id}</div></td>
-        <td class="mono">Day ${j.day_number || 1}</td>
+        <td class="mono">#${j.id}</td>
+        <td>${j.app_package}</td>
+        <td>Day ${j.day_number || 1}</td>
         <td class="mono" style="font-size:12px;">${j.target_email}</td>
-        <td class="mono">${j.attempts || 0} / ${j.max_attempts || 3}</td>
-        <td class="mono" style="font-size:11px; color:var(--ink-muted);">${j.proof_sha256 ? j.proof_sha256.slice(0, 16) + '...' : '-'}</td>
-        <td><span class="mono" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:99px; background:${j.status === 'completed' ? 'var(--pastel-mint)' : 'var(--pastel-amber)'};">${j.status.toUpperCase()}</span></td>
+        <td>${j.attempts || 0}/${j.max_attempts || 3}</td>
+        <td class="mono" style="font-size:11.5px; color:var(--muted);">${j.proof_sha256 ? j.proof_sha256.slice(0, 14) + '...' : '-'}</td>
+        <td><span style="font-size:12px; font-weight:600; background:var(--sage-card); padding:3px 10px; border-radius:99px;">${j.status}</span></td>
       </tr>
     `).join('');
   }
 
   function copyWebhookUrl() {
-    const txt = document.getElementById('admWebhookUrl').textContent;
-    navigator.clipboard.writeText(txt);
-    showToast('Copied Dodo Payments Webhook URL!');
+    navigator.clipboard.writeText(document.getElementById('admWebhookUrl').textContent);
+    showToast('Copied webhook URL');
   }
 
   async function saveDodoSettings() {
@@ -644,8 +693,30 @@
         dodo_product_premium: document.getElementById('setProdPremium').value
       })
     });
-    showToast('Saved Dodo Payments & System Settings to Cloudflare D1!');
+    showToast('Saved settings');
     loadAdminOverview();
+  }
+
+  async function verifyAndSyncDodoProducts() {
+    const fb = document.getElementById('dodoSyncFeedback');
+    fb.style.display = 'block';
+    fb.textContent = 'Connecting to Dodo Payments API...';
+
+    const res = await fetch('/api/admin/dodo/sync', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        dodo_mode: document.getElementById('setDodoMode').value,
+        dodo_api_key: document.getElementById('setDodoApiKey').value
+      })
+    });
+    const out = await res.json();
+    if (out.ok) {
+      fb.textContent = `Connected to Dodo Payments (${out.mode} mode) and synced Basic, Standard, and Premium Product IDs.`;
+      loadAdminOverview();
+    } else {
+      fb.textContent = out.error || 'Could not verify Dodo API key.';
+    }
   }
 
   async function adjustUserCredits(userId, delta) {
@@ -654,7 +725,7 @@
       headers: getAuthHeaders(),
       body: JSON.stringify({ user_id: userId, delta })
     });
-    showToast(`Adjusted credits (${delta > 0 ? '+' + delta : delta})!`);
+    showToast('Updated credits');
     loadAdminOverview();
   }
 
@@ -664,7 +735,7 @@
       headers: getAuthHeaders(),
       body: JSON.stringify({ campaign_id: campaignId, action })
     });
-    showToast(action === 'advance_day' ? 'Advanced campaign +1 Day!' : 'Dispatched job to TINNO P780!');
+    showToast('Updated campaign');
     loadAdminOverview();
   }
 
@@ -676,7 +747,7 @@
     });
     const out = await res.json();
     if (out.ok) {
-      showToast(`Cron Orchestrator ran: ${out.orchestrator.scheduled_campaigns} campaigns checked`);
+      showToast('Daily scheduler executed');
       loadAdminOverview();
     }
   }

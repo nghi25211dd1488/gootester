@@ -3,129 +3,109 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sign in to GOOtester — Developer Console</title>
+<title>Sign in — gootester.com</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg-paper: #FAF9F5;
-    --ink-primary: #0E222B;
-    --ink-secondary: #223B47;
-    --ink-muted: #506670;
-    --goo-mint: #9BF4C7;
-    --goo-cobalt: #2B6EF2;
-    --pastel-mint: #E2F6EC;
-    --pastel-cobalt: #E5EEFF;
-    --btn-obsidian: #112A36;
-    --btn-obsidian-hover: #0A1B24;
-    --border-soft: rgba(14, 34, 43, 0.11);
-    --border-strong: rgba(14, 34, 43, 0.22);
-    --radius-pill: 100px;
+    --paper: #F7F9F5;
+    --white: #FFFFFF;
+    --ink: #16382C;
+    --muted: #586F64;
+    --forest-btn: #234D3D;
+    --forest-btn-hover: #18392C;
+    --sage-card: #E8EFE2;
+    --border: rgba(22, 56, 44, 0.10);
+    --border-strong: rgba(22, 56, 44, 0.18);
+    --pill: 100px;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background-color: var(--bg-paper);
-    color: var(--ink-primary);
+    background-color: var(--paper);
+    color: var(--ink);
     font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     -webkit-font-smoothing: antialiased;
   }
-  .mono { font-family: 'IBM Plex Mono', monospace; }
 
-  .play-prism-bar {
-    height: 4px;
-    width: 100%;
-    background: linear-gradient(90deg, #4285F4 0%, #4285F4 25%, #EA4335 25%, #EA4335 50%, #FBBC05 50%, #FBBC05 75%, #34A853 75%, #34A853 100%);
-  }
-
-  .auth-header {
+  .header {
     padding: 20px 32px;
+    max-width: 1200px;
+    width: 100%;
+    margin: 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    max-width: 1180px;
-    width: 100%;
-    margin: 0 auto;
   }
-  .brand-lockup {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    text-decoration: none;
-    color: var(--ink-primary);
-  }
-  .brand-wordmark {
-    font-size: 22px;
-    letter-spacing: -0.04em;
-    display: flex;
-    align-items: center;
-    line-height: 1;
-  }
-  .brand-wordmark .goo-part { font-weight: 800; }
-  .brand-wordmark .goo-goggles {
+  .brand {
     display: inline-flex;
     align-items: center;
-    background: var(--ink-primary);
-    color: var(--goo-mint);
-    padding: 2px 6px;
-    border-radius: 99px;
-    margin: 0 2px;
-    font-size: 17px;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--ink);
   }
-  .brand-wordmark .tester-part { font-weight: 500; color: var(--ink-secondary); }
+  .brand img {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    object-fit: cover;
+  }
+  .brand span {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+  }
 
-  .auth-main {
+  .main {
     flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 24px;
   }
-  .auth-card {
-    background: #FFFFFF;
-    border: 1.5px solid var(--border-soft);
+  .card {
+    background: var(--white);
+    border: 1px solid var(--border);
     border-radius: 28px;
     width: 100%;
-    max-width: 450px;
-    padding: 36px 34px;
-    box-shadow: 0 24px 56px rgba(14, 34, 43, 0.07);
+    max-width: 420px;
+    padding: 38px 34px;
+    box-shadow: 0 20px 48px rgba(22, 56, 44, 0.05);
   }
 
-  .auth-tabs {
+  .tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    background: #F1EFE9;
+    background: #EEF2EA;
     padding: 4px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--pill);
     margin-bottom: 24px;
   }
-  .auth-tab-btn {
+  .tab-btn {
     border: none;
     background: transparent;
     font-family: 'Archivo', sans-serif;
     font-size: 13.5px;
-    font-weight: 700;
-    color: var(--ink-muted);
-    padding: 9px 14px;
-    border-radius: var(--radius-pill);
+    font-weight: 600;
+    color: var(--muted);
+    padding: 8px 14px;
+    border-radius: var(--pill);
     cursor: pointer;
-    transition: all 0.15s ease;
   }
-  .auth-tab-btn.active {
-    background: #FFFFFF;
-    color: var(--ink-primary);
-    box-shadow: 0 2px 8px rgba(14, 34, 43, 0.08);
+  .tab-btn.active {
+    background: var(--white);
+    color: var(--ink);
+    box-shadow: 0 2px 6px rgba(22, 56, 44, 0.06);
   }
 
-  .oauth-stack {
+  .oauth-list {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin-bottom: 20px;
   }
   .btn-oauth {
     width: 100%;
@@ -133,93 +113,82 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    font-family: 'Archivo', sans-serif;
     font-size: 14px;
     font-weight: 600;
     padding: 12px 18px;
-    border-radius: var(--radius-pill);
-    border: 1.5px solid var(--border-strong);
-    background: #FFFFFF;
-    color: var(--ink-primary);
-    cursor: pointer;
+    border-radius: var(--pill);
+    border: 1px solid var(--border-strong);
+    background: var(--white);
+    color: var(--ink);
     text-decoration: none;
-    transition: all 0.15s ease;
+    transition: background 0.15s ease;
   }
   .btn-oauth:hover {
-    background: var(--bg-paper);
-    border-color: var(--ink-primary);
-    transform: translateY(-1px);
+    background: var(--paper);
   }
 
   .divider {
     display: flex;
     align-items: center;
     gap: 12px;
-    color: var(--ink-muted);
+    color: var(--muted);
     font-size: 12px;
-    font-family: 'IBM Plex Mono', monospace;
-    margin: 20px 0;
+    margin: 22px 0;
   }
   .divider::before, .divider::after {
     content: "";
     flex: 1;
     height: 1px;
-    background: var(--border-soft);
+    background: var(--border);
   }
 
-  .form-group {
-    margin-bottom: 14px;
-  }
-  .form-label {
+  .field { margin-bottom: 14px; }
+  .label {
     display: block;
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--ink-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
     margin-bottom: 6px;
   }
-  .form-input {
+  .input {
     width: 100%;
     font-family: 'Archivo', sans-serif;
-    font-size: 14px;
-    padding: 12px 16px;
+    font-size: 14.5px;
+    padding: 11px 15px;
     border-radius: 14px;
-    border: 1.5px solid var(--border-strong);
-    background: var(--bg-paper);
-    color: var(--ink-primary);
+    border: 1px solid var(--border-strong);
+    background: var(--paper);
+    color: var(--ink);
     outline: none;
-    transition: all 0.15s ease;
   }
-  .form-input:focus {
-    background: #FFFFFF;
-    border-color: var(--goo-cobalt);
-    box-shadow: 0 0 0 3px rgba(43, 110, 242, 0.12);
+  .input:focus {
+    background: var(--white);
+    border-color: var(--ink);
   }
 
   .btn-submit {
     width: 100%;
+    background: var(--forest-btn);
+    color: #FFFFFF;
     font-family: 'Archivo', sans-serif;
     font-size: 14.5px;
-    font-weight: 700;
+    font-weight: 600;
     padding: 13px 20px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--pill);
     border: none;
-    background: var(--btn-obsidian);
-    color: #FFFFFF;
     cursor: pointer;
-    margin-top: 6px;
-    transition: all 0.18s ease;
+    margin-top: 8px;
+    transition: background 0.18s ease;
   }
   .btn-submit:hover {
-    background: var(--btn-obsidian-hover);
-    transform: translateY(-1px);
-    box-shadow: 0 8px 20px rgba(17, 42, 54, 0.18);
+    background: var(--forest-btn-hover);
   }
 
-  .error-box {
-    background: #FCE7E3;
-    color: #9E2618;
+  .err {
+    background: #F9E8E6;
+    color: #8C281E;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     padding: 10px 14px;
     border-radius: 12px;
     margin-bottom: 14px;
@@ -229,46 +198,29 @@
 </head>
 <body>
 
-<div class="play-prism-bar"></div>
-
-<header class="auth-header">
-  <a href="/" class="brand-lockup">
-    <svg width="36" height="36" viewBox="0 0 48 48" fill="none">
-      <rect width="48" height="48" rx="14" fill="#0E222B"/>
-      <rect x="8" y="11" width="32" height="27" rx="13.5" fill="#9BF4C7"/>
-      <rect x="11" y="17" width="26" height="12" rx="6" fill="#0E222B"/>
-      <path d="M21.5 19.8L27.5 23L21.5 26.2V19.8Z" fill="#4285F4"/>
-      <circle cx="16.5" cy="23" r="2.2" fill="#FFFFFF"/>
-      <circle cx="31.5" cy="23" r="2.2" fill="#FFFFFF"/>
-    </svg>
-    <div class="brand-wordmark">
-      <span class="goo-part">G<span class="goo-goggles">OO</span></span><span class="tester-part">tester</span>
-    </div>
+<header class="header">
+  <a href="/" class="brand">
+    <img src="/assets/gootester_mascot.jpg" alt="gootester">
+    <span>gootester.com</span>
   </a>
-  <a href="/" style="font-size:13.5px; font-weight:600; color:var(--ink-secondary); text-decoration:none;">← Back to home</a>
+  <a href="/" style="font-size:14px; color:var(--muted); text-decoration:none; font-weight:500;">← Back</a>
 </header>
 
-<main class="auth-main">
-  <div class="auth-card">
-    <div style="text-align:center; margin-bottom:20px;">
-      <div class="mono" style="font-size:11px; font-weight:700; color:var(--goo-cobalt); text-transform:uppercase; margin-bottom:6px;">
-        DEVELOPER WORKSPACE
-      </div>
-      <h1 id="authHeading" style="font-size:26px; font-weight:800; letter-spacing:-0.03em;">Welcome back</h1>
-      <p id="authSubheading" style="font-size:14px; color:var(--ink-muted); margin-top:4px;">
-        Sign in to manage your 14-day closed testing campaigns.
-      </p>
+<main class="main">
+  <div class="card">
+    <h1 id="authHeading" style="font-size:26px; font-weight:600; letter-spacing:-0.03em; margin-bottom:6px;">Sign in</h1>
+    <p id="authSubheading" style="font-size:14.5px; color:var(--muted); margin-bottom:22px;">
+      Manage your 14-day closed testing campaigns.
+    </p>
+
+    <div class="tabs">
+      <button id="tabLogin" class="tab-btn active" onclick="setAuthMode('login')">Sign in</button>
+      <button id="tabRegister" class="tab-btn" onclick="setAuthMode('register')">Create account</button>
     </div>
 
-    <div class="auth-tabs">
-      <button id="tabLogin" class="auth-tab-btn active" onclick="setAuthMode('login')">Sign in</button>
-      <button id="tabRegister" class="auth-tab-btn" onclick="setAuthMode('register')">Create account</button>
-    </div>
-
-    <!-- Real OAuth 2.0 Authorization Code Redirect Buttons -->
-    <div class="oauth-stack">
+    <div class="oauth-list">
       <a id="btnGoogleOAuth" href="/api/auth/google/start" class="btn-oauth">
-        <svg width="18" height="18" viewBox="0 0 24 24">
+        <svg width="17" height="17" viewBox="0 0 24 24">
           <path fill="#4285F4" d="M23.745 12.27c0-.74-.06-1.47-.19-2.18H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.06Z"/>
           <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.5 1.18-4.22 1.18-3.25 0-6-2.2-6.98-5.15H1.01v3.14C3.02 21.16 7.19 24 12 24Z"/>
           <path fill="#FBBC05" d="M5.02 14.02c-.25-.74-.39-1.54-.39-2.36s.14-1.62.39-2.36V6.16H1.01C.37 7.44 0 8.88 0 10.42s.37 2.98 1.01 4.26l4.01-3.14Z"/>
@@ -278,36 +230,31 @@
       </a>
 
       <a id="btnGithubOAuth" href="/api/auth/github/start" class="btn-oauth">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
           <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12Z"/>
         </svg>
         <span>Continue with GitHub</span>
       </a>
     </div>
 
-    <div class="divider">OR CONTINUE WITH EMAIL</div>
+    <div class="divider">or use email</div>
 
-    <div id="authErrorBox" class="error-box"></div>
+    <div id="authErrorBox" class="err"></div>
 
-    <form id="authForm" onsubmit="submitEmailAuth(event)">
-      <div class="form-group" id="nameGroup" style="display:none;">
-        <label class="form-label">Full name or Studio name</label>
-        <input id="inputName" type="text" class="form-input" placeholder="e.g. Tako Studio">
+    <form onsubmit="submitEmailAuth(event)">
+      <div class="field" id="nameGroup" style="display:none;">
+        <label class="label">Name</label>
+        <input id="inputName" type="text" class="input" placeholder="Your name">
       </div>
-
-      <div class="form-group">
-        <label class="form-label">Email address</label>
-        <input id="inputEmail" type="email" class="form-input" placeholder="developer@company.com" required>
+      <div class="field">
+        <label class="label">Email</label>
+        <input id="inputEmail" type="email" class="input" placeholder="you@domain.com" required>
       </div>
-
-      <div class="form-group">
-        <label class="form-label">Password (min 8 chars)</label>
-        <input id="inputPassword" type="password" class="form-input" placeholder="••••••••" required minlength="8">
+      <div class="field">
+        <label class="label">Password</label>
+        <input id="inputPassword" type="password" class="input" placeholder="At least 8 characters" required minlength="8">
       </div>
-
-      <button type="submit" id="btnAuthSubmit" class="btn-submit">
-        Sign in to Console →
-      </button>
+      <button type="submit" id="btnAuthSubmit" class="btn-submit">Continue →</button>
     </form>
   </div>
 </main>
@@ -322,56 +269,33 @@
     document.getElementById('btnGoogleOAuth').href = `/api/auth/google/start?plan=${encodeURIComponent(selectedPlan)}`;
     document.getElementById('btnGithubOAuth').href = `/api/auth/github/start?plan=${encodeURIComponent(selectedPlan)}`;
   }
-
   if (params.get('mode') === 'register' || selectedPlan) {
     setAuthMode('register');
   }
-
   if (oauthError) {
     const errBox = document.getElementById('authErrorBox');
-    errBox.textContent = 'OAuth authentication error: ' + oauthError.replace(/_/g, ' ');
+    errBox.textContent = oauthError.replace(/_/g, ' ');
     errBox.style.display = 'block';
   }
 
   function setAuthMode(mode) {
     authMode = mode;
-    const tLogin = document.getElementById('tabLogin');
-    const tReg = document.getElementById('tabRegister');
-    const nameGrp = document.getElementById('nameGroup');
-    const heading = document.getElementById('authHeading');
-    const sub = document.getElementById('authSubheading');
-    const btn = document.getElementById('btnAuthSubmit');
-    if (!oauthError) {
-      document.getElementById('authErrorBox').style.display = 'none';
-    }
-
-    if (mode === 'register') {
-      tLogin.classList.remove('active');
-      tReg.classList.add('active');
-      nameGrp.style.display = 'block';
-      heading.textContent = 'Create your developer account';
-      sub.textContent = 'Includes 1 instant onboarding workspace for Google Play closed testing.';
-      btn.textContent = 'Create account & Open Console ↗';
-    } else {
-      tReg.classList.remove('active');
-      tLogin.classList.add('active');
-      nameGrp.style.display = 'none';
-      heading.textContent = 'Welcome back';
-      sub.textContent = 'Sign in to manage your 14-day closed testing campaigns.';
-      btn.textContent = 'Sign in to Console →';
-    }
+    document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+    document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+    document.getElementById('nameGroup').style.display = mode === 'register' ? 'block' : 'none';
+    document.getElementById('authHeading').textContent = mode === 'register' ? 'Create an account' : 'Sign in';
+    document.getElementById('btnAuthSubmit').textContent = mode === 'register' ? 'Create account →' : 'Sign in →';
   }
 
   async function submitEmailAuth(e) {
     e.preventDefault();
     const errBox = document.getElementById('authErrorBox');
     errBox.style.display = 'none';
-
     const email = document.getElementById('inputEmail').value.trim();
     const password = document.getElementById('inputPassword').value;
     const name = document.getElementById('inputName').value.trim();
-
     const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -386,8 +310,8 @@
         errBox.textContent = out.error || 'Authentication failed.';
         errBox.style.display = 'block';
       }
-    } catch (err) {
-      errBox.textContent = 'Network error connecting to GOOtester Auth API.';
+    } catch (_) {
+      errBox.textContent = 'Connection error.';
       errBox.style.display = 'block';
     }
   }
