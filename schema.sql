@@ -211,12 +211,12 @@ CREATE TABLE device_heartbeats (
 
 -- Seed System & Dodo Payments Settings
 INSERT INTO system_settings (key, value) VALUES
-('dodo_mode', 'test'),
+('dodo_mode', 'live'),
 ('dodo_api_key', ''),
-('dodo_webhook_secret', 'whsec_Z29vdGVzdGVyX2RvZG9fc2lnbmluZ19zZWNyZXRfMjAyNg=='),
-('dodo_product_basic', 'pdt_gootester_basic_14'),
-('dodo_product_standard', 'pdt_gootester_standard_24'),
-('dodo_product_premium', 'pdt_gootester_premium_49'),
+('dodo_webhook_secret', ''),
+('dodo_product_basic', 'pdt_0NsdOJJ6g15MYpwBuCQK7'),
+('dodo_product_standard', 'pdt_0NsdOJNzcZulOrtnNXbQQ'),
+('dodo_product_premium', 'pdt_0NsdOJSIJNuLN0S4DTF7a'),
 ('default_google_group', 'testers@gootester.com');
 
 -- Seed Super-Admin Owner Accounts
