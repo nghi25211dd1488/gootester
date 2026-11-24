@@ -7,312 +7,269 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles/editorial.css">
 <style>
-  :root {
-    --paper: #F7F9F5;
-    --white: #FFFFFF;
-    --ink: #16382C;
-    --muted: #586F64;
-    --forest-btn: #234D3D;
-    --forest-btn-hover: #18392C;
-    --sage-card: #E8EFE2;
-    --border: rgba(22, 56, 44, 0.10);
-    --border-strong: rgba(22, 56, 44, 0.18);
-    --pill: 100px;
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background-color: var(--paper);
-    color: var(--ink);
-    font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  .header {
-    padding: 20px 32px;
-    max-width: 1200px;
-    width: 100%;
+  .auth-shell {
+    min-height: calc(100vh - 68px);
+    max-width: 1080px;
     margin: 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    text-decoration: none;
-    color: var(--ink);
-  }
-  .brand img {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    object-fit: cover;
-  }
-  .brand span {
-    font-size: 20px;
-    font-weight: 600;
-    letter-spacing: -0.035em;
-  }
-
-  .main {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-  }
-  .card {
-    background: var(--white);
-    border: 1px solid var(--border);
-    border-radius: 28px;
-    width: 100%;
-    max-width: 420px;
-    padding: 38px 34px;
-    box-shadow: 0 20px 48px rgba(22, 56, 44, 0.05);
-  }
-
-  .tabs {
+    padding: 40px 24px 72px;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    background: #EEF2EA;
-    padding: 4px;
-    border-radius: var(--pill);
-    margin-bottom: 24px;
+    grid-template-columns: 1fr 440px;
+    gap: 56px;
+    align-items: center;
   }
-  .tab-btn {
-    border: none;
-    background: transparent;
-    font-family: 'Archivo', sans-serif;
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--muted);
-    padding: 8px 14px;
-    border-radius: var(--pill);
-    cursor: pointer;
+  @media (max-width: 880px) {
+    .auth-shell {
+      grid-template-columns: 1fr;
+      gap: 32px;
+      padding: 24px 20px 56px;
+    }
   }
-  .tab-btn.active {
-    background: var(--white);
-    color: var(--ink);
-    box-shadow: 0 2px 6px rgba(22, 56, 44, 0.06);
-  }
-
-  .oauth-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .btn-oauth {
+  .oauth-btn {
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
-    font-size: 14px;
-    font-weight: 600;
     padding: 12px 18px;
     border-radius: var(--pill);
     border: 1px solid var(--border-strong);
     background: var(--white);
     color: var(--ink);
+    font-family: 'Archivo', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
     text-decoration: none;
-    transition: background 0.15s ease;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
   }
-  .btn-oauth:hover {
-    background: var(--paper);
+  .oauth-btn:hover {
+    background: var(--sage-card);
+    border-color: var(--ink);
   }
-
-  .divider {
+  .divider-or {
     display: flex;
     align-items: center;
     gap: 12px;
-    color: var(--muted);
+    margin: 20px 0;
+    color: var(--muted-light);
     font-size: 12px;
-    margin: 22px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
   }
-  .divider::before, .divider::after {
+  .divider-or::before,
+  .divider-or::after {
     content: "";
     flex: 1;
     height: 1px;
     background: var(--border);
   }
-
-  .field { margin-bottom: 14px; }
-  .label {
-    display: block;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--ink);
-    margin-bottom: 6px;
-  }
-  .input {
-    width: 100%;
-    font-family: 'Archivo', sans-serif;
-    font-size: 14.5px;
-    padding: 11px 15px;
-    border-radius: 14px;
-    border: 1px solid var(--border-strong);
+  .tab-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     background: var(--paper);
-    color: var(--ink);
-    outline: none;
-  }
-  .input:focus {
-    background: var(--white);
-    border-color: var(--ink);
-  }
-
-  .btn-submit {
-    width: 100%;
-    background: var(--forest-btn);
-    color: #FFFFFF;
-    font-family: 'Archivo', sans-serif;
-    font-size: 14.5px;
-    font-weight: 600;
-    padding: 13px 20px;
+    padding: 4px;
     border-radius: var(--pill);
+    border: 1px solid var(--border);
+    margin-bottom: 18px;
+  }
+  .tab-toggle button {
     border: none;
+    background: transparent;
+    padding: 8px 12px;
+    border-radius: var(--pill);
+    font-family: 'Archivo', sans-serif;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--muted);
     cursor: pointer;
-    margin-top: 8px;
-    transition: background 0.18s ease;
   }
-  .btn-submit:hover {
-    background: var(--forest-btn-hover);
+  .tab-toggle button.active {
+    background: var(--white);
+    color: var(--ink);
+    box-shadow: 0 2px 6px rgba(22, 56, 44, 0.06);
   }
-
-  .err {
-    background: #F9E8E6;
-    color: #8C281E;
-    font-size: 13px;
-    font-weight: 500;
-    padding: 10px 14px;
-    border-radius: 12px;
-    margin-bottom: 14px;
+  .error-banner {
     display: none;
+    background: var(--danger-bg);
+    color: var(--danger-ink);
+    border: 1px solid rgba(142, 40, 34, 0.18);
+    padding: 11px 14px;
+    border-radius: 12px;
+    font-size: 13px;
+    margin-bottom: 16px;
   }
 </style>
 </head>
 <body>
 
-<header class="header">
-  <a href="/" class="brand">
-    <img src="/assets/gootester_mascot.jpg" alt="gootester">
-    <span>gootester.com</span>
-  </a>
-  <a href="/" style="font-size:14px; color:var(--muted); text-decoration:none; font-weight:500;">← Back</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a href="/" class="brand">
+      <img src="/assets/gootester_mascot.jpg" alt="gootester" class="brand-mascot">
+      <span class="brand-name">gootester.com</span>
+    </a>
+    <a href="/" class="btn-secondary btn-sm">Back to home</a>
+  </div>
 </header>
 
-<main class="main">
-  <div class="card">
-    <h1 id="authHeading" style="font-size:26px; font-weight:600; letter-spacing:-0.03em; margin-bottom:6px;">Sign in</h1>
-    <p id="authSubheading" style="font-size:14.5px; color:var(--muted); margin-bottom:22px;">
-      Manage your 14-day closed testing campaigns.
+<main class="auth-shell">
+  <div>
+    <div class="eyebrow-pill" style="margin-bottom:20px;">
+      <span>Google Play Closed Testing Console</span>
+    </div>
+    <h1 style="font-size:clamp(36px, 4.4vw, 52px); line-height:1.03; letter-spacing:-0.04em; margin-bottom:18px;">
+      12+ real Android testers.<br>Tracked day by day.
+    </h1>
+    <p style="font-size:16.5px; color:var(--muted); max-width:460px; margin-bottom:28px;">
+      Sign in to connect your Play Console closed track, import your Google AI Studio or Android build config, and monitor your 14-day testing countdown.
     </p>
 
-    <div class="tabs">
-      <button id="tabLogin" class="tab-btn active" onclick="setAuthMode('login')">Sign in</button>
-      <button id="tabRegister" class="tab-btn" onclick="setAuthMode('register')">Create account</button>
+    <div class="card-sage" style="max-width:460px; padding:20px 22px;">
+      <div style="font-size:13px; font-weight:700; margin-bottom:10px; color:var(--ink);">What happens inside your console</div>
+      <div style="display:grid; gap:9px; font-size:13.5px; color:var(--ink-soft);">
+        <div style="display:flex; justify-content:space-between;">
+          <span>01 · Register package or paste AI Studio config</span>
+          <span class="mono" style="color:var(--muted);">30 sec</span>
+        </div>
+        <div style="display:flex; justify-content:space-between;">
+          <span>02 · Unlock per-app plan via Dodo Payments</span>
+          <span class="mono" style="color:var(--muted);">$14 – $49</span>
+        </div>
+        <div style="display:flex; justify-content:space-between;">
+          <span>03 · Add testers@gootester.com &amp; launch</span>
+          <span class="mono" style="color:var(--muted);">14–21 days</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card-white" style="padding:30px;">
+    <div id="planPillWrap" style="display:none; margin-bottom:14px;">
+      <span class="badge badge-lime" id="selectedPlanBadge">Selected plan: Standard ($24)</span>
     </div>
 
-    <div class="oauth-list">
-      <a id="btnGoogleOAuth" href="/api/auth/google/start" class="btn-oauth">
-        <svg width="17" height="17" viewBox="0 0 24 24">
-          <path fill="#4285F4" d="M23.745 12.27c0-.74-.06-1.47-.19-2.18H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.06Z"/>
-          <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.5 1.18-4.22 1.18-3.25 0-6-2.2-6.98-5.15H1.01v3.14C3.02 21.16 7.19 24 12 24Z"/>
-          <path fill="#FBBC05" d="M5.02 14.02c-.25-.74-.39-1.54-.39-2.36s.14-1.62.39-2.36V6.16H1.01C.37 7.44 0 8.88 0 10.42s.37 2.98 1.01 4.26l4.01-3.14Z"/>
-          <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.5-3.5C18.07 1.14 15.3 0 12 0 7.19 0 3.02 2.84 1.01 6.84l4.01 3.14c.98-2.95 3.73-5.23 6.98-5.23Z"/>
-        </svg>
+    <h2 style="font-size:22px; letter-spacing:-0.03em; margin-bottom:6px;" id="authHeading">Sign in to your console</h2>
+    <p style="font-size:13.5px; color:var(--muted); margin-bottom:20px;">Use Google or GitHub for verified single-click access.</p>
+
+    <div id="authErrorBox" class="error-banner"></div>
+
+    <div style="display:grid; gap:10px;">
+      <a id="googleOAuthLink" href="/api/auth/google/start" class="oauth-btn">
+        <svg width="17" height="17" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.13-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
         <span>Continue with Google</span>
       </a>
-
-      <a id="btnGithubOAuth" href="/api/auth/github/start" class="btn-oauth">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12Z"/>
-        </svg>
+      <a id="githubOAuthLink" href="/api/auth/github/start" class="oauth-btn">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.39-3.87-1.39-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.7 5.39-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
         <span>Continue with GitHub</span>
       </a>
     </div>
 
-    <div class="divider">or use email</div>
+    <div class="divider-or">or with email</div>
 
-    <div id="authErrorBox" class="err"></div>
+    <div class="tab-toggle">
+      <button type="button" id="tabSignIn" class="active" onclick="setMode('login')">Sign in</button>
+      <button type="button" id="tabSignUp" onclick="setMode('register')">Create account</button>
+    </div>
 
-    <form onsubmit="submitEmailAuth(event)">
-      <div class="field" id="nameGroup" style="display:none;">
-        <label class="label">Name</label>
-        <input id="inputName" type="text" class="input" placeholder="Your name">
+    <form id="emailAuthForm" onsubmit="submitEmailAuth(event)" style="display:grid; gap:13px;">
+      <div class="field-group" id="nameFieldWrap" style="display:none;">
+        <label class="field-label" for="inpName">Your name or studio</label>
+        <input class="input-editorial" id="inpName" type="text" placeholder="Studio or developer name" autocomplete="name">
       </div>
-      <div class="field">
-        <label class="label">Email</label>
-        <input id="inputEmail" type="email" class="input" placeholder="you@domain.com" required>
+      <div class="field-group">
+        <label class="field-label" for="inpEmail">Work email</label>
+        <input class="input-editorial" id="inpEmail" type="email" required placeholder="you@company.com" autocomplete="email">
       </div>
-      <div class="field">
-        <label class="label">Password</label>
-        <input id="inputPassword" type="password" class="input" placeholder="At least 8 characters" required minlength="8">
+      <div class="field-group">
+        <label class="field-label" for="inpPassword">Password</label>
+        <input class="input-editorial" id="inpPassword" type="password" required minlength="8" placeholder="Minimum 8 characters" autocomplete="current-password">
       </div>
-      <button type="submit" id="btnAuthSubmit" class="btn-submit">Continue →</button>
+      <button type="submit" class="btn-forest" id="btnSubmitEmail" style="width:100%; margin-top:4px;">
+        Continue to console
+      </button>
     </form>
   </div>
 </main>
 
 <script>
-  let authMode = 'login';
   const params = new URLSearchParams(window.location.search);
-  const selectedPlan = params.get('plan') || '';
-  const oauthError = params.get('error') || '';
+  const selectedPlan = (params.get('plan') || '').toLowerCase();
+  const nextDest = params.get('next') || '';
+  const oauthErr = params.get('error') || '';
+  let authMode = 'login';
 
-  if (selectedPlan) {
-    document.getElementById('btnGoogleOAuth').href = `/api/auth/google/start?plan=${encodeURIComponent(selectedPlan)}`;
-    document.getElementById('btnGithubOAuth').href = `/api/auth/github/start?plan=${encodeURIComponent(selectedPlan)}`;
+  try { localStorage.removeItem('gootester_token'); } catch (_) {}
+
+  if (selectedPlan && ['basic', 'standard', 'premium'].includes(selectedPlan)) {
+    const prices = { basic: '$14', standard: '$24', premium: '$49' };
+    document.getElementById('planPillWrap').style.display = 'block';
+    document.getElementById('selectedPlanBadge').textContent =
+      `Selected plan: ${selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)} (${prices[selectedPlan]} / app)`;
   }
-  if (params.get('mode') === 'register' || selectedPlan) {
-    setAuthMode('register');
-  }
-  if (oauthError) {
+
+  const qsForward = new URLSearchParams();
+  if (selectedPlan) qsForward.set('plan', selectedPlan);
+  if (nextDest) qsForward.set('next', nextDest);
+  const qsSuffix = qsForward.toString() ? `?${qsForward.toString()}` : '';
+  document.getElementById('googleOAuthLink').href = `/api/auth/google/start${qsSuffix}`;
+  document.getElementById('githubOAuthLink').href = `/api/auth/github/start${qsSuffix}`;
+
+  if (oauthErr) {
     const errBox = document.getElementById('authErrorBox');
-    errBox.textContent = oauthError.replace(/_/g, ' ');
     errBox.style.display = 'block';
+    errBox.textContent = `Authentication error: ${oauthErr.replace(/_/g, ' ')}`;
   }
 
-  function setAuthMode(mode) {
+  function setMode(mode) {
     authMode = mode;
-    document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
-    document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
-    document.getElementById('nameGroup').style.display = mode === 'register' ? 'block' : 'none';
-    document.getElementById('authHeading').textContent = mode === 'register' ? 'Create an account' : 'Sign in';
-    document.getElementById('btnAuthSubmit').textContent = mode === 'register' ? 'Create account →' : 'Sign in →';
+    document.getElementById('tabSignIn').classList.toggle('active', mode === 'login');
+    document.getElementById('tabSignUp').classList.toggle('active', mode === 'register');
+    document.getElementById('nameFieldWrap').style.display = mode === 'register' ? 'flex' : 'none';
+    document.getElementById('authHeading').textContent = mode === 'register' ? 'Create your developer account' : 'Sign in to your console';
+    document.getElementById('btnSubmitEmail').textContent = mode === 'register' ? 'Create account' : 'Sign in to console';
+    document.getElementById('authErrorBox').style.display = 'none';
   }
 
   async function submitEmailAuth(e) {
     e.preventDefault();
+    const btn = document.getElementById('btnSubmitEmail');
     const errBox = document.getElementById('authErrorBox');
     errBox.style.display = 'none';
-    const email = document.getElementById('inputEmail').value.trim();
-    const password = document.getElementById('inputPassword').value;
-    const name = document.getElementById('inputName').value.trim();
+    btn.disabled = true;
+
     const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+    const payload = {
+      email: document.getElementById('inpEmail').value.trim(),
+      password: document.getElementById('inpPassword').value,
+      name: document.getElementById('inpName').value.trim()
+    };
 
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, name })
+        body: JSON.stringify(payload)
       });
-      const out = await res.json();
-      if (out.ok && out.token) {
-        localStorage.setItem('gootester_token', out.token);
-        window.location.href = selectedPlan ? `/app?plan=${encodeURIComponent(selectedPlan)}&new=1` : '/app';
-      } else {
-        errBox.textContent = out.error || 'Authentication failed.';
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
         errBox.style.display = 'block';
+        errBox.textContent = data.error || 'Unable to authenticate.';
+        btn.disabled = false;
+        return;
       }
-    } catch (_) {
-      errBox.textContent = 'Connection error.';
+      if (nextDest === '/admin' && data.user?.role === 'admin') {
+        window.location.href = '/admin';
+      } else if (selectedPlan) {
+        window.location.href = `/app?plan=${encodeURIComponent(selectedPlan)}`;
+      } else {
+        window.location.href = '/app';
+      }
+    } catch (err) {
       errBox.style.display = 'block';
+      errBox.textContent = 'Network error. Please try again.';
+      btn.disabled = false;
     }
   }
 </script>

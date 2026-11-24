@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .wrangler/
 .DS_Store
+.env*
 accounts.json
 reports/live_screen.png
 reports/screenshots/

@@ -11,7 +11,7 @@ routes = [
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = ["/api/*"]
+run_worker_first = ["/api/*", "/admin", "/admin/*", "/admin.html", "/app", "/app/*", "/app.html", "/dashboard", "/console", "/login", "/register"]
 
 [[d1_databases]]
 binding = "DB"

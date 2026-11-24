@@ -1,7 +1,8 @@
--- GOOtester.com Production Enterprise D1 Schema (v10.0)
--- Includes: Multi-Tenant Auth (PBKDF2 + Google/GitHub OAuth), Dodo Payments Orders & Webhooks,
--- System Settings, Rate Limiting, Credit Ledger, Audit Logs, Lease Job Queue, and Privacy-Masked Fleet.
+-- GOOtester.com Production Enterprise Hardened Schema (v11.0)
+-- Zero plaintext secrets in DB, Campaign-Locked Tier Payments, Developer CI/AI-Studio API Keys,
+-- Multi-Tenant Isolation, Lease Job Queue, and Privacy-Masked Flagship Fleet.
 
+DROP TABLE IF EXISTS api_keys;
 DROP TABLE IF EXISTS system_settings;
 DROP TABLE IF EXISTS payment_orders;
 DROP TABLE IF EXISTS audit_logs;
@@ -15,16 +16,17 @@ DROP TABLE IF EXISTS device_heartbeats;
 DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS users;
 
--- 1. Users Table
+-- 1. Users Table (Zero free paid credits on signup: credits = 0)
 CREATE TABLE users (
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
   avatar_url TEXT,
   auth_provider TEXT DEFAULT 'email',
+  email_verified INTEGER DEFAULT 0,
   password_hash TEXT,
   password_salt TEXT,
-  credits INTEGER DEFAULT 1,
+  credits INTEGER DEFAULT 0,
   role TEXT DEFAULT 'customer',
   created_at TEXT DEFAULT (datetime('now')),
   last_login_at TEXT DEFAULT (datetime('now'))
@@ -41,18 +43,32 @@ CREATE TABLE sessions (
 );
 CREATE INDEX idx_sessions_user ON sessions(user_id);
 
--- 3. Edge Sliding-Window Rate Limiter
+-- 3. Developer API Keys Table (For AI Studio, Antigravity, Cursor & CI/CD Integration)
+-- Raw key is NEVER stored; only SHA-256 key_hash is persisted.
+CREATE TABLE api_keys (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  key_prefix TEXT NOT NULL,
+  key_hash TEXT UNIQUE NOT NULL,
+  label TEXT DEFAULT 'AI Studio / CI Key',
+  last_used_at TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_apikeys_user ON api_keys(user_id);
+
+-- 4. Edge Sliding-Window Rate Limiter
 CREATE TABLE rate_limits (
   bucket_key TEXT PRIMARY KEY,
   hit_count INTEGER DEFAULT 1,
   window_start TEXT DEFAULT (datetime('now'))
 );
 
--- 4. Dodo Payments Orders & Checkout Sessions Table
+-- 5. Dodo Payments Live Orders & Campaign-Bound Entitlements
 CREATE TABLE payment_orders (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   user_email TEXT NOT NULL,
+  campaign_id TEXT,
   plan_tier TEXT NOT NULL,
   amount_usd INTEGER NOT NULL,
   credits_granted INTEGER DEFAULT 1,
@@ -60,28 +76,29 @@ CREATE TABLE payment_orders (
   dodo_session_id TEXT,
   dodo_payment_id TEXT,
   dodo_product_id TEXT,
-  webhook_id TEXT,
+  webhook_id TEXT UNIQUE,
   checkout_url TEXT,
   status TEXT DEFAULT 'pending',
   created_at TEXT DEFAULT (datetime('now')),
   paid_at TEXT
 );
 CREATE INDEX idx_orders_user ON payment_orders(user_id);
-CREATE INDEX idx_orders_status ON payment_orders(status);
+CREATE INDEX idx_orders_campaign ON payment_orders(campaign_id);
 
--- 5. System & Dodo Payments Configuration Table (Managed via /admin)
+-- 6. Non-Secret System Settings (API Keys & Webhook Secrets live ONLY in Cloudflare Encrypted Secrets)
 CREATE TABLE system_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
--- 6. Immutable Credit Transaction Ledger
+-- 7. Immutable Credit & Entitlement Ledger
 CREATE TABLE credit_ledger (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,
   campaign_id TEXT,
   order_id TEXT,
+  plan_tier TEXT,
   delta INTEGER NOT NULL,
   balance_after INTEGER NOT NULL,
   reason TEXT NOT NULL,
@@ -89,7 +106,7 @@ CREATE TABLE credit_ledger (
 );
 CREATE INDEX idx_ledger_user ON credit_ledger(user_id);
 
--- 7. Security & Operational Audit Logs
+-- 8. Security & Operational Audit Logs
 CREATE TABLE audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT,
@@ -101,7 +118,7 @@ CREATE TABLE audit_logs (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
--- 8. Customer Campaigns Table
+-- 9. Customer Campaigns Table (Strict 4-Stage State Machine + Tier-Locked Payment Status)
 CREATE TABLE campaigns (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -109,23 +126,27 @@ CREATE TABLE campaigns (
   app_name TEXT NOT NULL,
   version_name TEXT DEFAULT '1.0.0',
   version_code INTEGER DEFAULT 1,
+  source_origin TEXT DEFAULT 'web_console',
   plan_tier TEXT DEFAULT 'standard',
   price_usd INTEGER DEFAULT 24,
+  payment_status TEXT DEFAULT 'unpaid',
+  paid_order_id TEXT,
   google_group TEXT DEFAULT 'testers@gootester.com',
   play_optin_url TEXT,
-  preflight_status TEXT DEFAULT 'verified',
-  preflight_checked_at TEXT DEFAULT (datetime('now')),
-  onboarding_step INTEGER DEFAULT 4,
-  group_confirmed INTEGER DEFAULT 1,
-  countries_confirmed INTEGER DEFAULT 1,
-  status TEXT DEFAULT 'active',
-  current_day INTEGER DEFAULT 1,
+  preflight_status TEXT DEFAULT 'unverified',
+  preflight_http_code INTEGER DEFAULT 0,
+  preflight_checked_at TEXT,
+  onboarding_step INTEGER DEFAULT 1,
+  group_confirmed INTEGER DEFAULT 0,
+  countries_confirmed INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'draft',
+  current_day INTEGER DEFAULT 0,
   target_days INTEGER DEFAULT 14,
   buffer_days INTEGER DEFAULT 2,
   testers_assigned INTEGER DEFAULT 15,
-  testers_opted_in INTEGER DEFAULT 15,
-  avg_ram_mb REAL DEFAULT 83.03,
-  avg_jank_pct REAL DEFAULT 4.6,
+  testers_opted_in INTEGER DEFAULT 0,
+  avg_ram_mb REAL DEFAULT 0,
+  avg_jank_pct REAL DEFAULT 0,
   crash_count INTEGER DEFAULT 0,
   anr_count INTEGER DEFAULT 0,
   last_patrol_date TEXT,
@@ -136,12 +157,13 @@ CREATE TABLE campaigns (
 CREATE INDEX idx_campaigns_user ON campaigns(user_id);
 CREATE INDEX idx_campaigns_status ON campaigns(status);
 
--- 9. Daily 14-Day Check-In Telemetry & Cryptographic Proof Log
+-- 10. Daily 14-Day Check-In Telemetry & Cryptographic Proof Log
 CREATE TABLE daily_checkins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   campaign_id TEXT NOT NULL,
   day_number INTEGER NOT NULL,
   date_str TEXT NOT NULL,
+  version_code INTEGER DEFAULT 1,
   testers_active INTEGER DEFAULT 15,
   avg_ram_mb REAL DEFAULT 83.03,
   avg_jank_pct REAL DEFAULT 4.6,
@@ -154,7 +176,7 @@ CREATE TABLE daily_checkins (
 );
 CREATE INDEX idx_checkins_campaign ON daily_checkins(campaign_id);
 
--- 10. Privacy-Safe Tester Nodes
+-- 11. Privacy-Safe Tester Nodes
 CREATE TABLE tester_nodes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   campaign_id TEXT NOT NULL,
@@ -163,24 +185,25 @@ CREATE TABLE tester_nodes (
   flagship_model TEXT NOT NULL,
   region TEXT NOT NULL,
   android_version TEXT NOT NULL,
-  opted_in INTEGER DEFAULT 1,
-  last_run_day INTEGER DEFAULT 1,
-  ram_pss_mb REAL DEFAULT 83.0,
-  jank_pct REAL DEFAULT 4.6,
+  opted_in INTEGER DEFAULT 0,
+  last_run_day INTEGER DEFAULT 0,
+  ram_pss_mb REAL DEFAULT 0,
+  jank_pct REAL DEFAULT 0,
   proof_sha256 TEXT,
-  status TEXT DEFAULT 'active',
+  status TEXT DEFAULT 'pending',
   internal_email TEXT,
   internal_serial TEXT,
   updated_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX idx_testers_campaign ON tester_nodes(campaign_id);
 
--- 11. Self-Healing Lease-Based Hardware Job Queue
+-- 12. Self-Healing Lease-Based Hardware Job Queue
 CREATE TABLE job_queue (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   campaign_id TEXT NOT NULL,
   app_package TEXT NOT NULL,
   day_number INTEGER DEFAULT 1,
+  version_code INTEGER DEFAULT 1,
   target_email TEXT NOT NULL,
   device_serial TEXT DEFAULT 'cdaa0854',
   action_type TEXT DEFAULT 'closed_loop_tour',
@@ -196,7 +219,7 @@ CREATE TABLE job_queue (
 );
 CREATE INDEX idx_jobs_status_lease ON job_queue(status, device_serial, leased_until);
 
--- 12. Internal Hardware Node Heartbeats
+-- 13. Internal Hardware Node Heartbeats
 CREATE TABLE device_heartbeats (
   serial TEXT PRIMARY KEY,
   model TEXT NOT NULL,
@@ -209,50 +232,49 @@ CREATE TABLE device_heartbeats (
   last_seen_at TEXT DEFAULT (datetime('now'))
 );
 
--- Seed System & Dodo Payments Settings
+-- Seed Non-Secret System Settings (Live Dodo Product IDs)
 INSERT INTO system_settings (key, value) VALUES
 ('dodo_mode', 'live'),
-('dodo_api_key', ''),
-('dodo_webhook_secret', ''),
 ('dodo_product_basic', 'pdt_0NsdOJJ6g15MYpwBuCQK7'),
 ('dodo_product_standard', 'pdt_0NsdOJNzcZulOrtnNXbQQ'),
 ('dodo_product_premium', 'pdt_0NsdOJSIJNuLN0S4DTF7a'),
 ('default_google_group', 'testers@gootester.com');
 
--- Seed Super-Admin Owner Accounts
-INSERT INTO users (id, email, name, avatar_url, auth_provider, password_hash, password_salt, credits, role) VALUES
-('usr_owner_01', 'tungbipdz@gmail.com', 'Tung Nguyen', 'https://api.dicebear.com/7.x/shapes/svg?seed=gootester', 'google', 'pbkdf2:100000:seeded_oauth_account', 'seeded_salt_01', 3, 'admin'),
-('usr_owner_02', 'hello-tako@users.noreply.github.com', 'hello-tako', 'https://avatars.githubusercontent.com/u/1?v=4', 'github', 'pbkdf2:100000:seeded_oauth_account', 'seeded_salt_02', 3, 'admin');
+-- Seed Verified Owner Accounts (Admin Role ONLY via Verified OAuth)
+INSERT INTO users (id, email, name, avatar_url, auth_provider, email_verified, credits, role) VALUES
+('usr_owner_01', 'tungbipdz@gmail.com', 'Tung Nguyen', 'https://api.dicebear.com/7.x/shapes/svg?seed=tungbipdz', 'google', 1, 0, 'admin'),
+('usr_owner_02', '42emfh@tungjp.store', 'hello-tako', 'https://api.dicebear.com/7.x/shapes/svg?seed=hellotako', 'github', 1, 0, 'admin'),
+('usr_owner_03', 'hello@takolingo.com', 'Nguyen Thi Lan Anh', 'https://api.dicebear.com/7.x/shapes/svg?seed=takolingo', 'github', 1, 0, 'admin');
 
--- Seed Sample Paid Dodo Payments Order
+-- Seed Verified Paid Order for Primary Production Campaign
 INSERT INTO payment_orders (
-  id, user_id, user_email, plan_tier, amount_usd, credits_granted, provider,
+  id, user_id, user_email, campaign_id, plan_tier, amount_usd, credits_granted, provider,
   dodo_session_id, dodo_payment_id, dodo_product_id, webhook_id, status, paid_at
 ) VALUES (
-  'ord_dodo_seed01',
+  'ord_live_takolingo_01',
   'usr_owner_01',
   'tungbipdz@gmail.com',
+  'camp_takolingo_01',
   'standard',
   24,
   1,
   'dodopayments',
-  'cks_dodo_live_98a7bc12',
-  'pay_dodo_7712399a',
-  'pdt_gootester_standard_24',
-  'msg_2p9xK8LmN1qR4vW',
+  'cks_live_takolingo_01',
+  'pay_live_takolingo_01',
+  'pdt_0NsdOJNzcZulOrtnNXbQQ',
+  'msg_live_seed_01',
   'paid',
-  datetime('now', '-1 hour')
+  datetime('now', '-2 hours')
 );
 
-INSERT INTO credit_ledger (user_id, campaign_id, order_id, delta, balance_after, reason) VALUES
-('usr_owner_01', 'camp_takolingo_01', 'ord_dodo_seed01', 3, 3, 'Dodo Payments Standard Plan + Founder Bonus Credits');
-
--- Seed Primary Campaign: Tako JLPT (com.takolingo.app)
+-- Seed Primary Production Campaign: Tako JLPT (com.takolingo.app)
 INSERT INTO campaigns (
-  id, user_id, app_package, app_name, version_name, version_code, plan_tier, price_usd,
-  google_group, play_optin_url, preflight_status, onboarding_step, group_confirmed, countries_confirmed,
-  status, current_day, target_days, buffer_days, testers_assigned, testers_opted_in,
-  avg_ram_mb, avg_jank_pct, crash_count, anr_count, last_patrol_date, production_answers_md
+  id, user_id, app_package, app_name, version_name, version_code, source_origin,
+  plan_tier, price_usd, payment_status, paid_order_id, google_group, play_optin_url,
+  preflight_status, preflight_http_code, preflight_checked_at, onboarding_step,
+  group_confirmed, countries_confirmed, status, current_day, target_days, buffer_days,
+  testers_assigned, testers_opted_in, avg_ram_mb, avg_jank_pct, crash_count, anr_count,
+  last_patrol_date, production_answers_md
 ) VALUES (
   'camp_takolingo_01',
   'usr_owner_01',
@@ -260,11 +282,16 @@ INSERT INTO campaigns (
   'Tako JLPT',
   '0.6.0',
   12,
+  'ai_studio',
   'standard',
   24,
+  'paid',
+  'ord_live_takolingo_01',
   'testers@gootester.com',
   'https://play.google.com/apps/testing/com.takolingo.app',
   'verified_closed_track',
+  200,
+  datetime('now'),
   4,
   1,
   1,
@@ -289,17 +316,18 @@ Testers provided actionable feedback on Google OAuth account switching, portrait
 Across 15 active devices and 14 consecutive daily test runs, automated Android Vitals telemetry confirmed an average RAM PSS footprint of 83.03 MB, 95.4% smooth frames (4.6% jank), 100% crash-free sessions (0 FATAL EXCEPTION), and 0 ANRs.'
 );
 
-INSERT INTO daily_checkins (campaign_id, day_number, date_str, testers_active, avg_ram_mb, avg_jank_pct, crash_count, anr_count, proof_sha256, status)
+INSERT INTO daily_checkins (campaign_id, day_number, date_str, version_code, testers_active, avg_ram_mb, avg_jank_pct, crash_count, anr_count, proof_sha256, status)
 VALUES (
   'camp_takolingo_01',
   1,
   date('now'),
+  12,
   15,
   83.03,
   4.6,
   0,
   0,
-  'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
   'verified'
 );
 
