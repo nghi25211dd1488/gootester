@@ -144,7 +144,7 @@ export function renderPublicSummary(summary, doc = globalThis.document) {
   if (!summary || typeof summary !== 'object') {
     badge.className = 'badge badge-muted';
     badge.textContent = '[…] Capacity checked at onboarding';
-    text.textContent = 'Capacity assigned from verified device/tester availability; waitlisted if full.';
+    text.textContent = 'Capacity is verified from real consented human tester supply; new plan checkout pauses when verified capacity is full.';
     return;
   }
 
@@ -177,7 +177,7 @@ export function renderPublicSummary(summary, doc = globalThis.document) {
     badge.textContent =
       devicesOnline > 0
         ? `[✓] ${devicesOnline} approved device${devicesOnline === 1 ? '' : 's'} observed`
-        : '[…] Waitlist mode (0 approved devices online)';
+        : '[…] Sales capacity paused (0 approved devices online)';
   } else {
     badge.className = 'badge badge-muted';
     badge.textContent = '[…] Capacity pending check';
@@ -222,7 +222,7 @@ export function renderPublicSummary(summary, doc = globalThis.document) {
 
   const note =
     payload.scope_note ||
-    'Capacity assigned from verified device/tester availability; waitlisted if full.';
+    'Capacity is verified from real consented human tester supply; new plan checkout pauses when verified capacity is full.';
   const asOf = payload.as_of ? ` (as of ${payload.as_of})` : '';
   text.textContent = `${note}${asOf}`;
 }

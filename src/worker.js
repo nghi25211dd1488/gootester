@@ -1058,6 +1058,15 @@ export default {
             campaign_id: url.searchParams.get("campaign_id") || "",
             app_package: url.searchParams.get("app_package") || ""
           });
+          if (res.ok && res.campaign?.id) {
+            const [hSum, scDto] = await Promise.all([
+              computeHumanSummaryDTO(env, res.campaign.id).catch(() => null),
+              computeServiceClockDTO(env, res.campaign.id).catch(() => null)
+            ]);
+            res.human_summary = hSum?.ok ? { ...hSum, service_clock: scDto?.service_clock || null } : null;
+            res.service_clock = scDto?.service_clock || null;
+            res.google_outcome = scDto?.google_clock || null;
+          }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 

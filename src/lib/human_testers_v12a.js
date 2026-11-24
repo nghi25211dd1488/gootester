@@ -2452,6 +2452,8 @@ export async function assignConsentedTesters(env, operatorUser, campaignId, inpu
     };
   }
 
+  await syncCampaignAssignedCount(env, camp.id, ts);
+
   for (const row of createdAssignments) {
     await recordCampaignEvent(env, {
       campaignId: camp.id,
@@ -2477,6 +2479,28 @@ export async function assignConsentedTesters(env, operatorUser, campaignId, inpu
     // Assignment NEVER implies opt-in or inherited continuity days
     inherited_continuity_days: 0,
   };
+}
+
+async function syncCampaignAssignedCount(env, campaignId, ts) {
+  if (!campaignId) return;
+  await env.DB.prepare(
+    `UPDATE campaigns
+     SET testers_assigned = COALESCE((
+       SELECT COUNT(DISTINCT ta.tester_id)
+       FROM tester_assignments ta
+       WHERE ta.campaign_id = campaigns.id
+         AND ta.attempt_no = COALESCE(
+           (SELECT MAX(ta2.attempt_no) FROM tester_assignments ta2 WHERE ta2.campaign_id = campaigns.id),
+           1
+         )
+         AND ta.ended_at IS NULL
+         AND ta.state IN ('invited', 'accepted', 'opt_in_reported', 'active_observed', 'review_required')
+     ), 0),
+         updated_at = ?
+     WHERE id = ?`
+  )
+    .bind(ts, campaignId)
+    .run();
 }
 
 export async function withdrawTesterAssignment(env, operatorUser, assignmentId, input = {}, ctx = {}) {
@@ -2522,6 +2546,7 @@ export async function withdrawTesterAssignment(env, operatorUser, assignmentId, 
   }
 
   await env.DB.batch(stmts);
+  await syncCampaignAssignedCount(env, assignment.campaign_id, ts);
   await recordCampaignEvent(env, {
     campaignId: assignment.campaign_id,
     serviceWindowId: assignment.service_window_id,
@@ -2845,6 +2870,7 @@ export async function recordTesterObservation(env, actor, input = {}, ctx = {}) 
     )
       .bind(nextAssignmentState, nextEndedAt, ts, assignment.id)
       .run();
+    await syncCampaignAssignedCount(env, assignment.campaign_id, ts);
   }
 
   if (nextAssignmentState !== assignment.state) {

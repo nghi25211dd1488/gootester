@@ -801,7 +801,7 @@ test('U02/U03: CSS covers 320/390/768/920/1280px breakpoints, focus-visible, lab
   assert.ok(indexHtml.includes('Automated Physical Device QA'));
   assert.ok(indexHtml.includes('Human Closed-Testing Coordination'));
   assert.ok(indexHtml.includes('Illustrative workflow preview (not live telemetry)'));
-  assert.ok(indexHtml.includes('Capacity assigned from verified device/tester availability; waitlisted if full'));
+  assert.ok(indexHtml.includes('new plan checkout pauses when verified capacity is full'));
   assert.equal(/100% money-back guarantee|Production access or your money back|2,400\+ apps/i.test(indexHtml), false);
 
   // Verify app.html 5 separate tabs and legacy banner
@@ -872,10 +872,10 @@ test('Landing timeline and public summary render safely without synthetic live f
   assert.ok(doc.getElementById('scrubFill').className.includes('scrubber-fill-0'));
 
   renderPublicSummary({ verified_devices_online: 0, scope_note: 'Capacity assigned from verified availability.' }, doc);
-  assert.ok(doc.getElementById('publicCapacityBadge').textContent.includes('Waitlist mode'));
+  assert.ok(doc.getElementById('publicCapacityBadge').textContent.includes('Sales capacity paused'));
 
   renderPublicSummary(null, doc);
-  assert.ok(doc.getElementById('publicCapacityText').textContent.includes('waitlisted if full'));
+  assert.ok(doc.getElementById('publicCapacityText').textContent.includes('pauses when verified capacity is full'));
 });
 
 // ---------------------------------------------------------------------------
@@ -1123,6 +1123,7 @@ test('V12-A Rev 2 UI: Zero fake strikethrough prices/claims, capacity-gated plan
   // Zero invented strikethrough discounts, zero "2,400+ apps", zero forced all-countries requirement
   assert.equal(indexHtml.includes('2,400+'), false, 'index.html must not contain unverified 2,400+ apps claim');
   assert.equal(indexHtml.includes('money-back guarantee'), false, 'index.html must not make unconditional money-back guarantees');
+  assert.equal(/\bwaitlist/i.test(indexHtml), false, 'index.html must not advertise an unapproved waitlist');
   assert.equal(/<s>\s*\$(29|49|99)\s*<\/s>/i.test(indexHtml), false, 'index.html must not contain invented strikethrough prices');
   assert.equal(/<s>\s*\$(29|49|99)\s*<\/s>/i.test(appHtml), false, 'app.html must not contain invented strikethrough prices');
   assert.equal(appHtml.includes('Enabled "All Countries"'), false, 'app.html must not force an All Countries checkbox');

@@ -1418,3 +1418,81 @@ test('Rev2-T11: Full refund updates campaigns.payment_status, releases unfulfill
     d1.close();
   }
 });
+
+// ============================================================================
+// TEST 12: campaigns.testers_assigned Sync on Assignment / Withdrawal / Decline / Opt-Out (R2-API-02)
+// ============================================================================
+test('Rev2-T12: campaigns.testers_assigned stays synced to active tester_assignments across assign, withdraw, decline & rejoin', async () => {
+  const d1 = createMigratedD1();
+  const env = { DB: d1, APP_ENV: 'test' };
+  const t0 = Date.parse('2026-11-18T00:00:00.000Z');
+  try {
+    await seedConsentedTesters(env, 4, { prefix: 'sync', regions: ['US'] });
+    await seedBaseUsersAndCampaign(d1, { campaignId: 'camp_sync', orderId: 'ord_sync', planTier: 'basic', paid: true, targetCountries: ['US'] });
+
+    const getCount = () => d1.prepare("SELECT testers_assigned FROM campaigns WHERE id = 'camp_sync'").first('testers_assigned');
+    assert.equal(await getCount(), 0);
+
+    // Assign 3 testers -> testers_assigned === 3
+    const asgRes = await assignConsentedTesters(env, ADMIN_ACTOR, 'camp_sync', {
+      tester_ids: ['tes_sync_001', 'tes_sync_002', 'tes_sync_003'],
+      nowMs: t0,
+    });
+    assert.equal(asgRes.ok, true);
+    const [a1, a2, a3] = asgRes.assignments;
+    assert.equal(await getCount(), 3);
+
+    // Withdraw a1 -> testers_assigned === 2
+    assert.equal((await withdrawTesterAssignment(env, ADMIN_ACTOR, a1.id, { reason: 'withdrew', nowMs: t0 + 1000 })).ok, true);
+    assert.equal(await getCount(), 2);
+
+    // a2 declines invitation -> testers_assigned === 1
+    assert.equal((await recordTesterObservation(env, ADMIN_ACTOR, {
+      assignment_id: a2.id,
+      event_type: 'declined',
+      observed_at: new Date(t0 + 2000).toISOString(),
+      source: 'operator_observed',
+      nowMs: t0 + 2000,
+    })).ok, true);
+    assert.equal(await getCount(), 1);
+
+    // a3 opts in then opts out -> testers_assigned === 0; rejoins -> testers_assigned === 1
+    assert.equal((await recordTesterObservation(env, ADMIN_ACTOR, {
+      assignment_id: a3.id,
+      event_type: 'opt_in',
+      observed_at: new Date(t0 + 3000).toISOString(),
+      source: 'operator_observed',
+      nowMs: t0 + 3000,
+    })).ok, true);
+    assert.equal(await getCount(), 1);
+    assert.equal((await recordTesterObservation(env, ADMIN_ACTOR, {
+      assignment_id: a3.id,
+      event_type: 'opt_out',
+      observed_at: new Date(t0 + 4000).toISOString(),
+      source: 'operator_observed',
+      nowMs: t0 + 4000,
+    })).ok, true);
+    assert.equal(await getCount(), 0);
+    assert.equal((await recordTesterObservation(env, ADMIN_ACTOR, {
+      assignment_id: a3.id,
+      event_type: 'opt_in',
+      observed_at: new Date(t0 + 5000).toISOString(),
+      source: 'operator_observed',
+      nowMs: t0 + 5000,
+    })).ok, true);
+    assert.equal(await getCount(), 1);
+
+    // Replace withdrawn a1 with tes_sync_004 -> testers_assigned === 2
+    assert.equal((await assignConsentedTesters(env, ADMIN_ACTOR, 'camp_sync', {
+      tester_ids: ['tes_sync_004'],
+      replaced_assignment_id: a1.id,
+      nowMs: t0 + 6000,
+    })).ok, true);
+    assert.equal(await getCount(), 2);
+
+    const dto = await computeHumanSummaryDTO(env, 'camp_sync', { nowMs: t0 + 7000 });
+    assert.equal(dto.assigned_count, 2);
+  } finally {
+    d1.close();
+  }
+});

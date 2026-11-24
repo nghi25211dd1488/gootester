@@ -418,6 +418,7 @@ test("DM-AUTH-SEC-API: Concurrent verification, token purpose isolation, reset a
     assert.equal(dash.json.campaign_summary.delivery_state, "draft");
     assert.equal(dash.json.campaign_summary.setup_state, "missing");
     assert.equal(dash.json.campaign_summary.google_outcome_state, "not_reported");
+    assert.equal(dash.json.active_campaign.testers_assigned, 0, "R2-API-02: Unpaid draft must initialize testers_assigned to 0");
     assert.equal(dash.json.service_clock.started_at, null);
     assert.equal(dash.json.human_summary.verified_source_count, null);
     assert.ok(Array.isArray(dash.json.qa_summary.measurements) && dash.json.qa_summary.measurements.length === 4);
@@ -1476,6 +1477,43 @@ test("DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey f
     assert.equal(repList.status, 200);
     assert.equal(repList.json.versions.length, 2, "CAM-17: Report correction must preserve v1 immutably");
 
+    // R2-API-01 & R2-API-02 Check during Attempt 1 delivery: /api/app/dashboard AND /api/v1/ci/status MUST surface
+    // Rev 2 tester_assignments, observations, feedback, continuity_status, and accurate synced testers_assigned!
+    const dashAttempt1 = await httpReq(env, "GET", `/api/app/dashboard?campaign_id=${campId}&limit=50`, {
+      cookie: dev.cookie,
+      origin: ""
+    });
+    assert.equal(dashAttempt1.status, 200);
+    assert.equal(dashAttempt1.json.active_campaign.testers_assigned, 15, "R2-API-02: campaigns.testers_assigned must match 15 active assignments after withdrawal + replacement");
+    assert.equal(dashAttempt1.json.human_tester_enrollments.length, 16, "R2-API-01: /api/app/dashboard must expose all 16 pseudonymous Rev 2 tester_assignments (15 active + 1 withdrawn)");
+    assert.equal(dashAttempt1.json.honest_report.human_testing_summary.assigned_human_testers, 15);
+    assert.equal(dashAttempt1.json.honest_report.human_testing_summary.reported_human_testers, 15);
+    assert.equal(dashAttempt1.json.honest_report.human_testing_summary.continuity_status, "in_progress");
+    assert.ok(dashAttempt1.json.honest_report.human_testing_summary.continuity_gaps_count >= 1);
+    assert.equal(dashAttempt1.json.honest_report.human_testing_summary.feedback_items.length, 1);
+    assert.equal(dashAttempt1.json.honest_report.human_testing_summary.feedback_items[0].fix_release_id, relV2Id);
+    assert.equal(
+      dashAttempt1.json.honest_report.missing_prerequisites.some((m) => m.includes("No verified human tester feedback recorded yet")),
+      false,
+      "R2-API-01: Must not falsely report missing feedback when Rev 2 tester_feedback exists"
+    );
+
+    const scenarioKey = await createScopedApiKey(env, dev.user, {
+      label: "Scenario CI Read Key",
+      scopes: ["ci:read"],
+      campaign_id: campId,
+      expires_in_days: 7
+    });
+    assert.equal(scenarioKey.ok, true);
+    const ciStatusAttempt1 = await httpReq(env, "GET", `/api/v1/ci/status?campaign_id=${campId}`, {
+      origin: "",
+      headers: { Authorization: `Bearer ${scenarioKey.raw_key}` }
+    });
+    assert.equal(ciStatusAttempt1.status, 200);
+    assert.equal(ciStatusAttempt1.json.honest_report.human_testing_summary.assigned_human_testers, 15);
+    assert.equal(ciStatusAttempt1.json.honest_report.human_testing_summary.feedback_items.length, 1);
+    assert.equal(ciStatusAttempt1.json.human_summary.reported_opt_in_count, 15);
+
     // 11. Customer reports Google Play rejection -> independent outcome + auto-opened support case (CAM-19)
     const gRej = await httpReq(env, "POST", `/api/app/campaigns/${campId}/google-outcome`, {
       cookie: dev.cookie,
@@ -1539,6 +1577,15 @@ test("DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey f
     assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM qa_runs WHERE campaign_id = ?").bind(campId).first()).c, 1);
     assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM tester_feedback WHERE campaign_id = ?").bind(campId).first()).c, 1);
     assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM report_versions WHERE campaign_id = ?").bind(campId).first()).c, 2);
+
+    // After scheduling Attempt 2 retest, CI status shows independent Google rejection while preserving Attempt 1 honest report evidence!
+    const ciStatusPostRetest = await httpReq(env, "GET", `/api/v1/ci/status?campaign_id=${campId}`, {
+      origin: "",
+      headers: { Authorization: `Bearer ${scenarioKey.raw_key}` }
+    });
+    assert.equal(ciStatusPostRetest.status, 200);
+    assert.equal(ciStatusPostRetest.json.google_outcome.state, "reported_rejected");
+    assert.equal(ciStatusPostRetest.json.honest_report.human_testing_summary.feedback_items.length, 1);
 
     // Admin overview surfaces AdminAuditDTO, human_capacity, operator_queues, support_cases, refund_retest_cases
     const adminOv = await httpReq(env, "GET", "/api/admin/overview", { cookie: admin.cookie, origin: "" });
