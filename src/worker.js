@@ -19,7 +19,8 @@ import {
   escapeHtml,
   generateRequestId,
   jsonEnvelope,
-  logStructured
+  logStructured,
+  sha256Hex
 } from "./lib/crypto_utils.js";
 
 import {
@@ -76,11 +77,39 @@ import {
   getCiStatusV12,
   getDashboardDataV12,
   getDeviceInventory,
+  getEvidenceArtifactForUser,
   handleAdminCampaignActionV12,
   launchCampaignV12,
+  listEvidenceForAdmin,
   parseProjectConfigOrPackage,
+  reviewEvidenceRecord,
   runPreflightCheck
 } from "./lib/evidence_qa.js";
+
+import {
+  PLAN_TERMS_V12A,
+  acknowledgeOrResolveFeedback,
+  assignConsentedTesters,
+  computeHumanSummaryDTO,
+  computeServiceClockDTO,
+  evaluateServiceWindowExpiry,
+  extendServiceWindow,
+  generateReportVersionSnapshot,
+  getPlanAvailability,
+  listConsentedTesters,
+  openSupportCase,
+  recordGoogleOutcome,
+  recordTesterObservation,
+  registerConsentedTester,
+  replySupportCase,
+  requestRetestOrRefund,
+  reviewCampaignSetup,
+  reviewRetestOrRefund,
+  saveSetupAttestation,
+  startServiceWindow,
+  updateTesterStatus,
+  withdrawTesterAssignment
+} from "./lib/human_testers_v12a.js";
 
 import {
   cancelQaJob,
@@ -162,7 +191,8 @@ function mapResultToResponse(request, res, requestId, corsHeaders, extraHeaders 
       res?.code || "REQUEST_FAILED",
       res?.message || res?.error || "Request failed.",
       requestId,
-      mergedHeaders
+      mergedHeaders,
+      res?.field_errors || null
     );
   }
   const payload = { ...res };
@@ -285,6 +315,165 @@ function buildEnrichedDiscrepancyReport(rawDisc) {
     refunded_count: Number(rawDisc?.counts?.refunded_orders_count || 0),
     disputed_count: Number(rawDisc?.counts?.disputed_orders_count || 0),
     anomalies
+  };
+}
+
+function deriveCampaignNextAction(camp, entitlement, latestOrder) {
+  if (!camp) {
+    return { code: "create_draft", label: "Register Android app", href: "/app", enabled: true, reason: null };
+  }
+  const hasEntitlement =
+    (entitlement && entitlement.status === "active") ||
+    camp.payment_status === "paid" ||
+    camp.payment_status === "waived_admin";
+  if (!hasEntitlement) {
+    const orderState = latestOrder?.lifecycle_state || latestOrder?.status || "unpaid";
+    if (orderState === "review_required") {
+      return {
+        code: "contact_support",
+        label: "Payment under manual review",
+        href: "/app#billing",
+        enabled: true,
+        reason: latestOrder?.review_reason || "ORDER_REVIEW_REQUIRED"
+      };
+    }
+    if (orderState === "awaiting_payment" || orderState === "checkout_pending") {
+      return {
+        code: "reconcile_payment",
+        label: "Re-check payment status",
+        href: "/app",
+        enabled: true,
+        reason: "PAYMENT_PENDING"
+      };
+    }
+    return { code: "choose_plan", label: "Choose plan & checkout", href: "/app", enabled: true, reason: null };
+  }
+  if (camp.delivery_state === "blocked_capacity") {
+    return {
+      code: "open_support",
+      label: "Capacity shortfall — view support case",
+      href: "/app#human",
+      enabled: true,
+      reason: "INSUFFICIENT_VERIFIED_TESTER_CAPACITY"
+    };
+  }
+  if (camp.setup_state === "missing" || Number(camp.group_confirmed) !== 1 || Number(camp.countries_confirmed) !== 1) {
+    return {
+      code: "complete_setup",
+      label: "Complete closed-track setup & attestation",
+      href: "/app",
+      enabled: true,
+      reason: "SETUP_INCOMPLETE"
+    };
+  }
+  if (camp.delivery_state === "service_window_ended" || camp.delivery_state === "completed") {
+    return {
+      code: "review_report",
+      label: "Review evidence report & Play Console status",
+      href: "/app#report",
+      enabled: true,
+      reason: null
+    };
+  }
+  return {
+    code: "monitor_campaign",
+    label: "Track human observations & optional QA",
+    href: "/app",
+    enabled: true,
+    reason: null
+  };
+}
+
+function buildOrderDetailDTO(o) {
+  const plan = PRICING_PLANS_V12[o.plan_tier] || PRICING_PLANS_V12.standard;
+  const isCheckoutActive = ["created", "checkout_pending", "awaiting_payment"].includes(
+    o.lifecycle_state || o.status
+  );
+  const safeCheckoutUrl =
+    isCheckoutActive && typeof o.checkout_url === "string" && o.checkout_url.startsWith("https://")
+      ? o.checkout_url
+      : null;
+  return {
+    order_id: o.id,
+    campaign_id: o.campaign_id || null,
+    plan_snapshot: {
+      id: o.plan_snapshot_id || null,
+      tier: o.plan_tier || plan.tier,
+      target_testers: o.target_testers_snapshot ?? plan.target_testers,
+      service_days: o.service_days_snapshot ?? plan.service_days,
+      buffer_days: o.buffer_days_snapshot ?? plan.buffer_days,
+      terms_version: o.terms_version || plan.terms_version
+    },
+    amount_minor: o.amount_cents ?? Math.round(Number(o.amount_usd || 0) * 100),
+    currency: String(o.currency || "USD").toUpperCase(),
+    environment: o.environment || "test",
+    provider_state: o.status || "pending",
+    reconciliation_state: o.lifecycle_state || o.status || "created",
+    fulfillment_state: o.fulfillment_state || "pending",
+    entitlement_state:
+      (o.lifecycle_state || o.status) === "paid"
+        ? "active"
+        : ["refunded", "partially_refunded", "disputed"].includes(o.lifecycle_state || o.status)
+          ? o.lifecycle_state || o.status
+          : "pending",
+    refund_state: ["refunded", "partially_refunded"].includes(o.lifecycle_state || o.status)
+      ? o.lifecycle_state || o.status
+      : "none",
+    safe_checkout_url: safeCheckoutUrl,
+    review_reason: o.review_reason || null,
+    created_at: o.created_at,
+    paid_at: o.paid_at || null,
+    next_action:
+      (o.lifecycle_state || o.status) === "paid"
+        ? { code: "complete_setup", label: "Proceed to closed-track setup", href: "/app", enabled: true, reason: null }
+        : { code: "reconcile_payment", label: "Check payment status", href: "/app", enabled: true, reason: null }
+  };
+}
+
+function buildCampaignSummaryDTO({
+  camp,
+  entitlement,
+  latestOrder,
+  releases,
+  humanSummary,
+  serviceClockDto,
+  qaSummary,
+  asOf
+}) {
+  const plan = PRICING_PLANS_V12[camp.plan_tier] || PRICING_PLANS_V12.standard;
+  const serviceClock = serviceClockDto?.service_clock || null;
+  const googleClock = serviceClockDto?.google_clock || {
+    state: "not_reported",
+    reported_consecutive_days: null,
+    source: null,
+    observed_at: null,
+    derived_from_service_clock: false
+  };
+  return {
+    id: camp.id,
+    application_id: camp.application_id || null,
+    display_name: camp.app_name,
+    package_id: camp.app_package,
+    current_release_id: releases?.[0]?.id || null,
+    plan_snapshot: {
+      id: camp.plan_snapshot_id || entitlement?.plan_snapshot_id || null,
+      tier: camp.plan_tier || plan.tier,
+      target_testers: entitlement?.testers_target ?? plan.target_testers,
+      service_days: entitlement?.duration_days ?? camp.target_days ?? plan.service_days,
+      buffer_days: entitlement?.buffer_days ?? camp.buffer_days ?? plan.buffer_days,
+      terms_version: entitlement?.terms_version || camp.terms_version || plan.terms_version
+    },
+    order_state: latestOrder?.lifecycle_state || latestOrder?.status || camp.payment_status || "unpaid",
+    entitlement_state: entitlement?.status || (camp.payment_status === "paid" || camp.payment_status === "waived_admin" ? "active" : "none"),
+    setup_state: camp.setup_state || (Number(camp.group_confirmed) === 1 && Number(camp.countries_confirmed) === 1 ? "attested" : "missing"),
+    delivery_state: camp.delivery_state || "draft",
+    human_summary: humanSummary ? { ...humanSummary, service_clock: serviceClock } : null,
+    qa_summary: qaSummary || null,
+    google_outcome: googleClock,
+    google_outcome_state: googleClock.state,
+    next_action: deriveCampaignNextAction(camp, entitlement, latestOrder),
+    revision: Number(camp.revision || 1),
+    as_of: asOf
   };
 }
 
@@ -439,15 +628,48 @@ export default {
         if (method !== "GET") {
           return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
         }
-        const [inv, defaultGroup] = await Promise.all([
+        const [inv, defaultGroup, availability, settings] = await Promise.all([
           getDeviceInventory(env, { limit: 1, offset: 0 }).catch(() => ({
             active_approved_count: 0,
             total_registered_count: 0
           })),
-          getDefaultGoogleGroup(env)
+          getDefaultGoogleGroup(env),
+          getPlanAvailability(env).catch(() => ({
+            ok: true,
+            as_of: new Date().toISOString(),
+            sales_enabled: false,
+            roster_summary: { available_humans: 0, verified_active_testers: 0 },
+            plans: Object.fromEntries(
+              Object.entries(PLAN_TERMS_V12A).map(([k, p]) => [
+                k,
+                {
+                  ...p,
+                  verified_supply: 0,
+                  purchasable: false,
+                  capacity_status: "blocked_insufficient_capacity",
+                  block_reason: "INSUFFICIENT_VERIFIED_TESTER_CAPACITY"
+                }
+              ])
+            )
+          })),
+          getDodoSettings(env)
         ]);
-        const settings = await getDodoSettings(env);
         const dodoEnv = resolveDodoEnvironment(env, settings);
+        const asOf = availability?.as_of || new Date().toISOString();
+
+        // Merge authoritative capacity availability into plans & pricing (INV-05 Capacity Sales Gate)
+        const plansWithCapacity = {};
+        for (const [tierKey, basePlan] of Object.entries(PRICING_PLANS_V12)) {
+          const capPlan = availability?.plans?.[tierKey] || {};
+          plansWithCapacity[tierKey] = {
+            ...basePlan,
+            amount_minor: basePlan.amount_cents,
+            verified_supply: capPlan.verified_supply ?? 0,
+            purchasable: Boolean(capPlan.purchasable),
+            capacity_status: capPlan.capacity_status || "blocked_insufficient_capacity",
+            block_reason: capPlan.block_reason ?? (capPlan.purchasable ? null : "INSUFFICIENT_VERIFIED_TESTER_CAPACITY")
+          };
+        }
 
         return jsonEnvelope(
           request,
@@ -465,14 +687,22 @@ export default {
             },
             observed_approved_devices: Number(inv.active_approved_count || 0),
             total_registered_devices: Number(inv.total_registered_count || 0),
+            human_capacity: {
+              sales_enabled: Boolean(availability?.sales_enabled),
+              available_verified_humans: Number(availability?.roster_summary?.available_humans ?? 0),
+              verified_active_testers: Number(availability?.roster_summary?.verified_active_testers ?? 0),
+              roster_summary: availability?.roster_summary || null
+            },
             scope_note:
-              "Automated physical device QA runs and consenting human closed-testing enrollments are tracked separately. Capacity is assigned strictly from observed availability; waitlisted if full.",
-            as_of: new Date().toISOString(),
-            pricing: PRICING_PLANS_V12
+              "Managed Google Play closed testing with real consented human testers; automated physical device QA is optional operational QA and never substitutes for human testers. Plans with insufficient verified human capacity are blocked from checkout.",
+            as_of: asOf,
+            plans: plansWithCapacity,
+            pricing: plansWithCapacity
           },
           200,
           requestId,
-          corsHeaders
+          corsHeaders,
+          { as_of: asOf }
         );
       }
 
@@ -561,7 +791,7 @@ export default {
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
-        if (url.pathname === "/api/auth/password-reset/request") {
+        if (url.pathname === "/api/auth/password-reset/request" || url.pathname === "/api/auth/reset-request") {
           if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
           const csrf = verifyCsrf(request, url, env);
           if (!csrf.ok) return errorEnvelope(request, csrf.status, csrf.code, csrf.message, requestId, corsHeaders);
@@ -584,7 +814,7 @@ export default {
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
-        if (url.pathname === "/api/auth/password-reset/confirm") {
+        if (url.pathname === "/api/auth/password-reset/confirm" || url.pathname === "/api/auth/reset") {
           if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
           const csrf = verifyCsrf(request, url, env);
           if (!csrf.ok) return errorEnvelope(request, csrf.status, csrf.code, csrf.message, requestId, corsHeaders);
@@ -849,27 +1079,149 @@ export default {
 
         if (url.pathname === "/api/app/dashboard") {
           if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
-          const [dash, defaultGroup] = await Promise.all([
+          const [dash, defaultGroup, availability] = await Promise.all([
             getDashboardDataV12(env, user, {
               campaign_id: url.searchParams.get("campaign_id") || "",
               limit: url.searchParams.get("limit") || undefined,
               offset: url.searchParams.get("offset") || undefined,
               cursor: url.searchParams.get("cursor") || undefined
             }),
-            getDefaultGoogleGroup(env)
+            getDefaultGoogleGroup(env),
+            getPlanAvailability(env).catch(() => null)
           ]);
           if (!dash.ok) return mapResultToResponse(request, dash, requestId, corsHeaders);
+
+          const asOf = new Date().toISOString();
+          let humanSummary = null;
+          let serviceClockDto = null;
+          let campaignSummary = null;
+          let campaignDetail = null;
+          let supportCases = [];
+          let refundRetestCases = [];
+
+          const [supRes, rrRes] = await Promise.all([
+            env.DB.prepare(
+              `SELECT id, campaign_id, order_id, category, subject, status, priority, resolution_summary, created_at, updated_at, resolved_at
+               FROM support_cases WHERE user_id = ? ORDER BY created_at DESC LIMIT 25`
+            )
+              .bind(user.id)
+              .all()
+              .catch(() => ({ results: [] })),
+            env.DB.prepare(
+              `SELECT id, support_case_id, order_id, campaign_id, case_type, status, terms_version,
+                      requested_amount_minor, approved_amount_minor, currency, reason, provider_refund_id,
+                      linked_service_window_id, evidence_preserved, created_at, updated_at
+               FROM refund_retest_cases WHERE user_id = ? ORDER BY created_at DESC LIMIT 25`
+            )
+              .bind(user.id)
+              .all()
+              .catch(() => ({ results: [] }))
+          ]);
+          supportCases = supRes.results || [];
+          refundRetestCases = rrRes.results || [];
+
+          const orderDetails = (dash.orders || []).map(buildOrderDetailDTO);
+
+          if (dash.active_campaign) {
+            const [hSum, scDto, swRes, evRes, fbCountRow] = await Promise.all([
+              computeHumanSummaryDTO(env, dash.active_campaign.id).catch(() => null),
+              computeServiceClockDTO(env, dash.active_campaign.id).catch(() => null),
+              env.DB.prepare(
+                `SELECT id, attempt_no, retest_case_id, plan_tier, service_days, buffer_days, terms_version,
+                        status, setup_ready_at, recruitment_started_at, started_at, service_end_at, buffer_end_at, extensions_json
+                 FROM service_windows WHERE campaign_id = ? ORDER BY attempt_no DESC LIMIT 10`
+              )
+                .bind(dash.active_campaign.id)
+                .all()
+                .catch(() => ({ results: [] })),
+              env.DB.prepare(
+                `SELECT id, dimension, from_state, to_state, reason, created_at
+                 FROM campaign_events WHERE campaign_id = ? ORDER BY created_at DESC LIMIT 20`
+              )
+                .bind(dash.active_campaign.id)
+                .all()
+                .catch(() => ({ results: [] })),
+              env.DB.prepare(
+                `SELECT COUNT(*) AS cnt FROM tester_feedback WHERE campaign_id = ? AND provenance <> 'legacy_unverified'`
+              )
+                .bind(dash.active_campaign.id)
+                .first()
+                .catch(() => ({ cnt: 0 }))
+            ]);
+
+            humanSummary = hSum?.ok ? hSum : null;
+            serviceClockDto = scDto?.ok ? scDto : null;
+            const latestOrder = (dash.orders || []).find((o) => o.campaign_id === dash.active_campaign.id) || null;
+            campaignSummary = buildCampaignSummaryDTO({
+              camp: dash.active_campaign,
+              entitlement: dash.entitlement,
+              latestOrder,
+              releases: dash.releases,
+              humanSummary,
+              serviceClockDto,
+              qaSummary: dash.honest_report?.qa_summary || null,
+              asOf
+            });
+            campaignDetail = {
+              ...campaignSummary,
+              orders: orderDetails.filter((od) => od.campaign_id === dash.active_campaign.id),
+              service_windows: swRes.results || [],
+              milestones: evRes.results || [],
+              setup_instructions: {
+                google_group: dash.active_campaign.google_group || defaultGroup,
+                play_optin_url: dash.active_campaign.play_optin_url || null,
+                all_countries_required: false,
+                target_countries: (() => {
+                  try {
+                    const parsedC = JSON.parse(dash.active_campaign.target_countries_json || "[]");
+                    return Array.isArray(parsedC) ? parsedC : [];
+                  } catch {
+                    return [];
+                  }
+                })()
+              },
+              feedback_count: Number(fbCountRow?.cnt || 0),
+              feedback_cursor: `/api/app/campaigns/${encodeURIComponent(dash.active_campaign.id)}/feedback`,
+              evidence_refs: (dash.qa_runs || []).map((r) => ({
+                id: r.id,
+                subject_kind: "qa_run",
+                subject_id: r.id,
+                source_type: "automated_device_qa",
+                observed_at: r.completed_at || r.started_at,
+                received_at: r.completed_at || r.started_at,
+                verification_state: r.evidence_status || "not_measured",
+                validation_reason: r.rejection_reason || null,
+                release_id: r.release_id || null,
+                manifest_sha256: r.manifest_sha256 || null
+              })),
+              support_cases: supportCases.filter((sc) => sc.campaign_id === dash.active_campaign.id)
+            };
+          }
+
           return jsonEnvelope(
             request,
             {
               ...dash,
+              campaign_summary: campaignSummary,
+              campaign_detail: campaignDetail,
+              human_summary: humanSummary ? { ...humanSummary, service_clock: serviceClockDto?.service_clock || null } : null,
+              service_clock: serviceClockDto?.service_clock || null,
+              google_clock: serviceClockDto?.google_clock || null,
+              google_outcome: serviceClockDto?.google_clock || null,
+              qa_summary: dash.honest_report?.qa_summary || null,
+              order_details: orderDetails,
+              support_cases: supportCases,
+              refund_retest_cases: refundRetestCases,
+              plan_availability: availability?.plans || null,
               human_tester_enrollments: dash.human_enrollments || [],
               legacy_records: dash.honest_report?.legacy_records?.legacy_daily_checkins || [],
-              default_google_group: defaultGroup
+              default_google_group: defaultGroup,
+              as_of: asOf
             },
             200,
             requestId,
-            corsHeaders
+            corsHeaders,
+            { as_of: asOf, next_cursor: dash.pagination?.next_cursor ?? null }
           );
         }
 
@@ -899,8 +1251,294 @@ export default {
           if (!parsedBody.ok) {
             return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
           }
-          const res = await createOrUpdateCampaignDraft(env, user, parsedBody.data, { clientIp, requestId });
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await createOrUpdateCampaignDraft(
+            env,
+            user,
+            {
+              ...parsedBody.data,
+              idempotency_key: headerIdem || parsedBody.data?.idempotency_key
+            },
+            { clientIp, requestId }
+          );
           return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // Dynamic /api/app/campaigns/:id/{setup-attestation|feedback|report|google-outcome}
+        const campSubMatch = url.pathname.match(
+          /^\/api\/app\/campaigns\/([A-Za-z0-9_-]{3,80})\/(setup-attestation|feedback|report|google-outcome)$/
+        );
+        if (campSubMatch) {
+          const campId = campSubMatch[1];
+          const subRoute = campSubMatch[2];
+
+          if (subRoute === "setup-attestation") {
+            if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await saveSetupAttestation(env, user, campId, parsedBody.data, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+
+          if (subRoute === "feedback") {
+            if (method === "GET") {
+              const owned = await env.DB.prepare("SELECT id FROM campaigns WHERE id = ? AND user_id = ? LIMIT 1")
+                .bind(campId, user.id)
+                .first();
+              if (!owned) {
+                return errorEnvelope(request, 404, "CAMPAIGN_NOT_FOUND", "Campaign not found.", requestId, corsHeaders);
+              }
+              const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 20));
+              const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
+              const [fbRes, countRow] = await Promise.all([
+                env.DB.prepare(
+                  `SELECT tf.id, tf.campaign_id, tf.assignment_id, tf.pseudonym_alias, tf.release_id,
+                          tf.task_attempted, tf.observed_behavior, tf.severity, tf.expected_vs_actual,
+                          tf.reproduction_notes, tf.suggestion, tf.content, tf.issue_status,
+                          tf.fix_release_id, tf.developer_note, tf.provenance, tf.created_at, tf.updated_at,
+                          r1.version_name AS release_version_name, r1.version_code AS release_version_code,
+                          r2.version_name AS fix_version_name, r2.version_code AS fix_version_code
+                   FROM tester_feedback tf
+                   LEFT JOIN app_releases r1 ON r1.id = tf.release_id
+                   LEFT JOIN app_releases r2 ON r2.id = tf.fix_release_id
+                   WHERE tf.campaign_id = ? AND tf.provenance <> 'legacy_unverified'
+                   ORDER BY tf.created_at DESC, tf.id DESC
+                   LIMIT ? OFFSET ?`
+                )
+                  .bind(campId, limit, offset)
+                  .all(),
+                env.DB.prepare(
+                  `SELECT COUNT(*) AS cnt FROM tester_feedback WHERE campaign_id = ? AND provenance <> 'legacy_unverified'`
+                )
+                  .bind(campId)
+                  .first()
+              ]);
+              const feedback = (fbRes.results || []).map((f) => ({
+                id: f.id,
+                campaign_id: f.campaign_id,
+                tester_alias: f.pseudonym_alias,
+                content: f.content,
+                task_attempted: f.task_attempted || null,
+                observed_behavior: f.observed_behavior || null,
+                severity: f.severity || null,
+                expected_vs_actual: f.expected_vs_actual || null,
+                reproduction_notes: f.reproduction_notes || null,
+                suggestion: f.suggestion || null,
+                recorded_at: f.created_at,
+                release: f.release_id
+                  ? { id: f.release_id, version_name: f.release_version_name, version_code: f.release_version_code }
+                  : null,
+                fix_release: f.fix_release_id
+                  ? { id: f.fix_release_id, version_name: f.fix_version_name, version_code: f.fix_version_code }
+                  : null,
+                issue_status: f.issue_status,
+                developer_note: f.developer_note || null,
+                provenance: f.provenance
+              }));
+              const total = Number(countRow?.cnt || 0);
+              const nextCursor = offset + feedback.length < total ? String(offset + feedback.length) : null;
+              return jsonEnvelope(
+                request,
+                { campaign_id: campId, feedback, pagination: { limit, offset, total, next_cursor: nextCursor } },
+                200,
+                requestId,
+                corsHeaders,
+                { next_cursor: nextCursor }
+              );
+            }
+            if (method === "POST") {
+              const parsedBody = await readValidatedJson(request, 16384);
+              if (!parsedBody.ok) {
+                return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+              }
+              const feedbackId = String(parsedBody.data?.feedback_id || "").trim();
+              if (!feedbackId) {
+                return errorEnvelope(request, 400, "FEEDBACK_ID_REQUIRED", "feedback_id is required.", requestId, corsHeaders);
+              }
+              const res = await acknowledgeOrResolveFeedback(env, user, feedbackId, parsedBody.data, {
+                clientIp,
+                requestId
+              });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          }
+
+          if (subRoute === "report") {
+            if (method === "GET") {
+              const owned = await env.DB.prepare("SELECT id FROM campaigns WHERE id = ? AND user_id = ? LIMIT 1")
+                .bind(campId, user.id)
+                .first();
+              if (!owned) {
+                return errorEnvelope(request, 404, "CAMPAIGN_NOT_FOUND", "Campaign not found.", requestId, corsHeaders);
+              }
+              const versionsRes = await env.DB.prepare(
+                `SELECT id, campaign_id, version, as_of, source_refs_json, structured_sections_json, markdown, generated_by, generated_at
+                 FROM report_versions WHERE campaign_id = ? ORDER BY version DESC LIMIT 20`
+              )
+                .bind(campId)
+                .all();
+              let versions = (versionsRes.results || []).map((v) => ({
+                id: v.id,
+                campaign_id: v.campaign_id,
+                version: v.version,
+                as_of: v.as_of,
+                generated_at: v.generated_at,
+                evidence_refs: (() => {
+                  try { return JSON.parse(v.source_refs_json); } catch { return {}; }
+                })(),
+                sections: (() => {
+                  try { return JSON.parse(v.structured_sections_json); } catch { return {}; }
+                })(),
+                markdown: v.markdown
+              }));
+              let latest = versions[0] || null;
+              if (!latest) {
+                const snap = await generateReportVersionSnapshot(env, user, campId, {}, { clientIp, requestId });
+                if (!snap.ok) return mapResultToResponse(request, snap, requestId, corsHeaders);
+                latest = {
+                  id: snap.report.id,
+                  campaign_id: snap.report.campaign_id,
+                  version: snap.report.version,
+                  as_of: snap.report.as_of,
+                  generated_at: snap.report.generated_at,
+                  evidence_refs: snap.report.source_refs,
+                  sections: snap.report.sections,
+                  markdown: snap.report.markdown
+                };
+                versions = [latest];
+              }
+              return jsonEnvelope(
+                request,
+                {
+                  report: latest,
+                  versions,
+                  version: latest.version,
+                  generated_at: latest.generated_at,
+                  evidence_refs: latest.evidence_refs,
+                  sections: latest.sections,
+                  google_outcome: latest.sections?.google_outcome || null
+                },
+                200,
+                requestId,
+                corsHeaders
+              );
+            }
+            if (method === "POST") {
+              const parsedBody = await readValidatedJson(request, 8192, { allowEmpty: true });
+              if (!parsedBody.ok) {
+                return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+              }
+              const snap = await generateReportVersionSnapshot(env, user, campId, parsedBody.data || {}, {
+                clientIp,
+                requestId
+              });
+              return mapResultToResponse(request, snap, requestId, corsHeaders);
+            }
+            return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          }
+
+          if (subRoute === "google-outcome") {
+            if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await recordGoogleOutcome(env, user, campId, parsedBody.data, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+        }
+
+        // Tenant-isolated QA artifact read (QA-09)
+        const artMatch = url.pathname.match(/^\/api\/app\/artifacts\/([A-Za-z0-9_-]{3,80})$/);
+        if (artMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getEvidenceArtifactForUser(env, user, artMatch[1]);
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // Customer Support, Retest & Refund Intake (/api/app/support)
+        if (url.pathname === "/api/app/support") {
+          if (method === "GET") {
+            const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 20));
+            const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
+            const [casesRes, rrRes] = await Promise.all([
+              env.DB.prepare(
+                `SELECT id, user_id, campaign_id, order_id, category, subject, status, priority,
+                        resolution_summary, created_at, updated_at, resolved_at
+                 FROM support_cases
+                 WHERE user_id = ?
+                 ORDER BY created_at DESC, id DESC
+                 LIMIT ? OFFSET ?`
+              )
+                .bind(user.id, limit, offset)
+                .all(),
+              env.DB.prepare(
+                `SELECT id, support_case_id, order_id, campaign_id, case_type, status, terms_version,
+                        requested_amount_minor, approved_amount_minor, currency, reason, provider_refund_id,
+                        linked_service_window_id, evidence_preserved, created_at, updated_at
+                 FROM refund_retest_cases
+                 WHERE user_id = ?
+                 ORDER BY created_at DESC, id DESC
+                 LIMIT ? OFFSET ?`
+              )
+                .bind(user.id, limit, offset)
+                .all()
+            ]);
+            return jsonEnvelope(
+              request,
+              {
+                support_cases: casesRes.results || [],
+                refund_retest_cases: rrRes.results || [],
+                pagination: { limit, offset }
+              },
+              200,
+              requestId,
+              corsHeaders
+            );
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const d = parsedBody.data || {};
+            const action = String(d.action || "").trim().toLowerCase();
+            if (action === "reply") {
+              const res = await replySupportCase(env, user, String(d.case_id || "").trim(), d, {
+                clientIp,
+                requestId
+              });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            if (d.case_type === "refund" || d.case_type === "retest") {
+              const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+              const res = await requestRetestOrRefund(
+                env,
+                user,
+                { ...d, idempotency_key: headerIdem || d.idempotency_key },
+                { clientIp, requestId }
+              );
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            const normalizedCategory =
+              d.category === "rejection_retest" ? "google_rejection" : d.category || "general";
+            const msgBody = String(d.body || d.message || "").trim();
+            const subj =
+              typeof d.subject === "string" && d.subject.trim()
+                ? d.subject.trim()
+                : `Support request (${normalizedCategory})`;
+            const res = await openSupportCase(
+              env,
+              user,
+              { ...d, category: normalizedCategory, subject: subj, body: msgBody },
+              { clientIp, requestId }
+            );
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
         }
 
         if (url.pathname === "/api/app/checkout/dodo") {
@@ -912,12 +1550,21 @@ export default {
           if (!parsedBody.ok) {
             return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
           }
-          const res = await createDodoCheckoutOrder(env, user, parsedBody.data, {
-            origin: url.origin,
-            fetchFn,
-            clientIp,
-            requestId
-          });
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await createDodoCheckoutOrder(
+            env,
+            user,
+            {
+              ...parsedBody.data,
+              idempotency_key: headerIdem || parsedBody.data?.idempotency_key
+            },
+            {
+              origin: url.origin,
+              fetchFn,
+              clientIp,
+              requestId
+            }
+          );
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -1067,7 +1714,10 @@ export default {
             settings,
             defaultGroup,
             stepupVerified,
-            countsRow
+            countsRow,
+            availability,
+            supportCasesRes,
+            refundCasesRes
           ] = await Promise.all([
             getAdminOverviewV12(env, { limit, offset }),
             getPaymentDiscrepancyReport(env),
@@ -1082,7 +1732,7 @@ export default {
             env.DB.prepare(
               `SELECT id, user_id, user_email, campaign_id, plan_tier, amount_usd, amount_cents, currency,
                       environment, provider, dodo_session_id, dodo_payment_id, status, lifecycle_state,
-                      review_reason, created_at, paid_at
+                      fulfillment_state, review_reason, created_at, paid_at
                FROM payment_orders
                ORDER BY created_at DESC
                LIMIT ? OFFSET ?`
@@ -1096,12 +1746,42 @@ export default {
               `SELECT
                  (SELECT COUNT(*) FROM users) AS total_users_count,
                  (SELECT COUNT(*) FROM campaigns WHERE status IN ('active', 'queued')) AS active_campaigns_count,
-                 (SELECT COUNT(*) FROM qa_jobs WHERE status = 'dead_letter') AS dead_letter_jobs_count`
-            ).first()
+                 (SELECT COUNT(*) FROM campaigns WHERE delivery_state = 'blocked_capacity') AS blocked_capacity_count,
+                 (SELECT COUNT(*) FROM campaigns WHERE setup_state = 'attested') AS setup_review_pending_count,
+                 (SELECT COUNT(*) FROM qa_jobs WHERE status = 'dead_letter') AS dead_letter_jobs_count,
+                 (SELECT COUNT(*) FROM support_cases WHERE status IN ('open', 'in_review', 'awaiting_owner_review')) AS open_support_cases_count,
+                 (SELECT COUNT(*) FROM refund_retest_cases WHERE status IN ('requested', 'awaiting_owner_review', 'refund_pending')) AS pending_refund_retest_count`
+            ).first(),
+            getPlanAvailability(env).catch(() => null),
+            env.DB.prepare(
+              `SELECT id, user_id, campaign_id, order_id, category, subject, status, priority, created_at, updated_at
+               FROM support_cases ORDER BY created_at DESC LIMIT ? OFFSET ?`
+            )
+              .bind(limit, offset)
+              .all()
+              .catch(() => ({ results: [] })),
+            env.DB.prepare(
+              `SELECT id, support_case_id, order_id, campaign_id, user_id, case_type, status, terms_version,
+                      requested_amount_minor, approved_amount_minor, currency, provider_refund_id, created_at, updated_at
+               FROM refund_retest_cases ORDER BY created_at DESC LIMIT ? OFFSET ?`
+            )
+              .bind(limit, offset)
+              .all()
+              .catch(() => ({ results: [] }))
           ]);
 
           const discrepancyReport = buildEnrichedDiscrepancyReport(rawDisc);
           const fullSettings = { ...settings, default_google_group: defaultGroup };
+          const adminAuditDtos = (adminCore.audit_logs || []).map((a) => ({
+            id: a.id,
+            action: a.event_type,
+            actor: a.user_id || a.actor_type || "system",
+            actor_type: a.actor_type || "system",
+            target: a.target_id || null,
+            time: a.created_at,
+            outcome: a.outcome || "ok",
+            request_id: a.request_id || null
+          }));
 
           return jsonEnvelope(
             request,
@@ -1122,9 +1802,21 @@ export default {
                 active_campaigns_count: Number(countsRow?.active_campaigns_count || 0),
                 total_users_count: Number(countsRow?.total_users_count || 0),
                 approved_devices_count: adminCore.device_capacity.active_approved_count,
+                available_verified_humans: Number(availability?.roster_summary?.available_humans ?? 0),
                 review_required_orders_count: discrepancyReport.review_required_count,
-                dead_letter_jobs_count: Number(countsRow?.dead_letter_jobs_count || 0)
+                dead_letter_jobs_count: Number(countsRow?.dead_letter_jobs_count || 0),
+                open_support_cases_count: Number(countsRow?.open_support_cases_count || 0),
+                pending_refund_retest_count: Number(countsRow?.pending_refund_retest_count || 0)
               },
+              operator_queues: {
+                setup_review_pending: Number(countsRow?.setup_review_pending_count || 0),
+                blocked_capacity: Number(countsRow?.blocked_capacity_count || 0),
+                review_required_orders: discrepancyReport.review_required_count,
+                open_support_cases: Number(countsRow?.open_support_cases_count || 0),
+                pending_refund_retest: Number(countsRow?.pending_refund_retest_count || 0),
+                dead_letter_jobs: Number(countsRow?.dead_letter_jobs_count || 0)
+              },
+              human_capacity: availability,
               secret_status: {
                 dodo_api_key_configured: Boolean(env.DODO_PAYMENTS_API_KEY || env.DODO_PAYMENTS_TEST_API_KEY),
                 dodo_webhook_secret_configured: Boolean(
@@ -1144,7 +1836,10 @@ export default {
               discrepancy_report: discrepancyReport,
               orders: ordersRes.results || [],
               users: usersRes.results || [],
+              support_cases: supportCasesRes.results || [],
+              refund_retest_cases: refundCasesRes.results || [],
               audit_logs: adminCore.audit_logs,
+              admin_audit: adminAuditDtos,
               legacy_quarantine: adminCore.legacy_quarantine,
               settings: fullSettings,
               webhook_endpoint: `${url.origin}/api/webhooks/dodopayments`,
@@ -1199,7 +1894,26 @@ export default {
         }
 
         if (url.pathname === "/api/admin/devices") {
-          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          if (method === "GET") {
+            const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 25));
+            const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
+            const inv = await getDeviceInventory(env, { limit, offset });
+            return jsonEnvelope(
+              request,
+              {
+                devices: inv.observed_devices,
+                active_approved_count: inv.active_approved_count,
+                total_registered_count: inv.total_registered_count,
+                pagination: inv.pagination,
+                capacity_disclaimer: inv.capacity_disclaimer
+              },
+              200,
+              requestId,
+              corsHeaders,
+              { next_cursor: inv.pagination?.next_cursor ?? null }
+            );
+          }
+          if (method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
           const parsedBody = await readValidatedJson(request, 8192);
           if (!parsedBody.ok) {
             return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
@@ -1493,6 +2207,431 @@ export default {
             requestId,
             corsHeaders
           );
+        }
+
+        // V12-A Rev 2 Admin Human Tester Roster (/api/admin/testers)
+        if (url.pathname === "/api/admin/testers") {
+          if (method === "GET") {
+            const [listRes, avail] = await Promise.all([
+              listConsentedTesters(env, {
+                limit: url.searchParams.get("limit") || undefined,
+                offset: url.searchParams.get("offset") || url.searchParams.get("cursor") || undefined
+              }),
+              getPlanAvailability(env)
+            ]);
+            return jsonEnvelope(
+              request,
+              { ...listRes, availability: avail },
+              200,
+              requestId,
+              corsHeaders,
+              { next_cursor: listRes.pagination?.next_cursor ?? null }
+            );
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const action = String(parsedBody.data?.action || "").trim().toLowerCase();
+            if (action === "update") {
+              const testerId = String(parsedBody.data?.tester_id || parsedBody.data?.id || "").trim();
+              const res = await updateTesterStatus(env, user, testerId, parsedBody.data, { clientIp, requestId });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            const res = await registerConsentedTester(env, user, parsedBody.data, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        // V12-A Rev 2 Admin Tester Assignments & Service Windows (/api/admin/assignments)
+        if (url.pathname === "/api/admin/assignments") {
+          if (method === "GET") {
+            const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 25));
+            const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
+            const campId = (url.searchParams.get("campaign_id") || "").trim();
+            const res = campId
+              ? await env.DB.prepare(
+                  `SELECT id, campaign_id, service_window_id, attempt_no, tester_id, pseudonym_alias,
+                          matched_region, state, replaced_assignment_id, assigned_by, assigned_at, ended_at, updated_at
+                   FROM tester_assignments WHERE campaign_id = ? ORDER BY assigned_at DESC LIMIT ? OFFSET ?`
+                ).bind(campId, limit, offset).all()
+              : await env.DB.prepare(
+                  `SELECT id, campaign_id, service_window_id, attempt_no, tester_id, pseudonym_alias,
+                          matched_region, state, replaced_assignment_id, assigned_by, assigned_at, ended_at, updated_at
+                   FROM tester_assignments ORDER BY assigned_at DESC LIMIT ? OFFSET ?`
+                ).bind(limit, offset).all();
+            return jsonEnvelope(
+              request,
+              { assignments: res.results || [], pagination: { limit, offset } },
+              200,
+              requestId,
+              corsHeaders
+            );
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const d = parsedBody.data || {};
+            const action = String(d.action || "assign").trim().toLowerCase();
+            if (action === "withdraw") {
+              const res = await withdrawTesterAssignment(env, user, String(d.assignment_id || "").trim(), d, {
+                clientIp,
+                requestId
+              });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            if (action === "review_setup") {
+              const res = await reviewCampaignSetup(env, user, String(d.campaign_id || "").trim(), d, {
+                clientIp,
+                requestId
+              });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            if (action === "start_service_window") {
+              const res = await startServiceWindow(env, user, String(d.campaign_id || "").trim(), d, {
+                clientIp,
+                requestId
+              });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            if (action === "extend_service_window") {
+              const res = await extendServiceWindow(env, user, String(d.service_window_id || "").trim(), d, {
+                clientIp,
+                requestId
+              });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            if (action === "evaluate_window_expiry") {
+              const res = await evaluateServiceWindowExpiry(env, String(d.campaign_id || "").trim(), {
+                actorId: user.id,
+                requestId,
+                nowMs: Number.isFinite(d.nowMs) ? d.nowMs : undefined
+              });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            const res = await assignConsentedTesters(env, user, String(d.campaign_id || "").trim(), d, {
+              clientIp,
+              requestId
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        // V12-A Rev 2 Admin Tester Observations (/api/admin/observations)
+        if (url.pathname === "/api/admin/observations") {
+          if (method === "GET") {
+            const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 25));
+            const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
+            const campId = (url.searchParams.get("campaign_id") || "").trim();
+            const res = campId
+              ? await env.DB.prepare(
+                  `SELECT id, campaign_id, assignment_id, tester_id, release_id, event_type,
+                          observed_at, received_at, source, verification_state, provenance,
+                          evidence_ref, evidence_digest, notes, supersedes_event_id, created_at
+                   FROM tester_optin_events WHERE campaign_id = ? ORDER BY observed_at DESC, id DESC LIMIT ? OFFSET ?`
+                ).bind(campId, limit, offset).all()
+              : await env.DB.prepare(
+                  `SELECT id, campaign_id, assignment_id, tester_id, release_id, event_type,
+                          observed_at, received_at, source, verification_state, provenance,
+                          evidence_ref, evidence_digest, notes, supersedes_event_id, created_at
+                   FROM tester_optin_events ORDER BY observed_at DESC, id DESC LIMIT ? OFFSET ?`
+                ).bind(limit, offset).all();
+            return jsonEnvelope(
+              request,
+              { observations: res.results || [], pagination: { limit, offset } },
+              200,
+              requestId,
+              corsHeaders
+            );
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+            const res = await recordTesterObservation(
+              env,
+              user,
+              {
+                ...parsedBody.data,
+                idempotency_key: headerIdem || parsedBody.data?.idempotency_key
+              },
+              { clientIp, requestId }
+            );
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        // V12-A Rev 2 Admin Refund & Retest Review (/api/admin/refunds)
+        if (url.pathname === "/api/admin/refunds") {
+          if (method === "GET") {
+            const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 25));
+            const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
+            const res = await env.DB.prepare(
+              `SELECT id, support_case_id, order_id, campaign_id, user_id, case_type, status, terms_version,
+                      requested_amount_minor, approved_amount_minor, currency, reason, provider_refund_id,
+                      reviewed_by, review_decision_note, reviewed_at, linked_service_window_id,
+                      evidence_preserved, created_at, updated_at
+               FROM refund_retest_cases ORDER BY created_at DESC LIMIT ? OFFSET ?`
+            )
+              .bind(limit, offset)
+              .all();
+            return jsonEnvelope(
+              request,
+              { cases: res.results || [], pagination: { limit, offset } },
+              200,
+              requestId,
+              corsHeaders
+            );
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const d = parsedBody.data || {};
+            const caseId = String(d.case_id || "").trim();
+            if (!caseId) {
+              return errorEnvelope(request, 400, "CASE_ID_REQUIRED", "case_id is required.", requestId, corsHeaders);
+            }
+            const existingCase = await env.DB.prepare("SELECT case_type FROM refund_retest_cases WHERE id = ? LIMIT 1")
+              .bind(caseId)
+              .first();
+            const action = String(d.action || "").trim().toLowerCase();
+            const idemKey = String(request.headers.get("Idempotency-Key") || d.idempotency_key || "").trim().slice(0, 128);
+            const idemDigest = idemKey
+              ? await sha256Hex(
+                  JSON.stringify({
+                    case_id: caseId,
+                    action,
+                    approved_amount_minor: d.approved_amount_minor ?? null,
+                    provider_refund_id: d.provider_refund_id ?? null
+                  })
+                )
+              : null;
+
+            const needsStepUp =
+              existingCase?.case_type === "refund" &&
+              ["approve", "execute", "confirm_refunded", "confirm_partial"].includes(action);
+            let stepUpVerified = false;
+
+            if (idemKey) {
+              const prevReceipt = await env.DB.prepare(
+                `SELECT request_digest, status_code, response_json FROM idempotency_receipts
+                 WHERE actor_scope = 'admin_refund' AND operation = ? AND key = ? LIMIT 1`
+              )
+                .bind(action || "review", idemKey)
+                .first()
+                .catch(() => null);
+              if (prevReceipt) {
+                if (prevReceipt.request_digest !== idemDigest) {
+                  return errorEnvelope(
+                    request,
+                    409,
+                    "IDEMPOTENCY_CONFLICT",
+                    "Idempotency-Key was already used with a different refund payload.",
+                    requestId,
+                    corsHeaders
+                  );
+                }
+                if (prevReceipt.response_json) {
+                  try {
+                    const cached = JSON.parse(prevReceipt.response_json);
+                    return mapResultToResponse(
+                      request,
+                      { ...cached, idempotent_replay: true },
+                      requestId,
+                      corsHeaders
+                    );
+                  } catch (_) {}
+                }
+                const currentCase = await env.DB.prepare("SELECT * FROM refund_retest_cases WHERE id = ? LIMIT 1")
+                  .bind(caseId)
+                  .first();
+                return jsonEnvelope(
+                  request,
+                  { idempotent_replay: true, case: currentCase, evidence_preserved: true },
+                  200,
+                  requestId,
+                  corsHeaders
+                );
+              }
+            }
+
+            if (needsStepUp) {
+              const stepUp = await verifyAdminStepUp(env, user, request, { consume: !idemKey, fetchFn });
+              if (!stepUp.ok) {
+                return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+              }
+              stepUpVerified = true;
+            }
+
+            if (idemKey) {
+              const claimReceipt = await env.DB.prepare(
+                `INSERT INTO idempotency_receipts (actor_scope, operation, key, request_digest, status_code, response_json, expires_at)
+                 VALUES ('admin_refund', ?, ?, ?, 202, NULL, datetime('now', '+24 hours'))
+                 ON CONFLICT(actor_scope, operation, key) DO NOTHING`
+              )
+                .bind(action || "review", idemKey, idemDigest)
+                .run();
+              if (Number(claimReceipt?.meta?.changes ?? claimReceipt?.changes ?? 0) !== 1) {
+                const winnerReceipt = await env.DB.prepare(
+                  `SELECT request_digest, response_json FROM idempotency_receipts
+                   WHERE actor_scope = 'admin_refund' AND operation = ? AND key = ? LIMIT 1`
+                )
+                  .bind(action || "review", idemKey)
+                  .first();
+                if (winnerReceipt && winnerReceipt.request_digest !== idemDigest) {
+                  return errorEnvelope(
+                    request,
+                    409,
+                    "IDEMPOTENCY_CONFLICT",
+                    "Idempotency-Key was already used with a different refund payload.",
+                    requestId,
+                    corsHeaders
+                  );
+                }
+                if (winnerReceipt?.response_json) {
+                  try {
+                    const cached = JSON.parse(winnerReceipt.response_json);
+                    return mapResultToResponse(
+                      request,
+                      { ...cached, idempotent_replay: true },
+                      requestId,
+                      corsHeaders
+                    );
+                  } catch (_) {}
+                }
+                const currentCase = await env.DB.prepare("SELECT * FROM refund_retest_cases WHERE id = ? LIMIT 1")
+                  .bind(caseId)
+                  .first();
+                return jsonEnvelope(
+                  request,
+                  { idempotent_replay: true, case: currentCase, evidence_preserved: true },
+                  200,
+                  requestId,
+                  corsHeaders
+                );
+              }
+              if (needsStepUp) {
+                // Consume the validated step-up token on the single winning concurrent request
+                await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+              }
+            }
+
+            if (
+              existingCase?.case_type === "refund" &&
+              action === "execute" &&
+              String(env?.REFUND_EXECUTION_ENABLED || "").trim().toLowerCase() === "false"
+            ) {
+              if (idemKey) {
+                await env.DB.prepare(
+                  "DELETE FROM idempotency_receipts WHERE actor_scope = 'admin_refund' AND operation = ? AND key = ?"
+                )
+                  .bind(action || "review", idemKey)
+                  .run()
+                  .catch(() => {});
+              }
+              return errorEnvelope(
+                request,
+                503,
+                "REFUND_EXECUTION_GATED",
+                "Outbound provider refund execution is gated awaiting owner policy approval (O02/O03).",
+                requestId,
+                corsHeaders
+              );
+            }
+            const res = await reviewRetestOrRefund(
+              env,
+              { ...user, step_up_verified: stepUpVerified },
+              caseId,
+              d,
+              { clientIp, requestId, requireStepUp: existingCase?.case_type === "refund" }
+            );
+            if (idemKey) {
+              if (res.ok) {
+                await env.DB.prepare(
+                  `UPDATE idempotency_receipts SET status_code = ?, response_json = ?
+                   WHERE actor_scope = 'admin_refund' AND operation = ? AND key = ?`
+                )
+                  .bind(res.status || 200, JSON.stringify(res), action || "review", idemKey)
+                  .run()
+                  .catch(() => {});
+              } else {
+                await env.DB.prepare(
+                  "DELETE FROM idempotency_receipts WHERE actor_scope = 'admin_refund' AND operation = ? AND key = ?"
+                )
+                  .bind(action || "review", idemKey)
+                  .run()
+                  .catch(() => {});
+              }
+            }
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        // V12-A Rev 2 Admin Evidence Review (/api/admin/evidence)
+        if (url.pathname === "/api/admin/evidence") {
+          if (method === "GET") {
+            const res = await listEvidenceForAdmin(env, {
+              campaign_id: url.searchParams.get("campaign_id") || "",
+              limit: url.searchParams.get("limit") || undefined,
+              offset: url.searchParams.get("offset") || url.searchParams.get("cursor") || undefined
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await reviewEvidenceRecord(env, user, parsedBody.data, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        // V12-A Rev 2 Admin Support Case Management (/api/admin/support)
+        if (url.pathname === "/api/admin/support") {
+          if (method === "GET") {
+            const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 25));
+            const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
+            const res = await env.DB.prepare(
+              `SELECT id, user_id, campaign_id, order_id, category, subject, status, priority,
+                      assigned_operator_id, resolution_summary, created_at, updated_at, resolved_at
+               FROM support_cases ORDER BY created_at DESC LIMIT ? OFFSET ?`
+            )
+              .bind(limit, offset)
+              .all();
+            return jsonEnvelope(
+              request,
+              { support_cases: res.results || [], pagination: { limit, offset } },
+              200,
+              requestId,
+              corsHeaders
+            );
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const d = parsedBody.data || {};
+            const res = await replySupportCase(env, user, String(d.case_id || "").trim(), d, {
+              clientIp,
+              requestId
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
         }
 
         return errorEnvelope(request, 404, "API_ROUTE_NOT_FOUND", "Unknown administrator endpoint.", requestId, corsHeaders);

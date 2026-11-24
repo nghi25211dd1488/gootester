@@ -635,8 +635,36 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
     .bind(nowIso, auth.device_id)
     .all();
 
+  // Parse device capabilities to enforce JOB-02 compatibility before leasing
+  let deviceCaps = {};
+  try {
+    const parsedCaps = JSON.parse(auth.device.capabilities_json || "{}");
+    if (parsedCaps && typeof parsedCaps === "object" && !Array.isArray(parsedCaps)) {
+      deviceCaps = parsedCaps;
+    }
+  } catch {
+    deviceCaps = {};
+  }
+  if (deviceCaps.adb_available === false) {
+    return { ok: true, status: 200, job: null, reason: "device_incompatible_adb_unavailable" };
+  }
+  const allowedOps = Array.isArray(body.supported_operations)
+    ? body.supported_operations.map((v) => String(v))
+    : Array.isArray(deviceCaps.supported_operations)
+    ? deviceCaps.supported_operations.map((v) => String(v))
+    : null;
+  const blockedOps = Array.isArray(deviceCaps.unsupported_operations)
+    ? new Set(deviceCaps.unsupported_operations.map((v) => String(v)))
+    : null;
+
   const candidates = candidatesRes.results || [];
   for (const cand of candidates) {
+    if (allowedOps && !allowedOps.includes(String(cand.operation_type || ""))) {
+      continue;
+    }
+    if (blockedOps && blockedOps.has(String(cand.operation_type || ""))) {
+      continue;
+    }
     const leaseToken = randomId("lease_", 24);
     const leaseHash = await sha256Hex(leaseToken);
     const leasedUntilIso = new Date(auth.nowMs + leaseDurationSec * 1000).toISOString();

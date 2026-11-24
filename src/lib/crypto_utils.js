@@ -566,10 +566,18 @@ export function escapeHtml(str) {
 
 /**
  * Standard V12 Error Envelope:
- *   { ok: false, error: { code, message, request_id } }
+ *   { ok: false, error: { code, message, request_id, field_errors? } }
  * Never exposes stack traces, SQL errors, secrets, or raw internal exception strings.
  */
-export function errorEnvelope(request, status, code, message, requestId = null, extraHeaders = {}) {
+export function errorEnvelope(
+  request,
+  status,
+  code,
+  message,
+  requestId = null,
+  extraHeaders = {},
+  fieldErrors = null
+) {
   const reqId = requestId || generateRequestId();
   const safeStatus = Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500;
   const safeCode = typeof code === "string" && /^[A-Z0-9_]+$/.test(code) ? code : "INTERNAL_ERROR";
@@ -599,21 +607,33 @@ export function errorEnvelope(request, status, code, message, requestId = null, 
     }
   }
 
+  const errorObj = {
+    code: safeCode,
+    message: safeMessage,
+    request_id: reqId
+  };
+  if (fieldErrors && typeof fieldErrors === "object" && !Array.isArray(fieldErrors) && Object.keys(fieldErrors).length > 0) {
+    const safeFields = {};
+    for (const [fk, fv] of Object.entries(fieldErrors)) {
+      if (typeof fk === "string" && fk.length <= 80) {
+        safeFields[fk] = sanitizeClientErrorMessage(400, String(fv ?? "Invalid value."));
+      }
+    }
+    if (Object.keys(safeFields).length > 0) {
+      errorObj.field_errors = safeFields;
+    }
+  }
+
   return new Response(
     JSON.stringify({
       ok: false,
-      error: {
-        code: safeCode,
-        message: safeMessage,
-        request_id: reqId
-      }
+      error: errorObj
     }),
     { status: safeStatus, headers }
   );
 }
 
-export function jsonEnvelope(request, data, status = 200, requestId = null, extraHeaders = {}) {
-  const reqId = requestId || generateRequestId();
+function buildJsonHeaders(reqId, extraHeaders = {}) {
   const headers = new Headers({
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
@@ -636,10 +656,90 @@ export function jsonEnvelope(request, data, status = 200, requestId = null, extr
       }
     }
   }
-  return new Response(JSON.stringify({ ok: true, request_id: reqId, ...data }), {
-    status,
-    headers
-  });
+  return headers;
+}
+
+/**
+ * Canonical V12-A Revision 2 JSON envelope:
+ *   { ok: true, data: <typed DTO>, meta: { request_id, as_of, next_cursor? }, request_id, ...compatibleFields }
+ * Retains accurate top-level compatibility fields documented in 08_API_AND_FRONTEND_BRIDGE.md.
+ */
+export function jsonEnvelope(request, data, status = 200, requestId = null, extraHeaders = {}, metaExtra = null) {
+  const reqId = requestId || generateRequestId();
+  const headers = buildJsonHeaders(reqId, extraHeaders);
+  const cleanPayload =
+    data && typeof data === "object" && !Array.isArray(data) ? { ...data } : { value: data ?? null };
+  delete cleanPayload.ok;
+  delete cleanPayload.meta;
+
+  const asOf = metaExtra?.as_of || (typeof cleanPayload.as_of === "string" ? cleanPayload.as_of : new Date().toISOString());
+  const nextCursor =
+    metaExtra?.next_cursor !== undefined
+      ? metaExtra.next_cursor
+      : cleanPayload.pagination?.next_cursor ?? cleanPayload.next_cursor ?? undefined;
+
+  const meta = {
+    request_id: reqId,
+    as_of: asOf
+  };
+  if (nextCursor !== undefined && nextCursor !== null) {
+    meta.next_cursor = String(nextCursor);
+  }
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      data: cleanPayload,
+      meta,
+      request_id: reqId,
+      ...cleanPayload
+    }),
+    {
+      status,
+      headers
+    }
+  );
+}
+
+/**
+ * Explicit typed DTO envelope when `data` differs from accurate top-level legacy compatibility aliases.
+ */
+export function dtoEnvelope(
+  request,
+  dto,
+  legacyTopLevel = {},
+  status = 200,
+  requestId = null,
+  extraHeaders = {},
+  metaExtra = null
+) {
+  const reqId = requestId || generateRequestId();
+  const headers = buildJsonHeaders(reqId, extraHeaders);
+  const asOf = metaExtra?.as_of || new Date().toISOString();
+  const meta = {
+    request_id: reqId,
+    as_of: asOf
+  };
+  if (metaExtra?.next_cursor !== undefined && metaExtra?.next_cursor !== null) {
+    meta.next_cursor = String(metaExtra.next_cursor);
+  }
+  const safeLegacy =
+    legacyTopLevel && typeof legacyTopLevel === "object" && !Array.isArray(legacyTopLevel)
+      ? { ...legacyTopLevel }
+      : {};
+  delete safeLegacy.ok;
+  delete safeLegacy.data;
+  delete safeLegacy.meta;
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      data: dto,
+      meta,
+      request_id: reqId,
+      ...safeLegacy
+    }),
+    { status, headers }
+  );
 }
 
 export function decodeUtf8Strict(bytes) {

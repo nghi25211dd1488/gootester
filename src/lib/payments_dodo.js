@@ -17,40 +17,62 @@ import {
   verifyAdminStepUp,
   writeRedactedAuditLog
 } from "./auth_security.js";
+import {
+  TERMS_VERSION_CURRENT,
+  commitOrBlockCapacityOnPayment,
+  createPlanSnapshot,
+  getPlanAvailability,
+  releaseCapacityReservation,
+  reserveCapacityForOrder
+} from "./human_testers_v12a.js";
+
+export const TERMS_VERSION_V12 = TERMS_VERSION_CURRENT;
 
 export const PRICING_PLANS_V12 = Object.freeze({
   basic: Object.freeze({
     tier: "basic",
     name: "Basic",
     amount_cents: 1400,
+    price_cents: 1400,
     price_usd: 14,
     currency: "USD",
     quantity: 1,
     testers_target: 12,
+    target_testers: 12,
     duration_days: 14,
-    buffer_days: 0
+    service_days: 14,
+    buffer_days: 0,
+    terms_version: TERMS_VERSION_V12
   }),
   standard: Object.freeze({
     tier: "standard",
     name: "Standard",
     amount_cents: 2400,
+    price_cents: 2400,
     price_usd: 24,
     currency: "USD",
     quantity: 1,
     testers_target: 15,
+    target_testers: 15,
     duration_days: 14,
-    buffer_days: 2
+    service_days: 14,
+    buffer_days: 2,
+    terms_version: TERMS_VERSION_V12
   }),
   premium: Object.freeze({
     tier: "premium",
     name: "Premium",
     amount_cents: 4900,
+    price_cents: 4900,
     price_usd: 49,
     currency: "USD",
     quantity: 1,
     testers_target: 25,
+    target_testers: 25,
     duration_days: 21,
-    buffer_days: 3
+    service_days: 21,
+    buffer_days: 3,
+    terms_version: TERMS_VERSION_V12
   })
 });
 
@@ -210,6 +232,42 @@ export async function createDodoCheckoutOrder(
   const verifiedCheck = requireVerifiedCustomer(user);
   if (!verifiedCheck.ok) return verifiedCheck;
 
+  // OPS-02: Explicit sales kill-switch (existing orders & support stay available)
+  if (String(env?.SALES_ENABLED || "").trim().toLowerCase() === "false") {
+    return {
+      ok: false,
+      status: 503,
+      code: "SALES_PAUSED",
+      message: "New plan checkout is currently paused by operations. Existing orders and support remain available."
+    };
+  }
+
+  // PAY-03: Reject client attempts to override server-authoritative amount, currency, or quantity
+  const forbiddenPriceOverrides = [
+    "amount",
+    "amount_cents",
+    "amount_usd",
+    "price_cents",
+    "price_usd",
+    "currency",
+    "quantity"
+  ];
+  const overrideErrors = {};
+  for (const field of forbiddenPriceOverrides) {
+    if (Object.prototype.hasOwnProperty.call(input || {}, field) && input[field] !== undefined) {
+      overrideErrors[field] = `Client cannot override server-computed '${field}'.`;
+    }
+  }
+  if (Object.keys(overrideErrors).length > 0) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_CHECKOUT_OVERRIDE",
+      field_errors: overrideErrors,
+      message: "Server computes plan amount, currency, and quantity from approved plan definitions; client overrides are rejected."
+    };
+  }
+
   const campaignId = typeof input.campaign_id === "string" ? input.campaign_id.trim() : "";
   if (!campaignId) {
     return { ok: false, status: 400, code: "CAMPAIGN_ID_REQUIRED", message: "campaign_id is required." };
@@ -255,6 +313,104 @@ export async function createDodoCheckoutOrder(
       : "standard";
   const plan = PRICING_PLANS_V12[tierKey];
 
+  // PAY-01 / PAY-02: Explicit client Idempotency-Key deduplication & conflict check
+  const explicitRequestKey =
+    typeof input.idempotency_key === "string" && input.idempotency_key.trim().length >= 8
+      ? input.idempotency_key.trim().slice(0, 128)
+      : null;
+  const requestHash = await sha256Hex(
+    JSON.stringify({
+      user_id: user.id,
+      campaign_id: camp.id,
+      plan_tier: plan.tier
+    })
+  );
+
+  if (explicitRequestKey) {
+    const existingByReqKey = await env.DB.prepare(
+      `SELECT * FROM payment_orders WHERE user_id = ? AND request_key = ? LIMIT 1`
+    )
+      .bind(user.id, explicitRequestKey)
+      .first();
+    if (existingByReqKey) {
+      if (existingByReqKey.request_hash === requestHash) {
+        const snapPlan = PRICING_PLANS_V12[existingByReqKey.plan_tier] || plan;
+        return {
+          ok: true,
+          status: 200,
+          idempotent_replay: true,
+          order_id: existingByReqKey.id,
+          campaign_id: existingByReqKey.campaign_id,
+          plan_tier: existingByReqKey.plan_tier,
+          plan_snapshot: {
+            id: existingByReqKey.plan_snapshot_id || null,
+            tier: existingByReqKey.plan_tier,
+            price_cents: existingByReqKey.amount_cents ?? snapPlan.amount_cents,
+            amount_cents: existingByReqKey.amount_cents ?? snapPlan.amount_cents,
+            currency: existingByReqKey.currency || snapPlan.currency,
+            target_testers: existingByReqKey.target_testers_snapshot ?? snapPlan.target_testers,
+            service_days: existingByReqKey.service_days_snapshot ?? snapPlan.service_days,
+            buffer_days: existingByReqKey.buffer_days_snapshot ?? snapPlan.buffer_days,
+            terms_version: existingByReqKey.terms_version || snapPlan.terms_version
+          },
+          amount_cents: existingByReqKey.amount_cents ?? snapPlan.amount_cents,
+          currency: existingByReqKey.currency || snapPlan.currency,
+          environment: existingByReqKey.environment,
+          session_id: existingByReqKey.dodo_session_id || "",
+          checkout_url: existingByReqKey.checkout_url || null,
+          lifecycle_state: existingByReqKey.lifecycle_state || "awaiting_payment"
+        };
+      }
+      return {
+        ok: false,
+        status: 409,
+        code: "IDEMPOTENCY_CONFLICT",
+        order_id: existingByReqKey.id,
+        message: "Idempotency-Key was already used for a different checkout plan or campaign."
+      };
+    }
+  }
+
+  // INV-05 Capacity Sales Gate: verify real consented human tester supply BEFORE creating order/provider checkout!
+  let targetCountries = [];
+  if (typeof camp.target_countries_json === "string" && camp.target_countries_json.trim()) {
+    try {
+      const parsedCountries = JSON.parse(camp.target_countries_json);
+      if (Array.isArray(parsedCountries)) targetCountries = parsedCountries;
+    } catch (_) {}
+  }
+  const availability = await getPlanAvailability(env, { target_countries: targetCountries });
+  const tierAvailability = availability?.plans?.[plan.tier];
+  if (!tierAvailability || tierAvailability.purchasable !== true) {
+    const blockCode = tierAvailability?.block_reason || "INSUFFICIENT_VERIFIED_TESTER_CAPACITY";
+    const blockStatus = blockCode === "SALES_CAPACITY_PAUSED" ? 503 : 409;
+    await writeRedactedAuditLog(env, {
+      userId: user.id,
+      actorType: "user",
+      eventType: "payment.checkout_blocked_capacity",
+      targetId: camp.id,
+      ipAddress: clientIp,
+      requestId: reqId,
+      metadata: {
+        plan_tier: plan.tier,
+        required_testers: plan.target_testers,
+        available_humans: availability?.roster_summary?.available_humans ?? 0,
+        block_reason: blockCode
+      },
+      outcome: "denied"
+    });
+    return {
+      ok: false,
+      status: blockStatus,
+      code: blockCode,
+      availability,
+      message:
+        blockCode === "SALES_CAPACITY_PAUSED"
+          ? "New plan sales are temporarily paused while capacity is verified."
+          : `Verified consented human tester supply (${availability?.roster_summary?.available_humans ?? 0}) is below required ${plan.target_testers} for plan '${plan.tier}'.`
+    };
+  }
+
   const settings = await getDodoSettings(env);
   const environment = resolveDodoEnvironment(env, settings);
   const dodoApiKey = getDodoApiKey(env, environment);
@@ -277,38 +433,115 @@ export async function createDodoCheckoutOrder(
     };
   }
 
+  // Immutable contractual plan snapshot (INV-03)
+  const snapRes = await createPlanSnapshot(env, plan.tier, { terms_version: plan.terms_version });
+  const planSnapshotId = snapRes.ok ? snapRes.snapshot.id : null;
+
   // Sync draft campaign tier BEFORE locking immutable order snapshot (never after payment!)
   await env.DB.prepare(`
     UPDATE campaigns
-    SET plan_tier = ?, price_usd = ?, target_days = ?, buffer_days = ?, updated_at = datetime('now')
+    SET plan_tier = ?, price_usd = ?, target_days = ?, buffer_days = ?,
+        plan_snapshot_id = ?, terms_version = ?, updated_at = datetime('now')
     WHERE id = ? AND user_id = ? AND payment_status NOT IN ('paid', 'waived_admin')
-  `).bind(plan.tier, plan.price_usd, plan.duration_days, plan.buffer_days, camp.id, user.id).run();
-
-  const orderId = `ord_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
-  const idempotencyKey =
-    typeof input.idempotency_key === "string" && input.idempotency_key.trim().length >= 8
-      ? input.idempotency_key.trim().slice(0, 128)
-      : `checkout_${orderId}`;
-
-  // Step 1: Persist durable order snapshot BEFORE external API call (created -> checkout_pending, P07)
-  await env.DB.prepare(`
-    INSERT INTO payment_orders (
-      id, user_id, user_email, campaign_id, plan_tier, amount_usd, amount_cents, currency, quantity,
-      credits_granted, provider, environment, dodo_product_id, status, lifecycle_state
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'dodopayments', ?, ?, 'pending', 'checkout_pending')
   `).bind(
-    orderId,
-    user.id,
-    user.email,
-    camp.id,
     plan.tier,
     plan.price_usd,
-    plan.amount_cents,
-    plan.currency,
-    plan.quantity,
-    environment,
-    productId
+    plan.duration_days,
+    plan.buffer_days,
+    planSnapshotId,
+    plan.terms_version,
+    camp.id,
+    user.id
   ).run();
+
+  const orderId = `ord_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+  const idempotencyKey = explicitRequestKey || `checkout_${orderId}`;
+
+  // Step 1: Persist durable order snapshot BEFORE external API call (created -> checkout_pending, P07, INV-03)
+  try {
+    await env.DB.prepare(`
+      INSERT INTO payment_orders (
+        id, user_id, user_email, campaign_id, plan_tier, amount_usd, amount_cents, currency, quantity,
+        credits_granted, provider, environment, dodo_product_id, status, lifecycle_state,
+        plan_snapshot_id, terms_version, target_testers_snapshot, service_days_snapshot, buffer_days_snapshot,
+        request_key, request_hash, fulfillment_state
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'dodopayments', ?, ?, 'pending', 'checkout_pending', ?, ?, ?, ?, ?, ?, ?, 'pending')
+    `).bind(
+      orderId,
+      user.id,
+      user.email,
+      camp.id,
+      plan.tier,
+      plan.price_usd,
+      plan.amount_cents,
+      plan.currency,
+      plan.quantity,
+      environment,
+      productId,
+      planSnapshotId,
+      plan.terms_version,
+      plan.target_testers,
+      plan.service_days,
+      plan.buffer_days,
+      explicitRequestKey,
+      requestHash
+    ).run();
+  } catch (err) {
+    // Handle concurrent race on identical (user_id, request_key)
+    if (explicitRequestKey && String(err?.message || err).includes("UNIQUE")) {
+      const raced = await env.DB.prepare(
+        "SELECT * FROM payment_orders WHERE user_id = ? AND request_key = ? LIMIT 1"
+      ).bind(user.id, explicitRequestKey).first();
+      if (raced && raced.request_hash === requestHash) {
+        return {
+          ok: true,
+          status: 200,
+          idempotent_replay: true,
+          order_id: raced.id,
+          campaign_id: raced.campaign_id,
+          plan_tier: raced.plan_tier,
+          amount_cents: raced.amount_cents,
+          currency: raced.currency,
+          environment: raced.environment,
+          session_id: raced.dodo_session_id || "",
+          checkout_url: raced.checkout_url || null,
+          lifecycle_state: raced.lifecycle_state || "awaiting_payment"
+        };
+      }
+      return {
+        ok: false,
+        status: 409,
+        code: "IDEMPOTENCY_CONFLICT",
+        message: "Idempotency-Key was already used with a different checkout payload."
+      };
+    }
+    throw err;
+  }
+
+  // Step 1b: Atomically place temporary capacity hold BEFORE external Dodo checkout call (INV-05, CAM-09)
+  const capHold = await reserveCapacityForOrder(
+    env,
+    {
+      order_id: orderId,
+      campaign_id: camp.id,
+      plan_tier: plan.tier,
+      target_countries: targetCountries
+    },
+    { actorId: user.id, requestId: reqId }
+  );
+  if (!capHold.ok) {
+    await env.DB.prepare(`
+      UPDATE payment_orders SET status = 'canceled', lifecycle_state = 'canceled', review_reason = ?
+      WHERE id = ? AND lifecycle_state = 'checkout_pending'
+    `).bind(capHold.code || "INSUFFICIENT_VERIFIED_TESTER_CAPACITY", orderId).run();
+    return {
+      ok: false,
+      status: capHold.status || 409,
+      code: capHold.code || "INSUFFICIENT_VERIFIED_TESTER_CAPACITY",
+      availability: capHold.availability,
+      message: capHold.error || "Insufficient verified human tester capacity."
+    };
+  }
 
   const returnOrigin = String(origin || env?.PUBLIC_ORIGIN || "https://totentung.tech").replace(/\/+$/, "");
   const returnUrl = `${returnOrigin}/app?checkout=return&order_id=${encodeURIComponent(orderId)}`;
@@ -332,6 +565,10 @@ export async function createDodoCheckoutOrder(
           user_id: user.id,
           campaign_id: camp.id,
           plan_tier: plan.tier,
+          terms_version: plan.terms_version,
+          target_testers: String(plan.target_testers),
+          service_days: String(plan.service_days),
+          buffer_days: String(plan.buffer_days),
           expected_amount_cents: String(plan.amount_cents),
           currency: plan.currency,
           environment
@@ -368,6 +605,7 @@ export async function createDodoCheckoutOrder(
       SET status = 'failed', lifecycle_state = 'failed'
       WHERE id = ? AND lifecycle_state = 'checkout_pending'
     `).bind(orderId).run();
+    await releaseCapacityReservation(env, orderId, "CHECKOUT_PROVIDER_ERROR").catch(() => {});
 
     await writeRedactedAuditLog(env, {
       userId: user.id,
@@ -428,6 +666,19 @@ export async function createDodoCheckoutOrder(
     order_id: orderId,
     campaign_id: camp.id,
     plan_tier: plan.tier,
+    plan_snapshot: {
+      id: planSnapshotId,
+      tier: plan.tier,
+      price_cents: plan.price_cents,
+      amount_cents: plan.amount_cents,
+      currency: plan.currency,
+      target_testers: plan.target_testers,
+      service_days: plan.service_days,
+      buffer_days: plan.buffer_days,
+      terms_version: plan.terms_version
+    },
+    reservation_id: capHold.reservation?.id || null,
+    reservation_expires_at: capHold.reservation?.expires_at || null,
     amount_cents: plan.amount_cents,
     currency: plan.currency,
     environment,
@@ -538,10 +789,23 @@ async function recordOrCheckPaymentEvent(env, { environment, eventId, eventType,
 
   if (Number(insertRes?.meta?.changes || 0) === 0) {
     const existing = await env.DB.prepare(`
-      SELECT id, process_status FROM payment_events
+      SELECT id, process_status, payload_sha256 FROM payment_events
       WHERE provider = 'dodopayments' AND environment = ? AND event_id = ?
       LIMIT 1
     `).bind(environment, eventId).first();
+
+    // PAY-09: Same provider event_id arriving with a DIFFERENT payload digest -> conflict/review, never silent dedupe!
+    if (existing && existing.payload_sha256 && payloadSha256 && existing.payload_sha256 !== payloadSha256) {
+      await env.DB.prepare(
+        "UPDATE payment_events SET process_status = 'review_required' WHERE id = ?"
+      ).bind(existing.id).run();
+      return {
+        duplicate: false,
+        digestConflict: true,
+        rowId: existing.id,
+        process_status: "review_required"
+      };
+    }
 
     // Allow reprocessing if previous attempt failed transiently (`retryable_error` or `received`)
     if (existing && existing.process_status !== "retryable_error" && existing.process_status !== "received") {
@@ -626,12 +890,45 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
     payloadObj: rawPayloadObj
   });
 
+  if (eventRec.digestConflict) {
+    await writeRedactedAuditLog(env, {
+      actorType: source,
+      eventType: "payment.event_digest_mismatch",
+      targetId: initialOrderId || eventId || "unknown",
+      ipAddress: clientIp,
+      requestId,
+      metadata: { event_id: eventId, environment: eventEnv },
+      outcome: "review_required"
+    });
+    return {
+      ok: false,
+      status: 409,
+      code: "EVENT_DIGEST_MISMATCH",
+      lifecycle_state: "review_required",
+      message: "Duplicate provider event_id received with a conflicting payload digest; routed to manual review."
+    };
+  }
+
   if (eventRec.duplicate) {
     return {
       ok: true,
       status: 200,
       deduplicated: true,
       process_status: eventRec.process_status
+    };
+  }
+
+  // OPS-03: Maintenance fulfillment pause — signed event is ALREADY durably persisted in payment_events inbox
+  // so no provider notification is lost; return retry-safe 503 for automatic provider/reconciler replay.
+  if (String(env?.PAYMENT_FULFILLMENT_PAUSED || "").trim().toLowerCase() === "true") {
+    await markPaymentEventStatus(env, eventRec.rowId, "retryable_error", initialOrderId || null, initialPaymentId || null);
+    return {
+      ok: false,
+      status: 503,
+      retryable: true,
+      event_recorded: Boolean(eventRec.rowId),
+      code: "PAYMENT_FULFILLMENT_PAUSED",
+      message: "Payment fulfillment is temporarily paused for maintenance; event durably stored in inbox for safe replay."
     };
   }
 
@@ -811,24 +1108,58 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
     };
   }
 
-  // 4. Handle Failed / Canceled / Expired Payment events
-  if (eventType === "payment.failed" || eventType === "payment.cancelled" || eventType === "payment.canceled" || eventType === "payment.expired") {
-    const nextState =
-      eventType === "payment.failed"
+  // 4. Handle Failed / Canceled / Expired / Late Pending Payment events (PAY-22: NEVER downgrade verified paid!)
+  if (
+    eventType === "payment.failed" ||
+    eventType === "payment.cancelled" ||
+    eventType === "payment.canceled" ||
+    eventType === "payment.expired" ||
+    eventType === "payment.pending" ||
+    eventType === "payment.processing"
+  ) {
+    const isPendingEvt = eventType === "payment.pending" || eventType === "payment.processing";
+    const nextState = isPendingEvt
+      ? "awaiting_payment"
+      : eventType === "payment.failed"
         ? "failed"
         : eventType === "payment.expired"
           ? "expired"
           : "canceled";
 
+    let effectiveState = nextState;
+    let downgradedPrevented = false;
     if (initialOrderId) {
-      await env.DB.prepare(`
-        UPDATE payment_orders
-        SET status = ?, lifecycle_state = ?
-        WHERE id = ? AND status NOT IN ('paid', 'refunded', 'partially_refunded', 'disputed')
-      `).bind(nextState, nextState, initialOrderId).run();
+      const currentOrder = await env.DB.prepare(
+        "SELECT id, status, lifecycle_state FROM payment_orders WHERE id = ? LIMIT 1"
+      ).bind(initialOrderId).first();
+      const curLifecycle = currentOrder?.lifecycle_state || currentOrder?.status || "";
+      if (["paid", "refunded", "partially_refunded", "disputed"].includes(curLifecycle)) {
+        effectiveState = curLifecycle;
+        downgradedPrevented = true;
+      } else if (!isPendingEvt) {
+        await env.DB.prepare(`
+          UPDATE payment_orders
+          SET status = ?, lifecycle_state = ?
+          WHERE id = ? AND status NOT IN ('paid', 'refunded', 'partially_refunded', 'disputed')
+        `).bind(nextState, nextState, initialOrderId).run();
+        await releaseCapacityReservation(env, initialOrderId, nextState.toUpperCase()).catch(() => {});
+      }
     }
-    await markPaymentEventStatus(env, eventRec.rowId, "processed", initialOrderId || null, initialPaymentId || null);
-    return { ok: true, status: 200, settled: false, order_id: initialOrderId || null, lifecycle_state: nextState };
+    await markPaymentEventStatus(
+      env,
+      eventRec.rowId,
+      downgradedPrevented ? "ignored_already_settled" : "processed",
+      initialOrderId || null,
+      initialPaymentId || null
+    );
+    return {
+      ok: true,
+      status: 200,
+      settled: effectiveState === "paid",
+      downgrade_prevented: downgradedPrevented,
+      order_id: initialOrderId || null,
+      lifecycle_state: effectiveState
+    };
   }
 
   // 5. Resolve authoritative payment object
@@ -1194,16 +1525,20 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
       env.DB.prepare(`
         INSERT INTO campaign_entitlements (
           id, campaign_id, user_id, source_type, order_id, plan_tier,
-          testers_target, duration_days, status, reason, granted_by
-        ) VALUES (?, ?, ?, 'dodo_paid', ?, ?, ?, ?, 'active', 'Reconciled Dodo Payments settlement', 'dodopayments')
+          testers_target, duration_days, buffer_days, terms_version, plan_snapshot_id,
+          status, reason, granted_by
+        ) VALUES (?, ?, ?, 'dodo_paid', ?, ?, ?, ?, ?, ?, ?, 'active', 'Reconciled Dodo Payments settlement', 'dodopayments')
       `).bind(
         entitlementId,
         order.campaign_id,
         order.user_id,
         order.id,
         plan.tier,
-        plan.testers_target,
-        plan.duration_days
+        order.target_testers_snapshot ?? plan.testers_target,
+        order.service_days_snapshot ?? plan.duration_days,
+        order.buffer_days_snapshot ?? plan.buffer_days,
+        order.terms_version || plan.terms_version,
+        order.plan_snapshot_id || null
       ),
       env.DB.prepare(`
         INSERT INTO credit_ledger (user_id, campaign_id, order_id, plan_tier, delta, balance_after, reason)
@@ -1348,6 +1683,17 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
     };
   }
 
+  // Commit capacity hold OR cleanly mark fulfillment `blocked_shortfall` if roster disappeared after payment (INV-03/INV-05)
+  const capCommit = await commitOrBlockCapacityOnPayment(
+    env,
+    {
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      plan_tier: plan.tier
+    },
+    { actorId: order.user_id, requestId }
+  ).catch(() => ({ ok: false, fulfillment_state: "fulfilled", reservation_status: null }));
+
   await markPaymentEventStatus(env, eventRec.rowId, "processed", order.id, dodoPaymentId);
   await writeRedactedAuditLog(env, {
     userId: order.user_id,
@@ -1364,7 +1710,9 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
       amount_cents: expectedAmountCents,
       currency: expectedCurrency,
       environment: orderEnv,
-      dodo_payment_id: dodoPaymentId
+      dodo_payment_id: dodoPaymentId,
+      fulfillment_state: capCommit?.fulfillment_state || "fulfilled",
+      reservation_status: capCommit?.reservation_status || null
     },
     outcome: "success"
   });
@@ -1378,7 +1726,10 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
     order_id: order.id,
     campaign_id: order.campaign_id,
     plan_tier: plan.tier,
-    lifecycle_state: "paid"
+    lifecycle_state: "paid",
+    fulfillment_state: capCommit?.fulfillment_state || "fulfilled",
+    reservation_status: capCommit?.reservation_status || null,
+    support_case_id: capCommit?.support_case_id || null
   };
 }
 
@@ -1764,14 +2115,17 @@ export async function grantAdminWaiver(
   }
 
   const plan = PRICING_PLANS_V12[camp.plan_tier] || PRICING_PLANS_V12.standard;
+  const snapRes = await createPlanSnapshot(env, plan.tier, { terms_version: plan.terms_version });
+  const planSnapshotId = snapRes.ok ? snapRes.snapshot.id : null;
   const entitlementId = `ent_waiver_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
 
   await env.DB.batch([
     env.DB.prepare(`
       INSERT INTO campaign_entitlements (
         id, campaign_id, user_id, source_type, order_id, plan_tier,
-        testers_target, duration_days, status, reason, granted_by
-      ) VALUES (?, ?, ?, 'admin_waiver', NULL, ?, ?, ?, 'active', ?, ?)
+        testers_target, duration_days, buffer_days, terms_version, plan_snapshot_id,
+        status, reason, granted_by
+      ) VALUES (?, ?, ?, 'admin_waiver', NULL, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
     `).bind(
       entitlementId,
       camp.id,
@@ -1779,6 +2133,9 @@ export async function grantAdminWaiver(
       plan.tier,
       plan.testers_target,
       plan.duration_days,
+      plan.buffer_days,
+      plan.terms_version,
+      planSnapshotId,
       cleanReason,
       adminUser.id
     ),

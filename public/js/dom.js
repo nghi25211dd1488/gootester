@@ -338,10 +338,22 @@ const PROVENANCE_BADGE_MAP = {
   assigned: { label: '[…] Assigned', cls: 'badge badge-muted' },
   opted_in_reported: { label: '[?] Opt-In Reported', cls: 'badge badge-amber' },
   opted_in_verified: { label: '[✓] Opt-In Verified', cls: 'badge badge-lime' },
+  opted_out_reported: { label: '[✕] Opted Out (Continuity Broken)', cls: 'badge badge-danger' },
+  withdrawn: { label: '[—] Withdrawn', cls: 'badge badge-muted' },
   dropped: { label: '[✕] Dropped', cls: 'badge badge-danger' },
   human_attested: { label: '[✓] Human Attested', cls: 'badge badge-info' },
   play_console_export: { label: '[✓] Play Console Export', cls: 'badge badge-lime' },
-  awaiting_device_capacity: { label: '[…] Awaiting Device Capacity', cls: 'badge badge-amber' }
+  awaiting_device_capacity: { label: '[…] Awaiting Device Capacity', cls: 'badge badge-amber' },
+  blocked_capacity: { label: '[!] Capacity Blocked', cls: 'badge badge-danger' },
+  blocked_shortfall: { label: '[!] Capacity Shortfall (Paid Preserved)', cls: 'badge badge-danger' },
+  recruiting: { label: '[…] Recruiting Human Testers', cls: 'badge badge-info' },
+  ongoing: { label: '[●] Service Ongoing', cls: 'badge badge-lime' },
+  service_window_ended: { label: '[i] Service Window Ended', cls: 'badge badge-amber' },
+  not_reported: { label: '[?] Not Reported (Check Play Console)', cls: 'badge badge-muted' },
+  reported_submitted: { label: '[i] Reported Submitted', cls: 'badge badge-info' },
+  reported_approved: { label: '[✓] Reported Approved', cls: 'badge badge-lime' },
+  reported_rejected: { label: '[!] Reported Rejected', cls: 'badge badge-danger' },
+  refund_pending: { label: '[…] Refund Pending Provider', cls: 'badge badge-amber' }
 };
 
 /**
