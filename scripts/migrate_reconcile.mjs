@@ -28,6 +28,11 @@ export const MIGRATION_FILES = [
     filename: '0002_v12_security_evidence_expand.sql',
     filePath: path.join(MIGRATIONS_DIR, '0002_v12_security_evidence_expand.sql'),
   },
+  {
+    version: '0004_v12b_ops_support_feedback',
+    filename: '0004_v12b_ops_support_feedback.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0004_v12b_ops_support_feedback.sql'),
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -730,6 +735,14 @@ export function applyMigrationsAndBackfill(db, options = {}) {
   rawDb
     .prepare('INSERT OR IGNORE INTO schema_migrations (version, checksum_sha256) VALUES (?, ?)')
     .run(m1Meta.version, r1.checksum_sha256);
+
+  // 2b. Apply any subsequent additive migrations (0003+, e.g. V12-A Rev 2 & V12-B ops tables)
+  for (const extraMeta of MIGRATION_FILES.slice(2)) {
+    const extraSql = fs.readFileSync(extraMeta.filePath, 'utf8');
+    scanSqlForDestructiveDdl(extraSql, extraMeta.filename);
+    const rExtra = applyMigrationFile(rawDb, extraMeta.version, extraSql, { recordInLedger: true });
+    migrationResults.push(rExtra);
+  }
 
   // 3. Deterministic, idempotent backfill & anomaly quarantine inside atomic transaction
   const backfillStats = {

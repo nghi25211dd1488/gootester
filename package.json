@@ -15,6 +15,10 @@
     "test:security": "node --test test/wp2_wp3_auth_payments.test.mjs test/wp6_xss_csp_ui.test.mjs",
     "test:ui": "node --test test/wp6_xss_csp_ui.test.mjs",
     "test:integration": "node --test test/wp7_full_integration_e2e.test.mjs",
+    "test:v12b:api": "node --test test/v12b_api_contract.test.mjs",
+    "test:v12b:ui": "npm --prefix frontend test",
+    "typecheck:frontend": "npm --prefix frontend run typecheck",
+    "build": "npm --prefix frontend run build && node scripts/postbuild_v12b.mjs",
     "test:py": "python3 -m unittest discover -s tests_py -v",
     "test:all": "npm run lint && npm run test:baseline && npm run test:migrations && npm run test:unit && npm run test:ui && npm run test:integration && npm run test:py"
   },

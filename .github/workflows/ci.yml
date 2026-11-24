@@ -8,6 +8,7 @@ on:
     branches:
       - main
       - "fix/**"
+      - "feat/**"
 
 permissions:
   contents: read
@@ -43,13 +44,22 @@ jobs:
           python-version: "3.12"
 
       - name: Install locked dependencies
-        run: npm ci
+        run: |
+          npm ci
+          npm ci --prefix frontend
 
       - name: Static lint, syntax, destructive-DDL, CSP/XSS & redacted secret/PII scan
         run: npm run lint
 
-      - name: Run full V12 test suite (JS + Local D1 + Security + UI + E2E + Python)
+      - name: Run full V12-A test suite (JS + Local D1 + Security + UI + E2E + Python)
         run: npm run test:all
+
+      - name: Run V12-B API contract, frontend typecheck, Vitest UI & production build
+        run: |
+          npm run test:v12b:api
+          npm run typecheck:frontend
+          npm run test:v12b:ui
+          npm run build
 
       - name: Run Python hardware agent unit suite directly (verbose)
         run: python3 -m unittest discover -s tests_py -v

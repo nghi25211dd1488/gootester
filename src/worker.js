@@ -90,6 +90,27 @@ import {
   runQueueWatchdog
 } from "./lib/hardware_queue.js";
 
+import {
+  deriveCampaignDimensions,
+  getAdminAnalyticsV12B,
+  getAdminOrdersV12B,
+  getAdminPipelineV12B,
+  getCampaignDetailInternal,
+  handleAdminActivity,
+  handleAdminAlerts,
+  handleAdminCosts,
+  handleAdminRetestRefund,
+  handleAdminSetupQueue,
+  handleAdminSupport,
+  handleAdminTesters,
+  handleCustomerAccountUpdate,
+  handleCustomerFeedback,
+  handleCustomerProductionStatus,
+  handleCustomerRetestRefund,
+  handleCustomerSupport,
+  recordSetupPreflightState
+} from "./lib/v12b_routes.js";
+
 const VALID_PLAN_PARAMS = new Set(["basic", "standard", "premium"]);
 
 function normalizeEnv(env) {
@@ -198,7 +219,7 @@ async function deliverAuthTokenIfHooked(env, payload) {
   }
 }
 
-async function serveProtectedStaticHtml(env, request, assetPath, { noStore = true } = {}) {
+async function serveProtectedStaticHtml(env, request, assetPath, { noStore = true, noIndex = false, statusOverride = null } = {}) {
   if (!env?.ASSETS || typeof env.ASSETS.fetch !== "function") {
     return new Response("Static assets binding unavailable.", {
       status: 503,
@@ -209,19 +230,54 @@ async function serveProtectedStaticHtml(env, request, assetPath, { noStore = tru
       }
     });
   }
-  const assetReq = new Request(new URL(assetPath, request.url), { method: request.method === "HEAD" ? "HEAD" : "GET" });
-  const assetResp = await env.ASSETS.fetch(assetReq);
+  const reqMethod = request.method === "HEAD" ? "HEAD" : "GET";
+  // Prefer built V12-B SPA shell (/v12b-app.html) when present in dist/, falling back to V12-A HTML in public/
+  let assetResp = await env.ASSETS.fetch(new Request(new URL("/v12b-app.html", request.url), { method: reqMethod }));
+  if (assetResp.status === 404) {
+    assetResp = await env.ASSETS.fetch(new Request(new URL(assetPath, request.url), { method: reqMethod }));
+  }
   const headers = new Headers(assetResp.headers);
   if (noStore) {
     headers.set("Cache-Control", "no-store");
+  }
+  if (noIndex) {
+    headers.set("X-Robots-Tag", "noindex, nofollow");
   }
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     headers.set(k, v);
   }
   return new Response(request.method === "HEAD" ? null : assetResp.body, {
-    status: assetResp.status,
+    status: statusOverride ?? assetResp.status,
     headers
   });
+}
+
+function isPublicSpaRoutePath(normPath) {
+  return (
+    normPath === "/" ||
+    normPath === "/index.html" ||
+    normPath === "/pricing" ||
+    normPath === "/how-it-works" ||
+    normPath === "/faq" ||
+    normPath === "/support" ||
+    normPath.startsWith("/legal/") ||
+    normPath === "/403" ||
+    normPath === "/404" ||
+    normPath === "/error"
+  );
+}
+
+function isAuthOnlySpaRoutePath(normPath) {
+  return normPath === "/verify-email" || normPath === "/forgot-password" || normPath === "/reset-password";
+}
+
+function looksLikeStaticAssetPath(normPath) {
+  return (
+    normPath.startsWith("/assets/") ||
+    normPath.startsWith("/styles/") ||
+    normPath.startsWith("/js/") ||
+    /\.[a-z0-9]{1,8}$/i.test(normPath)
+  );
 }
 
 async function getDefaultGoogleGroup(env) {
@@ -337,7 +393,9 @@ export default {
           }
           const user = await getAuthenticatedUserV12(request, env);
           if (!user) {
-            return buildRedirectResponse(`${url.origin}/login?next=/admin`, 302);
+            const safeNext = normPath === "/admin" || normPath === "/admin.html" ? "/admin" : url.pathname;
+            const encodedNext = safeNext === "/admin" ? "/admin" : encodeURIComponent(safeNext);
+            return buildRedirectResponse(`${url.origin}/login?next=${encodedNext}`, 302);
           }
           if (user.role !== "admin" || Number(user.email_verified) !== 1) {
             await writeRedactedAuditLog(env, {
@@ -354,12 +412,13 @@ export default {
               headers: {
                 "Content-Type": "text/html; charset=utf-8",
                 "Cache-Control": "no-store",
+                "X-Robots-Tag": "noindex, nofollow",
                 "X-Request-Id": requestId,
                 ...SECURITY_HEADERS
               }
             });
           }
-          return serveProtectedStaticHtml(env, request, "/admin.html", { noStore: true });
+          return serveProtectedStaticHtml(env, request, "/admin.html", { noStore: true, noIndex: true });
         }
 
         if (isCustomerRoutePath(normPath)) {
@@ -371,13 +430,20 @@ export default {
             const rawPlan = (url.searchParams.get("plan") || "").toLowerCase();
             const loginDest = VALID_PLAN_PARAMS.has(rawPlan)
               ? `${url.origin}/login?plan=${encodeURIComponent(rawPlan)}`
-              : `${url.origin}/login`;
+              : `${url.origin}/login?next=${encodeURIComponent(`${url.pathname}${url.search}`)}`;
             return buildRedirectResponse(loginDest, 302);
           }
           if (Number(user.email_verified) !== 1) {
             return buildRedirectResponse(`${url.origin}/login?error=EMAIL_VERIFICATION_REQUIRED`, 302);
           }
-          return serveProtectedStaticHtml(env, request, "/app.html", { noStore: true });
+          return serveProtectedStaticHtml(env, request, "/app.html", { noStore: true, noIndex: true });
+        }
+
+        if (isAuthOnlySpaRoutePath(normPath)) {
+          if (method !== "GET" && method !== "HEAD") {
+            return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+          }
+          return serveProtectedStaticHtml(env, request, "/login.html", { noStore: true, noIndex: true });
         }
 
         if (
@@ -394,8 +460,11 @@ export default {
           const user = await getAuthenticatedUserV12(request, env);
           if (user && Number(user.email_verified) === 1 && !wantsStepUp && !hasLinkToken) {
             const next = url.searchParams.get("next");
-            if (next === "/admin" && user.role === "admin") {
-              return buildRedirectResponse(`${url.origin}/admin`, 302);
+            if (next && next.startsWith("/admin") && !next.startsWith("//") && user.role === "admin") {
+              return buildRedirectResponse(`${url.origin}${next}`, 302);
+            }
+            if (next && next.startsWith("/app") && !next.startsWith("//")) {
+              return buildRedirectResponse(`${url.origin}${next}`, 302);
             }
             const rawPlan = (url.searchParams.get("plan") || "").toLowerCase();
             const dest = VALID_PLAN_PARAMS.has(rawPlan)
@@ -403,24 +472,34 @@ export default {
               : `${url.origin}/app`;
             return buildRedirectResponse(dest, 302);
           }
-          return serveProtectedStaticHtml(env, request, "/login.html", { noStore: true });
+          return serveProtectedStaticHtml(env, request, "/login.html", { noStore: true, noIndex: true });
         }
 
-        // Public static assets (landing page, styles, js modules, images)
+        // Public static assets & public SPA routes
         if (method !== "GET" && method !== "HEAD") {
           return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
         }
+        if (isPublicSpaRoutePath(normPath)) {
+          const statusOverride = normPath === "/403" ? 403 : normPath === "/404" ? 404 : null;
+          const isErrorRoute = normPath === "/403" || normPath === "/404" || normPath === "/error";
+          const noStore = normPath === "/support" || isErrorRoute;
+          return serveProtectedStaticHtml(env, request, "/index.html", { noStore, noIndex: isErrorRoute, statusOverride });
+        }
         if (env?.ASSETS && typeof env.ASSETS.fetch === "function") {
-          const assetResp = await env.ASSETS.fetch(request);
-          const headers = new Headers(assetResp.headers);
-          headers.set("X-Request-Id", requestId);
-          for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
-            headers.set(k, v);
+          if (looksLikeStaticAssetPath(normPath)) {
+            const assetResp = await env.ASSETS.fetch(request);
+            const headers = new Headers(assetResp.headers);
+            headers.set("X-Request-Id", requestId);
+            for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+              headers.set(k, v);
+            }
+            return new Response(method === "HEAD" ? null : assetResp.body, {
+              status: assetResp.status,
+              headers
+            });
           }
-          return new Response(method === "HEAD" ? null : assetResp.body, {
-            status: assetResp.status,
-            headers
-          });
+          // Unknown non-API HTML path: preserve truthful HTTP 404 status with SPA 404 shell
+          return serveProtectedStaticHtml(env, request, "/index.html", { noStore: true, noIndex: true, statusOverride: 404 });
         }
         return new Response("GOOtester V12 Edge", {
           status: 200,
@@ -439,15 +518,35 @@ export default {
         if (method !== "GET") {
           return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
         }
-        const [inv, defaultGroup] = await Promise.all([
+        const [inv, defaultGroup, availTestersRow] = await Promise.all([
           getDeviceInventory(env, { limit: 1, offset: 0 }).catch(() => ({
             active_approved_count: 0,
             total_registered_count: 0
           })),
-          getDefaultGoogleGroup(env)
+          getDefaultGoogleGroup(env),
+          env.DB.prepare(
+            "SELECT COUNT(*) AS cnt FROM tester_registry WHERE consent_status = 'consented' AND availability_status = 'available'"
+          )
+            .first()
+            .catch(() => ({ cnt: 0 }))
         ]);
+        const verifiedAvailableTesters = Number(availTestersRow?.cnt || 0);
         const settings = await getDodoSettings(env);
         const dodoEnv = resolveDodoEnvironment(env, settings);
+
+        const pricingWithCapacity = {};
+        for (const [tierKey, plan] of Object.entries(PRICING_PLANS_V12)) {
+          const target = Number(plan?.testers ?? plan?.testers_target ?? 12);
+          const hasCapacity = verifiedAvailableTesters >= target;
+          pricingWithCapacity[tierKey] = {
+            ...plan,
+            buffer_days: Number(plan?.buffer_days ?? (tierKey === "standard" ? 2 : tierKey === "premium" ? 3 : 0)),
+            available: hasCapacity,
+            purchasable: hasCapacity,
+            block_reason: hasCapacity ? null : "INSUFFICIENT_VERIFIED_TESTER_CAPACITY",
+            verified_available_testers: verifiedAvailableTesters
+          };
+        }
 
         return jsonEnvelope(
           request,
@@ -465,10 +564,22 @@ export default {
             },
             observed_approved_devices: Number(inv.active_approved_count || 0),
             total_registered_devices: Number(inv.total_registered_count || 0),
+            verified_available_testers: verifiedAvailableTesters,
             scope_note:
-              "Automated physical device QA runs and consenting human closed-testing enrollments are tracked separately. Capacity is assigned strictly from observed availability; waitlisted if full.",
+              "Automated physical device QA runs and consenting human closed-testing enrollments are tracked separately. Capacity is assigned strictly from verified consented human tester availability; plans are gated when supply is insufficient.",
             as_of: new Date().toISOString(),
-            pricing: PRICING_PLANS_V12
+            pricing: pricingWithCapacity,
+            policy_versions: {
+              terms: "v12-draft-pending-owner-approval",
+              privacy: "v12-draft-pending-owner-approval",
+              refund: "v12-draft-pending-owner-approval",
+              owner_approved: false
+            },
+            support_channel: {
+              enabled: true,
+              email: "support@gootester.com",
+              ticket_portal_enabled: true
+            }
           },
           200,
           requestId,
@@ -484,13 +595,36 @@ export default {
           if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
           const user = await getAuthenticatedUserV12(request, env);
           if (!user) {
+            if (url.searchParams.get("soft") === "1") {
+              return jsonEnvelope(
+                request,
+                { authenticated: false, user: null },
+                200,
+                requestId,
+                { ...corsHeaders, "Cache-Control": "no-store" }
+              );
+            }
             return errorEnvelope(request, 401, "UNAUTHENTICATED", "Authentication required.", requestId, corsHeaders);
           }
-          const stepupVerified =
-            user.role === "admin" ? await hasActiveAdminStepUp(env, user, request, fetchFn) : false;
+          const [stepupVerified, identitiesRes] = await Promise.all([
+            user.role === "admin" ? hasActiveAdminStepUp(env, user, request, fetchFn) : Promise.resolve(false),
+            env.DB.prepare(
+              "SELECT id, provider, provider_email, email_verified, created_at FROM user_identities WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at ASC"
+            )
+              .bind(user.id)
+              .all()
+              .catch(() => ({ results: [] }))
+          ]);
+          const identities = (identitiesRes?.results || []).map((idRow) => ({
+            id: idRow.id,
+            provider: idRow.provider,
+            provider_email: idRow.provider_email || null,
+            email_verified: Number(idRow.email_verified) === 1,
+            created_at: idRow.created_at
+          }));
           return jsonEnvelope(
             request,
-            { authenticated: true, user: { ...user, stepup_verified: stepupVerified } },
+            { authenticated: true, user: { ...user, stepup_verified: stepupVerified, identities } },
             200,
             requestId,
             corsHeaders
@@ -859,13 +993,78 @@ export default {
             getDefaultGoogleGroup(env)
           ]);
           if (!dash.ok) return mapResultToResponse(request, dash, requestId, corsHeaders);
+          const campIds = (dash.campaigns || []).map((c) => c.id);
+          const [entRes, setupRes, humanRes, decRes] = await Promise.all([
+            env.DB.prepare("SELECT * FROM campaign_entitlements WHERE user_id = ?").bind(user.id).all().catch(() => ({ results: [] })),
+            env.DB.prepare("SELECT * FROM campaign_setup_reviews").all().catch(() => ({ results: [] })),
+            env.DB.prepare("SELECT * FROM human_tester_enrollments").all().catch(() => ({ results: [] })),
+            env.DB.prepare("SELECT * FROM google_play_decisions ORDER BY recorded_at DESC").all().catch(() => ({ results: [] }))
+          ]);
+          const entByCamp = new Map((entRes.results || []).map((e) => [e.campaign_id, e]));
+          const setupByCamp = new Map((setupRes.results || []).map((s) => [s.campaign_id, s]));
+          const humanByCamp = new Map();
+          for (const h of humanRes.results || []) {
+            if (!campIds.includes(h.campaign_id)) continue;
+            if (!humanByCamp.has(h.campaign_id)) humanByCamp.set(h.campaign_id, []);
+            humanByCamp.get(h.campaign_id).push(h);
+          }
+          const decByCamp = new Map();
+          for (const d of decRes.results || []) {
+            if (!decByCamp.has(d.campaign_id)) decByCamp.set(d.campaign_id, d);
+          }
+          const orderByCamp = new Map();
+          for (const o of dash.payment_orders || []) {
+            if (o.campaign_id && !orderByCamp.has(o.campaign_id)) orderByCamp.set(o.campaign_id, o);
+          }
+          const enrichedCampaigns = (dash.campaigns || []).map((c) => ({
+            ...c,
+            ...deriveCampaignDimensions(
+              { ...c, google_group: defaultGroup },
+              {
+                entitlement: entByCamp.get(c.id),
+                latestOrder: orderByCamp.get(c.id),
+                setupReview: setupByCamp.get(c.id),
+                humanEnrollments: humanByCamp.get(c.id) || [],
+                latestDecision: decByCamp.get(c.id) || null
+              }
+            )
+          }));
+          const ordersFormatted = (dash.payment_orders || []).map((o) => {
+            const ent = entByCamp.get(o.campaign_id);
+            const providerState = String(o.lifecycle_state || o.status || "created");
+            let reconciliationState = "pending";
+            if (providerState === "paid") reconciliationState = ent ? "matched" : "mismatch";
+            else if (providerState === "review_required") reconciliationState = "review_required";
+            else if (providerState === "refunded" || providerState === "partially_refunded") reconciliationState = "refunded";
+            else if (providerState === "disputed") reconciliationState = "disputed";
+            return {
+              id: o.id,
+              campaign_id: o.campaign_id || "",
+              tier: String(o.plan_tier || "standard").toLowerCase(),
+              amount_minor: o.amount_cents != null ? Number(o.amount_cents) : Math.round(Number(o.amount_usd || 0) * 100),
+              currency: String(o.currency || "USD").toUpperCase(),
+              environment: o.environment === "test" ? "test" : "live",
+              provider: o.provider || "dodopayments",
+              provider_state: providerState,
+              entitlement_state: ent?.status || (providerState === "paid" ? "missing" : "none"),
+              reconciliation_state: reconciliationState,
+              review_reason: o.review_reason || null,
+              dodo_session_id: o.dodo_session_id || null,
+              dodo_payment_id: o.dodo_payment_id || null,
+              created_at: o.created_at,
+              paid_at: o.paid_at || null
+            };
+          });
           return jsonEnvelope(
             request,
             {
               ...dash,
+              campaigns: enrichedCampaigns,
+              orders: ordersFormatted,
               human_tester_enrollments: dash.human_enrollments || [],
               legacy_records: dash.honest_report?.legacy_records?.legacy_daily_checkins || [],
-              default_google_group: defaultGroup
+              default_google_group: defaultGroup,
+              as_of: new Date().toISOString()
             },
             200,
             requestId,
@@ -945,6 +1144,12 @@ export default {
             return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
           }
           const res = await runPreflightCheck(env, user, parsedBody.data, fetchFn);
+          if (res?.ok && parsedBody.data?.campaign_id) {
+            await recordSetupPreflightState(env, String(parsedBody.data.campaign_id).trim(), {
+              preflightHttpStatus: res.play_store_http_status ?? null,
+              preflightNote: res.readiness_status || res.public_reachability || null
+            }).catch(() => {});
+          }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -955,6 +1160,100 @@ export default {
             return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
           }
           const res = await launchCampaignV12(env, user, parsedBody.data, { clientIp, requestId });
+          if (res?.ok && parsedBody.data?.campaign_id) {
+            await recordSetupPreflightState(env, String(parsedBody.data.campaign_id).trim(), {
+              groupSavedAttested: Boolean(parsedBody.data?.group_saved_attested ?? true),
+              countriesSavedAttested: Boolean(parsedBody.data?.countries_saved_attested ?? false)
+            }).catch(() => {});
+          }
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // V12-B Customer Campaign Sub-Routes (/api/app/campaigns/:id/{detail,feedback,production-status,retest-refund})
+        const custCampMatch = /^\/api\/app\/campaigns\/([^/]+)\/(detail|feedback|production-status|retest-refund)$/.exec(
+          url.pathname
+        );
+        if (custCampMatch) {
+          const campaignId = decodeURIComponent(custCampMatch[1]);
+          const sub = custCampMatch[2];
+          if (sub === "detail") {
+            if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+            const defaultGroup = await getDefaultGoogleGroup(env);
+            const res = await getCampaignDetailInternal(env, campaignId, {
+              requestingUser: user,
+              requireOwnership: true,
+              defaultGoogleGroup: defaultGroup
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (sub === "feedback") {
+            if (method !== "GET" && method !== "POST") {
+              return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+            }
+            let bodyData = null;
+            if (method === "POST") {
+              const parsedBody = await readValidatedJson(request, 8192);
+              if (!parsedBody.ok) {
+                return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+              }
+              bodyData = parsedBody.data;
+            }
+            const res = await handleCustomerFeedback(env, user, campaignId, method, bodyData, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (sub === "production-status") {
+            if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await handleCustomerProductionStatus(env, user, campaignId, parsedBody.data, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (sub === "retest-refund") {
+            if (method !== "GET" && method !== "POST") {
+              return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+            }
+            let bodyData = null;
+            if (method === "POST") {
+              const parsedBody = await readValidatedJson(request, 8192);
+              if (!parsedBody.ok) {
+                return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+              }
+              bodyData = parsedBody.data;
+            }
+            const res = await handleCustomerRetestRefund(env, user, campaignId, method, bodyData, {
+              idempotencyKey: (request.headers.get("Idempotency-Key") || "").trim(),
+              clientIp,
+              requestId
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+        }
+
+        if (url.pathname === "/api/app/support") {
+          if (method !== "GET" && method !== "POST") {
+            return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          }
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            bodyData = parsedBody.data;
+          }
+          const res = await handleCustomerSupport(env, user, method, bodyData, { clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/account") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 4096);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await handleCustomerAccountUpdate(env, user, parsedBody.data, { clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -1096,7 +1395,10 @@ export default {
               `SELECT
                  (SELECT COUNT(*) FROM users) AS total_users_count,
                  (SELECT COUNT(*) FROM campaigns WHERE status IN ('active', 'queued')) AS active_campaigns_count,
-                 (SELECT COUNT(*) FROM qa_jobs WHERE status = 'dead_letter') AS dead_letter_jobs_count`
+                 (SELECT COUNT(*) FROM qa_jobs WHERE status = 'dead_letter') AS dead_letter_jobs_count,
+                 (SELECT COUNT(*) FROM v12b_support_tickets WHERE state IN ('open', 'waiting_ops')) AS open_support_tickets_count,
+                 (SELECT COUNT(*) FROM campaign_setup_reviews WHERE admin_review_state = 'pending') AS pending_setup_reviews_count,
+                 (SELECT COUNT(*) FROM retest_refund_requests WHERE state IN ('requested', 'reviewing')) AS pending_retest_refunds_count`
             ).first()
           ]);
 
@@ -1123,7 +1425,10 @@ export default {
                 total_users_count: Number(countsRow?.total_users_count || 0),
                 approved_devices_count: adminCore.device_capacity.active_approved_count,
                 review_required_orders_count: discrepancyReport.review_required_count,
-                dead_letter_jobs_count: Number(countsRow?.dead_letter_jobs_count || 0)
+                dead_letter_jobs_count: Number(countsRow?.dead_letter_jobs_count || 0),
+                open_support_tickets_count: Number(countsRow?.open_support_tickets_count || 0),
+                pending_setup_reviews_count: Number(countsRow?.pending_setup_reviews_count || 0),
+                pending_retest_refunds_count: Number(countsRow?.pending_retest_refunds_count || 0)
               },
               secret_status: {
                 dodo_api_key_configured: Boolean(env.DODO_PAYMENTS_API_KEY || env.DODO_PAYMENTS_TEST_API_KEY),
@@ -1388,6 +1693,7 @@ export default {
           if (stmts.length > 0) {
             await env.DB.batch(stmts);
           }
+          const auditReason = typeof parsedBody.data?.reason === "string" ? parsedBody.data.reason.trim().slice(0, 240) : "";
           await writeRedactedAuditLog(env, {
             userId: user.id,
             actorType: "admin",
@@ -1395,7 +1701,7 @@ export default {
             targetId: "system_settings",
             ipAddress: clientIp,
             requestId,
-            metadata: { updated_keys: updatedKeys },
+            metadata: { updated_keys: updatedKeys, reason: auditReason || undefined },
             outcome: "success"
           });
           return jsonEnvelope(request, { updated_keys: updatedKeys }, 200, requestId, corsHeaders);
@@ -1493,6 +1799,147 @@ export default {
             requestId,
             corsHeaders
           );
+        }
+
+        // V12-B Admin Operations Endpoints
+        if (url.pathname === "/api/admin/pipeline") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getAdminPipelineV12B(env, {
+            stage: url.searchParams.get("stage") || "",
+            q: url.searchParams.get("q") || "",
+            limit: url.searchParams.get("limit") || 25,
+            offset: url.searchParams.get("offset") || 0
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/orders") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getAdminOrdersV12B(env, {
+            status: url.searchParams.get("status") || "",
+            q: url.searchParams.get("q") || "",
+            limit: url.searchParams.get("limit") || 25,
+            offset: url.searchParams.get("offset") || 0
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const adminCampMatch = /^\/api\/admin\/campaigns\/([^/]+)$/.exec(url.pathname);
+        if (adminCampMatch && adminCampMatch[1] !== "action") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const defaultGroup = await getDefaultGoogleGroup(env);
+          const res = await getCampaignDetailInternal(env, decodeURIComponent(adminCampMatch[1]), {
+            requestingUser: user,
+            requireOwnership: false,
+            defaultGoogleGroup: defaultGroup
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/setup-queue") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminSetupQueue(env, user, request, method, bodyData, { fetchFn, clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/testers") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminTesters(env, user, request, method, bodyData, { fetchFn, clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/activity") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminActivity(env, user, request, method, bodyData, {
+            campaignId: url.searchParams.get("campaign_id") || "",
+            limit: url.searchParams.get("limit") || 30,
+            offset: url.searchParams.get("offset") || 0,
+            fetchFn,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/alerts") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminAlerts(env, user, request, method, bodyData, {
+            stateFilter: url.searchParams.get("state") || "",
+            fetchFn,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/retest-refund") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminRetestRefund(env, user, request, method, bodyData, { fetchFn, clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/support") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminSupport(env, user, method, bodyData, {
+            stateFilter: url.searchParams.get("state") || "",
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/costs") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminCosts(env, user, request, method, bodyData, { fetchFn, clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/analytics") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getAdminAnalyticsV12B(env, { days: url.searchParams.get("days") || 30 });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
         return errorEnvelope(request, 404, "API_ROUTE_NOT_FOUND", "Unknown administrator endpoint.", requestId, corsHeaders);
