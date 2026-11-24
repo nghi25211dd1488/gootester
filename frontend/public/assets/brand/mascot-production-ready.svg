@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" width="240" height="200" fill="none" role="img" aria-label="Goo mascot holding an evidence preparation dossier">
+  <ellipse cx="120" cy="176" rx="82" ry="10" fill="#E6E8DE"/>
+  <circle cx="120" cy="100" r="74" fill="#EBF9CC"/>
+
+  <!-- Goo presenting a preparation dossier -->
+  <g transform="translate(40 34)">
+    <path d="M40 6L48 14L64 -2" stroke="#151A16" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M50 13V26" stroke="#151A16" stroke-width="3" stroke-linecap="round"/>
+    <rect x="10" y="26" width="84" height="88" rx="29" fill="#FFFFFF" stroke="#151A16" stroke-width="3.5"/>
+    <rect x="22" y="40" width="60" height="38" rx="14" fill="#C1FA45" stroke="#151A16" stroke-width="2.8"/>
+    <circle cx="42" cy="58" r="5" fill="#151A16"/>
+    <circle cx="43.5" cy="56" r="1.8" fill="#FFFFFF"/>
+    <circle cx="62" cy="58" r="5" fill="#151A16"/>
+    <circle cx="63.5" cy="56" r="1.8" fill="#FFFFFF"/>
+    <path d="M45 67C49 71 55 71 59 67" stroke="#151A16" stroke-width="2.6" stroke-linecap="round"/>
+    <rect x="28" y="114" width="16" height="14" rx="7" fill="#151A16"/>
+    <rect x="60" y="114" width="16" height="14" rx="7" fill="#151A16"/>
+  </g>
+
+  <!-- Evidence dossier folder on right (no Google logo or approval claim) -->
+  <g transform="translate(132 54)">
+    <path d="M0 14C0 8.5 4.5 4 10 4H34L42 14H74C79.5 14 84 18.5 84 24V96C84 101.5 79.5 106 74 106H10C4.5 106 0 101.5 0 96V14Z" fill="#FFFFFF" stroke="#151A16" stroke-width="3.2"/>
+    <circle cx="42" cy="50" r="18" fill="#E9F5E4" stroke="#237A2A" stroke-width="2.5"/>
+    <path d="M34 50.5L39.5 56L51 44.5" stroke="#237A2A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="16" y="78" width="52" height="6" rx="3" fill="#151A16"/>
+    <rect x="24" y="90" width="36" height="5" rx="2.5" fill="#B6BDB0"/>
+  </g>
+</svg>

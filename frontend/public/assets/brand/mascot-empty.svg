@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" width="240" height="200" fill="none" role="img" aria-label="Goo mascot inspecting an empty app list">
+  <!-- Soft cream backdrop -->
+  <ellipse cx="120" cy="176" rx="76" ry="10" fill="#E6E8DE"/>
+  <!-- Dotted empty frame behind -->
+  <rect x="36" y="34" width="112" height="122" rx="18" fill="#FFFFFF" stroke="#B6BDB0" stroke-width="2.5" stroke-dasharray="6 6"/>
+  <rect x="54" y="56" width="56" height="8" rx="4" fill="#E6E8DE"/>
+  <rect x="54" y="74" width="76" height="8" rx="4" fill="#F0F1E8"/>
+  <rect x="54" y="92" width="48" height="8" rx="4" fill="#F0F1E8"/>
+
+  <!-- Goo peeking from the right -->
+  <g transform="translate(96 42)">
+    <path d="M40 4L48 12L64 -4" stroke="#151A16" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M50 11V24" stroke="#151A16" stroke-width="3" stroke-linecap="round"/>
+    <rect x="10" y="24" width="82" height="86" rx="28" fill="#FFFFFF" stroke="#151A16" stroke-width="3.5"/>
+    <rect x="22" y="38" width="58" height="38" rx="14" fill="#C1FA45" stroke="#151A16" stroke-width="2.8"/>
+    <!-- Curious eyes looking left -->
+    <circle cx="40" cy="56" r="5" fill="#151A16"/>
+    <circle cx="38.5" cy="54" r="1.8" fill="#FFFFFF"/>
+    <circle cx="60" cy="56" r="5" fill="#151A16"/>
+    <circle cx="58.5" cy="54" r="1.8" fill="#FFFFFF"/>
+    <path d="M46 66H54" stroke="#151A16" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- Feet -->
+    <rect x="28" y="110" width="16" height="14" rx="7" fill="#151A16"/>
+    <rect x="58" y="110" width="16" height="14" rx="7" fill="#151A16"/>
+  </g>
+
+  <!-- Magnifying lens held by Goo -->
+  <circle cx="96" cy="126" r="22" fill="#EBF9CC" stroke="#151A16" stroke-width="3.5"/>
+  <circle cx="96" cy="126" r="13" fill="#FFFFFF" opacity="0.7"/>
+  <path d="M112 142L126 156" stroke="#151A16" stroke-width="5" stroke-linecap="round"/>
+</svg>

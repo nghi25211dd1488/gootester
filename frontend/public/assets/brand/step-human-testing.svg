@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="none" aria-hidden="true">
+  <rect x="8" y="8" width="104" height="104" rx="24" fill="#F0F1E8"/>
+  <!-- Left person -->
+  <circle cx="36" cy="48" r="9" fill="#FFFFFF" stroke="#151A16" stroke-width="2.5"/>
+  <path d="M22 76C22 68 28 63 36 63C44 63 50 68 50 76" fill="#FFFFFF" stroke="#151A16" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Right person -->
+  <circle cx="84" cy="48" r="9" fill="#FFFFFF" stroke="#151A16" stroke-width="2.5"/>
+  <path d="M70 76C70 68 76 63 84 63C92 63 98 68 98 76" fill="#FFFFFF" stroke="#151A16" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Center person highlighted -->
+  <circle cx="60" cy="42" r="11" fill="#C1FA45" stroke="#151A16" stroke-width="2.5"/>
+  <path d="M42 84C42 73 50 66 60 66C70 66 78 73 78 84" fill="#C1FA45" stroke="#151A16" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

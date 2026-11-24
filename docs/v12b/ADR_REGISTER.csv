@@ -1,0 +1,3 @@
+adr_id,title,status,date,file,summary
+ADR-001,V12-B Frontend Stack Asset Pipeline and Security Boundary,Accepted,2026-11-24,docs/v12b/ADR/ADR-001-frontend-stack.md,React 19 + TS strict + Vite 6 + CSS Tokens building into dist/ served via src/worker.js with run_worker_first=true and strict CSP while preserving V12-A public/ verification tests.
+ADR-002,Additive V12-B Migration Numbering (0004) and Rev 2 Capacity Gate Alignment,Accepted,2026-11-24,docs/v12b/ADR/ADR-002-migration-rev2-alignment.md,Number V12-B ops/support/feedback migration as 0004 to coexist cleanly with V12-A Rev 2 0003 domain contracts and enforce INV-05 capacity sales gate and INV-06 continuity/clock separation.

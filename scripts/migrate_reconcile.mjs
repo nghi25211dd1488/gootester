@@ -33,6 +33,11 @@ export const MIGRATION_FILES = [
     filename: '0003_v12a_rev2_domain_contracts.sql',
     filePath: path.join(MIGRATIONS_DIR, '0003_v12a_rev2_domain_contracts.sql'),
   },
+  {
+    version: '0004_v12b_ops_support_feedback',
+    filename: '0004_v12b_ops_support_feedback.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0004_v12b_ops_support_feedback.sql'),
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -917,6 +922,14 @@ export function applyMigrationsAndBackfill(db, options = {}) {
     stopAfterStatement: options.stopAfterMigration3Statement ?? null,
   });
   migrationResults.push(r3);
+
+  // 3b. Apply any subsequent additive V12-B migrations (0004+)
+  for (const extraMeta of MIGRATION_FILES.slice(3)) {
+    const extraSql = fs.readFileSync(extraMeta.filePath, 'utf8');
+    scanSqlForDestructiveDdl(extraSql, extraMeta.filename);
+    const rExtra = applyMigrationFile(rawDb, extraMeta.version, extraSql, { recordInLedger: true });
+    migrationResults.push(rExtra);
+  }
 
   const testersCountBeforeBackfill = Number(
     rawDb.prepare('SELECT COUNT(*) AS cnt FROM testers').get().cnt
