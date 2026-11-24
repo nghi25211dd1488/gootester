@@ -1,0 +1,41 @@
+{
+  "captured_at_utc": "2026-11-24T12:13:23.564Z",
+  "pr_url": "https://github.com/hello-tako/gootester/pull/1",
+  "run": {
+    "conclusion": "failure",
+    "createdAt": "2026-11-24T12:11:27Z",
+    "databaseId": 45391118005,
+    "event": "pull_request",
+    "headSha": "73bbe81f9ddd73ee9246b731269064b3c3442115",
+    "jobs": [
+      {
+        "completedAt": "2026-11-24T12:11:30Z",
+        "conclusion": "failure",
+        "databaseId": 138434776012,
+        "name": "Lint, Security Scan, Migrations, JS & Python Suites",
+        "startedAt": "2026-11-24T12:11:28Z",
+        "status": "completed",
+        "steps": [],
+        "url": "https://github.com/hello-tako/gootester/actions/runs/45391118005/job/138434776012"
+      }
+    ],
+    "status": "completed",
+    "updatedAt": "2026-11-24T12:11:30Z",
+    "url": "https://github.com/hello-tako/gootester/actions/runs/45391118005",
+    "workflowName": "GOOtester V12 CI"
+  },
+  "annotations": [
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/hello-tako/gootester/blob/73bbe81f9ddd73ee9246b731269064b3c3442115/.github",
+      "start_line": 1,
+      "start_column": null,
+      "end_line": 1,
+      "end_column": null,
+      "annotation_level": "failure",
+      "title": "",
+      "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings",
+      "raw_details": ""
+    }
+  ]
+}

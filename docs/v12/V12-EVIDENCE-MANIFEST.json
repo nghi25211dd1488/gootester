@@ -1,0 +1,2287 @@
+{
+  "schema_version": "1.0",
+  "repository": "hello-tako/gootester",
+  "audit_baseline": "1ad9e911dbf014e109465f1928dd8d62cb9b1467",
+  "execution_base": "1ad9e911dbf014e109465f1928dd8d62cb9b1467",
+  "candidate_sha": "73bbe81f9ddd73ee9246b731269064b3c3442115",
+  "branch": "fix/v12-security-data-integrity",
+  "pr_url": "https://github.com/hello-tako/gootester/pull/1",
+  "ci_run_url": "https://github.com/hello-tako/gootester/actions/runs/45391118005",
+  "ci_run_status": "BLOCKED_ACCOUNT_BILLING",
+  "generated_at_utc": "2026-11-24T12:18:37.986Z",
+  "production_deployed": false,
+  "staging_deployed": false,
+  "totals": {
+    "total": 68,
+    "pass": 65,
+    "fail": 0,
+    "blocked": 3,
+    "not_run": 0
+  },
+  "automated_suite_summary": {
+    "total_executed_tests": 82,
+    "passed": 82,
+    "failed": 0,
+    "skipped": 0,
+    "breakdown": {
+      "lint_and_scan_errors": 0,
+      "wp0_baseline_repro": 11,
+      "wp1_migrations": 5,
+      "wp2_wp3_auth_payments": 16,
+      "wp4_wp5_evidence_queue": 18,
+      "wp6_xss_csp_ui": 11,
+      "wp7_full_integration_e2e": 4,
+      "tests_py_unittest": 17
+    },
+    "browser_cdp_matrix": {
+      "pages": 4,
+      "viewports_px": [
+        320,
+        390,
+        768,
+        920,
+        1280
+      ],
+      "total_checks": 20,
+      "zero_overflow_checks": 20,
+      "csp_violations": 0,
+      "runtime_errors": 0,
+      "screenshots_captured": 8
+    }
+  },
+  "tests": [
+    {
+      "id": "A01",
+      "finding_ids": [
+        "P0-01"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Unverified signup stores hashed single-use token, denies protected /api/app/* routes with 403 EMAIL_VERIFICATION_REQUIRED until email verification completes.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        }
+      ],
+      "limitations": [
+        "Outbound email transport hook mocked locally; production SMTP/API provider tracked under RR-04."
+      ]
+    },
+    {
+      "id": "A02",
+      "finding_ids": [
+        "P0-01"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_oauth",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "OAuth login colliding with unverified local email blocks silent account merge and admin elevation; requires explicit fresh-auth identity linking.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/login_collision_mobile_390.png",
+          "sha256": "223ec1904d7eca383ef472e8ad75719e4c8284b026fd4aecf5c145cf36685508",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:40.720Z"
+        }
+      ],
+      "limitations": [
+        "OAuth token/userinfo HTTP calls mocked locally; live provider redirects require staging (RR-01)."
+      ]
+    },
+    {
+      "id": "A03",
+      "finding_ids": [
+        "P0-01"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_oauth",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Google OIDC & GitHub OAuth verify PKCE S256, browser-bound one-time state/nonce, immutable (provider, provider_subject), and reject replay/unverified/noreply emails.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        }
+      ],
+      "limitations": [
+        "Google OIDC JWKS asymmetric caching noted as low-severity V13+ defense-in-depth (RR-08)."
+      ]
+    },
+    {
+      "id": "A04",
+      "finding_ids": [
+        "P0-01"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Role changes enforce step-up re-authentication, block self-role modification and last-admin demotion, write audit_logs, and revoke prior sessions on role change, password reset, and identity unlink.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "A05",
+      "finding_ids": [
+        "P0-01"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Sessions store SHA-256 hashes only in D1 (no raw token), set host-only HttpOnly; Secure; SameSite=Lax cookies, reject expired/revoked cookies, and support logout-all.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        }
+      ],
+      "limitations": [
+        "Legacy plaintext V11 sessions require one-time user re-login after cutover (RR-09)."
+      ]
+    },
+    {
+      "id": "A06",
+      "finding_ids": [
+        "P0-01"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Verification and password-reset tokens are hashed, bounded in TTL, single-use, never echoed in HTTP responses, and return generic non-enumerating responses.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        }
+      ],
+      "limitations": [
+        "Outbound email transport hook requires owner binding before production email registration (RR-04)."
+      ]
+    },
+    {
+      "id": "X01",
+      "finding_ids": [
+        "P0-02"
+      ],
+      "status": "PASS",
+      "environment": "local_chrome_cdp_and_node",
+      "fixture_type": "synthetic",
+      "command": "npm run lint && npm run test:ui && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Adversarial XSS strings in user display_name, app_name, package_name, and log_marker render strictly as inert text in Admin and Console DOMs with 0 injected elements in Chrome CDP.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
+          "sha256": "bb382b50d6c4d7b2cb431dbaece6d263718920f3ad7b7b5093e9fba0aee9e479",
+          "kind": "browser_verification_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:05.369Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/admin_portal_desktop_1280.png",
+          "sha256": "5ee660afe76fcad39d4f72b7b02fb23b7bde40c2ea054017f0330991c56a35c3",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:43.861Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "X02",
+      "finding_ids": [
+        "P0-02"
+      ],
+      "status": "PASS",
+      "environment": "local_chrome_cdp_and_node",
+      "fixture_type": "synthetic",
+      "command": "npm run lint && npm run test:ui && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Static scan confirms 0 innerHTML/insertAdjacentHTML/eval/inline script/inline style/on* handlers across public/; safe DOM helper validates URLs; 403 HTML escapes dynamic email strictly.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
+          "sha256": "bb382b50d6c4d7b2cb431dbaece6d263718920f3ad7b7b5093e9fba0aee9e479",
+          "kind": "browser_verification_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:05.369Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "X03",
+      "finding_ids": [
+        "P0-02"
+      ],
+      "status": "PASS",
+      "environment": "local_chrome_cdp_and_node",
+      "fixture_type": "synthetic",
+      "command": "npm run test:ui && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Strict CSP (default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; object-src 'none'; frame-ancestors 'none') + HSTS + nosniff + Referrer-Policy enforced on every HTML/API response; 0 CSP violations in Chrome.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
+          "sha256": "bb382b50d6c4d7b2cb431dbaece6d263718920f3ad7b7b5093e9fba0aee9e479",
+          "kind": "browser_verification_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:05.369Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/landing_desktop_1280.png",
+          "sha256": "566d7ef3ed36c62e9ce3358937307f329289c77e100aa4d08aac31c0813e961a",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:37.641Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/console_evidence_desktop_1280.png",
+          "sha256": "6a90e04955eb81e66ee8e2871a28e7c5369758091d2ee3fecd7274228ecbe921",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:41.696Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/admin_portal_desktop_1280.png",
+          "sha256": "5ee660afe76fcad39d4f72b7b02fb23b7bde40c2ea054017f0330991c56a35c3",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:43.861Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "S01",
+      "finding_ids": [
+        "P0-01",
+        "P1-API",
+        "P1-DATA"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Cross-tenant API access denied (403/404); canonical and alternate paths (/admin, /ADMIN, /admin/, /admin.html, /app, /app.html, /dashboard, /console) guarded by Worker with Cache-Control: no-store.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "S02",
+      "finding_ids": [
+        "P1-API",
+        "P1-DATA"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "API keys (gt_live_*) store SHA-256 hashes only, enforce explicit scopes and expiration, revoke cleanly, and never inherit admin privileges.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "S03",
+      "finding_ids": [
+        "P1-DATA"
+      ],
+      "status": "PASS",
+      "environment": "local_workspace",
+      "fixture_type": "redacted_repo_scan",
+      "command": "npm run lint && npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "0 errors across 54 tracked files; legacy reports/ and config.json removed from HEAD; logs redact secrets/emails; historical git commits inventoried without values in V12-SECURITY-REPORT.md.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-RESIDUAL-RISKS.md",
+          "sha256": "fc66a9f607615427bd59d038efe0db2473510909d2c8df83479bb76766453607",
+          "kind": "residual_risks_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:13:24.589Z"
+        }
+      ],
+      "limitations": [
+        "Historical git history commits (ed56a63..1ad9e91) require owner-approved git filter-repo scrub (RR-03)."
+      ]
+    },
+    {
+      "id": "P01",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_dodo",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Valid Standard Webhooks HMAC-SHA256 signed payment.succeeded event grants strictly one matched paid entitlement and credit_ledger row.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": [
+        "Mocked Dodo Payments API & webhooks; live staging test-mode webhook delivery tracked under RR-01."
+      ]
+    },
+    {
+      "id": "P02",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_dodo",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Invalid HMAC signature, stale timestamp (>300s skew), and malformed JSON payloads are rejected (400/401) with zero DB state mutation.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "P03",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_dodo",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Missing/mismatched order/session linkage and untrusted browser return query parameters never fulfill entitlement; routed to payment_discrepancies / review_required.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "P04",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_dodo",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Amount, currency, product_id, quantity, or environment (test vs live) mismatch rejects fulfillment and records payment_discrepancies.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "P05",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_dodo",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Associating an already-claimed dodo_payment_id with a second order is blocked by UNIQUE constraint and reconciliation guard.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "P06",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_dodo",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Concurrent Promise.all webhook + browser verify + duplicate webhook replay produces strictly 1 paid entitlement, 1 credit_ledger entry, and stable 200 responses.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "P07",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_dodo",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Durable payment_orders row persisted before external checkout call; checkout timeout, orphan session, and webhook-before-return safely reconcile via provider verification.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "P08",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_dodo",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Partial refund, full refund, and dispute webhooks transition entitlement/order status cleanly while preserving historical QA runs and audit trail.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "P09",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_dodo",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Repeated checkout for an already-entitled campaign returns 409; second distinct provider payment on the same campaign is routed to review_required without overwriting the first order.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "P10",
+      "finding_ids": [
+        "P0-03"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Admin waiver requires step-up, writes audit_logs + campaign_entitlements(source='admin_waiver') without fake paid order; APP_ENV=staging/test caps Dodo calls to test mode.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "D01",
+      "finding_ids": [
+        "P0-07",
+        "P1-DATA"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_v11_baseline",
+      "command": "npm run lint && npm run test:migrations",
+      "exit_code": 0,
+      "observed_result": "Zero destructive DDL in migrations/ and schema.sql; 0001_v11_baseline_safe (23 stmts) + 0002_v12_security_evidence_expand (77 stmts) evolve V11 fixture safely.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
+          "sha256": "4402b7d89270d16c2b3badb4cb12545492ad34bb01b1f33d02370d5501c32014",
+          "kind": "reconciliation_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:05:10.063Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-MIGRATION-REPORT.md",
+          "sha256": "6e6295a33416e818c6d33d85a1e6ddf493c4d9560fc205c43faf246e1e30a1ba",
+          "kind": "migration_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:42.719Z"
+        },
+        {
+          "path_or_url": "migrations/0001_v11_baseline_safe.sql",
+          "sha256": "ca9d1c40335ad6bdc53e4bac5b820a7c05caaf68c57017e298c64c59416df26a",
+          "kind": "migration_sql",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T11:41:29.033Z"
+        },
+        {
+          "path_or_url": "migrations/0002_v12_security_evidence_expand.sql",
+          "sha256": "bf279e579b63f6161cbef5ee54df890a78be68b80724dd4f2f6c8d9d51bc4777",
+          "kind": "migration_sql",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T11:41:31.256Z"
+        }
+      ],
+      "limitations": [
+        "Executed on local Node SQLite synthetic V11 fixture; remote D1 staging cutover awaits RR-01."
+      ]
+    },
+    {
+      "id": "D02",
+      "finding_ids": [
+        "P0-07",
+        "P1-DATA"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_v11_baseline",
+      "command": "npm run test:migrations",
+      "exit_code": 0,
+      "observed_result": "All 13 legacy table row counts (delta=0), SHA-256 immutable column checksums, paid USD totals ($48 paid / $62 total), and credit_ledger net delta (1) reconciled 100%.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
+          "sha256": "4402b7d89270d16c2b3badb4cb12545492ad34bb01b1f33d02370d5501c32014",
+          "kind": "reconciliation_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:05:10.063Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-MIGRATION-REPORT.md",
+          "sha256": "6e6295a33416e818c6d33d85a1e6ddf493c4d9560fc205c43faf246e1e30a1ba",
+          "kind": "migration_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:42.719Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "D03",
+      "finding_ids": [
+        "P0-07",
+        "P1-DATA"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_v11_baseline",
+      "command": "npm run test:migrations",
+      "exit_code": 0,
+      "observed_result": "6 seeded legacy anomalies (duplicate payment IDs, orphan references, unverified OAuth link) preserved and quarantined into legacy_quarantine with zero silent deletion.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
+          "sha256": "4402b7d89270d16c2b3badb4cb12545492ad34bb01b1f33d02370d5501c32014",
+          "kind": "reconciliation_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:05:10.063Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-MIGRATION-REPORT.md",
+          "sha256": "6e6295a33416e818c6d33d85a1e6ddf493c4d9560fc205c43faf246e1e30a1ba",
+          "kind": "migration_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:42.719Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "D04",
+      "finding_ids": [
+        "P0-07"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_v11_baseline",
+      "command": "npm run test:migrations",
+      "exit_code": 0,
+      "observed_result": "Simulated mid-DDL interruption recovers cleanly on retry; second full run is a no-op (idempotent); modified migration file checksum is rejected.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
+          "sha256": "4402b7d89270d16c2b3badb4cb12545492ad34bb01b1f33d02370d5501c32014",
+          "kind": "reconciliation_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:05:10.063Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-MIGRATION-REPORT.md",
+          "sha256": "6e6295a33416e818c6d33d85a1e6ddf493c4d9560fc205c43faf246e1e30a1ba",
+          "kind": "migration_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:42.719Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "D05",
+      "finding_ids": [
+        "P1-DATA"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_v11_baseline",
+      "command": "npm run test:migrations",
+      "exit_code": 0,
+      "observed_result": "FK, CHECK, and UNIQUE constraints enforced on new V12 records; nullable telemetry columns store NULL cleanly; EXPLAIN QUERY PLAN confirms index usage.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
+          "sha256": "4402b7d89270d16c2b3badb4cb12545492ad34bb01b1f33d02370d5501c32014",
+          "kind": "reconciliation_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:05:10.063Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-MIGRATION-REPORT.md",
+          "sha256": "6e6295a33416e818c6d33d85a1e6ddf493c4d9560fc205c43faf246e1e30a1ba",
+          "kind": "migration_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:42.719Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "D06",
+      "finding_ids": [
+        "P0-07"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_v11_baseline",
+      "command": "npm run test:migrations",
+      "exit_code": 0,
+      "observed_result": "Isolated backup creation, SHA-256 verification, tampered-backup rejection, and clean restore parity rehearsed (rehearsal_ok: true); rollback runbook prohibits DROP TABLE.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
+          "sha256": "4402b7d89270d16c2b3badb4cb12545492ad34bb01b1f33d02370d5501c32014",
+          "kind": "reconciliation_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:05:10.063Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-MIGRATION-REPORT.md",
+          "sha256": "6e6295a33416e818c6d33d85a1e6ddf493c4d9560fc205c43faf246e1e30a1ba",
+          "kind": "migration_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:42.719Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-ROLLBACK-RUNBOOK.md",
+          "sha256": "0295b46789d9b77105854544abbd7eeaa9dda5ab4089ab20085e9a2a0ff8bc54",
+          "kind": "rollback_runbook_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:19.683Z"
+        }
+      ],
+      "limitations": [
+        "Remote Cloudflare D1 Time Travel restore rehearsal requires staging D1 (RR-01)."
+      ]
+    },
+    {
+      "id": "E01",
+      "finding_ids": [
+        "P0-04"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Launching an entitled campaign enqueues pending qa_jobs only; creates 0 verified days, 0 human opt-ins, and 0 synthetic RAM/launch metrics.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "E02",
+      "finding_ids": [
+        "P0-04"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Repeated and concurrent launch requests return idempotent job linkage without duplicate jobs or artificial day advancement.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "E03",
+      "finding_ids": [
+        "P0-04"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Unpaid (402) or cross-tenant unauthorized (403/404) campaign launch attempts are denied without mutating campaign state or creating jobs.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "E04",
+      "finding_ids": [
+        "P0-04",
+        "P1-API"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_mocked_play",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Play Store HTTP 404, network timeout, or package mismatch returns not_listed_or_unverified / unknown and never reports ready=true.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "E05",
+      "finding_ids": [
+        "P0-05"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Public summary and admin/console inventory report observed registered_devices only; zero FLAGSHIP_FLEET_PROFILES or hardcoded serials exist.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/landing_desktop_1280.png",
+          "sha256": "566d7ef3ed36c62e9ce3358937307f329289c77e100aa4d08aac31c0813e961a",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:37.641Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "E06",
+      "finding_ids": [
+        "P0-05"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "human_tester_enrollments are strictly separated from automated qa_runs; automated device execution never increments opted-in human tester counts.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/console_evidence_desktop_1280.png",
+          "sha256": "6a90e04955eb81e66ee8e2871a28e7c5369758091d2ee3fecd7274228ecbe921",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:41.696Z"
+        }
+      ],
+      "limitations": [
+        "Human continuity attestation relies on Play Console developer export (RR-07)."
+      ]
+    },
+    {
+      "id": "E07",
+      "finding_ids": [
+        "P0-06"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Draft, unpaid, partial, and failed campaign reports emit honest facts and missing_prerequisites without fabricated Play Console approval stories or feedback.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/console_evidence_desktop_1280.png",
+          "sha256": "6a90e04955eb81e66ee8e2871a28e7c5369758091d2ee3fecd7274228ecbe921",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:41.696Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "E08",
+      "finding_ids": [
+        "P0-06",
+        "P0-07"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Migrated V11 verified rows carry evidence_status='legacy_unverified', remain queryable with legacy badges, and are excluded from V12 verified aggregates.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
+          "sha256": "bb382b50d6c4d7b2cb431dbaece6d263718920f3ad7b7b5093e9fba0aee9e479",
+          "kind": "browser_verification_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:05.369Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/console_evidence_desktop_1280.png",
+          "sha256": "6a90e04955eb81e66ee8e2871a28e7c5369758091d2ee3fecd7274228ecbe921",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:41.696Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "E09",
+      "finding_ids": [
+        "P0-04",
+        "P0-06"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Legitimate failing hardware run persists outcome='failed' with evidence_status='verified'; unmeasured vitals stay null (never coerced to 0).",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
+          "sha256": "bb382b50d6c4d7b2cb431dbaece6d263718920f3ad7b7b5093e9fba0aee9e479",
+          "kind": "browser_verification_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:05.369Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/console_evidence_desktop_1280.png",
+          "sha256": "6a90e04955eb81e66ee8e2871a28e7c5369758091d2ee3fecd7274228ecbe921",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:41.696Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "E10",
+      "finding_ids": [
+        "P0-06"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Admin advance_day & dispatch_p780 return 403 UNSUPPORTED_SYNTHETIC_EVIDENCE; registering a new CI release preserves all historical qa_runs intact.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
+          "sha256": "bb382b50d6c4d7b2cb431dbaece6d263718920f3ad7b7b5093e9fba0aee9e479",
+          "kind": "browser_verification_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:05.369Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/admin_portal_desktop_1280.png",
+          "sha256": "5ee660afe76fcad39d4f72b7b02fb23b7bde40c2ea054017f0330991c56a35c3",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:43.861Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "H01",
+      "finding_ids": [
+        "P1-HW"
+      ],
+      "status": "PASS",
+      "environment": "local_python_unittest",
+      "fixture_type": "synthetic_fake_adb",
+      "command": "npm run test:py",
+      "exit_code": 0,
+      "observed_result": "Missing ADB binary, offline device, and subprocess timeout yield failed/inconclusive outcome with explicit error code and never emit a passing run.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": [
+        "Verified via deterministic fake ADB subprocess runner; live device smoke tracked in H07 / RR-02."
+      ]
+    },
+    {
+      "id": "H02",
+      "finding_ids": [
+        "P1-HW"
+      ],
+      "status": "PASS",
+      "environment": "local_python_unittest",
+      "fixture_type": "synthetic_fake_adb",
+      "command": "npm run test:py",
+      "exit_code": 0,
+      "observed_result": "Uninstalled app, unauthorized package name, and mismatched version_code fail explicitly without reporting passed execution.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "H03",
+      "finding_ids": [
+        "P1-HW"
+      ],
+      "status": "PASS",
+      "environment": "local_python_unittest",
+      "fixture_type": "synthetic_fake_adb",
+      "command": "npm run test:py",
+      "exit_code": 0,
+      "observed_result": "Empty/malformed dumpsys or logcat output preserves None / not_measured; numeric 0 is recorded only when rc==0 confirms genuine zero crashes/ANRs.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "H04",
+      "finding_ids": [
+        "P1-HW"
+      ],
+      "status": "PASS",
+      "environment": "local_python_unittest",
+      "fixture_type": "synthetic_fake_adb",
+      "command": "npm run test:py",
+      "exit_code": 0,
+      "observed_result": "UI exploration runner blocks billing, settings, uninstall, and external intents and records structured expected vs actual results per step.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "H05",
+      "finding_ids": [
+        "P1-HW"
+      ],
+      "status": "PASS",
+      "environment": "local_python_unittest",
+      "fixture_type": "synthetic_fake_adb",
+      "command": "npm run test:py",
+      "exit_code": 0,
+      "observed_result": "Multi-run telemetry aggregator retains per-run samples and computes mean & sample_count strictly over measured non-null runs.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "H06",
+      "finding_ids": [
+        "P1-HW"
+      ],
+      "status": "PASS",
+      "environment": "local_python_unittest",
+      "fixture_type": "synthetic_fake_http",
+      "command": "npm run test:py",
+      "exit_code": 0,
+      "observed_result": "PendingCompletionStore persists redacted completion payloads across daemon restarts and retries idempotently without duplicate completion or fabricated telemetry.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "H07",
+      "finding_ids": [
+        "P1-HW"
+      ],
+      "status": "BLOCKED",
+      "environment": "physical_android_hardware",
+      "fixture_type": "requires_authorized_physical_device",
+      "command": null,
+      "exit_code": null,
+      "observed_result": "BLOCKED: Governance prohibits accessing live devices or credentials without separate owner authorization. No physical Android smoke test was executed.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/V12-RESIDUAL-RISKS.md",
+          "sha256": "fc66a9f607615427bd59d038efe0db2473510909d2c8df83479bb76766453607",
+          "kind": "residual_risks_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:13:24.589Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-DEPLOY-RUNBOOK.md",
+          "sha256": "5b353c617c5946bdede65a3f898d3759312705aff02bd8b33455b36e94f800db",
+          "kind": "deploy_runbook_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:18.007Z"
+        }
+      ],
+      "limitations": [
+        "Requires separate owner-authorized dedicated test device, staging Worker URL, and per-device secret in WORKER_DEVICE_KEYS_JSON (RR-02)."
+      ]
+    },
+    {
+      "id": "Q01",
+      "finding_ids": [
+        "P1-Q"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Parallel POST /api/worker/v2/poll claims grant strictly one lease per job attempt and persist only the SHA-256 lease_token_hash.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "Q02",
+      "finding_ids": [
+        "P1-Q"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Expired lease is reclaimed by watchdog for attempt 2; stale attempt-1 completion is rejected with 409 STALE_LEASE.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "Q03",
+      "finding_ids": [
+        "P1-Q"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Completion mismatched on device_id, job_id, campaign_id, release_id, or attempt_no is rejected (403/409) without mutating unrelated records.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "Q04",
+      "finding_ids": [
+        "P1-Q"
+      ],
+      "status": "PASS",
+      "environment": "local_node_and_python",
+      "fixture_type": "synthetic_shared_vectors",
+      "command": "npm run test:unit && npm run test:py",
+      "exit_code": 0,
+      "observed_result": "Nonce replay (409), clock skew >60s, tampered query string, and tampered body are denied; JS and Python canonical Protocol v2 HMAC vectors agree bit-for-bit.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "Q05",
+      "finding_ids": [
+        "P1-Q"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "POST /api/worker/v2/lease/renew accepts only the active lease owner and enforces the 15-minute hard maximum runtime cap.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "Q06",
+      "finding_ids": [
+        "P1-Q"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Identical completion retry returns 200 idempotently with identical qa_run_id; conflicting completion payload on the same attempt is rejected with 409.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "Q07",
+      "finding_ids": [
+        "P1-Q"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Watchdog enforces exponential backoff and transitions exhausted jobs to dead_letter (MAX_ATTEMPTS_EXHAUSTED) without fabricating hot-spare success.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "Q08",
+      "finding_ids": [
+        "P1-Q"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit",
+      "exit_code": 0,
+      "observed_result": "Concurrent daily scheduling and CI release dispatch remain idempotent and respect per-campaign active job bounds.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "Q09",
+      "finding_ids": [
+        "P1-Q"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Revoked credentials, unapproved/offline devices, and legacy v1 endpoints (/api/worker/{poll,complete,heartbeat} -> 426) are rejected with zero fallback.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "B01",
+      "finding_ids": [
+        "P1-API"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Invalid JSON, bad Content-Type, oversized body (>64KB), unknown /api/* route, and disallowed method return stable 4xx JSON error envelopes with request_id (never HTML or raw stack trace).",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/openapi.v12.json",
+          "sha256": "a0eea5d2ac13868e6f97dd3eae015421768677e5c29d2a607d70c56e779f4376",
+          "kind": "openapi_spec_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T11:51:41.771Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "B02",
+      "finding_ids": [
+        "P1-API"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic_fault_injection",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Atomic SQLite rate limiter enforces request caps (429 + Retry-After) and fails closed (503) for critical endpoints when D1 throws an outage error.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "B03",
+      "finding_ids": [
+        "P1-API"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Strict CORS allowlist permits trusted origins with credentials and rejects untrusted cross-origin mutations via Origin/Sec-Fetch-Site CSRF guard.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "B04",
+      "finding_ids": [
+        "P1-API"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "POST /api/v1/ci/release enforces ci:release:write scope, tenant ownership, valid version_code/name bounds, Idempotency-Key replay/conflict (409), and immutability.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/openapi.v12.json",
+          "sha256": "a0eea5d2ac13868e6f97dd3eae015421768677e5c29d2a607d70c56e779f4376",
+          "kind": "openapi_spec_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T11:51:41.771Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "B05",
+      "finding_ids": [
+        "P1-API"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Dashboard and admin endpoints enforce bounded pagination (max limit 100) and strip private hashes/secrets/cross-tenant records.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/openapi.v12.json",
+          "sha256": "a0eea5d2ac13868e6f97dd3eae015421768677e5c29d2a607d70c56e779f4376",
+          "kind": "openapi_spec_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T11:51:41.771Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "B06",
+      "finding_ids": [
+        "P1-API"
+      ],
+      "status": "PASS",
+      "environment": "local_node_sqlite",
+      "fixture_type": "synthetic",
+      "command": "npm run test:unit && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Every API response includes X-Request-Id matching error.request_id; structured error logger redacts tokens, cookies, and email addresses.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "U01",
+      "finding_ids": [
+        "P0-02",
+        "P1-API"
+      ],
+      "status": "PASS",
+      "environment": "local_chrome_cdp_and_node",
+      "fixture_type": "synthetic",
+      "command": "npm run test:ui && npm run test:integration",
+      "exit_code": 0,
+      "observed_result": "Login verification-pending, OAuth collision, step-up challenge, checkout reconciliation, and accessible aria-live error states render truthfully with no dead ends.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
+          "sha256": "bb382b50d6c4d7b2cb431dbaece6d263718920f3ad7b7b5093e9fba0aee9e479",
+          "kind": "browser_verification_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:05.369Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/login_verify_desktop_1280.png",
+          "sha256": "53c53cdd609fc719cd66bac7c5e33d4e5148de883215b42fcb46c679ac628187",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:39.700Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/login_collision_mobile_390.png",
+          "sha256": "223ec1904d7eca383ef472e8ad75719e4c8284b026fd4aecf5c145cf36685508",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:40.720Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/admin_portal_desktop_1280.png",
+          "sha256": "5ee660afe76fcad39d4f72b7b02fb23b7bde40c2ea054017f0330991c56a35c3",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:43.861Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "U02",
+      "finding_ids": [
+        "P0-02"
+      ],
+      "status": "PASS",
+      "environment": "local_chrome_cdp",
+      "fixture_type": "synthetic",
+      "command": "npm run test:ui",
+      "exit_code": 0,
+      "observed_result": "Real Google Chrome CDP emulation confirmed 0px horizontal overflow across all 20 combinations (/, /login, /app, /admin x 320, 390, 768, 920, 1280px) with accessible labels and focus styles.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
+          "sha256": "bb382b50d6c4d7b2cb431dbaece6d263718920f3ad7b7b5093e9fba0aee9e479",
+          "kind": "browser_verification_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:05.369Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/landing_desktop_1280.png",
+          "sha256": "566d7ef3ed36c62e9ce3358937307f329289c77e100aa4d08aac31c0813e961a",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:37.641Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/landing_mobile_390.png",
+          "sha256": "0fe00540c142301507df1e8c5d788909419e8d2110a4d2029972b5829a7d2ade",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:38.716Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/login_verify_desktop_1280.png",
+          "sha256": "53c53cdd609fc719cd66bac7c5e33d4e5148de883215b42fcb46c679ac628187",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:39.700Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/login_collision_mobile_390.png",
+          "sha256": "223ec1904d7eca383ef472e8ad75719e4c8284b026fd4aecf5c145cf36685508",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:40.720Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/console_evidence_desktop_1280.png",
+          "sha256": "6a90e04955eb81e66ee8e2871a28e7c5369758091d2ee3fecd7274228ecbe921",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:41.696Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/console_evidence_mobile_390.png",
+          "sha256": "d4b70cfdf255d3d829bfdeac438c781ac3077215026534ff6ef53285a41ef241",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:42.727Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/admin_portal_desktop_1280.png",
+          "sha256": "5ee660afe76fcad39d4f72b7b02fb23b7bde40c2ea054017f0330991c56a35c3",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:43.861Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/admin_portal_mobile_390.png",
+          "sha256": "73e477ef63dfce2dd90a822c8ab49d61f18afc5e6abfc7f65a86349c257de79d",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:44.841Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "U03",
+      "finding_ids": [
+        "P0-04",
+        "P0-05",
+        "P0-06"
+      ],
+      "status": "PASS",
+      "environment": "local_chrome_cdp_and_node",
+      "fixture_type": "synthetic",
+      "command": "npm run test:ui",
+      "exit_code": 0,
+      "observed_result": "Console and Admin UI distinctly render '— / Not measured', 'Legacy · Unverified', 'Failed Run', and 'Verified Evidence' with traceable run IDs and zero '+1 Day' button.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
+          "sha256": "bb382b50d6c4d7b2cb431dbaece6d263718920f3ad7b7b5093e9fba0aee9e479",
+          "kind": "browser_verification_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:05.369Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/console_evidence_desktop_1280.png",
+          "sha256": "6a90e04955eb81e66ee8e2871a28e7c5369758091d2ee3fecd7274228ecbe921",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:41.696Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/console_evidence_mobile_390.png",
+          "sha256": "d4b70cfdf255d3d829bfdeac438c781ac3077215026534ff6ef53285a41ef241",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:42.727Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/admin_portal_desktop_1280.png",
+          "sha256": "5ee660afe76fcad39d4f72b7b02fb23b7bde40c2ea054017f0330991c56a35c3",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:43.861Z"
+        },
+        {
+          "path_or_url": "docs/v12/screenshots/admin_portal_mobile_390.png",
+          "sha256": "73e477ef63dfce2dd90a822c8ab49d61f18afc5e6abfc7f65a86349c257de79d",
+          "kind": "screenshot_png",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:44.841Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "C01",
+      "finding_ids": [
+        "P1-OPS"
+      ],
+      "status": "PASS",
+      "environment": "clean_tmp_git_clone",
+      "fixture_type": "synthetic",
+      "command": "git clone --branch fix/v12-security-data-integrity . /tmp/gootester-v12-clean-check && cd /tmp/gootester-v12-clean-check && npm ci && npm run test:all",
+      "exit_code": 0,
+      "observed_result": "Clean checkout with locked package-lock.json (0 vulnerabilities) ran npm ci + 82/82 JS & Python automated tests and exited 0.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/clean-checkout-verification.log",
+          "sha256": "07118de4429054744f13862456c9b4e3add0b64768ae1aeaba1b6d9937bdde4b",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:12:53.240Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-TEST-RESULTS.md",
+          "sha256": "135aa6735b836849874bb6e2bd964b04e1a86a05086d55f43b767e45326e10d6",
+          "kind": "test_results_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:14:58.468Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "C02",
+      "finding_ids": [
+        "P1-OPS"
+      ],
+      "status": "BLOCKED",
+      "environment": "github_actions_ubuntu_latest",
+      "fixture_type": "github_pr_workflow",
+      "command": "gh run view 45391118005 --json ... && gh api repos/hello-tako/gootester/check-runs/138434776012/annotations",
+      "exit_code": 1,
+      "observed_result": "BLOCKED: .github/workflows/ci.yml triggered cleanly on PR #1 (run 45391118005), but GitHub refused to start the hosted runner due to account billing/spending limit (0 steps executed). Branch protection policy proposed in V12-DEPLOY-RUNBOOK.md.",
+      "artifacts": [
+        {
+          "path_or_url": ".github/workflows/ci.yml",
+          "sha256": "f9031575be82f1700c86e5b705c45d157ddfa6a14fb50884c223018c9049ffd4",
+          "kind": "ci_workflow_yaml",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T11:41:18.688Z"
+        },
+        {
+          "path_or_url": "docs/v12/evidence/github-ci-run-45391118005.json",
+          "sha256": "168e1c002f6e17807f04a03a3b94e00f126e9e48d5b08d4967f2a8d793f5ffb8",
+          "kind": "ci_run_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:13:23.566Z"
+        },
+        {
+          "path_or_url": "https://github.com/hello-tako/gootester/actions/runs/45391118005",
+          "sha256": null,
+          "kind": "github_actions_run",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:11:27Z"
+        },
+        {
+          "path_or_url": "https://github.com/hello-tako/gootester/pull/1",
+          "sha256": null,
+          "kind": "github_pr",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:11:25Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-RESIDUAL-RISKS.md",
+          "sha256": "fc66a9f607615427bd59d038efe0db2473510909d2c8df83479bb76766453607",
+          "kind": "residual_risks_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:13:24.589Z"
+        }
+      ],
+      "limitations": [
+        "Owner must resolve GitHub Actions billing/spending limit on hello-tako and re-run PR #1 CI check, then enable main branch protection (RR-06, RR-10)."
+      ]
+    },
+    {
+      "id": "C03",
+      "finding_ids": [
+        "P1-OPS",
+        "P0-07"
+      ],
+      "status": "PASS",
+      "environment": "local_node_and_python",
+      "fixture_type": "synthetic",
+      "command": "npm run test:migrations && npm run test:py",
+      "exit_code": 0,
+      "observed_result": "Migration CLI refuses remote/production flags without explicit owner confirmation; Python daemon refuses missing or live production default URL; production approval steps documented in V12-DEPLOY-RUNBOOK.md.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/evidence/local-test-all.log",
+          "sha256": "76083a85872fff2f8be4ecadb2595d9a84fb9447ea9dac19b0f5cfc007928840",
+          "kind": "test_log",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:10:23.892Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-DEPLOY-RUNBOOK.md",
+          "sha256": "5b353c617c5946bdede65a3f898d3759312705aff02bd8b33455b36e94f800db",
+          "kind": "deploy_runbook_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:18.007Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-ROLLBACK-RUNBOOK.md",
+          "sha256": "0295b46789d9b77105854544abbd7eeaa9dda5ab4089ab20085e9a2a0ff8bc54",
+          "kind": "rollback_runbook_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:19.683Z"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "C04",
+      "finding_ids": [
+        "P1-OPS"
+      ],
+      "status": "BLOCKED",
+      "environment": "remote_cloudflare_staging",
+      "fixture_type": "requires_owner_staging_provisioning",
+      "command": null,
+      "exit_code": null,
+      "observed_result": "BLOCKED: Isolated remote Cloudflare staging Worker/D1, staging OAuth callbacks, and Dodo test secrets are not provisioned and governance forbids running remote wrangler deploy or d1 commands.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/V12-DEPLOY-RUNBOOK.md",
+          "sha256": "5b353c617c5946bdede65a3f898d3759312705aff02bd8b33455b36e94f800db",
+          "kind": "deploy_runbook_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:18.007Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-RESIDUAL-RISKS.md",
+          "sha256": "fc66a9f607615427bd59d038efe0db2473510909d2c8df83479bb76766453607",
+          "kind": "residual_risks_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:13:24.589Z"
+        }
+      ],
+      "limitations": [
+        "Owner must provision gootester-staging Worker and gootester-db-staging D1 and complete staging rehearsal before Gate G5 (RR-01)."
+      ]
+    },
+    {
+      "id": "C05",
+      "finding_ids": [
+        "P1-OPS"
+      ],
+      "status": "PASS",
+      "environment": "local_workspace_and_github_pr",
+      "fixture_type": "complete_release_package",
+      "command": "npm run lint && npm run test:all",
+      "exit_code": 0,
+      "observed_result": "Complete V12 release package assembled: candidate SHA 73bbe81, PR #1, 8 mandatory docs/v12 deliverables, OpenAPI 3.1 contract, migration reconciliation JSON, Chrome CDP screenshots, clean-checkout log, and SHA-256 manifest.",
+      "artifacts": [
+        {
+          "path_or_url": "docs/v12/V12-RELEASE-REPORT.md",
+          "sha256": "f353e172b1cb395ba2173f5ad184bc6e4d6d08d3587ffa7a78f423aa538cb146",
+          "kind": "release_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:15:00.468Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-TEST-RESULTS.md",
+          "sha256": "135aa6735b836849874bb6e2bd964b04e1a86a05086d55f43b767e45326e10d6",
+          "kind": "test_results_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:14:58.468Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-MIGRATION-REPORT.md",
+          "sha256": "6e6295a33416e818c6d33d85a1e6ddf493c4d9560fc205c43faf246e1e30a1ba",
+          "kind": "migration_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:42.719Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
+          "sha256": "63c5b70194dd6f60af3667dad1c63f12143e9c53019f036f1679e9c1746ee635",
+          "kind": "security_report_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:09:44.743Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-DEPLOY-RUNBOOK.md",
+          "sha256": "5b353c617c5946bdede65a3f898d3759312705aff02bd8b33455b36e94f800db",
+          "kind": "deploy_runbook_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:18.007Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-ROLLBACK-RUNBOOK.md",
+          "sha256": "0295b46789d9b77105854544abbd7eeaa9dda5ab4089ab20085e9a2a0ff8bc54",
+          "kind": "rollback_runbook_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:08:19.683Z"
+        },
+        {
+          "path_or_url": "docs/v12/V12-RESIDUAL-RISKS.md",
+          "sha256": "fc66a9f607615427bd59d038efe0db2473510909d2c8df83479bb76766453607",
+          "kind": "residual_risks_md",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:13:24.589Z"
+        },
+        {
+          "path_or_url": "docs/openapi.v12.json",
+          "sha256": "a0eea5d2ac13868e6f97dd3eae015421768677e5c29d2a607d70c56e779f4376",
+          "kind": "openapi_spec_json",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T11:51:41.771Z"
+        },
+        {
+          "path_or_url": "https://github.com/hello-tako/gootester/pull/1",
+          "sha256": null,
+          "kind": "github_pr",
+          "redacted": true,
+          "created_at_utc": "2026-11-24T12:11:25Z"
+        }
+      ],
+      "limitations": []
+    }
+  ],
+  "migrations": {
+    "ids": [
+      {
+        "version": "0001_v11_baseline_safe",
+        "path": "migrations/0001_v11_baseline_safe.sql",
+        "checksum_sha256": "ca9d1c40335ad6bdc53e4bac5b820a7c05caaf68c57017e298c64c59416df26a",
+        "destructive_ddl_count": 0
+      },
+      {
+        "version": "0002_v12_security_evidence_expand",
+        "path": "migrations/0002_v12_security_evidence_expand.sql",
+        "checksum_sha256": "bf279e579b63f6161cbef5ee54df890a78be68b80724dd4f2f6c8d9d51bc4777",
+        "destructive_ddl_count": 0
+      }
+    ],
+    "reconciliation_artifacts": [
+      {
+        "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
+        "sha256": "4402b7d89270d16c2b3badb4cb12545492ad34bb01b1f33d02370d5501c32014",
+        "kind": "reconciliation_json",
+        "redacted": true,
+        "created_at_utc": "2026-11-24T12:05:10.063Z"
+      },
+      {
+        "path_or_url": "docs/v12/V12-MIGRATION-REPORT.md",
+        "sha256": "6e6295a33416e818c6d33d85a1e6ddf493c4d9560fc205c43faf246e1e30a1ba",
+        "kind": "migration_report_md",
+        "redacted": true,
+        "created_at_utc": "2026-11-24T12:09:42.719Z"
+      }
+    ],
+    "restore_rehearsed": true,
+    "remote_applied": false
+  },
+  "gates": {
+    "G0": "PASS",
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "PARTIAL",
+    "G4": "PARTIAL",
+    "G5": "NOT_RUN"
+  },
+  "residual_risks": [
+    {
+      "id": "RR-01",
+      "severity": "High",
+      "status": "OPEN",
+      "test_ids": [
+        "C04"
+      ],
+      "summary": "Remote Cloudflare staging rehearsal blocked awaiting owner staging provisioning."
+    },
+    {
+      "id": "RR-02",
+      "severity": "High",
+      "status": "OPEN",
+      "test_ids": [
+        "H07"
+      ],
+      "summary": "Physical Android smoke test blocked awaiting separate owner hardware authorization."
+    },
+    {
+      "id": "RR-03",
+      "severity": "High",
+      "status": "OPEN",
+      "test_ids": [
+        "S03"
+      ],
+      "summary": "Historical git commits (ed56a63..1ad9e91) retain legacy reports/ & config.json PII awaiting owner git filter-repo scrub."
+    },
+    {
+      "id": "RR-04",
+      "severity": "Medium",
+      "status": "OPEN",
+      "test_ids": [
+        "A01",
+        "A06"
+      ],
+      "summary": "Outbound transactional email transport not yet bound to EMAIL_DELIVERY_HOOK."
+    },
+    {
+      "id": "RR-05",
+      "severity": "Medium",
+      "status": "ACCEPTED_MITIGATED",
+      "test_ids": [
+        "A05"
+      ],
+      "summary": "Cloudflare Workers Web Crypto PBKDF2 100,000 iteration ceiling mitigated by versioned KDF + fail-closed rate limit."
+    },
+    {
+      "id": "RR-06",
+      "severity": "Medium",
+      "status": "OPEN",
+      "test_ids": [
+        "C02"
+      ],
+      "summary": "GitHub main branch protection requires owner configuration."
+    },
+    {
+      "id": "RR-07",
+      "severity": "Medium",
+      "status": "ACCEPTED_MITIGATED",
+      "test_ids": [
+        "E06"
+      ],
+      "summary": "Human tester continuity depends on Play Console developer export attestation."
+    },
+    {
+      "id": "RR-08",
+      "severity": "Low",
+      "status": "ACCEPTED_MITIGATED",
+      "test_ids": [
+        "A03"
+      ],
+      "summary": "Google OIDC id_token JWKS asymmetric verification deferred as V13+ defense-in-depth."
+    },
+    {
+      "id": "RR-09",
+      "severity": "Low",
+      "status": "ACCEPTED_MITIGATED",
+      "test_ids": [
+        "D02",
+        "A05"
+      ],
+      "summary": "Legacy plaintext sessions revoked on V12 backfill requiring one-time re-login."
+    },
+    {
+      "id": "RR-10",
+      "severity": "High",
+      "status": "OPEN",
+      "test_ids": [
+        "C02"
+      ],
+      "summary": "GitHub Actions hosted runner blocked by account billing/spending limit (run 45391118005)."
+    }
+  ]
+}
