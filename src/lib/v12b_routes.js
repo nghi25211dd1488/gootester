@@ -1897,7 +1897,15 @@ export async function getAdminAnalyticsV12B(env, { days = 30 } = {}) {
     env.DB.prepare("SELECT COUNT(*) AS cnt FROM payment_orders WHERE lifecycle_state IN ('refunded', 'partially_refunded') AND created_at >= ?").bind(fromIso).first(),
     env.DB.prepare("SELECT user_id, COUNT(*) AS cnt FROM payment_fulfillments GROUP BY user_id").all(),
     env.DB.prepare("SELECT COUNT(*) AS cnt FROM registered_devices WHERE owner_approved = 1 AND status = 'active'").first(),
-    env.DB.prepare("SELECT COUNT(*) AS cnt FROM tester_registry WHERE consent_status = 'consented' AND availability_status = 'available'").first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM testers WHERE consent_state = 'consented' AND status = 'active' AND identity_verified = 1"
+    )
+      .first()
+      .catch(() =>
+        env.DB.prepare("SELECT COUNT(*) AS cnt FROM tester_registry WHERE consent_status = 'consented' AND availability_status = 'available'")
+          .first()
+          .catch(() => ({ cnt: 0 }))
+      ),
     env.DB.prepare(
       `SELECT substr(fulfilled_at, 1, 10) AS date_utc, COUNT(*) AS paid_orders, SUM(CASE WHEN currency = 'USD' THEN amount_cents ELSE 0 END) AS rev_usd_minor
        FROM payment_fulfillments

@@ -19,8 +19,9 @@
     "test:v12b:ui": "npm --prefix frontend test",
     "typecheck:frontend": "npm --prefix frontend run typecheck",
     "build": "npm --prefix frontend run build && node scripts/postbuild_v12b.mjs",
+    "test:r2": "node --test test/wp_v12a_r2_human_migration.test.mjs test/wp_v12a_r2_deep_matrix.test.mjs",
     "test:py": "python3 -m unittest discover -s tests_py -v",
-    "test:all": "npm run lint && npm run test:baseline && npm run test:migrations && npm run test:unit && npm run test:ui && npm run test:integration && npm run test:py"
+    "test:all": "npm run lint && npm run test:baseline && npm run test:migrations && npm run test:unit && npm run test:ui && npm run test:integration && npm run test:r2 && npm run test:py"
   },
   "dependencies": {},
   "devDependencies": {}

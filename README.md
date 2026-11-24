@@ -12,7 +12,8 @@ Cloudflare Worker + Cloudflare D1 + Dodo Payments + Google/GitHub OAuth 2.0 + Py
 - `src/lib/payments_dodo.js` — Immutable integer-cent `payment_orders`, append-only `payment_events`, single canonical `reconcileDodoPayment` service for webhooks & browser returns, atomic `payment_fulfillments` & `campaign_entitlements`, refund/dispute handling, separate audited `admin_waiver` flow, and read-only discrepancy reporting.
 - `src/lib/evidence_qa.js` — Evidence-driven campaign lifecycle (`queued` on launch, never auto-`verified`), honest Google Play preflight reachability, immutable `app_releases`, CI release idempotency, strict `outcome` vs `evidence_status` separation, explicit `null` / `not_measured` metrics, `legacy_unverified` lineage isolation, and fact-based reporting.
 - `src/lib/hardware_queue.js` — Signed Hardware Worker Protocol `v2` (per-device credentials in `registered_devices`, canonical method+path+sorted-query+body-hash+timestamp+nonce signing, atomic `worker_nonces` replay prevention, atomic conditional job leasing, bounded lease renewal, bound completion validation, and dead-letter watchdog).
-- `migrations/` — Additive, non-destructive versioned SQL migrations (`0001_v11_baseline_safe.sql`, `0002_v12_security_evidence_expand.sql`) and local-only synthetic seed (`seed_local_synthetic.sql`).
+- `src/lib/human_testers_v12a.js` — V12-A Revision 2 consented human tester roster, Gale-Ryser capacity sales gate (`INV-05`), immutable `plan_snapshots`, service clock vs independent Google Play outcome (`INV-04`/`INV-06`), continuity intervals, structured feedback, immutable versioned reports, support cases, and refund/retest workflows.
+- `migrations/` — Additive, non-destructive versioned SQL migrations (`0001_v11_baseline_safe.sql`, `0002_v12_security_evidence_expand.sql`, `0003_v12a_rev2_domain_contracts.sql`) and local-only synthetic seed (`seed_local_synthetic.sql`).
 - `public/` — CSP-compliant modular frontend (`index.html`, `login.html`, `app.html`, `admin.html`, `styles/editorial.css`, `js/*.js`) with zero `innerHTML` or inline scripts/styles.
 - `agent/` — Python 3.9+ hardware daemon (`adb_core.py`, `app_runner.py`, `cloud_daemon.py`) implementing Protocol `v2`, truthful failure/measurement semantics, safe UI exploration boundaries, and durable local pending-completion recovery.
 
@@ -36,6 +37,7 @@ npm run test:migrations    # WP1 additive migration, backfill & backup/restore (
 npm run test:unit          # WP2/WP3/WP4/WP5 unit & D1 integration suites
 npm run test:ui            # WP6 XSS/CSP/DOM & responsive accessibility suite
 npm run test:integration   # WP7 full Worker E2E acceptance suite
+npm run test:r2            # V12-A Rev 2 human/migration + deep matrix + full §61-62 scenario
 npm run test:py            # WP5 Python ADB/runner/daemon unit suite (H01-H06, Q04)
 ```
 
@@ -51,7 +53,7 @@ node scripts/migrate_reconcile.mjs --local-sqlite ./local-rehearsal.sqlite
 # npx wrangler d1 migrations apply gootester-db-staging --env staging --remote
 ```
 
-Production migration and deployment require independent reviewer sign-off and explicit owner approval. See [docs/v12/V12-DEPLOY-RUNBOOK.md](docs/v12/V12-DEPLOY-RUNBOOK.md) and [docs/v12/V12-ROLLBACK-RUNBOOK.md](docs/v12/V12-ROLLBACK-RUNBOOK.md).
+Production migration and deployment require independent reviewer sign-off and explicit owner approval. See [docs/v12a/DEPLOY_RUNBOOK.md](docs/v12a/DEPLOY_RUNBOOK.md), [docs/v12a/ROLLBACK_RUNBOOK.md](docs/v12a/ROLLBACK_RUNBOOK.md), [docs/v12/V12-DEPLOY-RUNBOOK.md](docs/v12/V12-DEPLOY-RUNBOOK.md), and [docs/v12/V12-ROLLBACK-RUNBOOK.md](docs/v12/V12-ROLLBACK-RUNBOOK.md).
 
 ## Hardware Daemon Configuration (Protocol v2)
 
@@ -64,8 +66,9 @@ export GOOTESTER_DEVICE_SECRET="<per-device-provisioned-secret>"
 python3 -m agent.cloud_daemon --once
 ```
 
-## V12 Documentation & Contracts
+## V12 & V12-A Revision 2 Documentation & Contracts
 
-- OpenAPI 3.1 Contract: [docs/openapi.v12.json](docs/openapi.v12.json)
-- Baseline & Traceability: [docs/v12/BASELINE.md](docs/v12/BASELINE.md), [docs/v12/PLAN.md](docs/v12/PLAN.md), [docs/v12/FINDINGS.md](docs/v12/FINDINGS.md), [docs/v12/TRACEABILITY.md](docs/v12/TRACEABILITY.md)
-- Release & Audit Package: [docs/v12/V12-RELEASE-REPORT.md](docs/v12/V12-RELEASE-REPORT.md), [docs/v12/V12-EVIDENCE-MANIFEST.json](docs/v12/V12-EVIDENCE-MANIFEST.json)
+- OpenAPI 3.1 Contract: [docs/openapi.v12.json](docs/openapi.v12.json) & [docs/v12a/API_CONTRACT.openapi.json](docs/v12a/API_CONTRACT.openapi.json)
+- V12-A Revision 2 Engineering Package: [docs/v12a/RELEASE_REPORT.md](docs/v12a/RELEASE_REPORT.md), [docs/v12a/OWNER_DECISIONS.md](docs/v12a/OWNER_DECISIONS.md), [docs/v12a/SCHEMA_MAP.md](docs/v12a/SCHEMA_MAP.md), [docs/v12a/MIGRATION_REPORT.md](docs/v12a/MIGRATION_REPORT.md), [docs/v12a/TEST_RESULTS.csv](docs/v12a/TEST_RESULTS.csv), [docs/v12a/TRACEABILITY.csv](docs/v12a/TRACEABILITY.csv), [docs/v12a/EVIDENCE_MANIFEST.json](docs/v12a/EVIDENCE_MANIFEST.json)
+- V12 Baseline & Traceability: [docs/v12/BASELINE.md](docs/v12/BASELINE.md), [docs/v12/PLAN.md](docs/v12/PLAN.md), [docs/v12/FINDINGS.md](docs/v12/FINDINGS.md), [docs/v12/TRACEABILITY.md](docs/v12/TRACEABILITY.md)
+- V12 Release & Audit Package: [docs/v12/V12-RELEASE-REPORT.md](docs/v12/V12-RELEASE-REPORT.md), [docs/v12/V12-EVIDENCE-MANIFEST.json](docs/v12/V12-EVIDENCE-MANIFEST.json)

@@ -144,32 +144,86 @@ export function renderPublicSummary(summary, doc = globalThis.document) {
   if (!summary || typeof summary !== 'object') {
     badge.className = 'badge badge-muted';
     badge.textContent = '[…] Capacity checked at onboarding';
-    text.textContent = 'Capacity assigned from verified device/tester availability; waitlisted if full.';
+    text.textContent = 'Capacity is verified from real consented human tester supply; new plan checkout pauses when verified capacity is full.';
     return;
   }
 
+  const payload = summary.data && typeof summary.data === 'object' ? summary.data : summary;
   const devicesOnline =
-    summary.observed_approved_devices ??
-    summary.verified_devices_online ??
-    summary.approved_devices_online ??
-    summary.active_devices_count ??
+    payload.observed_approved_devices ??
+    payload.verified_devices_online ??
+    payload.approved_devices_online ??
+    payload.active_devices_count ??
     null;
 
-  if (typeof devicesOnline === 'number' && Number.isFinite(devicesOnline)) {
+  const humanCapacity = payload.human_capacity || null;
+  const availableHumans =
+    humanCapacity && typeof humanCapacity.available_verified_humans === 'number'
+      ? humanCapacity.available_verified_humans
+      : null;
+
+  if (typeof availableHumans === 'number' && Number.isFinite(availableHumans)) {
+    const devLabel =
+      typeof devicesOnline === 'number' && Number.isFinite(devicesOnline)
+        ? ` · ${devicesOnline} approved QA device${devicesOnline === 1 ? '' : 's'}`
+        : '';
+    badge.className = availableHumans >= 12 ? 'badge badge-lime' : 'badge badge-amber';
+    badge.textContent =
+      availableHumans >= 12
+        ? `[✓] ${availableHumans} consented human testers available${devLabel}`
+        : `[!] Sales capacity gated (${availableHumans} consented human testers available)${devLabel}`;
+  } else if (typeof devicesOnline === 'number' && Number.isFinite(devicesOnline)) {
     badge.className = devicesOnline > 0 ? 'badge badge-lime' : 'badge badge-amber';
     badge.textContent =
       devicesOnline > 0
         ? `[✓] ${devicesOnline} approved device${devicesOnline === 1 ? '' : 's'} observed`
-        : '[…] Waitlist mode (0 approved devices online)';
+        : '[…] Sales capacity paused (0 approved devices online)';
   } else {
     badge.className = 'badge badge-muted';
     badge.textContent = '[…] Capacity pending check';
   }
 
+  // Update per-plan capacity badges & CTAs truthfully (INV-05 Capacity Sales Gate)
+  const plans = payload.plans || payload.pricing || null;
+  if (plans && typeof plans === 'object') {
+    const planSlots = [
+      { key: 'basic', capId: 'planCapBasic', ctaId: 'planCtaBasic', label: 'Basic' },
+      { key: 'standard', capId: 'planCapStandard', ctaId: 'planCtaStandard', label: 'Standard' },
+      { key: 'premium', capId: 'planCapPremium', ctaId: 'planCtaPremium', label: 'Premium' }
+    ];
+    for (const slot of planSlots) {
+      const planInfo = plans[slot.key];
+      if (!planInfo || typeof planInfo !== 'object') continue;
+      const capBadge = doc.getElementById(slot.capId);
+      const ctaEl = doc.getElementById(slot.ctaId);
+      if (planInfo.purchasable === false) {
+        if (capBadge) {
+          capBadge.className = 'badge badge-danger';
+          capBadge.textContent = '[!] Capacity unavailable';
+        }
+        if (ctaEl) {
+          ctaEl.setAttribute('aria-disabled', 'true');
+          ctaEl.setAttribute('href', '#pricing');
+          ctaEl.textContent = `${slot.label} unavailable (capacity gated)`;
+        }
+      } else if (planInfo.purchasable === true) {
+        if (capBadge) {
+          capBadge.className = 'badge badge-lime';
+          capBadge.textContent = `[✓] Available (${planInfo.service_days ?? planInfo.duration_days}d+${planInfo.buffer_days ?? 0}b)`;
+        }
+        if (ctaEl) {
+          ctaEl.removeAttribute('aria-disabled');
+          ctaEl.setAttribute('href', `/login?plan=${slot.key}`);
+          ctaEl.textContent = `Continue with ${slot.label} →`;
+        }
+      }
+    }
+  }
+
   const note =
-    summary.scope_note ||
-    'Capacity assigned from verified device/tester availability; waitlisted if full.';
-  const asOf = summary.as_of ? ` (as of ${summary.as_of})` : '';
+    payload.scope_note ||
+    'Capacity is verified from real consented human tester supply; new plan checkout pauses when verified capacity is full.';
+  const asOf = payload.as_of ? ` (as of ${payload.as_of})` : '';
   text.textContent = `${note}${asOf}`;
 }
 

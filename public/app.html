@@ -166,6 +166,12 @@
           </div>
 
           <div class="field-group">
+            <label class="field-label" for="inpTargetCountries">Target Countries / Regions (optional)</label>
+            <input id="inpTargetCountries" name="target_countries" class="input-editorial mono" type="text" maxlength="200" placeholder="e.g. US, GB, DE (leave blank for any eligible region)">
+            <span class="field-hint">Tester assignment matches your selected target countries. GOOtester never requires enabling all countries.</span>
+          </div>
+
+          <div class="field-group">
             <span class="field-label" id="step1TierLabel">Choose testing plan tier</span>
             <div class="tier-grid" id="step1TierGrid" role="radiogroup" aria-labelledby="step1TierLabel">
               <button type="button" class="tier-option" data-tier="basic" role="radio" aria-checked="false">
@@ -173,7 +179,7 @@
                   <strong>Basic</strong>
                   <span class="mono fw-700">$14</span>
                 </div>
-                <div class="text-xs text-muted mt-xs">14-day target window · Automated QA + coordination</div>
+                <div class="text-xs text-muted mt-xs">12 humans · 14 service days (+0 buffer)</div>
               </button>
 
               <button type="button" class="tier-option selected" data-tier="standard" role="radio" aria-checked="true">
@@ -181,7 +187,7 @@
                   <strong>Standard</strong>
                   <span class="mono fw-700">$24</span>
                 </div>
-                <div class="text-xs text-muted mt-xs">16-day target window · Multi-release QA + coordination</div>
+                <div class="text-xs text-muted mt-xs">15 humans · 14 service days (+2 buffer)</div>
               </button>
 
               <button type="button" class="tier-option" data-tier="premium" role="radio" aria-checked="false">
@@ -189,7 +195,7 @@
                   <strong>Premium</strong>
                   <span class="mono fw-700">$49</span>
                 </div>
-                <div class="text-xs text-muted mt-xs">21-day target window · Priority queue &amp; regression log</div>
+                <div class="text-xs text-muted mt-xs">25 humans · 21 service days (+3 buffer)</div>
               </button>
             </div>
           </div>
@@ -248,22 +254,22 @@
           <button type="button" class="tier-option" data-tier="basic" role="radio" aria-checked="false">
             <div class="fw-700">Basic</div>
             <div class="mono heading-page mt-xs mb-xs">$14</div>
-            <div class="text-xs text-muted">14-day target window · Automated QA + coordination</div>
+            <div class="text-xs text-muted">12 humans · 14 service days (+0 buffer)</div>
           </button>
 
           <button type="button" class="tier-option selected" data-tier="standard" role="radio" aria-checked="true">
             <div class="row-between">
               <span class="fw-700">Standard</span>
-              <span class="badge badge-lime">Extended</span>
+              <span class="badge badge-lime">14d + 2b</span>
             </div>
             <div class="mono heading-page mt-xs mb-xs">$24</div>
-            <div class="text-xs text-muted">16-day target window · Multi-release tracking</div>
+            <div class="text-xs text-muted">15 humans · 14 service days (+2 buffer)</div>
           </button>
 
           <button type="button" class="tier-option" data-tier="premium" role="radio" aria-checked="false">
             <div class="fw-700">Premium</div>
             <div class="mono heading-page mt-xs mb-xs">$49</div>
-            <div class="text-xs text-muted">21-day target window · Priority queue</div>
+            <div class="text-xs text-muted">25 humans · 21 service days (+3 buffer)</div>
           </button>
         </div>
 
@@ -289,7 +295,7 @@
           </div>
           <div class="row-between">
             <span class="text-muted">Plan scope</span>
-            <strong id="summaryFleetText">Standard · 16-day target</strong>
+            <strong id="summaryFleetText">Standard · 15 humans · 14d + 2 buffer</strong>
           </div>
           <div class="row-between">
             <span class="text-muted">Payment state</span>
@@ -522,6 +528,52 @@
         </div>
       </div>
 
+      <div class="grid-2-equal">
+        <div class="card-sage stack-sm">
+          <h3 class="heading-card">Service Window Clock (Contractual)</h3>
+          <p class="text-xs text-muted">Starts only after setup is confirmed ready and recruitment starts—never at checkout.</p>
+          <div class="row-between text-sm">
+            <span class="text-muted">Started (UTC)</span>
+            <span class="mono" id="serviceClockStarted">Not started</span>
+          </div>
+          <div class="row-between text-sm">
+            <span class="text-muted">Service / Buffer End</span>
+            <span class="mono" id="serviceClockEnds">—</span>
+          </div>
+          <div class="row-between text-sm">
+            <span class="text-muted">Elapsed Days</span>
+            <span class="mono" id="serviceClockElapsed">— / Not started</span>
+          </div>
+        </div>
+
+        <div class="card-white stack-sm">
+          <div class="row-between">
+            <h3 class="heading-card">Google Play Outcome (Independent)</h3>
+            <span id="googleOutcomeBadgeSlot"></span>
+          </div>
+          <p class="text-xs text-muted">Google decides eligibility independently. Check Play Console directly and record your reported status below.</p>
+          <form id="googleOutcomeForm" class="stack-sm">
+            <div class="grid-form-2">
+              <div class="field-group">
+                <label class="field-label" for="selGoogleOutcomeState">Reported status</label>
+                <select id="selGoogleOutcomeState" class="select-editorial">
+                  <option value="reported_submitted">Reported submitted</option>
+                  <option value="reported_approved">Reported approved</option>
+                  <option value="reported_rejected">Reported rejected</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="inpGoogleOutcomeNotes">Notes / Play feedback</label>
+                <input id="inpGoogleOutcomeNotes" class="input-editorial" type="text" maxlength="300" placeholder="Optional Play Console review notes">
+              </div>
+            </div>
+            <div class="row-end">
+              <button type="submit" id="btnRecordGoogleOutcome" class="btn-secondary btn-sm">Record reported outcome</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <div class="card-white">
         <h2 class="heading-card mb-sm">Consenting Human Closed-Tester Enrollments</h2>
         <div class="table-wrap" role="region" aria-label="Human tester enrollments table" tabindex="0">
@@ -539,6 +591,31 @@
             <tbody id="humanTestersTableBody"></tbody>
           </table>
         </div>
+      </div>
+
+      <div class="card-white stack-sm">
+        <h3 class="heading-card">Support, Retest &amp; Refund Intake</h3>
+        <p class="text-xs text-muted">If verified capacity is blocked or Google requires additional closed testing, open a linked case against your order without losing historical evidence.</p>
+        <form id="supportCaseForm" class="stack-sm">
+          <div class="grid-form-2">
+            <div class="field-group">
+              <label class="field-label" for="selSupportCategory">Case category</label>
+              <select id="selSupportCategory" class="select-editorial">
+                <option value="rejection_retest">Google rejection / retest review</option>
+                <option value="capacity_shortfall">Capacity shortfall / delay</option>
+                <option value="refund_request">Refund review under approved terms</option>
+                <option value="setup_help">Closed-track setup assistance</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="inpSupportMessage">Details</label>
+              <input id="inpSupportMessage" class="input-editorial" type="text" required minlength="6" maxlength="500" placeholder="Describe the issue or Play Console rejection message">
+            </div>
+          </div>
+          <div class="row-end">
+            <button type="submit" id="btnSubmitSupportCase" class="btn-secondary btn-sm">Open linked support case</button>
+          </div>
+        </form>
       </div>
     </div>
 

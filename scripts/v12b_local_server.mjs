@@ -62,7 +62,10 @@ async function seedSyntheticFixtures(db, env) {
   const makeUser = async (email, password, name) => {
     const reg = await registerEmailUser(env, { email, password, name }, { ipAddress: "127.0.0.1", requestId: "req_seed" });
     if (!reg.ok) throw new Error(`Seed register failed for ${email}: ${reg.code}`);
-    const ver = await verifyEmailToken(env, reg.verification_token_for_delivery, { ipAddress: "127.0.0.1", requestId: "req_seed" });
+    const deliveryTok =
+      reg.verification_token_for_delivery ||
+      [...delivered].reverse().find((m) => m.purpose === "verify_email" && m.email === email.toLowerCase())?.token;
+    const ver = await verifyEmailToken(env, deliveryTok, { ipAddress: "127.0.0.1", requestId: "req_seed" });
     if (!ver.ok) throw new Error(`Seed verify failed for ${email}: ${ver.code}`);
     const row = await db.prepare("SELECT id, email, name FROM users WHERE email = ? LIMIT 1").bind(email).first();
     return row;
@@ -73,10 +76,20 @@ async function seedSyntheticFixtures(db, env) {
   const admin = await makeUser("ops_demo@example.test", "AdminPass!123", "Ops Lead");
   await bootstrapInitialAdmin(env, { userId: admin.id, approvalRef: "LOCAL-SYNTHETIC-DEMO" });
 
-  // 2. Seed 16 consented available human testers in tester_registry so Basic (12) & Standard (15)
-  //    have verified capacity (purchasable: true) while Premium (25) truthfully shows capacity-blocked!
+  // 2. Seed 16 consented available human testers in canonical Rev 2 `testers` table (and `tester_registry`)
+  //    so Basic (12) & Standard (15) have verified capacity (purchasable: true) while Premium (25) truthfully shows capacity-blocked!
   for (let i = 1; i <= 16; i += 1) {
     const num = String(i).padStart(2, "0");
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO testers (
+          id, pseudonym_alias, status, consent_state, consent_version, consented_at,
+          identity_verified, identity_fingerprint_hash, regions_json, device_class,
+          capacity_limit, provenance
+        ) VALUES (?, ?, 'active', 'consented', 'consent-v12a-r2', '2026-11-10T09:00:00Z', 1, ?, '["US","GB"]', 'android_phone', 3, 'synthetic_local_test')`
+      )
+      .bind(`human_ref_${num}`, `Tester #${num}`, `fp_demo_synth_${num}`)
+      .run();
     await db
       .prepare(
         `INSERT OR IGNORE INTO tester_registry (
@@ -87,6 +100,15 @@ async function seedSyntheticFixtures(db, env) {
       .bind(`hst_demo_${num}`, `human_ref_${num}`, `Tester #${num}`)
       .run();
   }
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO testers (
+        id, pseudonym_alias, status, consent_state, consent_version, consented_at,
+        identity_verified, identity_fingerprint_hash, regions_json, device_class,
+        capacity_limit, provenance
+      ) VALUES ('human_ref_withdrawn', 'Tester #99 (Withdrawn)', 'suspended', 'revoked', 'consent-v12a-r2', '2026-11-01T09:00:00Z', 1, 'fp_demo_synth_99', '["US"]', 'android_phone', 1, 'synthetic_local_test')`
+    )
+    .run();
   await db
     .prepare(
       `INSERT OR IGNORE INTO tester_registry (

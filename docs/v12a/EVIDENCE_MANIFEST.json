@@ -1,0 +1,271 @@
+{
+  "schema_version": "2.0",
+  "revision": "V12-A Revision 2 Deep Engineering",
+  "repository": "hello-tako/gootester",
+  "audit_baseline_main_sha": "1ad9e911dbf014e109465f1928dd8d62cb9b1467",
+  "rev1_checkpoint_sha": "0e3920f1bc190af600a623ac72b5e3416c328a12",
+  "tested_code_candidate_sha": "050dce07f21a6e13deb0d1edf79bab3ad13759f5",
+  "branch": "fix/v12-security-data-integrity",
+  "pr_url": "https://github.com/hello-tako/gootester/pull/1",
+  "generated_at_utc": "2026-11-24T14:16:25.030Z",
+  "production_deployed": false,
+  "staging_deployed": false,
+  "clean_tmp_checkout_verified": true,
+  "matrix_totals": {
+    "original_68": {
+      "total": 68,
+      "pass": 65,
+      "blocked": 3,
+      "fail": 0,
+      "not_run": 0,
+      "blocked_ids": [
+        "H07",
+        "C02",
+        "C04"
+      ]
+    },
+    "deep_matrix_125": {
+      "total": 125,
+      "pass": 120,
+      "blocked": 5,
+      "fail": 0,
+      "not_run": 0,
+      "blocked_ids": [
+        "QA-11",
+        "OPS-05",
+        "OPS-06",
+        "OPS-07",
+        "OPS-08"
+      ]
+    },
+    "combined_193_separate": {
+      "total": 193,
+      "pass": 185,
+      "blocked": 8,
+      "fail": 0,
+      "not_run": 0
+    }
+  },
+  "automated_suite_summary": {
+    "command": "npm run test:all",
+    "exit_code": 0,
+    "total_executed_tests": 100,
+    "passed": 100,
+    "failed": 0,
+    "skipped": 0,
+    "breakdown": {
+      "lint_and_scan_errors": 0,
+      "lint_and_scan_warnings": 0,
+      "wp0_baseline_repro": 11,
+      "wp1_migrations": 5,
+      "wp2_wp3_auth_payments": 16,
+      "wp4_wp5_evidence_queue": 18,
+      "wp6_xss_csp_ui": 12,
+      "wp7_full_integration_e2e": 4,
+      "wp_v12a_r2_human_migration": 12,
+      "wp_v12a_r2_deep_matrix": 5,
+      "tests_py_unittest": 17
+    },
+    "browser_cdp_matrix": {
+      "artifact": "docs/v12/evidence/headless-chrome-v12a-r2.json",
+      "pages": 4,
+      "viewports_px": [
+        320,
+        390,
+        768,
+        920,
+        1280
+      ],
+      "total_checks": 20,
+      "zero_overflow_checks": 20,
+      "csp_violations": 0,
+      "runtime_errors": 0
+    }
+  },
+  "files": {
+    "README.md": {
+      "sha256": "cfae83b8d9f0eb0a54c8092437691431cd3ef72cbfbc988d170bd57db7dfcee6",
+      "bytes": 6978
+    },
+    "migrations/0001_v11_baseline_safe.sql": {
+      "sha256": "ca9d1c40335ad6bdc53e4bac5b820a7c05caaf68c57017e298c64c59416df26a",
+      "bytes": 6722
+    },
+    "migrations/0002_v12_security_evidence_expand.sql": {
+      "sha256": "bf279e579b63f6161cbef5ee54df890a78be68b80724dd4f2f6c8d9d51bc4777",
+      "bytes": 15283
+    },
+    "migrations/0003_v12a_rev2_domain_contracts.sql": {
+      "sha256": "e725a7f8871715f7934ed5a3dc5123bcde5044013b50e5256dc03a85a0569ddf",
+      "bytes": 21151
+    },
+    "migrations/seed_local_synthetic.sql": {
+      "sha256": "3553f2a68d7d06e2088ac240cf4478ae5c8321358c5251835908d76962c57466",
+      "bytes": 7062
+    },
+    "schema.sql": {
+      "sha256": "1a66b650d57598c9213dc728186aeafa32d3d03597f6cdd24603441510e3dfda",
+      "bytes": 39569
+    },
+    "scripts/migrate_reconcile.mjs": {
+      "sha256": "c0a4bafb02c42e29c26b98934c1b6bee31e0fdc372eacd3e9cd2f6c54667b929",
+      "bytes": 66529
+    },
+    "scripts/lint_and_scan.mjs": {
+      "sha256": "0fe130a0484b247a9c451372b53aa75474a8f8bc0144fd65d3b3b21bb085f257",
+      "bytes": 9730
+    },
+    "src/worker.js": {
+      "sha256": "ddcd2e4928180afe6a4c0e88b45ceadd6e7c4032138d827257e4d0fcbd4bf64d",
+      "bytes": 121848
+    },
+    "src/lib/crypto_utils.js": {
+      "sha256": "9c6f7662c34b2d54477dd4b889f1e0e6c199c7456bdd843d3f823a6ee3014092",
+      "bytes": 26094
+    },
+    "src/lib/auth_security.js": {
+      "sha256": "922aedce2c6f8bca92d79d8484069633b98f5c3497d63743443d75fbcbdc876e",
+      "bytes": 92384
+    },
+    "src/lib/payments_dodo.js": {
+      "sha256": "fb20c9e47521a2c127d70ca50102bf0dad65ce6f51ca070db64ed3c477b50f00",
+      "bytes": 86532
+    },
+    "src/lib/evidence_qa.js": {
+      "sha256": "6d0ddbb7c59195d14ae7e74f5a968db5fc411e653b422755c64456b47a499fd3",
+      "bytes": 117617
+    },
+    "src/lib/hardware_queue.js": {
+      "sha256": "1d637531438e85ddfbbb8dfbb95cca5aeabce5bc30ba52007d80d14e4ed590fc",
+      "bytes": 50833
+    },
+    "src/lib/human_testers_v12a.js": {
+      "sha256": "008264e9e785a3fb78bfa7a9a6831a63f7153f2816ec99bda39144ce273693f6",
+      "bytes": 166876
+    },
+    "public/index.html": {
+      "sha256": "c5455643332feedbddd59a09ee3a9ec47eea16018f306c0e2693eb4733e45db5",
+      "bytes": 22394
+    },
+    "public/app.html": {
+      "sha256": "14efe6da480cf9e1b91151b1d01ee7d6fccea1c494c2b4261d8ce15f415fbf8e",
+      "bytes": 42152
+    },
+    "public/login.html": {
+      "sha256": "b9bccaaa2dcc33ba5164a9a032053db8c19b69fab38c6db3b66c603a5c0751c0",
+      "bytes": 13317
+    },
+    "public/admin.html": {
+      "sha256": "b0a054bc67ddf59b4ef8e76c770ae8e1d7472eb91ae976b3f58b256b16f280e4",
+      "bytes": 16962
+    },
+    "public/js/dom.js": {
+      "sha256": "6de3c9575de59057df70f188d52b1abc0a690feebe57828c81b35db42f6ace69",
+      "bytes": 19929
+    },
+    "public/js/index.js": {
+      "sha256": "6fb9419e0b84600ea00256aa1d839b82c765d65c65d17755aaf4a63508c429d4",
+      "bytes": 10364
+    },
+    "public/js/app.js": {
+      "sha256": "69e41b6cc7b228fadafb30a9aa1183534f2b79e00d18bd74df624ef1e73d7634",
+      "bytes": 60181
+    },
+    "public/js/login.js": {
+      "sha256": "5d585c3da77841cb19c826fbb0dedbe520c43bff52eca73f2bcaa03dbc29108d",
+      "bytes": 18102
+    },
+    "public/js/admin.js": {
+      "sha256": "182fa2454cc9309ead492170b75f13245a8d0e4a9d5521449b816bdf9bbce184",
+      "bytes": 38273
+    },
+    "docs/openapi.v12.json": {
+      "sha256": "039aa1ee2ed6169e27fd7066eb6810cd867fbebf8b1f7a842b061d83cce95600",
+      "bytes": 46713
+    },
+    "docs/v12a/API_CONTRACT.openapi.json": {
+      "sha256": "039aa1ee2ed6169e27fd7066eb6810cd867fbebf8b1f7a842b061d83cce95600",
+      "bytes": 46713
+    },
+    "test/wp0_baseline_repro.test.mjs": {
+      "sha256": "20bf768ef7ebb489ccbf699dbe6ec568da39879e01ecb0d2b6e3475699444bec",
+      "bytes": 11266
+    },
+    "test/wp1_migrations.test.mjs": {
+      "sha256": "d25f7b50f9e9cf58292035ea615876fd842048585506cef594310ba6cb6418a5",
+      "bytes": 43247
+    },
+    "test/wp2_wp3_auth_payments.test.mjs": {
+      "sha256": "a7603b0163117be139bf1a268d8eca976143ee83c4b8ceb4031c87ae6e2f4eed",
+      "bytes": 91514
+    },
+    "test/wp4_wp5_evidence_queue.test.mjs": {
+      "sha256": "686cc74ed1baf50a9ab6cdb5090cda525399951dd16d09132ffd63e5cdabf217",
+      "bytes": 61998
+    },
+    "test/wp6_xss_csp_ui.test.mjs": {
+      "sha256": "6705c8d6ed73a00b92b38e1f358de8c841aa89ed4df49f11a21d297676972514",
+      "bytes": 53287
+    },
+    "test/wp7_full_integration_e2e.test.mjs": {
+      "sha256": "e83082d9ce4617560e6bff5e740d5bca9962e624df1fe9ff7df6a56fa7f5c18d",
+      "bytes": 38175
+    },
+    "test/wp_v12a_r2_human_migration.test.mjs": {
+      "sha256": "ab8304afa1b48c3bac1172ac16205ef6bd60b6fb1fd5d863e77bed4f42043ab5",
+      "bytes": 74054
+    },
+    "test/wp_v12a_r2_deep_matrix.test.mjs": {
+      "sha256": "68f09b2cd17eaf77f0d37acc62a348c8b4c3f2e0ed86502a25192f827d7acf16",
+      "bytes": 82787
+    },
+    "tests_py/test_agent_v12.py": {
+      "sha256": "9561f27b48b2e8d5947fc4de0bd3907173c67ff662e6ad1d73a40f3d8501ab74",
+      "bytes": 27746
+    },
+    "docs/v12/evidence/local-test-all.log": {
+      "sha256": "4f22de2330e382f5e8079ab16ce186ce5024567f0c3ee3751fd0ee2e80167bb4",
+      "bytes": 14775
+    },
+    "docs/v12/evidence/headless-chrome-v12a-r2.json": {
+      "sha256": "7c2bf3d4214fd8a38c1f21efdc4bf43f964b87688c8ae339e146e5f48408c063",
+      "bytes": 4664
+    },
+    "docs/v12/V12-TEST-RESULTS.md": {
+      "sha256": "5d7ef6da3b641c529d68e563776ea1060d8b7ff7ef9155ff174f2cc2faff97fd",
+      "bytes": 7611
+    },
+    "docs/v12/V12-RELEASE-REPORT.md": {
+      "sha256": "1682b42bb927518bd7f9c0bc9f9b6c25b145ebd6593c259d51a3868cadd3c7d5",
+      "bytes": 29860
+    },
+    "docs/v12a/DEVICE_PROTOCOL.md": {
+      "sha256": "37459c6677c3e11ec357a2b1f4037513fa4abd73fb69095417b834dca2bd8503",
+      "bytes": 3990
+    },
+    "docs/v12a/TRACEABILITY.csv": {
+      "sha256": "71c983bc71ecb7c996abf97fafab13b292363fbd75ba060eb807af33debbae64",
+      "bytes": 87693
+    },
+    "docs/v12a/TEST_RESULTS.csv": {
+      "sha256": "209bed377e54e5b772684e68edfe78ae5b22ca2e13123e5f4cfad560d8b6abfc",
+      "bytes": 87263
+    },
+    "docs/v12a/RELEASE_REPORT.md": {
+      "sha256": "71afbe55d47800d71b6da78d8e6c8feed855ed46bfec29d368eaab695b164db4",
+      "bytes": 7213
+    },
+    "docs/v12a/OWNER_DECISIONS.md": {
+      "sha256": "b799f2a9d3dedf62e555743f6b28137eaf5decf3ce7d7e61f3dc0495dece36d0",
+      "bytes": 1165
+    },
+    "docs/v12a/SCHEMA_MAP.md": {
+      "sha256": "00e022d864949363ef4fcea2f9e0a7b8b53b38f81c33b961826a7719d4772fa5",
+      "bytes": 5637
+    },
+    "docs/v12a/MIGRATION_REPORT.md": {
+      "sha256": "42df58d3749ecc9521723065a1f34101f15dfc6e0b8dee47375bd3bfbdb9258d",
+      "bytes": 2949
+    }
+  }
+}

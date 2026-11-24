@@ -18,9 +18,9 @@ import {
 } from './dom.js';
 
 const TIER_META = {
-  basic: { priceCents: 1400, priceUsd: 14, label: 'Basic · 14-day target window' },
-  standard: { priceCents: 2400, priceUsd: 24, label: 'Standard · 16-day target window' },
-  premium: { priceCents: 4900, priceUsd: 49, label: 'Premium · 21-day target window' }
+  basic: { priceCents: 1400, priceUsd: 14, label: 'Basic · 12 humans · 14 service days (+0 buffer)' },
+  standard: { priceCents: 2400, priceUsd: 24, label: 'Standard · 15 humans · 14 service days (+2 buffer)' },
+  premium: { priceCents: 4900, priceUsd: 49, label: 'Premium · 25 humans · 21 service days (+3 buffer)' }
 };
 
 const API_KEYS_PAGE_SIZE = 5;
@@ -379,15 +379,51 @@ export function renderAutomatedRuns(state, doc = globalThis.document) {
 
 export function renderHumanTesters(state, doc = globalThis.document) {
   const testers = Array.isArray(state.humanTesters) ? state.humanTesters : [];
-  const verifiedCount = testers.filter((t) => t.enrollment_status === 'opted_in_verified').length;
+  const humanSummary = state.humanSummary || state.honestReport?.human_summary || null;
+  const serviceClock = state.serviceClock || humanSummary?.service_clock || null;
+  const googleOutcome = state.googleOutcome || state.activeCampaign?.google_outcome || null;
+
+  const verifiedCount =
+    typeof humanSummary?.verified_source_count === 'number'
+      ? humanSummary.verified_source_count
+      : testers.filter((t) => t.enrollment_status === 'opted_in_verified' || t.state === 'active_observed').length;
+  const enrolledCount =
+    typeof humanSummary?.assigned_count === 'number' ? humanSummary.assigned_count : testers.length;
   const continuity =
+    humanSummary?.missing_evidence_reason ||
     state.honestReport?.human_testing_summary?.continuity_status ||
     state.honestReport?.human_testing?.continuity_status ||
     (testers.some((t) => t.provenance === 'play_console_export') ? 'Export recorded' : 'Unknown / Not measured');
 
-  setText('humanKpiEnrolled', String(testers.length), doc);
+  setText('humanKpiEnrolled', String(enrolledCount), doc);
   setText('humanKpiVerified', String(verifiedCount), doc);
   setText('humanKpiContinuity', String(continuity), doc);
+
+  setText(
+    'serviceClockStarted',
+    serviceClock?.started_at ? formatDateUtc(serviceClock.started_at) : 'Not started',
+    doc
+  );
+  setText(
+    'serviceClockEnds',
+    serviceClock?.service_end_at
+      ? `${formatDateUtc(serviceClock.service_end_at)}${serviceClock.buffer_end_at ? ` (buffer: ${formatDateUtc(serviceClock.buffer_end_at)})` : ''}`
+      : '—',
+    doc
+  );
+  setText(
+    'serviceClockElapsed',
+    typeof serviceClock?.elapsed_days === 'number'
+      ? `${serviceClock.elapsed_days} day${serviceClock.elapsed_days === 1 ? '' : 's'}`
+      : '— / Not started',
+    doc
+  );
+
+  const gSlot = doc.getElementById('googleOutcomeBadgeSlot');
+  if (gSlot) {
+    clear(gSlot);
+    gSlot.appendChild(renderProvenanceBadge(googleOutcome?.state || 'not_reported', doc));
+  }
 
   const tbody = doc.getElementById('humanTestersTableBody');
   if (!tbody) return;
@@ -957,6 +993,9 @@ export async function loadDashboard(state, campaignId = '', doc = globalThis.doc
   state.qaJobs = d.qa_jobs || [];
   state.qaRuns = d.qa_runs || [];
   state.humanTesters = d.human_tester_enrollments || d.human_testers || [];
+  state.humanSummary = d.human_summary || d.active_campaign?.human_summary || null;
+  state.serviceClock = d.service_clock || state.humanSummary?.service_clock || null;
+  state.googleOutcome = d.google_outcome || d.active_campaign?.google_outcome || null;
   state.honestReport = d.honest_report || d.evidence_report || null;
   state.legacyRecords =
     d.legacy_records ||
@@ -1118,6 +1157,10 @@ export async function initAppConsole(doc = globalThis.document, searchStr = null
     clearAlertBanner('appAlertBox', doc);
     const btn = doc.getElementById('btnStep1Submit');
     if (btn) btn.disabled = true;
+    const rawCountries = (doc.getElementById('inpTargetCountries')?.value || '').trim();
+    const targetCountries = rawCountries
+      ? rawCountries.split(',').map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c))
+      : [];
     const res = await apiFetch('/api/app/campaigns', {
       method: 'POST',
       body: {
@@ -1125,7 +1168,8 @@ export async function initAppConsole(doc = globalThis.document, searchStr = null
         app_name: (doc.getElementById('inpAppName')?.value || '').trim(),
         version_name: (doc.getElementById('inpVersionName')?.value || '1.0.0').trim(),
         version_code: Number(doc.getElementById('inpVersionCode')?.value || 1),
-        plan_tier: state.selectedTier
+        plan_tier: state.selectedTier,
+        ...(targetCountries.length > 0 ? { target_countries: targetCountries } : {})
       },
       fetchImpl
     });
@@ -1388,6 +1432,55 @@ export async function initAppConsole(doc = globalThis.document, searchStr = null
 
   doc.getElementById('btnCopyAiPrompt')?.addEventListener('click', () => {
     copyToClipboard(doc.getElementById('aiAgentPromptBox')?.textContent || '', 'Copied AI agent prompt', doc);
+  });
+
+  // Google Play Outcome reporting (independent of service clock)
+  doc.getElementById('googleOutcomeForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.activeCampaign) return;
+    clearAlertBanner('appAlertBox', doc);
+    const outcomeState = doc.getElementById('selGoogleOutcomeState')?.value || 'reported_submitted';
+    const notes = (doc.getElementById('inpGoogleOutcomeNotes')?.value || '').trim();
+    const res = await apiFetch(`/api/app/campaigns/${encodeURIComponent(state.activeCampaign.id)}/google-outcome`, {
+      method: 'POST',
+      body: { state: outcomeState, source: 'customer_reported', notes },
+      fetchImpl
+    });
+    if (!res.ok) {
+      renderAlertBanner('appAlertBox', { tone: 'error', title: 'Could not record Google outcome', message: res.error?.message || 'Validation failed.', code: res.error?.code, request_id: res.error?.request_id }, doc);
+      return;
+    }
+    showToast('Reported Google Play outcome recorded with provenance.', doc);
+    await loadDashboard(state, state.activeCampaign.id, doc, fetchImpl);
+    showStepView(state, 4, doc);
+    switchStage4Tab(state, 'human', doc);
+  });
+
+  // Support / Retest / Refund intake
+  doc.getElementById('supportCaseForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.activeCampaign) return;
+    clearAlertBanner('appAlertBox', doc);
+    const category = doc.getElementById('selSupportCategory')?.value || 'setup_help';
+    const message = (doc.getElementById('inpSupportMessage')?.value || '').trim();
+    const latestOrder = (state.orders || []).find((o) => o.campaign_id === state.activeCampaign.id);
+    const res = await apiFetch('/api/app/support', {
+      method: 'POST',
+      body: {
+        campaign_id: state.activeCampaign.id,
+        order_id: latestOrder?.id || undefined,
+        category,
+        message
+      },
+      fetchImpl
+    });
+    if (!res.ok) {
+      renderAlertBanner('appAlertBox', { tone: 'error', title: 'Could not open support case', message: res.error?.message || 'Submission failed.', code: res.error?.code, request_id: res.error?.request_id }, doc);
+      return;
+    }
+    const msgInput = doc.getElementById('inpSupportMessage');
+    if (msgInput) msgInput.value = '';
+    showToast('Linked support case opened.', doc);
   });
 
   // Logout & Logout All

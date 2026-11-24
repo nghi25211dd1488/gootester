@@ -69,7 +69,7 @@
 
       <div class="capacity-pill-bar" id="publicCapacityBar" aria-live="polite">
         <span class="badge badge-muted" id="publicCapacityBadge">[…] Capacity status</span>
-        <span id="publicCapacityText">Capacity assigned from verified device/tester availability; waitlisted if full.</span>
+        <span id="publicCapacityText">Capacity is verified from real consented human tester supply; new plan checkout pauses when verified capacity is full.</span>
       </div>
     </div>
 
@@ -317,13 +317,13 @@
     <div class="section-head">
       <h2 class="section-h2" id="pricingHeading">Transparent per-app plans.</h2>
       <p class="section-sub">
-        One-time per-app fee processed via Dodo Payments. Capacity assigned from verified device/tester availability; waitlisted if full. Plans cover platform coordination and automated QA runs—never guaranteed Google Play approval.
+        One-time per-app fee processed via Dodo Payments. Capacity is verified from real consented human tester supply; new plan checkout pauses automatically when verified capacity is full. Plans cover human closed-testing coordination and optional automated QA—never guaranteed Google Play approval.
       </p>
     </div>
 
     <div class="alert-banner alert-info mb-lg" role="note">
-      <strong>Availability policy:</strong>
-      <span>Capacity assigned from verified device/tester availability; waitlisted if full. Purchased target capacity is distinct from verified human opt-ins and registered physical device counts.</span>
+      <strong>Availability &amp; Capacity Sales Gate:</strong>
+      <span>Capacity is strictly verified from consented human tester supply. If verified human capacity is insufficient for a plan tier, checkout for that tier is automatically blocked rather than promising nonexistent testers. Android QA automation is optional operational QA and never substitutes for human closed testing.</span>
     </div>
 
     <div class="pricing-3">
@@ -331,57 +331,57 @@
         <div>
           <div class="price-head-row">
             <h3 class="price-title">Basic</h3>
-            <span class="badge badge-muted">14-day target</span>
+            <span class="badge badge-muted" id="planCapBasic">14d + 0 buffer</span>
           </div>
-          <div class="text-sm text-muted">Standard automated QA &amp; coordination tier</div>
+          <div class="text-sm text-muted">12 target human testers · 14 service days (+0 buffer)</div>
           <div class="price-num">$14 <span class="per">/ app</span></div>
           <ul class="price-list">
-            <li><span>•</span><span>Target coordination window: 14 days (subject to verified availability)</span></li>
-            <li><span>•</span><span>Automated QA runs on approved registered devices</span></li>
-            <li><span>•</span><span>Release-bound metrics &amp; SHA-256 evidence manifests</span></li>
-            <li><span>•</span><span>Scoped CI API keys (<code class="mono">ci:release</code>, <code class="mono">ci:read</code>)</span></li>
+            <li><span>•</span><span>Target human closed testers: 12 consented independent humans</span></li>
+            <li><span>•</span><span>Service window: 14 service days + 0 buffer days (starts after setup &amp; recruitment start)</span></li>
+            <li><span>•</span><span>Region-matched assignment for your selected target countries</span></li>
+            <li><span>•</span><span>Optional automated device QA runs &amp; SHA-256 evidence manifests</span></li>
             <li><span>•</span><span>Fact-based evidence draft notes for developer review</span></li>
           </ul>
         </div>
-        <a href="/login?plan=basic" class="btn-outline-pill w-full">Continue with Basic →</a>
+        <a href="/login?plan=basic" id="planCtaBasic" class="btn-outline-pill w-full">Continue with Basic →</a>
       </article>
 
       <article class="price-box featured">
         <div>
           <div class="price-head-row">
             <h3 class="price-title">Standard</h3>
-            <span class="badge badge-lime">Extended window</span>
+            <span class="badge badge-lime" id="planCapStandard">14d + 2 buffer</span>
           </div>
-          <div class="text-sm text-muted">Expanded tracking window &amp; multi-release QA</div>
+          <div class="text-sm text-muted">15 target human testers · 14 service days (+2 buffer days)</div>
           <div class="price-num">$24 <span class="per">/ app</span></div>
           <ul class="price-list">
-            <li><span>•</span><span>Target coordination window: 16 days (subject to verified availability)</span></li>
-            <li><span>•</span><span>Priority automated QA queue across approved registered devices</span></li>
-            <li><span>•</span><span>Release-isolated run history for iterative builds</span></li>
-            <li><span>•</span><span>Separate human closed-testing enrollment &amp; feedback log</span></li>
-            <li><span>•</span><span>Fact-based evidence draft notes (no fabricated answers)</span></li>
+            <li><span>•</span><span>Target human closed testers: 15 consented independent humans</span></li>
+            <li><span>•</span><span>Service window: 14 service days + 2 buffer days (tracked separately from Google outcome)</span></li>
+            <li><span>•</span><span>Region-matched assignment without forcing all-countries expansion</span></li>
+            <li><span>•</span><span>Release-isolated optional automated QA runs for iterative builds</span></li>
+            <li><span>•</span><span>Fact-based evidence draft notes (no fabricated answers or approval guarantee)</span></li>
           </ul>
         </div>
-        <a href="/login?plan=standard" class="btn-forest w-full">Continue with Standard →</a>
+        <a href="/login?plan=standard" id="planCtaStandard" class="btn-forest w-full">Continue with Standard →</a>
       </article>
 
       <article class="price-box">
         <div>
           <div class="price-head-row">
             <h3 class="price-title">Premium</h3>
-            <span class="badge badge-muted">21-day target</span>
+            <span class="badge badge-muted" id="planCapPremium">21d + 3 buffer</span>
           </div>
-          <div class="text-sm text-muted">Longest QA retention window for active releases</div>
+          <div class="text-sm text-muted">25 target human testers · 21 service days (+3 buffer days)</div>
           <div class="price-num">$49 <span class="per">/ app</span></div>
           <ul class="price-list">
-            <li><span>•</span><span>Target coordination window: 21 days (subject to verified availability)</span></li>
-            <li><span>•</span><span>Multi-release automated QA regression tracking</span></li>
+            <li><span>•</span><span>Target human closed testers: 25 consented independent humans</span></li>
+            <li><span>•</span><span>Service window: 21 service days + 3 buffer days</span></li>
+            <li><span>•</span><span>Multi-release optional automated QA regression tracking</span></li>
             <li><span>•</span><span>Full artifact hashes, run attempt logs &amp; honest vitals aggregates</span></li>
-            <li><span>•</span><span>Scoped CI integration for continuous closed-track builds</span></li>
-            <li><span>•</span><span>Waitlist priority if verified capacity is temporarily full</span></li>
+            <li><span>•</span><span>Scoped CI integration (<code class="mono">ci:release</code>, <code class="mono">ci:read</code>)</span></li>
           </ul>
         </div>
-        <a href="/login?plan=premium" class="btn-outline-pill w-full">Continue with Premium →</a>
+        <a href="/login?plan=premium" id="planCtaPremium" class="btn-outline-pill w-full">Continue with Premium →</a>
       </article>
     </div>
   </section>
@@ -414,7 +414,7 @@
       <details class="faq-row">
         <summary>How is capacity assigned if devices or testers are busy? <span aria-hidden="true">+</span></summary>
         <p>
-          Capacity is assigned strictly from verified, owner-approved device and human tester availability. If capacity is temporarily full, campaigns queue honestly or enter a waitlist rather than synthesizing placeholder device profiles.
+          Capacity is assigned strictly from verified, owner-approved human tester and optional QA device availability. If verified capacity is full for a plan tier, new checkout for that tier pauses fail-closed rather than synthesizing placeholder profiles or promising unavailable seats.
         </p>
       </details>
       <details class="faq-row">

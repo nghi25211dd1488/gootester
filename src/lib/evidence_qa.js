@@ -28,36 +28,50 @@ export const ALLOWED_METRIC_STATUSES = new Set([
 
 export const ALLOWED_RUN_OUTCOMES = new Set(["passed", "failed", "inconclusive"]);
 
+export const TERMS_VERSION = "v12a-rev2-2026-11-24";
+
 export const PLAN_CATALOG_V12 = Object.freeze({
   basic: Object.freeze({
     tier: "basic",
     name: "Basic",
     amount_cents: 1400,
+    price_cents: 1400,
     price_usd: 14,
     currency: "USD",
     testers_target: 12,
+    target_testers: 12,
     duration_days: 14,
+    service_days: 14,
     buffer_days: 0,
+    terms_version: TERMS_VERSION,
   }),
   standard: Object.freeze({
     tier: "standard",
     name: "Standard",
     amount_cents: 2400,
+    price_cents: 2400,
     price_usd: 24,
     currency: "USD",
     testers_target: 15,
+    target_testers: 15,
     duration_days: 14,
+    service_days: 14,
     buffer_days: 2,
+    terms_version: TERMS_VERSION,
   }),
   premium: Object.freeze({
     tier: "premium",
     name: "Premium",
     amount_cents: 4900,
+    price_cents: 4900,
     price_usd: 49,
     currency: "USD",
     testers_target: 25,
+    target_testers: 25,
     duration_days: 21,
+    service_days: 21,
     buffer_days: 3,
+    terms_version: TERMS_VERSION,
   }),
 });
 
@@ -389,6 +403,107 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
   const sourceOrigin = String(input.source_origin || parsed.detected_source || "web_console").slice(0, 40);
   const ts = nowIso();
 
+  // Optional developer-selected target countries (NO forced "all countries" requirement!)
+  let targetCountries = [];
+  const rawCountries = input.target_countries ?? input.allowed_countries;
+  if (rawCountries !== undefined && rawCountries !== null) {
+    const arr = Array.isArray(rawCountries)
+      ? rawCountries
+      : typeof rawCountries === "string"
+        ? rawCountries.split(",")
+        : null;
+    if (!Array.isArray(arr)) {
+      return { ok: false, status: 422, code: "INVALID_COUNTRY_LIST", error: "target_countries must be an array of ISO country codes." };
+    }
+    const cleanSet = new Set();
+    for (const item of arr) {
+      const code = String(item || "").trim().toUpperCase();
+      if (!code) continue;
+      if (code === "GLOBAL" || /^[A-Z]{2}$/.test(code)) cleanSet.add(code);
+      else {
+        return { ok: false, status: 422, code: "INVALID_COUNTRY_CODE", error: `Invalid country code '${code.slice(0, 16)}'.` };
+      }
+    }
+    targetCountries = Array.from(cleanSet).sort();
+  }
+  const targetCountriesJson = JSON.stringify(targetCountries);
+
+  // Command idempotency support (08_API_AND_FRONTEND_BRIDGE.md)
+  const rawIdemKey =
+    typeof input.idempotency_key === "string" && input.idempotency_key.trim().length > 0
+      ? input.idempotency_key.trim().slice(0, 128)
+      : null;
+  const reqDigest = await sha256Hex(
+    JSON.stringify({
+      user_id: user.id,
+      app_package: parsed.app_package,
+      app_name: appName,
+      version_name: vName,
+      version_code: vCodeRaw,
+      plan_tier: plan.tier,
+      target_countries: targetCountries,
+    })
+  );
+  if (rawIdemKey) {
+    const receipt = await env.DB.prepare(
+      `SELECT request_digest, status_code, response_json FROM idempotency_receipts
+       WHERE actor_scope = ? AND operation = 'create_campaign_draft' AND key = ? LIMIT 1`
+    )
+      .bind(user.id, rawIdemKey)
+      .first()
+      .catch(() => null);
+    if (receipt) {
+      if (receipt.request_digest === reqDigest && receipt.response_json) {
+        try {
+          return { ...JSON.parse(receipt.response_json), idempotent_replay: true };
+        } catch (_) {}
+      }
+      return {
+        ok: false,
+        status: 409,
+        code: "IDEMPOTENCY_CONFLICT",
+        error: "Idempotency-Key was already used with a different campaign draft payload.",
+      };
+    }
+  }
+
+  // Upsert owner-scoped application identity (`applications` table in 0003)
+  let applicationId = null;
+  try {
+    const existingApp = await env.DB.prepare(
+      "SELECT id, allowed_countries_json FROM applications WHERE user_id = ? AND package_id = ? LIMIT 1"
+    )
+      .bind(user.id, parsed.app_package)
+      .first();
+    if (existingApp) {
+      applicationId = existingApp.id;
+      const nextAppCountries = rawCountries !== undefined ? targetCountriesJson : existingApp.allowed_countries_json;
+      await env.DB.prepare(
+        "UPDATE applications SET display_name = ?, allowed_countries_json = ?, all_countries_required = 0, updated_at = ? WHERE id = ?"
+      )
+        .bind(appName, nextAppCountries, ts, applicationId)
+        .run();
+    } else {
+      applicationId = randomId("app_", 10);
+      await env.DB.prepare(
+        `INSERT INTO applications (id, user_id, package_id, display_name, allowed_countries_json, all_countries_required, state, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, 'active', ?, ?)`
+      )
+        .bind(applicationId, user.id, parsed.app_package, appName, targetCountriesJson, ts, ts)
+        .run();
+    }
+  } catch (_) {
+    applicationId = null;
+  }
+
+  const nextActionChoosePlan = {
+    code: "choose_plan",
+    label: "Choose plan & checkout",
+    href: "/app",
+    enabled: true,
+    reason: null,
+  };
+
   const unpaidExisting = await env.DB.prepare(
     `SELECT c.* FROM campaigns c
      LEFT JOIN campaign_entitlements ce ON ce.campaign_id = c.id AND ce.status = 'active'
@@ -399,11 +514,14 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
     .first();
 
   if (unpaidExisting) {
+    const persistedCountriesJson =
+      rawCountries !== undefined ? targetCountriesJson : unpaidExisting.target_countries_json || "[]";
     await env.DB.prepare(
       `UPDATE campaigns
        SET app_name = ?, version_name = ?, version_code = ?, plan_tier = ?, price_usd = ?,
-           target_days = ?, buffer_days = ?, testers_assigned = ?, onboarding_step = 2,
-           play_optin_url = ?, updated_at = ?
+           target_days = ?, buffer_days = ?, onboarding_step = 2,
+           play_optin_url = ?, application_id = COALESCE(?, application_id),
+           target_countries_json = ?, terms_version = ?, updated_at = ?
        WHERE id = ? AND user_id = ?`
     )
       .bind(
@@ -414,18 +532,21 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
         plan.price_usd,
         plan.duration_days,
         plan.buffer_days,
-        plan.testers_target,
         parsed.play_optin_url,
+        applicationId,
+        persistedCountriesJson,
+        plan.terms_version,
         ts,
         unpaidExisting.id,
         user.id
       )
       .run();
 
-    return {
+    const respObj = {
       ok: true,
       status: 200,
       campaign_id: unpaidExisting.id,
+      application_id: applicationId || unpaidExisting.application_id || null,
       onboarding_step: 2,
       payment_status: "unpaid",
       app_package: parsed.app_package,
@@ -433,25 +554,40 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
       version_name: vName,
       version_code: vCodeRaw,
       plan_tier: plan.tier,
+      target_countries: targetCountries,
+      all_countries_required: false,
       play_optin_url: parsed.play_optin_url,
+      next_action: nextActionChoosePlan,
     };
+    if (rawIdemKey) {
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO idempotency_receipts (id, actor_scope, operation, key, request_digest, status_code, result_ref, response_json, expires_at, created_at)
+         VALUES (?, ?, 'create_campaign_draft', ?, ?, 200, ?, ?, datetime('now', '+24 hours'), ?)`
+      )
+        .bind(randomId("idem_", 10), user.id, rawIdemKey, reqDigest, unpaidExisting.id, JSON.stringify(respObj), ts)
+        .run()
+        .catch(() => {});
+    }
+    return respObj;
   }
 
   const campId = randomId("camp_", 10);
   await env.DB.prepare(
     `INSERT INTO campaigns (
-       id, user_id, app_package, app_name, version_name, version_code, source_origin,
+       id, user_id, application_id, app_package, app_name, version_name, version_code, source_origin,
        plan_tier, price_usd, payment_status, google_group, play_optin_url,
        preflight_status, onboarding_step, group_confirmed, countries_confirmed,
        status, current_day, target_days, buffer_days, testers_assigned, testers_opted_in,
        avg_ram_mb, avg_jank_pct, crash_count, anr_count, production_answers_md,
-       provenance, original_status, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 'testers@gootester.com', ?, 'unknown', 2, 0, 0,
-               'awaiting_payment', 0, ?, ?, ?, 0, NULL, NULL, NULL, NULL, NULL, 'v12_verified', 'awaiting_payment', ?, ?)`
+       provenance, original_status, target_countries_json, terms_version, setup_state, delivery_state,
+       created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 'testers@gootester.com', ?, 'unknown', 2, 0, 0,
+               'awaiting_payment', 0, ?, ?, 0, 0, NULL, NULL, NULL, NULL, NULL, 'v12_verified', 'awaiting_payment', ?, ?, 'missing', 'draft', ?, ?)`
   )
     .bind(
       campId,
       user.id,
+      applicationId,
       parsed.app_package,
       appName,
       vName,
@@ -462,7 +598,8 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
       parsed.play_optin_url,
       plan.duration_days,
       plan.buffer_days,
-      plan.testers_target,
+      targetCountriesJson,
+      plan.terms_version,
       ts,
       ts
     )
@@ -475,13 +612,14 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
     targetId: campId,
     ipAddress: ctx.clientIp,
     requestId: ctx.requestId,
-    metadata: { app_package: parsed.app_package, plan_tier: plan.tier, source_origin: sourceOrigin },
+    metadata: { app_package: parsed.app_package, plan_tier: plan.tier, source_origin: sourceOrigin, target_countries: targetCountries },
   });
 
-  return {
+  const respObj = {
     ok: true,
     status: 201,
     campaign_id: campId,
+    application_id: applicationId,
     onboarding_step: 2,
     payment_status: "unpaid",
     app_package: parsed.app_package,
@@ -489,8 +627,21 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
     version_name: vName,
     version_code: vCodeRaw,
     plan_tier: plan.tier,
+    target_countries: targetCountries,
+    all_countries_required: false,
     play_optin_url: parsed.play_optin_url,
+    next_action: nextActionChoosePlan,
   };
+  if (rawIdemKey) {
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO idempotency_receipts (id, actor_scope, operation, key, request_digest, status_code, result_ref, response_json, expires_at, created_at)
+       VALUES (?, ?, 'create_campaign_draft', ?, ?, 201, ?, ?, datetime('now', '+24 hours'), ?)`
+    )
+      .bind(randomId("idem_", 10), user.id, rawIdemKey, reqDigest, campId, JSON.stringify(respObj), ts)
+      .run()
+      .catch(() => {});
+  }
+  return respObj;
 }
 
 /**
@@ -608,14 +759,18 @@ async function _runPreflightCheck(env, user, input = {}, fetchFn = globalThis.fe
     app_package: requestedPkg,
     play_optin_url: optinCheck.canonical_url,
     play_store_http_status: httpCode,
+    http_status: httpCode,
     public_reachability: publicReachability,
+    reachability: publicReachability === "publicly_listed" ? "publicly_listed" : "not_publicly_reachable",
     readiness_status: readinessStatus,
+    eligibility: "unknown",
     closed_track_verified: false,
     detected_title: detectedTitle,
     probe_error: probeError,
     notice:
       "Unauthenticated Play Store HTTP checks only measure public listing reachability. HTTP 404 or network errors never confirm closed-track opt-in readiness.",
     checked_at: checkedAt,
+    observed_at: checkedAt,
     elapsed_ms: Date.now() - t0,
   };
 }
@@ -735,13 +890,23 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     .bind(camp.id, vCode, vName)
     .first();
 
+  if (String(env?.CAMPAIGN_LAUNCH_ENABLED || "").trim().toLowerCase() === "false") {
+    return {
+      ok: false,
+      status: 503,
+      code: "LAUNCH_PAUSED",
+      error: "Campaign launch is temporarily paused by operations; your paid entitlement remains intact.",
+    };
+  }
+
   // E05: Check actual observed registered active + approved hardware capacity (ZERO hardcoded serials!)
+  const hardwareEnabled = String(env?.HARDWARE_DISPATCH_ENABLED || "").trim().toLowerCase() !== "false";
   const devCap = await env.DB.prepare(
     `SELECT COUNT(*) AS active_approved_count
      FROM registered_devices
      WHERE status = 'active' AND owner_approved = 1`
   ).first();
-  const activeApprovedDevices = Number(devCap?.active_approved_count || 0);
+  const activeApprovedDevices = hardwareEnabled ? Number(devCap?.active_approved_count || 0) : 0;
 
   let job = null;
   let createdJob = false;
@@ -768,6 +933,20 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
       .first();
   }
 
+  // Check if human capacity shortfall blocked this campaign (`blocked_capacity` preserved)
+  const capRes = await env.DB.prepare(
+    "SELECT status FROM capacity_reservations WHERE campaign_id = ? ORDER BY created_at DESC LIMIT 1"
+  )
+    .bind(camp.id)
+    .first()
+    .catch(() => null);
+  const nextDeliveryState =
+    capRes?.status === "blocked_shortfall" || camp.delivery_state === "blocked_capacity"
+      ? "blocked_capacity"
+      : ["ongoing", "service_window_ended", "completed"].includes(camp.delivery_state)
+        ? camp.delivery_state
+        : "recruiting";
+
   // Update campaign setup & status ONLY — NEVER touch current_day, testers_opted_in, daily_checkins, avg_ram_mb, avg_jank_pct, or preflight_status='verified'!
   await env.DB.prepare(
     `UPDATE campaigns
@@ -775,6 +954,11 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
          group_confirmed = 1,
          countries_confirmed = 1,
          play_optin_url = ?,
+         setup_state = CASE WHEN setup_state = 'ready_for_recruitment' THEN 'ready_for_recruitment' ELSE 'attested' END,
+         setup_attested_at = COALESCE(setup_attested_at, ?),
+         setup_attested_by = COALESCE(setup_attested_by, ?),
+         delivery_state = ?,
+         revision = revision + 1,
          status = CASE
            WHEN status IN ('active', 'queued') AND ? = 'queued' THEN status
            ELSE ?
@@ -782,7 +966,7 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
          updated_at = ?
      WHERE id = ?`
   )
-    .bind(optinCheck.canonical_url, nextCampaignStatus, nextCampaignStatus, ts, camp.id)
+    .bind(optinCheck.canonical_url, ts, user.id, nextDeliveryState, nextCampaignStatus, nextCampaignStatus, ts, camp.id)
     .run();
 
   await writeAuditSafe(env, {
@@ -798,6 +982,7 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
       created_job: createdJob,
       active_approved_devices: activeApprovedDevices,
       campaign_status: nextCampaignStatus,
+      delivery_state: nextDeliveryState,
     },
   });
 
@@ -807,6 +992,8 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     campaign_id: camp.id,
     onboarding_step: 4,
     campaign_status: nextCampaignStatus,
+    delivery_state: nextDeliveryState,
+    setup_state: camp.setup_state === "ready_for_recruitment" ? "ready_for_recruitment" : "attested",
     release_id: release.id,
     job_id: job?.id || null,
     job_status: job?.status || null,
@@ -814,6 +1001,7 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     already_launched: activeApprovedDevices > 0 ? !createdJob : false,
     active_approved_devices: activeApprovedDevices,
     verified_runs: 0,
+    service_window_started: false,
   };
 }
 
@@ -968,7 +1156,7 @@ export async function createOrSyncCiRelease(env, apiKeyCtx, input = {}, ctx = {}
          avg_ram_mb, avg_jank_pct, crash_count, anr_count, production_answers_md,
          provenance, original_status, created_at, updated_at
        ) VALUES (?, ?, ?, ?, ?, ?, 'ci_api', ?, ?, 'unpaid', 'testers@gootester.com', ?, 'unknown', 2, 0, 0,
-                 'awaiting_payment', 0, ?, ?, ?, 0, NULL, NULL, NULL, NULL, NULL, 'v12_verified', 'awaiting_payment', ?, ?)`
+                 'awaiting_payment', 0, ?, ?, 0, 0, NULL, NULL, NULL, NULL, NULL, 'v12_verified', 'awaiting_payment', ?, ?)`
     )
       .bind(
         campId,
@@ -982,7 +1170,6 @@ export async function createOrSyncCiRelease(env, apiKeyCtx, input = {}, ctx = {}
         parsed.play_optin_url,
         plan.duration_days,
         plan.buffer_days,
-        plan.testers_target,
         ts,
         ts
       )
@@ -1361,16 +1548,27 @@ export function evaluateRunEvidence(job, release, device, payload) {
     evidenceStatus = anyMeasured ? "verified" : "not_measured";
   }
 
-  // Validate artifacts list if provided
+  // Validate artifacts list if provided (QA-08: reject invalid SHA-256, digest mismatch, or zero/missing bytes)
   const rawArtifacts = Array.isArray(payload.artifacts) ? payload.artifacts : [];
   const artifacts = [];
   for (const a of rawArtifacts) {
     if (!a || typeof a !== "object") continue;
     const sha = typeof a.sha256 === "string" ? a.sha256.trim().toLowerCase() : "";
+    const expectedSha = typeof a.expected_sha256 === "string" ? a.expected_sha256.trim().toLowerCase() : "";
     const byteSize = Number(a.byte_size);
-    if (!SHA256_HEX_RE.test(sha) || !Number.isInteger(byteSize) || byteSize < 0) {
+    if (!SHA256_HEX_RE.test(sha)) {
       evidenceStatus = "rejected";
-      rejectionReason = rejectionReason || "INVALID_ARTIFACT_METADATA";
+      rejectionReason = rejectionReason || "INVALID_ARTIFACT_DIGEST";
+      continue;
+    }
+    if (a.digest_verified === false || (expectedSha && expectedSha !== sha)) {
+      evidenceStatus = "rejected";
+      rejectionReason = rejectionReason || "ARTIFACT_DIGEST_MISMATCH";
+      continue;
+    }
+    if (!Number.isInteger(byteSize) || byteSize <= 0) {
+      evidenceStatus = "rejected";
+      rejectionReason = rejectionReason || "ARTIFACT_MISSING_BYTES";
       continue;
     }
     artifacts.push({
@@ -1601,6 +1799,290 @@ function round2(n) {
 }
 
 /**
+ * R2-API-01: Merge Rev 2 human tester assignments, observations (honoring supersedes_event_id),
+ * and structured tester_feedback with any non-legacy Rev 1 human_tester_enrollments.
+ * Strictly pseudonymous (never exposes personal emails or raw identifiers) and excludes legacy_unverified.
+ */
+async function loadMergedHumanTestingData(env, campaignId, targetCount = 12, limit = 100) {
+  const [humanRes, assignRes, optinRes, fbRes, winRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, campaign_id, participant_ref, consent_recorded_at, enrollment_status,
+              provenance, feedback_summary, recorded_at
+       FROM human_tester_enrollments
+       WHERE campaign_id = ?
+       ORDER BY recorded_at ASC`
+    )
+      .bind(campaignId)
+      .all()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT ta.id, ta.campaign_id, ta.attempt_no, ta.tester_id, ta.pseudonym_alias, ta.matched_region,
+              ta.state, ta.replaced_assignment_id, ta.assigned_at, ta.ended_at, ta.updated_at,
+              t.consented_at, t.provenance AS tester_provenance
+       FROM tester_assignments ta
+       JOIN testers t ON t.id = ta.tester_id
+       WHERE ta.campaign_id = ?
+       ORDER BY ta.assigned_at ASC, ta.id ASC`
+    )
+      .bind(campaignId)
+      .all()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT id, assignment_id, tester_id, event_type, observed_at, received_at,
+              source, verification_state, provenance, supersedes_event_id, created_at
+       FROM tester_optin_events
+       WHERE campaign_id = ?
+         AND provenance <> 'legacy_unverified'
+         AND verification_state NOT IN ('invalidated', 'legacy_unverified')
+       ORDER BY observed_at ASC, received_at ASC, id ASC`
+    )
+      .bind(campaignId)
+      .all()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT id, assignment_id, pseudonym_alias, release_id, fix_release_id, severity,
+              content, issue_status, developer_note, provenance, created_at
+       FROM tester_feedback
+       WHERE campaign_id = ?
+         AND provenance <> 'legacy_unverified'
+       ORDER BY created_at ASC, id ASC`
+    )
+      .bind(campaignId)
+      .all()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT id, attempt_no, status, started_at, service_end_at, service_days
+       FROM service_windows
+       WHERE campaign_id = ?
+       ORDER BY attempt_no DESC
+       LIMIT 1`
+    )
+      .bind(campaignId)
+      .first()
+      .catch(() => null),
+  ]);
+
+  const rawLegacyTableHumans = humanRes.results || [];
+  const rawAssignmentsAll = assignRes.results || [];
+  const rawEvents = optinRes.results || [];
+  const rawFeedbacks = fbRes.results || [];
+
+  // Scope Rev 2 assignments strictly to the campaign's latest attempt_no (R2-API-05)
+  const maxAssignAttempt = rawAssignmentsAll.reduce(
+    (mx, row) => Math.max(mx, Number(row.attempt_no || 1)),
+    1
+  );
+  const latestAttemptNo =
+    winRow && Number.isInteger(Number(winRow.attempt_no)) && Number(winRow.attempt_no) >= 1
+      ? Number(winRow.attempt_no)
+      : maxAssignAttempt;
+  const rawAssignments = rawAssignmentsAll.filter(
+    (a) => Number(a.attempt_no || 1) === latestAttemptNo
+  );
+
+  const supersededIds = new Set();
+  for (const ev of rawEvents) {
+    if (typeof ev.supersedes_event_id === "string" && ev.supersedes_event_id.trim()) {
+      supersededIds.add(ev.supersedes_event_id.trim());
+    }
+  }
+  const activeEvents = rawEvents.filter((ev) => !supersededIds.has(String(ev.id || "")));
+
+  const eventsByAssignment = new Map();
+  for (const ev of activeEvents) {
+    const arr = eventsByAssignment.get(ev.assignment_id) || [];
+    arr.push(ev);
+    eventsByAssignment.set(ev.assignment_id, arr);
+  }
+
+  const feedbackByAssignment = new Map();
+  for (const fb of rawFeedbacks) {
+    const arr = feedbackByAssignment.get(fb.assignment_id) || [];
+    arr.push(fb);
+    feedbackByAssignment.set(fb.assignment_id, arr);
+  }
+
+  function isVerifiedSourceEvent(ev) {
+    return (
+      ev.verification_state === "verified_source" &&
+      (ev.source === "play_console_export" ||
+        ev.source === "authorized_provider" ||
+        ev.source === "verified_api")
+    );
+  }
+
+  let continuityGapsCount = 0;
+  let rev2LegacyCount = 0;
+  const rev2Enrollments = [];
+
+  for (const a of rawAssignments) {
+    if (a.tester_provenance === "legacy_unverified") {
+      rev2LegacyCount++;
+      continue;
+    }
+    const evs = eventsByAssignment.get(a.id) || [];
+    const fbs = feedbackByAssignment.get(a.id) || [];
+    const latestEv = evs.length > 0 ? evs[evs.length - 1] : null;
+    const latestFb = fbs.length > 0 ? fbs[fbs.length - 1] : null;
+
+    let isCurrentlyOptedIn = false;
+    let currentIntervalVerified = false;
+    let currentIntervalVerifiedStartMs = null;
+    let currentIntervalLatestVerifiedMs = null;
+    let hadOptOut = false;
+
+    for (const ev of evs) {
+      const obsMs = parseUtcMs(ev.observed_at);
+      if (ev.event_type === "opt_in") {
+        if (!isCurrentlyOptedIn) {
+          currentIntervalVerified = false;
+          currentIntervalVerifiedStartMs = null;
+          currentIntervalLatestVerifiedMs = null;
+        }
+        isCurrentlyOptedIn = true;
+        if (isVerifiedSourceEvent(ev)) {
+          currentIntervalVerified = true;
+          if (Number.isFinite(obsMs)) {
+            if (currentIntervalVerifiedStartMs === null) currentIntervalVerifiedStartMs = obsMs;
+            currentIntervalLatestVerifiedMs = Math.max(currentIntervalLatestVerifiedMs ?? obsMs, obsMs);
+          }
+        }
+      } else if (ev.event_type === "participation" || ev.event_type === "feedback") {
+        if (isCurrentlyOptedIn && currentIntervalVerified && isVerifiedSourceEvent(ev) && Number.isFinite(obsMs)) {
+          currentIntervalLatestVerifiedMs = Math.max(currentIntervalLatestVerifiedMs ?? obsMs, obsMs);
+        }
+      } else if (ev.event_type === "opt_out") {
+        isCurrentlyOptedIn = false;
+        currentIntervalVerified = false;
+        currentIntervalVerifiedStartMs = null;
+        currentIntervalLatestVerifiedMs = null;
+        hadOptOut = true;
+      }
+    }
+
+    const terminalExited = a.state === "withdrawn" || a.state === "declined" || a.state === "ended";
+    if (hadOptOut || a.state === "opted_out_reported" || a.state === "withdrawn") {
+      continuityGapsCount++;
+    }
+
+    const continuousVerifiedDays =
+      !terminalExited &&
+      isCurrentlyOptedIn &&
+      currentIntervalVerified &&
+      Number.isFinite(currentIntervalVerifiedStartMs) &&
+      Number.isFinite(currentIntervalLatestVerifiedMs) &&
+      currentIntervalLatestVerifiedMs >= currentIntervalVerifiedStartMs
+        ? round2((currentIntervalLatestVerifiedMs - currentIntervalVerifiedStartMs) / 86_400_000)
+        : 0;
+
+    let enrollmentStatus = "assigned";
+    if (terminalExited) {
+      enrollmentStatus = a.state;
+    } else if (isCurrentlyOptedIn) {
+      enrollmentStatus = currentIntervalVerified ? "opted_in_verified" : "opted_in_reported";
+    } else if (hadOptOut || a.state === "opted_out_reported") {
+      enrollmentStatus = "opted_out_reported";
+    } else {
+      enrollmentStatus = "assigned";
+    }
+
+    rev2Enrollments.push({
+      id: a.id,
+      campaign_id: a.campaign_id,
+      attempt_no: Number(a.attempt_no || 1),
+      participant_ref: a.pseudonym_alias,
+      consent_recorded_at: a.consented_at || null,
+      enrollment_status: enrollmentStatus,
+      assignment_state: a.state,
+      matched_region: a.matched_region || null,
+      continuous_verified_days: continuousVerifiedDays,
+      provenance: latestEv?.provenance || a.tester_provenance || "operator_verified",
+      feedback_summary: latestFb ? String(latestFb.content || "").trim() : null,
+      recorded_at: latestEv?.observed_at || a.assigned_at,
+    });
+  }
+
+  const rev1NonLegacy = rawLegacyTableHumans.filter((h) => h.provenance !== "legacy_unverified");
+  const rev1Legacy = rawLegacyTableHumans.filter((h) => h.provenance === "legacy_unverified");
+
+  // Deduplicate by participant_ref: Rev 2 tester_assignments take precedence over legacy enrollment mirrors
+  const seenRefs = new Set(rev2Enrollments.map((h) => String(h.participant_ref || "")));
+  const mergedNonLegacy = [
+    ...rev2Enrollments,
+    ...rev1NonLegacy.filter((h) => !seenRefs.has(String(h.participant_ref || ""))),
+  ];
+
+  const verifiedHumans = mergedNonLegacy.filter((h) => h.enrollment_status === "opted_in_verified");
+  const reportedHumans = mergedNonLegacy.filter((h) => h.enrollment_status === "opted_in_reported");
+  const assignedHumans =
+    rev2Enrollments.length > 0
+      ? mergedNonLegacy.filter((h) => !["withdrawn", "declined", "ended"].includes(h.enrollment_status))
+      : mergedNonLegacy.filter((h) => h.enrollment_status === "assigned");
+
+  // Merge Rev 2 structured tester_feedback with any non-legacy human_tester_enrollments.feedback_summary
+  const rev2FbItems = rawFeedbacks.map((f) => ({
+    feedback_id: f.id,
+    enrollment_id: f.assignment_id,
+    participant_ref: f.pseudonym_alias,
+    release_id: f.release_id || null,
+    fix_release_id: f.fix_release_id || null,
+    severity: f.severity || null,
+    issue_status: f.issue_status || "open",
+    developer_note: f.developer_note || null,
+    provenance: f.provenance,
+    feedback_summary: String(f.content || "").trim(),
+    recorded_at: f.created_at,
+  }));
+  const seenFbKeys = new Set(rev2FbItems.map((f) => `${f.participant_ref}::${f.feedback_summary}`));
+  const rev1FbItems = rev1NonLegacy
+    .filter((h) => typeof h.feedback_summary === "string" && h.feedback_summary.trim().length > 0)
+    .map((h) => ({
+      enrollment_id: h.id,
+      participant_ref: h.participant_ref,
+      enrollment_status: h.enrollment_status,
+      provenance: h.provenance,
+      feedback_summary: h.feedback_summary.trim(),
+      recorded_at: h.recorded_at,
+    }))
+    .filter((item) => !seenFbKeys.has(`${item.participant_ref}::${item.feedback_summary}`));
+  const feedbackItems = [...rev2FbItems, ...rev1FbItems];
+
+  const requiredServiceDays = Number(winRow?.service_days || 14);
+  const fullyContinuousVerifiedCount = verifiedHumans.filter(
+    (h) => Number(h.continuous_verified_days || 0) >= requiredServiceDays
+  ).length;
+
+  let continuityStatus = "unknown";
+  if (
+    rev2Enrollments.length > 0 &&
+    fullyContinuousVerifiedCount >= targetCount &&
+    targetCount > 0 &&
+    continuityGapsCount === 0 &&
+    winRow &&
+    ["active", "ended", "completed"].includes(winRow.status)
+  ) {
+    continuityStatus = "verified_by_play_export";
+  } else if (
+    rev2Enrollments.length > 0 &&
+    (verifiedHumans.length > 0 || reportedHumans.length > 0 || (winRow && winRow.started_at !== null))
+  ) {
+    continuityStatus = "in_progress";
+  }
+
+  return {
+    mergedNonLegacy,
+    dashboardEnrollments: [...mergedNonLegacy, ...rev1Legacy].slice(0, limit),
+    verifiedHumans,
+    reportedHumans,
+    assignedHumans,
+    legacyHumansCount: rev1Legacy.length + rev2LegacyCount,
+    continuityStatus,
+    continuityGapsCount,
+    feedbackItems,
+  };
+}
+
+/**
  * E06, E07, E08, E09, E10 — Fact-driven honest evidence report replacing buildProductionAnswersStructured().
  * - Never fabricates metrics, device names, feedback stories, or approval guarantees.
  * - Excludes `legacy_unverified` records from verified aggregates while keeping them transparently readable.
@@ -1612,12 +2094,13 @@ export async function buildHonestEvidenceReport(env, campaignId) {
     return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
   }
 
-  const [entitlement, releasesRes, runsRes, jobsRes, humanRes, legacyCheckinsRes] = await Promise.all([
+  const planMeta = PLAN_CATALOG_V12[camp.plan_tier] || PLAN_CATALOG_V12.standard;
+  const [entitlement, releasesRes, runsRes, jobsRes, mergedHuman, legacyCheckinsRes] = await Promise.all([
     env.DB.prepare("SELECT * FROM campaign_entitlements WHERE campaign_id = ? LIMIT 1").bind(campaignId).first(),
     env.DB.prepare("SELECT * FROM app_releases WHERE campaign_id = ? ORDER BY created_at ASC").bind(campaignId).all(),
     env.DB.prepare("SELECT * FROM qa_runs WHERE campaign_id = ? ORDER BY started_at ASC, id ASC").bind(campaignId).all(),
     env.DB.prepare("SELECT * FROM qa_jobs WHERE campaign_id = ? ORDER BY created_at ASC").bind(campaignId).all(),
-    env.DB.prepare("SELECT * FROM human_tester_enrollments WHERE campaign_id = ? ORDER BY recorded_at ASC").bind(campaignId).all(),
+    loadMergedHumanTestingData(env, campaignId, planMeta.target_testers, 200),
     env.DB.prepare(
       `SELECT id, day_number, date_str, version_code, testers_active, avg_ram_mb, avg_jank_pct,
               crash_count, anr_count, proof_sha256, status, provenance, original_status
@@ -1633,7 +2116,6 @@ export async function buildHonestEvidenceReport(env, campaignId) {
   const releases = releasesRes.results || [];
   const allRuns = runsRes.results || [];
   const allJobs = jobsRes.results || [];
-  const allHuman = humanRes.results || [];
   const legacyCheckins = (legacyCheckinsRes.results || []).map((row) => ({
     ...row,
     provenance: row.provenance || "legacy_unverified",
@@ -1722,23 +2204,15 @@ export async function buildHonestEvidenceReport(env, campaignId) {
     };
   });
 
-  // Human tester enrollments strictly separated from automated runs (E06)
-  const nonLegacyHumans = allHuman.filter((h) => h.provenance !== "legacy_unverified");
-  const legacyHumans = allHuman.filter((h) => h.provenance === "legacy_unverified");
-  const verifiedHumans = nonLegacyHumans.filter((h) => h.enrollment_status === "opted_in_verified");
-  const reportedHumans = nonLegacyHumans.filter((h) => h.enrollment_status === "opted_in_reported");
-  const assignedHumans = nonLegacyHumans.filter((h) => h.enrollment_status === "assigned");
-
-  const feedbackItems = nonLegacyHumans
-    .filter((h) => typeof h.feedback_summary === "string" && h.feedback_summary.trim().length > 0)
-    .map((h) => ({
-      enrollment_id: h.id,
-      participant_ref: h.participant_ref,
-      enrollment_status: h.enrollment_status,
-      provenance: h.provenance,
-      feedback_summary: h.feedback_summary.trim(),
-      recorded_at: h.recorded_at,
-    }));
+  // Human tester enrollments & Rev 2 tester assignments strictly separated from automated runs (E06, R2-API-01)
+  const nonLegacyHumans = mergedHuman.mergedNonLegacy;
+  const legacyHumansCount = mergedHuman.legacyHumansCount;
+  const verifiedHumans = mergedHuman.verifiedHumans;
+  const reportedHumans = mergedHuman.reportedHumans;
+  const assignedHumans = mergedHuman.assignedHumans;
+  const feedbackItems = mergedHuman.feedbackItems;
+  const continuityStatus = mergedHuman.continuityStatus;
+  const continuityGapsCount = mergedHuman.continuityGapsCount;
 
   // Missing prerequisites checklist (E07)
   const missingPrerequisites = [];
@@ -1758,9 +2232,18 @@ export async function buildHonestEvidenceReport(env, campaignId) {
     missingPrerequisites.push("One or more Android Vitals telemetry metrics are currently 'Not measured'.");
   }
   if (verifiedHumans.length === 0) {
-    missingPrerequisites.push(
-      "No verified human closed-track tester opt-ins are recorded (automated device runs do not substitute for human Play Console closed testers)."
-    );
+    if (reportedHumans.length > 0) {
+      missingPrerequisites.push(
+        `${reportedHumans.length} human tester opt-in(s) are self-reported only; Play Console verified-source continuity proof is still pending.`
+      );
+    } else {
+      missingPrerequisites.push(
+        "No verified human closed-track tester opt-ins are recorded (automated device runs do not substitute for human Play Console closed testers)."
+      );
+    }
+  }
+  if (continuityGapsCount > 0) {
+    missingPrerequisites.push(`${continuityGapsCount} human tester opt-out/withdrawal continuity gap(s) observed.`);
   }
   if (feedbackItems.length === 0) {
     missingPrerequisites.push("No verified human tester feedback recorded yet.");
@@ -1772,8 +2255,8 @@ export async function buildHonestEvidenceReport(env, campaignId) {
   // Factual draft notes (NEVER invent devices, feedback stories, or 100% crash-free claims!)
   const q1 =
     verifiedHumans.length > 0
-      ? `Recorded human closed-testing participants: ${verifiedHumans.length} verified opt-in(s) and ${reportedHumans.length} reported opt-in(s) (continuity status: unknown unless verified via Play Console export). Separately, ${verifiedRuns.length} verified automated QA run(s) executed across ${observedDeviceIds.length} registered device(s) on ${distinctObservedDates.length} observed UTC date(s).`
-      : `No verified human closed-track tester enrollments are recorded in GOOtester for ${camp.app_package} yet (${assignedHumans.length} assigned, ${reportedHumans.length} reported). Separately, ${verifiedRuns.length} verified automated device QA run(s) have been recorded across ${observedDeviceIds.length} registered device(s). Automated runs are not human testers; developer must verify human tester recruitment and continuous opt-in directly in Google Play Console.`;
+      ? `Recorded human closed-testing participants: ${verifiedHumans.length} verified opt-in(s) and ${reportedHumans.length} reported opt-in(s) (continuity status: ${continuityStatus}, continuity gaps: ${continuityGapsCount}). Separately, ${verifiedRuns.length} verified automated QA run(s) executed across ${observedDeviceIds.length} registered device(s) on ${distinctObservedDates.length} observed UTC date(s).`
+      : `No verified-source human closed-track tester opt-ins are recorded in GOOtester for ${camp.app_package} yet (${assignedHumans.length} assigned, ${reportedHumans.length} self-reported, continuity status: ${continuityStatus}). Separately, ${verifiedRuns.length} verified automated device QA run(s) have been recorded across ${observedDeviceIds.length} registered device(s). Automated runs are not human testers; developer must verify human tester recruitment and continuous opt-in directly in Google Play Console.`;
 
   const q2 =
     feedbackItems.length > 0
@@ -1802,7 +2285,73 @@ export async function buildHonestEvidenceReport(env, campaignId) {
 
   const firstVerifiedRunAt = verifiedRuns.length > 0 ? (verifiedRuns[0].completed_at || verifiedRuns[0].started_at || null) : null;
   const lastVerifiedRunAt = verifiedRuns.length > 0 ? (verifiedRuns[verifiedRuns.length - 1].completed_at || verifiedRuns[verifiedRuns.length - 1].started_at || null) : null;
-  const legacyExcludedTotal = legacyCheckins.length + legacyRuns.length + legacyHumans.length;
+  const latestRun = verifiedRuns.length > 0 ? verifiedRuns[verifiedRuns.length - 1] : null;
+  const latestObservedRelease = latestRun
+    ? {
+        release_id: latestRun.release_id || null,
+        observed_package: latestRun.observed_package || null,
+        observed_version_code: latestRun.observed_version_code ?? null,
+        observed_version_name: latestRun.observed_version_name || null,
+      }
+    : null;
+  const qaSummary = {
+    requested_runs: allJobs.length,
+    completed_runs: verifiedRuns.length,
+    passed_runs: passedRuns.length,
+    failed_runs: failedRuns.length,
+    inconclusive_runs: inconclusiveRuns.length,
+    last_run_id: latestRun ? latestRun.id : null,
+    latest_observed_release: latestObservedRelease,
+    sample_coverage: {
+      ram_pss_mb: ramSamples.length,
+      jank_pct: jankSamples.length,
+      crash_count: crashSamples.length,
+      anr_count: anrSamples.length,
+    },
+    measurements: [
+      {
+        name: "ram_pss_mb",
+        value: avgRam,
+        unit: "MB",
+        sample_count: ramSamples.length,
+        validity: ramSamples.length > 0 ? "valid" : "unknown",
+        reason: ramSamples.length > 0 ? null : "NO_SAMPLE",
+        source: "adb_dumpsys_meminfo",
+        observed_at: lastVerifiedRunAt,
+      },
+      {
+        name: "jank_pct",
+        value: avgJank,
+        unit: "%",
+        sample_count: jankSamples.length,
+        validity: jankSamples.length > 0 ? "valid" : "unknown",
+        reason: jankSamples.length > 0 ? null : "NO_SAMPLE",
+        source: "adb_dumpsys_gfxinfo",
+        observed_at: lastVerifiedRunAt,
+      },
+      {
+        name: "crash_count",
+        value: totalCrashes,
+        unit: "count",
+        sample_count: crashSamples.length,
+        validity: crashSamples.length > 0 ? "valid" : "unknown",
+        reason: crashSamples.length > 0 ? null : "NO_SAMPLE",
+        source: "adb_logcat_crash",
+        observed_at: lastVerifiedRunAt,
+      },
+      {
+        name: "anr_count",
+        value: totalAnrs,
+        unit: "count",
+        sample_count: anrSamples.length,
+        validity: anrSamples.length > 0 ? "valid" : "unknown",
+        reason: anrSamples.length > 0 ? null : "NO_SAMPLE",
+        source: "adb_logcat_anr",
+        observed_at: lastVerifiedRunAt,
+      },
+    ],
+  };
+  const legacyExcludedTotal = legacyCheckins.length + legacyRuns.length + legacyHumansCount;
 
   return {
     ok: true,
@@ -1827,6 +2376,7 @@ export async function buildHonestEvidenceReport(env, campaignId) {
       continuity_disclaimer: "Observed automated run dates do not prove consecutive human Play Console opt-in.",
     },
     releases_tested: releasesTested,
+    qa_summary: qaSummary,
     automated_qa_summary: {
       verified_runs_total: verifiedRuns.length,
       passed_runs: passedRuns.length,
@@ -1851,8 +2401,10 @@ export async function buildHonestEvidenceReport(env, campaignId) {
     measured_metrics: measuredMetrics,
     human_testing_summary: {
       verified_human_testers: verifiedHumans.length,
+      reported_human_testers: reportedHumans.length,
       assigned_human_testers: assignedHumans.length,
-      continuity_status: "unknown",
+      continuity_status: continuityStatus,
+      continuity_gaps_count: continuityGapsCount,
       feedback_items: feedbackItems,
     },
     human_testing: {
@@ -1860,13 +2412,14 @@ export async function buildHonestEvidenceReport(env, campaignId) {
       verified_human_testers: verifiedHumans.length,
       reported_human_testers: reportedHumans.length,
       assigned_human_testers: assignedHumans.length,
-      continuity_status: "unknown",
+      continuity_status: continuityStatus,
+      continuity_gaps_count: continuityGapsCount,
       feedback_items: feedbackItems,
       feedback_note:
         feedbackItems.length > 0
           ? `${feedbackItems.length} recorded human tester feedback item(s).`
           : "No verified human tester feedback recorded yet",
-      legacy_human_records_excluded: legacyHumans.length,
+      legacy_human_records_excluded: legacyHumansCount,
     },
     legacy_unverified_excluded_count: legacyExcludedTotal,
     evidence_traceability: verifiedRuns.map((r) => ({
@@ -1935,16 +2488,33 @@ export async function getDeviceInventory(env, pagination = {}) {
         capabilities = null;
       }
     }
+    const hbMs = parseUtcMs(d.last_heartbeat_at);
+    const ageSec = Number.isFinite(hbMs) ? Math.max(0, Math.floor((Date.now() - hbMs) / 1000)) : null;
+    const health =
+      d.status === "revoked"
+        ? "revoked"
+        : d.status === "maintenance"
+          ? "maintenance"
+          : ageSec === null
+            ? "never_seen"
+            : ageSec <= 180
+              ? "online"
+              : "stale_offline";
     return {
+      id: d.device_id,
       device_id: d.device_id,
       label: d.label,
       key_version: d.key_version,
       status: d.status,
+      model: d.observed_model || null,
+      os: d.observed_android_ver || null,
       observed_model: d.observed_model || null,
       observed_android_ver: d.observed_android_ver || null,
       capabilities,
       owner_approved: Number(d.owner_approved) === 1,
+      last_seen: d.last_heartbeat_at || null,
       last_heartbeat_at: d.last_heartbeat_at || null,
+      health,
       created_at: d.created_at,
     };
   });
@@ -2046,11 +2616,11 @@ export async function getDashboardDataV12(env, user, queryParams = {}) {
   // Strict tenant isolation: developer dashboard ALWAYS filters by user_id = user.id
   const [campaignsRes, countRow] = await Promise.all([
     env.DB.prepare(
-      `SELECT id, user_id, app_package, app_name, version_name, version_code, source_origin,
-              plan_tier, price_usd, payment_status, google_group, play_optin_url,
+      `SELECT id, user_id, application_id, app_package, app_name, version_name, version_code, source_origin,
+              plan_tier, plan_snapshot_id, terms_version, price_usd, payment_status, google_group, play_optin_url,
               preflight_status, preflight_http_code, preflight_checked_at, onboarding_step,
-              group_confirmed, countries_confirmed, status, target_days, buffer_days,
-              testers_assigned, provenance, original_status, created_at, updated_at
+              group_confirmed, countries_confirmed, target_countries_json, setup_state, delivery_state, revision,
+              status, target_days, buffer_days, testers_assigned, provenance, original_status, created_at, updated_at
        FROM campaigns
        WHERE user_id = ?
        ORDER BY created_at DESC, id DESC
@@ -2067,11 +2637,11 @@ export async function getDashboardDataV12(env, user, queryParams = {}) {
   let activeCampaign = campaigns[0] || null;
   if (requestedCampaignId) {
     const ownedCamp = await env.DB.prepare(
-      `SELECT id, user_id, app_package, app_name, version_name, version_code, source_origin,
-              plan_tier, price_usd, payment_status, google_group, play_optin_url,
+      `SELECT id, user_id, application_id, app_package, app_name, version_name, version_code, source_origin,
+              plan_tier, plan_snapshot_id, terms_version, price_usd, payment_status, google_group, play_optin_url,
               preflight_status, preflight_http_code, preflight_checked_at, onboarding_step,
-              group_confirmed, countries_confirmed, status, target_days, buffer_days,
-              testers_assigned, provenance, original_status, created_at, updated_at
+              group_confirmed, countries_confirmed, target_countries_json, setup_state, delivery_state, revision,
+              status, target_days, buffer_days, testers_assigned, provenance, original_status, created_at, updated_at
        FROM campaigns
        WHERE id = ? AND user_id = ?
        LIMIT 1`
@@ -2092,7 +2662,8 @@ export async function getDashboardDataV12(env, user, queryParams = {}) {
   let entitlement = null;
 
   if (activeCampaign) {
-    const [rep, relRes, jobRes, runRes, humRes, entRow] = await Promise.all([
+    const activePlan = PLAN_CATALOG_V12[activeCampaign.plan_tier] || PLAN_CATALOG_V12.standard;
+    const [rep, relRes, jobRes, runRes, mergedHum, entRow] = await Promise.all([
       buildHonestEvidenceReport(env, activeCampaign.id),
       env.DB.prepare(
         `SELECT id, campaign_id, app_package, version_name, version_code, source_origin, created_at
@@ -2119,15 +2690,10 @@ export async function getDashboardDataV12(env, user, queryParams = {}) {
       )
         .bind(activeCampaign.id, limit)
         .all(),
+      loadMergedHumanTestingData(env, activeCampaign.id, activePlan.target_testers, limit),
       env.DB.prepare(
-        `SELECT id, campaign_id, participant_ref, consent_recorded_at, enrollment_status,
-                provenance, feedback_summary, recorded_at
-         FROM human_tester_enrollments WHERE campaign_id = ? ORDER BY recorded_at DESC LIMIT ?`
-      )
-        .bind(activeCampaign.id, limit)
-        .all(),
-      env.DB.prepare(
-        `SELECT id, source_type, order_id, plan_tier, testers_target, duration_days, status, reason, created_at, updated_at
+        `SELECT id, source_type, order_id, plan_tier, plan_snapshot_id, testers_target, duration_days,
+                buffer_days, terms_version, status, reason, created_at, updated_at
          FROM campaign_entitlements WHERE campaign_id = ? LIMIT 1`
       )
         .bind(activeCampaign.id)
@@ -2137,14 +2703,16 @@ export async function getDashboardDataV12(env, user, queryParams = {}) {
     releases = relRes.results || [];
     qaJobs = jobRes.results || [];
     qaRuns = runRes.results || [];
-    humanEnrollments = humRes.results || [];
+    humanEnrollments = mergedHum.dashboardEnrollments || [];
     entitlement = entRow || null;
   }
 
   const [ordersRes, keysRes] = await Promise.all([
     env.DB.prepare(
-      `SELECT id, campaign_id, plan_tier, amount_usd, amount_cents, currency, provider, environment,
-              status, lifecycle_state, review_reason, created_at, paid_at
+      `SELECT id, campaign_id, plan_tier, plan_snapshot_id, terms_version,
+              target_testers_snapshot, service_days_snapshot, buffer_days_snapshot,
+              amount_usd, amount_cents, currency, provider, environment,
+              status, lifecycle_state, fulfillment_state, checkout_url, review_reason, created_at, paid_at
        FROM payment_orders
        WHERE user_id = ?
        ORDER BY created_at DESC
@@ -2346,7 +2914,217 @@ export async function getCiStatusV12(env, apiKeyCtx, queryParams = {}) {
       status: camp.status,
       onboarding_step: camp.onboarding_step,
     },
+    qa_summary: report.ok ? report.qa_summary : null,
     honest_report: report.ok ? report : null,
+  };
+}
+
+/**
+ * QA-09 — Tenant-isolated customer artifact & evidence lookup (denies cross-tenant artifact reads).
+ */
+export async function getEvidenceArtifactForUser(env, user, artifactId) {
+  if (!user || !user.id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
+  }
+  if (Number(user.email_verified) !== 1) {
+    return { ok: false, status: 403, code: "EMAIL_VERIFICATION_REQUIRED", error: "Email verification required." };
+  }
+  const cleanId = typeof artifactId === "string" ? artifactId.trim() : "";
+  if (!cleanId) {
+    return { ok: false, status: 400, code: "ARTIFACT_ID_REQUIRED", error: "artifact_id is required." };
+  }
+  const row = await env.DB.prepare(
+    `SELECT a.id, a.run_id, a.kind, a.storage_ref, a.sha256, a.byte_size, a.redacted, a.created_at,
+            r.campaign_id, r.release_id, r.outcome, r.evidence_status, r.rejection_reason,
+            r.started_at, r.completed_at, c.user_id AS owner_id
+     FROM qa_artifacts a
+     JOIN qa_runs r ON r.id = a.run_id
+     JOIN campaigns c ON c.id = r.campaign_id
+     WHERE a.id = ?
+     LIMIT 1`
+  )
+    .bind(cleanId)
+    .first();
+
+  if (!row || row.owner_id !== user.id) {
+    return { ok: false, status: 404, code: "ARTIFACT_NOT_FOUND", error: "Artifact not found for this account." };
+  }
+  return {
+    ok: true,
+    status: 200,
+    evidence: {
+      id: row.id,
+      subject_kind: "qa_run",
+      subject_id: row.run_id,
+      campaign_id: row.campaign_id,
+      release_id: row.release_id || null,
+      source_type: `automated_device_qa:${row.kind}`,
+      observed_at: row.completed_at || row.started_at || row.created_at,
+      received_at: row.created_at,
+      verification_state: row.evidence_status || "not_measured",
+      validation_reason: row.rejection_reason || null,
+      artifact: {
+        id: row.id,
+        kind: row.kind,
+        storage_ref: row.storage_ref,
+        sha256: row.sha256,
+        byte_size: row.byte_size,
+        redacted: Number(row.redacted) === 1,
+      },
+      supersession: null,
+    },
+  };
+}
+
+/**
+ * Operator evidence listing & non-destructive review (INV-08: never overwrites or deletes original run outcome).
+ */
+export async function listEvidenceForAdmin(env, queryParams = {}) {
+  const { limit, offset } = parsePaginationParams(queryParams);
+  const campaignId = typeof queryParams.campaign_id === "string" ? queryParams.campaign_id.trim() : "";
+  const sql = campaignId
+    ? `SELECT r.id AS run_id, r.campaign_id, r.release_id, r.device_id, r.outcome, r.evidence_status,
+              r.rejection_reason, r.manifest_sha256, r.started_at, r.completed_at,
+              a.id AS artifact_id, a.kind AS artifact_kind, a.storage_ref, a.sha256 AS artifact_sha256,
+              a.byte_size, a.redacted, a.created_at AS artifact_created_at
+       FROM qa_runs r
+       LEFT JOIN qa_artifacts a ON a.run_id = r.id
+       WHERE r.campaign_id = ?
+       ORDER BY r.started_at DESC, r.id DESC
+       LIMIT ? OFFSET ?`
+    : `SELECT r.id AS run_id, r.campaign_id, r.release_id, r.device_id, r.outcome, r.evidence_status,
+              r.rejection_reason, r.manifest_sha256, r.started_at, r.completed_at,
+              a.id AS artifact_id, a.kind AS artifact_kind, a.storage_ref, a.sha256 AS artifact_sha256,
+              a.byte_size, a.redacted, a.created_at AS artifact_created_at
+       FROM qa_runs r
+       LEFT JOIN qa_artifacts a ON a.run_id = r.id
+       ORDER BY r.started_at DESC, r.id DESC
+       LIMIT ? OFFSET ?`;
+
+  const res = campaignId
+    ? await env.DB.prepare(sql).bind(campaignId, limit, offset).all()
+    : await env.DB.prepare(sql).bind(limit, offset).all();
+
+  const items = (res.results || []).map((row) => ({
+    id: row.artifact_id || row.run_id,
+    subject_kind: row.artifact_id ? "qa_artifact" : "qa_run",
+    subject_id: row.run_id,
+    campaign_id: row.campaign_id,
+    release_id: row.release_id || null,
+    source_type: row.artifact_kind ? `automated_device_qa:${row.artifact_kind}` : "automated_device_qa",
+    observed_at: row.completed_at || row.started_at || row.artifact_created_at || null,
+    received_at: row.artifact_created_at || row.completed_at || row.started_at || null,
+    verification_state: row.evidence_status || "not_measured",
+    validation_reason: row.rejection_reason || null,
+    outcome: row.outcome || "unknown",
+    artifact_refs: row.artifact_id
+      ? [
+          {
+            id: row.artifact_id,
+            kind: row.artifact_kind,
+            storage_ref: row.storage_ref,
+            sha256: row.artifact_sha256,
+            byte_size: row.byte_size,
+            redacted: Number(row.redacted) === 1,
+          },
+        ]
+      : [],
+    supersession: null,
+  }));
+
+  return {
+    ok: true,
+    status: 200,
+    evidence: items,
+    pagination: {
+      limit,
+      offset,
+      next_cursor: items.length === limit ? String(offset + items.length) : null,
+    },
+  };
+}
+
+export async function reviewEvidenceRecord(env, adminUser, input = {}, ctx = {}) {
+  if (!adminUser || adminUser.role !== "admin") {
+    return { ok: false, status: 403, code: "FORBIDDEN", error: "Admin privileges required." };
+  }
+  if (input.outcome !== undefined || input.evidence_status !== undefined) {
+    return {
+      ok: false,
+      status: 403,
+      code: "EVIDENCE_IMMUTABLE",
+      error: "Original QA run outcome and evidence_status cannot be overwritten; submit an append-only review decision instead.",
+    };
+  }
+  const runId = typeof input.run_id === "string" ? input.run_id.trim() : "";
+  const decision = typeof input.decision === "string" ? input.decision.trim().toLowerCase() : "";
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  const allowedDecisions = new Set(["reviewed_valid", "flagged_invalid", "needs_more_info"]);
+
+  if (!runId) {
+    return { ok: false, status: 400, code: "RUN_ID_REQUIRED", error: "run_id is required." };
+  }
+  if (!allowedDecisions.has(decision)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_REVIEW_DECISION",
+      error: "decision must be one of: reviewed_valid, flagged_invalid, needs_more_info.",
+    };
+  }
+  if (reason.length < 5 || reason.length > 500) {
+    return { ok: false, status: 422, code: "REVIEW_REASON_REQUIRED", error: "Audit reason (5-500 chars) is required." };
+  }
+
+  const run = await env.DB.prepare("SELECT id, campaign_id, outcome, evidence_status FROM qa_runs WHERE id = ? LIMIT 1")
+    .bind(runId)
+    .first();
+  if (!run) {
+    return { ok: false, status: 404, code: "EVIDENCE_NOT_FOUND", error: "QA run evidence record not found." };
+  }
+
+  // INV-08: Append-only audit review — NEVER overwrite or delete the original run outcome or promote legacy rows!
+  if (run.evidence_status === "legacy_unverified" && decision === "reviewed_valid") {
+    return {
+      ok: false,
+      status: 409,
+      code: "LEGACY_PROMOTION_FORBIDDEN",
+      error: "Legacy unverified evidence cannot be promoted to verified via review without independent artifact proof.",
+    };
+  }
+
+  const reviewedAt = nowIso();
+  const reviewId = randomId("evr_", 10);
+  await writeAuditSafe(env, {
+    userId: adminUser.id,
+    actorType: "admin",
+    eventType: "evidence.reviewed",
+    targetId: run.id,
+    ipAddress: ctx.clientIp,
+    requestId: ctx.requestId,
+    outcome: "success",
+    metadata: {
+      review_id: reviewId,
+      campaign_id: run.campaign_id,
+      decision,
+      reason,
+      original_outcome: run.outcome,
+      original_evidence_status: run.evidence_status,
+      reviewed_at: reviewedAt,
+    },
+  });
+
+  return {
+    ok: true,
+    status: 201,
+    review_id: reviewId,
+    run_id: run.id,
+    campaign_id: run.campaign_id,
+    decision,
+    reason,
+    original_outcome_preserved: run.outcome,
+    original_evidence_status_preserved: run.evidence_status,
+    reviewed_at: reviewedAt,
   };
 }
 
