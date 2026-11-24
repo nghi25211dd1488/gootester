@@ -1070,6 +1070,8 @@ def run_v12c_daemon_cycle(
     allow_anon = bool(job.get("allow_anonymous_smoke", False))
 
     checkpoint_halted_status: list[int] = []
+    now_sec_fn = clock_sec_fn or (lambda: int(time.time()))
+    last_renew_sec = [int(now_sec_fn())]
 
     def _send_remote_checkpoint(ckpt_payload: dict[str, Any]) -> bool:
         outgoing_ckpt = dict(ckpt_payload)
@@ -1088,6 +1090,34 @@ def run_v12c_daemon_cycle(
         if not res["ok"]:
             if res["status_code"] in (401, 403, 409, 426):
                 checkpoint_halted_status.append(int(res["status_code"]))
+                return False
+            return True
+
+        # Keep long multi-identity leases alive well before the 180s lease TTL expires.
+        cur_sec = int(now_sec_fn())
+        if cur_sec - last_renew_sec[0] >= 60:
+            keepalive_res = signed_worker_v2_call_with_retry(
+                config,
+                "POST",
+                "/api/worker/v2/renew",
+                {
+                    "job_id": job_id,
+                    "attempt_no": attempt_no,
+                    "lease_token": lease_token,
+                    "fencing_token": fencing_token,
+                    "status": "running",
+                    "extend_sec": 180,
+                },
+                max_retries=max_retries,
+                http_fn=http_fn,
+                sleep_fn=sleep_fn,
+                clock_sec_fn=clock_sec_fn,
+                nonce_fn=nonce_fn,
+            )
+            if keepalive_res["ok"]:
+                last_renew_sec[0] = cur_sec
+            elif keepalive_res["status_code"] in (401, 403, 409, 426):
+                checkpoint_halted_status.append(int(keepalive_res["status_code"]))
                 return False
         return True
 

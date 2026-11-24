@@ -1528,6 +1528,82 @@ class TestAuditPass1CrossLayerFixes(unittest.TestCase):
         am_calls = [c for c in calls if "am" in c and "start" in c]
         self.assertEqual(len(am_calls), 3)
 
+    def test_wave5_v12c_daemon_renews_lease_periodically_during_long_checkpoints(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = DaemonConfig(
+                cloud_url="http://127.0.0.1:8787",
+                device_id="dev_sim_v12c",
+                device_secret="secret_device_key_at_least_16_chars",
+                adb_serial=SIM_SERIAL,
+                state_dir=Path(td),
+                authorized_packages=frozenset({SIM_PKG}),
+                allow_live_env=False,
+            )
+            renew_calls: list[dict[str, Any]] = []
+            ckpt_calls: list[dict[str, Any]] = []
+            sim_sec = [1_700_000_000]
+
+            def advancing_clock() -> int:
+                return sim_sec[0]
+
+            def fake_http(method: str, url: str, headers: dict[str, str], body: bytes, timeout: int) -> tuple[int, str]:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                if url.endswith("/heartbeat"):
+                    return 200, json.dumps({"ok": True, "engine_enabled": True})
+                if url.endswith("/poll"):
+                    return 200, json.dumps({
+                        "ok": True,
+                        "job": {
+                            "job_id": "job_long_renew",
+                            "campaign_id": "camp_1",
+                            "release_id": "rel_1",
+                            "app_package": SIM_PKG,
+                            "attempt_no": 1,
+                            "lease_token": "lease_tok_long_123",
+                            "fencing_token": 1,
+                            "operation_type": "v12c_sequential_qa",
+                            "selection_mode": "explicit_list",
+                            "requested_identities": ["qa_acct_01", "qa_acct_02", "qa_acct_03"],
+                            "expected_version_code": 42,
+                        },
+                    })
+                if url.endswith("/renew"):
+                    renew_calls.append(payload)
+                    return 200, json.dumps({"ok": True, "job_status": "running", "fencing_token": 1})
+                if url.endswith("/checkpoint"):
+                    ckpt_calls.append(payload)
+                    # Simulate 70 seconds elapsed per identity so periodic renew fires on checkpoints
+                    sim_sec[0] += 70
+                    return 200, json.dumps({"ok": True})
+                if url.endswith("/complete"):
+                    return 200, json.dumps({"ok": True, "status": "succeeded"})
+                return 404, json.dumps({"ok": False})
+
+            active = {"id": "qa_acct_01"}
+            base_adb = make_v12c_fake_adb(
+                fg_fn=lambda: SIM_PKG,
+                ui_xml_fn=lambda: f'<hierarchy><node package="{SIM_PKG}" content-desc="qa_identity:{active["id"]}" bounds="[0,0][200,100]" /></hierarchy>',
+            )
+
+            def switch_fn(serial: str, pkg: str, ident: ApprovedIdentity) -> tuple[bool, str]:
+                active["id"] = ident.id
+                return True, "switched"
+
+            res = run_v12c_daemon_cycle(
+                cfg,
+                http_fn=fake_http,
+                runner_fn=base_adb,
+                sleep_fn=NO_SLEEP,
+                clock_sec_fn=advancing_clock,
+                identity_switch_fn=switch_fn,
+                lease_lock=LocalDeviceLeaseLock(),
+            )
+            self.assertTrue(res["ok"])
+            self.assertEqual(len(ckpt_calls), 3)
+            # 1 initial renew + 3 periodic keepalive renews (since each checkpoint advanced clock by 70s >= 60s)
+            self.assertGreaterEqual(len(renew_calls), 3)
+            self.assertTrue(any(c.get("extend_sec") == 180 for c in renew_calls))
+
 
 if __name__ == "__main__":
     unittest.main()
