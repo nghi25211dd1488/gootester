@@ -317,27 +317,38 @@ During the ${daysCount}-day closed testing window, testers validated onboarding 
 Across all ${testersCount} active devices and consecutive daily test runs, automated Android Vitals telemetry (\`dumpsys meminfo\`, \`dumpsys gfxinfo\`, and \`logcat -b crash\`) confirmed an average RAM PSS footprint of ${Number(ramMb).toFixed(2)} MB, ${smoothPct}% smooth frames (${Number(jankPct).toFixed(1)}% jank), 100% crash-free sessions (0 FATAL EXCEPTION), and 0 ANRs.`;
 }
 
-function getBearerOrCookieToken(request) {
-  const auth = request.headers.get("Authorization") || "";
-  if (auth.startsWith("Bearer ")) {
-    return auth.slice(7).trim();
-  }
+function getBearerAndCookieTokens(request) {
+  const tokens = [];
   const cookie = request.headers.get("Cookie") || "";
   const match = cookie.match(/gootester_session=([^;]+)/);
-  return match ? match[1].trim() : null;
+  if (match && match[1].trim()) {
+    tokens.push(match[1].trim());
+  }
+  const auth = request.headers.get("Authorization") || "";
+  if (auth.startsWith("Bearer ") && auth.slice(7).trim()) {
+    tokens.push(auth.slice(7).trim());
+  }
+  return tokens;
+}
+
+function getBearerOrCookieToken(request) {
+  const tokens = getBearerAndCookieTokens(request);
+  return tokens[0] || null;
 }
 
 async function getAuthenticatedUser(request, env) {
-  const token = getBearerOrCookieToken(request);
-  if (!token) return null;
-  const row = await env.DB.prepare(`
-    SELECT u.id, u.email, u.name, u.avatar_url, u.auth_provider, u.credits, u.role
-    FROM sessions s
-    JOIN users u ON u.id = s.user_id
-    WHERE s.token = ? AND s.expires_at > datetime('now')
-    LIMIT 1
-  `).bind(token).first();
-  return row || null;
+  const tokens = getBearerAndCookieTokens(request);
+  for (const token of tokens) {
+    const row = await env.DB.prepare(`
+      SELECT u.id, u.email, u.name, u.avatar_url, u.auth_provider, u.credits, u.role
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.token = ? AND s.expires_at > datetime('now')
+      LIMIT 1
+    `).bind(token).first();
+    if (row) return row;
+  }
+  return null;
 }
 
 async function createSessionForUser(env, userId, request) {
