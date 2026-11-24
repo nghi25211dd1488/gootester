@@ -153,7 +153,7 @@ export const CustomerSetupPage: React.FC = () => {
   return (
     <CustomerShell
       title="Play Console closed testing setup"
-      subtitle="Step 4 of 4 — Connect your Google Play Closed testing track without sharing your Play Console password."
+      subtitle="Step 3 of 4 — Connect your Google Play Closed testing track without sharing your Play Console password."
       breadcrumbs={[
         { label: "My Apps", href: "/app" },
         { label: campaign?.app_name || "Campaign", href: campaignId ? `/app/campaigns/${encodeURIComponent(campaignId)}` : "/app" },

@@ -138,6 +138,17 @@ describe("StatusChip, Badge & ProvenanceBadge (non-color-only)", () => {
     expect(unknownEl).toHaveClass("gt-chip--neutral");
     expect(screen.getAllByText(/Legacy · Unverified/i).length).toBeGreaterThanOrEqual(2);
   });
+
+  it("formats v12_verified provenance cleanly as V12 verified in both StatusChip and ProvenanceBadge", () => {
+    render(
+      <div>
+        <StatusChip status="verified" provenance="v12_verified" />
+        <ProvenanceBadge provenance="v12_verified" />
+      </div>
+    );
+    expect(screen.getAllByText("V12 verified")).toHaveLength(2);
+    expect(screen.queryByText("v12_verified")).not.toBeInTheDocument();
+  });
 });
 
 describe("StatCard / TruthfulMetric (null vs 0 strict invariant)", () => {

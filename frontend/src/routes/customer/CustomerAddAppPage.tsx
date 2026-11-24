@@ -200,7 +200,7 @@ export const CustomerAddAppPage: React.FC = () => {
         idempotencyKeyRef.current
       );
       const createdId =
-        res.id || (typeof res.campaign?.id === "string" ? res.campaign.id : "");
+        res.campaign_id || res.id || (typeof res.campaign?.id === "string" ? res.campaign.id : "");
       await queryClient.invalidateQueries({ queryKey: ["customer"] });
       if (createdId) {
         navigate(`/app/campaigns/${encodeURIComponent(createdId)}/plan`, { replace: true });
