@@ -28,6 +28,11 @@ export const MIGRATION_FILES = [
     filename: '0002_v12_security_evidence_expand.sql',
     filePath: path.join(MIGRATIONS_DIR, '0002_v12_security_evidence_expand.sql'),
   },
+  {
+    version: '0003_v12a_rev2_domain_contracts',
+    filename: '0003_v12a_rev2_domain_contracts.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0003_v12a_rev2_domain_contracts.sql'),
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -62,7 +67,30 @@ export const V12_TABLES = [
   'qa_artifacts',
   'human_tester_enrollments',
   'legacy_quarantine',
+  'applications',
+  'plan_snapshots',
+  'testers',
+  'capacity_reservations',
+  'service_windows',
+  'tester_assignments',
+  'tester_optin_events',
+  'tester_feedback',
+  'google_outcomes',
+  'support_cases',
+  'support_messages',
+  'refund_retest_cases',
+  'campaign_events',
+  'setup_observations',
+  'report_versions',
+  'legacy_reconciliation',
+  'idempotency_receipts',
 ];
+
+const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({
+  basic: Object.freeze({ target_testers: 12, service_days: 14, buffer_days: 0 }),
+  standard: Object.freeze({ target_testers: 15, service_days: 14, buffer_days: 2 }),
+  premium: Object.freeze({ target_testers: 25, service_days: 21, buffer_days: 3 }),
+});
 
 function readWranglerProductionDbIds() {
   const ids = new Set();
@@ -696,22 +724,174 @@ export function applyMigrationFile(db, version, sqlText, options = {}) {
 }
 
 /**
- * Main idempotent V11 -> V12 migration, backfill, anomaly quarantine, and reconciliation engine.
+ * Strictly READ-ONLY legacy diagnostic check matching `contracts/preflight_legacy.sql`.
+ * Exports aggregate counts and anomaly buckets ONLY — ZERO personal emails, tokens, or row dumps.
+ */
+export function runPreflightLegacyChecks(db) {
+  const rawDb = unwrapDb(db);
+  const tables = getExistingTables(rawDb);
+  const hasAllLegacyTables = LEGACY_TABLES.every((t) => tables.has(t));
+
+  const tableCounts = {};
+  for (const tbl of LEGACY_TABLES) {
+    if (tables.has(tbl)) {
+      tableCounts[tbl] = Number(rawDb.prepare(`SELECT COUNT(*) AS cnt FROM ${quoteIdent(tbl)}`).get().cnt);
+    } else {
+      tableCounts[tbl] = 0;
+    }
+  }
+
+  const safeAll = (sql, reqTables = []) => {
+    if (!reqTables.every((t) => tables.has(t))) return [];
+    return rawDb.prepare(sql).all().map((r) => ({ ...r }));
+  };
+  const safeCount = (sql, reqTables = []) => {
+    if (!reqTables.every((t) => tables.has(t))) return 0;
+    const row = rawDb.prepare(sql).get();
+    if (!row) return 0;
+    const firstKey = Object.keys(row)[0];
+    return Number(row[firstKey] ?? 0);
+  };
+
+  const paymentOrdersByStatus = safeAll(
+    'SELECT status, COUNT(*) AS n, COALESCE(SUM(amount_usd), 0) AS legacy_amount_usd FROM payment_orders GROUP BY status ORDER BY status ASC',
+    ['payment_orders']
+  ).map((r) => ({
+    status: String(r.status ?? 'null'),
+    n: Number(r.n),
+    legacy_amount_usd: Number(r.legacy_amount_usd ?? 0),
+  }));
+
+  const campaignsByPaymentAndStatus = safeAll(
+    'SELECT payment_status, status, COUNT(*) AS n FROM campaigns GROUP BY payment_status, status ORDER BY payment_status ASC, status ASC',
+    ['campaigns']
+  ).map((r) => ({
+    payment_status: String(r.payment_status ?? 'null'),
+    status: String(r.status ?? 'null'),
+    n: Number(r.n),
+  }));
+
+  const usersByRoleAndVerified = safeAll(
+    'SELECT role, email_verified, COUNT(*) AS n FROM users GROUP BY role, email_verified ORDER BY role ASC, email_verified ASC',
+    ['users']
+  ).map((r) => ({
+    role: String(r.role ?? 'null'),
+    email_verified: Number(r.email_verified ?? 0),
+    n: Number(r.n),
+  }));
+
+  const dailyCheckinsByStatus = safeAll(
+    'SELECT status, COUNT(*) AS n FROM daily_checkins GROUP BY status ORDER BY status ASC',
+    ['daily_checkins']
+  ).map((r) => ({ status: String(r.status ?? 'null'), n: Number(r.n) }));
+
+  const jobQueueByStatus = safeAll(
+    'SELECT status, COUNT(*) AS n FROM job_queue GROUP BY status ORDER BY status ASC',
+    ['job_queue']
+  ).map((r) => ({ status: String(r.status ?? 'null'), n: Number(r.n) }));
+
+  const anomalies = {
+    duplicate_payment_groups: safeCount(
+      `SELECT COUNT(*) AS cnt FROM (
+         SELECT dodo_payment_id FROM payment_orders
+         WHERE dodo_payment_id IS NOT NULL AND trim(dodo_payment_id) <> ''
+         GROUP BY dodo_payment_id HAVING COUNT(*) > 1
+       )`,
+      ['payment_orders']
+    ),
+    missing_paid_payment_id: safeCount(
+      `SELECT COUNT(*) AS cnt FROM payment_orders
+       WHERE status = 'paid' AND (dodo_payment_id IS NULL OR trim(dodo_payment_id) = '')`,
+      ['payment_orders']
+    ),
+    orphan_order_user: safeCount(
+      'SELECT COUNT(*) AS cnt FROM payment_orders o LEFT JOIN users u ON u.id = o.user_id WHERE u.id IS NULL',
+      ['payment_orders', 'users']
+    ),
+    orphan_order_campaign: safeCount(
+      'SELECT COUNT(*) AS cnt FROM payment_orders o LEFT JOIN campaigns c ON c.id = o.campaign_id WHERE o.campaign_id IS NOT NULL AND c.id IS NULL',
+      ['payment_orders', 'campaigns']
+    ),
+    mismatched_order_owner: safeCount(
+      'SELECT COUNT(*) AS cnt FROM payment_orders o JOIN campaigns c ON c.id = o.campaign_id WHERE c.user_id <> o.user_id',
+      ['payment_orders', 'campaigns']
+    ),
+    orphan_campaign_user: safeCount(
+      'SELECT COUNT(*) AS cnt FROM campaigns c LEFT JOIN users u ON u.id = c.user_id WHERE u.id IS NULL',
+      ['campaigns', 'users']
+    ),
+    orphan_checkin: safeCount(
+      'SELECT COUNT(*) AS cnt FROM daily_checkins d LEFT JOIN campaigns c ON c.id = d.campaign_id WHERE c.id IS NULL',
+      ['daily_checkins', 'campaigns']
+    ),
+    orphan_tester: safeCount(
+      'SELECT COUNT(*) AS cnt FROM tester_nodes t LEFT JOIN campaigns c ON c.id = t.campaign_id WHERE c.id IS NULL',
+      ['tester_nodes', 'campaigns']
+    ),
+    orphan_job: safeCount(
+      'SELECT COUNT(*) AS cnt FROM job_queue j LEFT JOIN campaigns c ON c.id = j.campaign_id WHERE c.id IS NULL',
+      ['job_queue', 'campaigns']
+    ),
+    orphan_session: safeCount(
+      'SELECT COUNT(*) AS cnt FROM sessions s LEFT JOIN users u ON u.id = s.user_id WHERE u.id IS NULL',
+      ['sessions', 'users']
+    ),
+    orphan_key: safeCount(
+      'SELECT COUNT(*) AS cnt FROM api_keys k LEFT JOIN users u ON u.id = k.user_id WHERE u.id IS NULL',
+      ['api_keys', 'users']
+    ),
+    orphan_ledger_order: safeCount(
+      'SELECT COUNT(*) AS cnt FROM credit_ledger l LEFT JOIN payment_orders o ON o.id = l.order_id WHERE l.order_id IS NOT NULL AND o.id IS NULL',
+      ['credit_ledger', 'payment_orders']
+    ),
+    duplicate_campaign_slot_groups: safeCount(
+      'SELECT COUNT(*) AS cnt FROM (SELECT campaign_id, slot_index FROM tester_nodes GROUP BY campaign_id, slot_index HAVING COUNT(*) > 1)',
+      ['tester_nodes']
+    ),
+    expired_running_jobs: safeCount(
+      "SELECT COUNT(*) AS cnt FROM job_queue WHERE status = 'running' AND leased_until IS NOT NULL AND leased_until < datetime('now')",
+      ['job_queue']
+    ),
+  };
+
+  const totalAnomalies = Object.values(anomalies).reduce((acc, v) => acc + v, 0);
+
+  return {
+    read_only: true,
+    checked_at: new Date().toISOString(),
+    has_all_legacy_tables: hasAllLegacyTables,
+    table_counts: tableCounts,
+    payment_orders_by_status: paymentOrdersByStatus,
+    campaigns_by_payment_and_status: campaignsByPaymentAndStatus,
+    users_by_role_and_verified: usersByRoleAndVerified,
+    daily_checkins_by_status: dailyCheckinsByStatus,
+    job_queue_by_status: jobQueueByStatus,
+    anomalies,
+    total_anomaly_signals: totalAnomalies,
+  };
+}
+
+/**
+ * Main idempotent V11 -> V12-A Rev 2 migration, backfill, anomaly quarantine, and reconciliation engine.
  */
 export function applyMigrationsAndBackfill(db, options = {}) {
   const rawDb = unwrapDb(db);
   const startedAt = new Date().toISOString();
 
-  // Capture pre-migration canonical snapshot (works for both empty and V11 baseline DBs)
+  // Capture read-only preflight legacy diagnostics & canonical pre-migration snapshot
+  const preflightLegacy = runPreflightLegacyChecks(rawDb);
   const before = computeCanonicalSnapshot(rawDb);
 
-  // Load and validate both migration scripts before mutating anything
+  // Load and validate all migration scripts before mutating anything
   const m1Meta = MIGRATION_FILES[0];
   const m2Meta = MIGRATION_FILES[1];
+  const m3Meta = MIGRATION_FILES[2];
   const m1Sql = fs.readFileSync(m1Meta.filePath, 'utf8');
   const m2Sql = fs.readFileSync(m2Meta.filePath, 'utf8');
+  const m3Sql = fs.readFileSync(m3Meta.filePath, 'utf8');
   scanSqlForDestructiveDdl(m1Sql, m1Meta.filename);
   scanSqlForDestructiveDdl(m2Sql, m2Meta.filename);
+  scanSqlForDestructiveDdl(m3Sql, m3Meta.filename);
 
   const migrationResults = [];
 
@@ -731,7 +911,18 @@ export function applyMigrationsAndBackfill(db, options = {}) {
     .prepare('INSERT OR IGNORE INTO schema_migrations (version, checksum_sha256) VALUES (?, ?)')
     .run(m1Meta.version, r1.checksum_sha256);
 
-  // 3. Deterministic, idempotent backfill & anomaly quarantine inside atomic transaction
+  // 3. Apply 0003 additive V12-A Rev 2 domain contracts migration (supports simulated interruption)
+  const r3 = applyMigrationFile(rawDb, m3Meta.version, m3Sql, {
+    recordInLedger: true,
+    stopAfterStatement: options.stopAfterMigration3Statement ?? null,
+  });
+  migrationResults.push(r3);
+
+  const testersCountBeforeBackfill = Number(
+    rawDb.prepare('SELECT COUNT(*) AS cnt FROM testers').get().cnt
+  );
+
+  // 4. Deterministic, idempotent backfill & anomaly quarantine inside atomic transaction
   const backfillStats = {
     campaigns_tagged_legacy: 0,
     daily_checkins_tagged_legacy: 0,
@@ -744,6 +935,11 @@ export function applyMigrationsAndBackfill(db, options = {}) {
     legacy_api_keys_backfilled: 0,
     email_identities_backfilled: 0,
     legacy_oauth_users_flagged: 0,
+    applications_backfilled: 0,
+    campaigns_linked_to_applications: 0,
+    plan_snapshots_backfilled: 0,
+    mismatched_order_owners_quarantined: 0,
+    legacy_reconciliation_rows_added: 0,
   };
 
   const failAt = options.failBackfillAt ?? null;
@@ -1098,6 +1294,226 @@ export function applyMigrationsAndBackfill(db, options = {}) {
        WHERE dodo_payment_id IS NOT NULL AND lifecycle_state NOT IN ('review_required');`
     );
 
+    // 3i. V12-A Rev 2 Backfill: owner-scoped applications (UNIQUE user_id + package_id; never global package ownership)
+    const insertReconciliation = rawDb.prepare(
+      `INSERT OR IGNORE INTO legacy_reconciliation (source_table, source_id, classification, target_id, reason)
+       VALUES (?, ?, ?, ?, ?)`
+    );
+
+    const mismatchedOrderRows = rawDb
+      .prepare(
+        `SELECT o.id AS order_id, o.user_id AS order_user_id, o.campaign_id, c.user_id AS campaign_user_id, o.status, o.amount_cents
+         FROM payment_orders o
+         JOIN campaigns c ON c.id = o.campaign_id
+         WHERE c.user_id <> o.user_id`
+      )
+      .all();
+    for (const row of mismatchedOrderRows) {
+      const qInfo = insertQuarantine.run(
+        'payment_orders',
+        String(row.order_id),
+        'MISMATCHED_ORDER_OWNER',
+        JSON.stringify({
+          order_id: row.order_id,
+          order_user_id: row.order_user_id,
+          campaign_id: row.campaign_id,
+          campaign_user_id: row.campaign_user_id,
+          status: row.status,
+          amount_cents: row.amount_cents,
+        })
+      );
+      backfillStats.mismatched_order_owners_quarantined += Number(qInfo.changes);
+      markOrderReview.run('MISMATCHED_ORDER_OWNER', row.order_id);
+      const rInfo = insertReconciliation.run(
+        'payment_orders',
+        String(row.order_id),
+        'quarantined_mismatched_owner',
+        null,
+        'Order user_id does not match linked campaign user_id; routed to review_required without deletion'
+      );
+      backfillStats.legacy_reconciliation_rows_added += Number(rInfo.changes);
+    }
+
+    const insertAppStmt = rawDb.prepare(
+      `INSERT OR IGNORE INTO applications (
+         id, user_id, package_id, display_name, allowed_countries_json, all_countries_required, state, created_at
+       ) VALUES (?, ?, ?, ?, '[]', 0, 'active', ?)`
+    );
+    const linkCampAppStmt = rawDb.prepare(
+      'UPDATE campaigns SET application_id = ? WHERE id = ? AND application_id IS NULL'
+    );
+
+    const legacyCampaigns = rawDb
+      .prepare(
+        `SELECT c.id, c.user_id, c.app_package, c.app_name, c.application_id, c.provenance, c.created_at,
+                CASE WHEN u.id IS NOT NULL THEN 1 ELSE 0 END AS has_user
+         FROM campaigns c
+         LEFT JOIN users u ON u.id = c.user_id
+         ORDER BY c.created_at ASC, c.id ASC`
+      )
+      .all();
+    for (const c of legacyCampaigns) {
+      if (Number(c.has_user) !== 1) {
+        const rInfo = insertReconciliation.run(
+          'campaigns',
+          String(c.id),
+          'quarantined_orphan_user',
+          null,
+          'Campaign references missing user_id; preserved read-only without automatic application mapping'
+        );
+        backfillStats.legacy_reconciliation_rows_added += Number(rInfo.changes);
+        continue;
+      }
+      const appId = `app_legacy_${sha256Hex(`${c.user_id}:${c.app_package}`).slice(0, 20)}`;
+      const aInfo = insertAppStmt.run(appId, c.user_id, c.app_package, c.app_name || c.app_package, c.created_at);
+      backfillStats.applications_backfilled += Number(aInfo.changes);
+      const existingApp = rawDb
+        .prepare('SELECT id FROM applications WHERE user_id = ? AND package_id = ? LIMIT 1')
+        .get(c.user_id, c.app_package);
+      const resolvedAppId = existingApp ? existingApp.id : appId;
+      const lInfo = linkCampAppStmt.run(resolvedAppId, c.id);
+      backfillStats.campaigns_linked_to_applications += Number(lInfo.changes);
+      const rInfo = insertReconciliation.run(
+        'campaigns',
+        String(c.id),
+        c.provenance === 'legacy_unverified' ? 'mapped_legacy_unverified' : 'mapped_v12',
+        resolvedAppId,
+        'Mapped to owner-scoped application without asserting global package ownership or verified progress'
+      );
+      backfillStats.legacy_reconciliation_rows_added += Number(rInfo.changes);
+    }
+
+    // Link existing app_releases to parent campaign application_id when missing
+    rawDb
+      .prepare(
+        `UPDATE app_releases
+         SET application_id = (SELECT c.application_id FROM campaigns c WHERE c.id = app_releases.campaign_id)
+         WHERE application_id IS NULL
+           AND EXISTS (SELECT 1 FROM campaigns c WHERE c.id = app_releases.campaign_id AND c.application_id IS NOT NULL)`
+      )
+      .run();
+
+    // 3j. Backfill immutable plan_snapshots for existing payment_orders & record reconciliation status
+    const insertSnapshotStmt = rawDb.prepare(
+      `INSERT OR IGNORE INTO plan_snapshots (
+         id, tier, amount_minor, currency, target_testers, service_days, buffer_days, terms_version, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const linkOrderSnapStmt = rawDb.prepare(
+      `UPDATE payment_orders
+       SET plan_snapshot_id = ?,
+           terms_version = COALESCE(terms_version, ?),
+           target_testers_snapshot = COALESCE(target_testers_snapshot, ?),
+           service_days_snapshot = COALESCE(service_days_snapshot, ?),
+           buffer_days_snapshot = COALESCE(buffer_days_snapshot, ?)
+       WHERE id = ? AND plan_snapshot_id IS NULL`
+    );
+
+    const legacyOrders = rawDb
+      .prepare(
+        `SELECT id, plan_tier, amount_cents, currency, status, lifecycle_state, dodo_payment_id, plan_snapshot_id, created_at
+         FROM payment_orders
+         ORDER BY created_at ASC, id ASC`
+      )
+      .all();
+    for (const o of legacyOrders) {
+      const defaults = PLAN_TERMS_SNAPSHOT_DEFAULTS[o.plan_tier];
+      const minor = Number(o.amount_cents ?? 0);
+      const curr = String(o.currency || 'USD').trim().toUpperCase() || 'USD';
+      let snapId = o.plan_snapshot_id || null;
+
+      if (!snapId && defaults && Number.isInteger(minor) && minor > 0) {
+        snapId = `ps_legacy_${sha256Hex(`${o.id}:${o.plan_tier}:${minor}:${curr}`).slice(0, 20)}`;
+        const sInfo = insertSnapshotStmt.run(
+          snapId,
+          o.plan_tier,
+          minor,
+          curr,
+          defaults.target_testers,
+          defaults.service_days,
+          defaults.buffer_days,
+          'legacy_v11_preserved',
+          o.created_at
+        );
+        backfillStats.plan_snapshots_backfilled += Number(sInfo.changes);
+        linkOrderSnapStmt.run(
+          snapId,
+          'legacy_v11_preserved',
+          defaults.target_testers,
+          defaults.service_days,
+          defaults.buffer_days,
+          o.id
+        );
+      }
+
+      const missingPaidId =
+        o.status === 'paid' && (!o.dodo_payment_id || String(o.dodo_payment_id).trim() === '');
+      const classification =
+        o.lifecycle_state === 'review_required'
+          ? 'quarantined_review_required'
+          : missingPaidId
+          ? 'quarantined_missing_paid_payment_id'
+          : snapId
+          ? 'mapped_snapshot_preserved'
+          : 'legacy_currency_or_amount_unknown';
+      const reason = missingPaidId
+        ? 'Legacy paid order lacks provider payment_id; preserved without automatic cancellation or promotion'
+        : o.lifecycle_state === 'review_required'
+        ? 'Order flagged review_required during anomaly quarantine; original record preserved'
+        : snapId
+        ? 'Immutable plan snapshot preserved from legacy order terms'
+        : 'Legacy amount/tier could not be mapped cleanly; preserved raw row for owner review';
+      const rInfo = insertReconciliation.run('payment_orders', String(o.id), classification, snapId, reason);
+      backfillStats.legacy_reconciliation_rows_added += Number(rInfo.changes);
+    }
+
+    // 3k. Record non-migrated legacy checkins, phantom tester_nodes & expired legacy jobs (ZERO promotion into real human testers!)
+    const legacyCheckinIds = rawDb.prepare('SELECT id FROM daily_checkins ORDER BY id ASC').all();
+    for (const row of legacyCheckinIds) {
+      const rInfo = insertReconciliation.run(
+        'daily_checkins',
+        String(row.id),
+        'intentionally_nonmigrated_legacy_unverified',
+        null,
+        'Legacy daily_checkins row preserved read-only as legacy_unverified; never promoted to verified continuity'
+      );
+      backfillStats.legacy_reconciliation_rows_added += Number(rInfo.changes);
+    }
+
+    const legacyTesterNodeIds = rawDb.prepare('SELECT id FROM tester_nodes ORDER BY id ASC').all();
+    for (const row of legacyTesterNodeIds) {
+      const rInfo = insertReconciliation.run(
+        'tester_nodes',
+        String(row.id),
+        'intentionally_nonmigrated_phantom_node',
+        null,
+        'Legacy tester_nodes profile excluded from real human testers roster (INV-05)'
+      );
+      backfillStats.legacy_reconciliation_rows_added += Number(rInfo.changes);
+    }
+
+    const legacyJobs = rawDb
+      .prepare(
+        `SELECT id, status, leased_until,
+                CASE WHEN status = 'running' AND leased_until IS NOT NULL AND leased_until < datetime('now') THEN 1 ELSE 0 END AS is_expired_running
+         FROM job_queue ORDER BY id ASC`
+      )
+      .all();
+    for (const row of legacyJobs) {
+      const rInfo = insertReconciliation.run(
+        'job_queue',
+        String(row.id),
+        Number(row.is_expired_running) === 1
+          ? 'quarantined_expired_legacy_lease'
+          : 'intentionally_nonmigrated_legacy_v1_job',
+        null,
+        Number(row.is_expired_running) === 1
+          ? 'Expired v1 running job lease quarantined read-only; not auto-retried'
+          : 'Legacy v1 job_queue record preserved read-only; new runs use qa_jobs v2'
+      );
+      backfillStats.legacy_reconciliation_rows_added += Number(rInfo.changes);
+    }
+
     rawDb.exec('COMMIT;');
   } catch (err) {
     try {
@@ -1108,9 +1524,13 @@ export function applyMigrationsAndBackfill(db, options = {}) {
     throw err;
   }
 
-  // Enforce FK checks and verify V12 referential integrity
+  // Enforce FK checks and verify V12 referential integrity & INV-05 non-inflation
   rawDb.exec('PRAGMA foreign_keys = ON;');
   const fkViolations = rawDb.prepare('PRAGMA foreign_key_check').all().map((r) => ({ ...r }));
+  const testersCountAfterBackfill = Number(
+    rawDb.prepare('SELECT COUNT(*) AS cnt FROM testers').get().cnt
+  );
+  const phantomRosterInflated = testersCountAfterBackfill > testersCountBeforeBackfill;
 
   // Capture post-migration canonical snapshot
   const after = computeCanonicalSnapshot(rawDb);
@@ -1175,6 +1595,22 @@ export function applyMigrationsAndBackfill(db, options = {}) {
     quarantineByCode[q.anomaly_code] = (quarantineByCode[q.anomaly_code] || 0) + 1;
   }
 
+  const reconciliationSummaryRows = rawDb
+    .prepare(
+      `SELECT source_table, classification, COUNT(*) AS cnt
+       FROM legacy_reconciliation
+       GROUP BY source_table, classification
+       ORDER BY source_table ASC, classification ASC`
+    )
+    .all();
+  const legacyReconciliationSummary = {};
+  for (const r of reconciliationSummaryRows) {
+    if (!legacyReconciliationSummary[r.source_table]) {
+      legacyReconciliationSummary[r.source_table] = {};
+    }
+    legacyReconciliationSummary[r.source_table][r.classification] = Number(r.cnt);
+  }
+
   const appliedMigrations = rawDb
     .prepare('SELECT version, checksum_sha256, applied_at FROM schema_migrations ORDER BY version ASC')
     .all()
@@ -1183,6 +1619,7 @@ export function applyMigrationsAndBackfill(db, options = {}) {
   return {
     started_at: startedAt,
     completed_at: new Date().toISOString(),
+    preflight_legacy: preflightLegacy,
     schema_migrations: appliedMigrations,
     migration_steps: migrationResults,
     backfill_stats: backfillStats,
@@ -1198,6 +1635,8 @@ export function applyMigrationsAndBackfill(db, options = {}) {
       matched: currencyMatched,
     },
     provenance_summary: after.provenance_summary,
+    legacy_reconciliation_summary: legacyReconciliationSummary,
+    phantom_roster_inflated: phantomRosterInflated,
     quarantined_anomalies: {
       total: quarantineRows.length,
       by_code: quarantineByCode,
@@ -1205,7 +1644,11 @@ export function applyMigrationsAndBackfill(db, options = {}) {
     },
     foreign_key_violations: fkViolations,
     reconciliation_ok:
-      allCountsPreserved && allChecksumsMatched && currencyMatched && fkViolations.length === 0,
+      allCountsPreserved &&
+      allChecksumsMatched &&
+      currencyMatched &&
+      !phantomRosterInflated &&
+      fkViolations.length === 0,
   };
 }
 
@@ -1350,6 +1793,7 @@ function parseCliArgs(argv) {
     localSqlite: null,
     rehearseBackupDir: null,
     seedLocalSynthetic: false,
+    preflightOnly: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -1361,6 +1805,8 @@ function parseCliArgs(argv) {
       opts.rehearseBackupDir = argv[++i];
     } else if (arg === '--seed-local-synthetic') {
       opts.seedLocalSynthetic = true;
+    } else if (arg === '--preflight-only') {
+      opts.preflightOnly = true;
     }
   }
   return opts;
@@ -1380,6 +1826,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
 
     const db = new DatabaseSync(opts.localSqlite);
     try {
+      if (opts.preflightOnly) {
+        const preflight = runPreflightLegacyChecks(db);
+        process.stdout.write(`${JSON.stringify(preflight, null, 2)}\n`);
+        process.exit(0);
+      }
       const report = applyMigrationsAndBackfill(db);
       if (opts.seedLocalSynthetic) {
         const seedPath = path.join(MIGRATIONS_DIR, 'seed_local_synthetic.sql');
