@@ -65,7 +65,9 @@ export const V12C_ALLOWED_OPERATION_TYPES = new Set([
   "launch_smoke_tour",
   "daily_patrol",
   "version_update_patrol",
+  "closed_loop_tour",
   "sequential_identity_qa",
+  "v12c_sequential_qa",
 ]);
 
 export const V12C_NON_RETRYABLE_ERROR_CODES = new Set([

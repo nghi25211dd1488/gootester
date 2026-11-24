@@ -1095,8 +1095,9 @@ def run_v12c_daemon_cycle(
         package_name=app_package,
         inventory=effective_inventory,
         selection_mode=selection_mode,
-        requested_ids=req_identities if selection_mode in ("explicit_list", "single_identity") else None,
-        max_identities=max_limit,
+        requested_ids=req_identities if selection_mode in ("explicit_list", "single_identity", "legacy_compat") else None,
+        allow_legacy_all_8_adapter=(selection_mode == "legacy_compat"),
+        max_identities=min(max_limit, 8) if selection_mode == "legacy_compat" else max_limit,
         attempt_no=attempt_no,
         fencing_token=fencing_token,
         expected_version_code=job.get("expected_version_code"),
@@ -1243,6 +1244,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="GOOtester V12 Hardware Cloud Daemon (Protocol v2)")
     parser.add_argument("--once", action="store_true", help="Run one heartbeat + poll cycle and exit")
     parser.add_argument("--interval", type=int, default=25, help="Poll interval in seconds (min 10)")
+    parser.add_argument(
+        "--v12c",
+        action="store_true",
+        help="Run V12-C sequential multi-identity QA engine cycle (also enabled via GOOTESTER_V12C_ENGINE=1)",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -1251,8 +1257,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"CONFIG ERROR: {exc}", file=sys.stderr)
         return 2
 
+    use_v12c = bool(args.v12c) or (os.environ.get("GOOTESTER_V12C_ENGINE") or "").strip() == "1"
+    cycle_fn = run_v12c_daemon_cycle if use_v12c else run_single_cycle
+
     if args.once:
-        res = run_single_cycle(config)
+        res = cycle_fn(config)
         print(json.dumps(res, indent=2))
         return 0 if res.get("ok") else 1
 
@@ -1265,27 +1274,28 @@ def main(argv: Optional[list[str]] = None) -> int:
     signal.signal(signal.SIGTERM, _handle_stop)
     signal.signal(signal.SIGINT, _handle_stop)
 
+    engine_tag = "v12c" if use_v12c else "v12"
     print(
-        f"[agent-v12] Started device={config.device_id} target={config.cloud_url} protocol=v2",
+        f"[agent-{engine_tag}] Started device={config.device_id} target={config.cloud_url} protocol=v2",
         flush=True,
     )
     interval = max(10, int(args.interval))
     while not stop_requested:
         try:
-            res = run_single_cycle(config)
+            res = cycle_fn(config)
             if res.get("job_executed"):
                 print(
-                    f"[agent-v12] Job {res['job_executed']} attempt={res.get('attempt_no')} outcome={res.get('outcome')}",
+                    f"[agent-{engine_tag}] Job {res['job_executed']} attempt={res.get('attempt_no')} outcome={res.get('outcome')}",
                     flush=True,
                 )
         except Exception as exc:
-            print(f"[agent-v12] Cycle error: {redact_log_text(str(exc))}", file=sys.stderr, flush=True)
+            print(f"[agent-{engine_tag}] Cycle error: {redact_log_text(str(exc))}", file=sys.stderr, flush=True)
         for _ in range(interval):
             if stop_requested:
                 break
             time.sleep(1)
 
-    print("[agent-v12] Graceful shutdown complete.", flush=True)
+    print(f"[agent-{engine_tag}] Graceful shutdown complete.", flush=True)
     return 0
 
 

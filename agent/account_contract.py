@@ -39,7 +39,7 @@ LEGACY_ALL_8_MAX = 8
 OPAQUE_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}$")
 EMAIL_LIKE_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
-SELECTION_MODES = frozenset({"explicit_list", "all_approved", "single_identity"})
+SELECTION_MODES = frozenset({"explicit_list", "all_approved", "single_identity", "legacy_compat"})
 
 IDENTITY_LIFECYCLE_STATES = frozenset(
     {
@@ -394,14 +394,14 @@ def resolve_account_selection(
         )
 
     # 6. Explicit Legacy ALL_8_ACCOUNTS Compatibility Adapter (C-005: strictly bounded <= 8, NEVER 20)
-    if is_legacy_all_8 and allow_legacy_all_8_adapter:
+    if (is_legacy_all_8 and allow_legacy_all_8_adapter) or (selection_mode == "legacy_compat" and requested_ids is None):
         if len(enabled_inventory) == 0:
             return AccountSelectionPlan(
                 ok=False,
                 job_status="blocked",
                 reason_code="EMPTY_INVENTORY",
                 error_message="Legacy ALL_8_ACCOUNTS adapter found zero enabled identities; job is blocked.",
-                selection_mode="legacy_all_8_adapter",
+                selection_mode="legacy_compat" if selection_mode == "legacy_compat" else "legacy_all_8_adapter",
                 max_identities=min(max_identities, LEGACY_ALL_8_MAX),
                 selected_identities=(),
                 excluded_identities=tuple({"id": d.id, "reason": d.status} for d in disabled_inventory),
@@ -426,7 +426,7 @@ def resolve_account_selection(
             job_status="ready",
             reason_code="LEGACY_ALL_8_COMPATIBILITY_BOUNDED",
             error_message=None,
-            selection_mode="legacy_all_8_adapter",
+            selection_mode="legacy_compat" if selection_mode == "legacy_compat" else "legacy_all_8_adapter",
             max_identities=effective_legacy_cap,
             selected_identities=selected_legacy,
             excluded_identities=tuple(exclusions),
@@ -564,20 +564,21 @@ def resolve_account_selection(
             ),
         )
 
-    # Check max_identities limit (C-002 — NEVER silently truncate!)
-    if len(valid_selected) > max_identities:
-        overflow = valid_selected[max_identities:]
+    # Check max_identities limit (C-002 — NEVER silently truncate! For legacy_compat enforce <= 8 cap!)
+    effective_limit = min(max_identities, LEGACY_ALL_8_MAX) if selection_mode == "legacy_compat" else max_identities
+    if len(valid_selected) > effective_limit:
+        overflow = valid_selected[effective_limit:]
         overflow_exclusions = tuple({"id": o.id, "reason": "exceeds_limit"} for o in overflow)
         return AccountSelectionPlan(
             ok=False,
             job_status="invalid",
             reason_code="IDENTITY_LIMIT_EXCEEDED",
             error_message=(
-                f"Requested {len(valid_selected)} identities exceeds configured limit {max_identities} "
+                f"Requested {len(valid_selected)} identities exceeds configured limit {effective_limit} "
                 f"(excluded_count={len(overflow)}). Silent truncation is forbidden."
             ),
             selection_mode=selection_mode,
-            max_identities=max_identities,
+            max_identities=effective_limit,
             selected_identities=(),
             excluded_identities=overflow_exclusions,
             counts=build_default_counts(
@@ -585,15 +586,17 @@ def resolve_account_selection(
                 eligible_count=len(valid_selected),
                 excluded_count=len(overflow_exclusions),
             ),
+            legacy_adapter_used=(selection_mode == "legacy_compat"),
         )
 
+    is_legacy_mode = selection_mode == "legacy_compat"
     return AccountSelectionPlan(
         ok=True,
         job_status="ready",
-        reason_code="OK",
+        reason_code="LEGACY_ALL_8_COMPATIBILITY_BOUNDED" if is_legacy_mode else "OK",
         error_message=None,
         selection_mode=selection_mode,
-        max_identities=max_identities,
+        max_identities=effective_limit,
         selected_identities=tuple(valid_selected),
         excluded_identities=(),
         counts=build_default_counts(
@@ -601,6 +604,7 @@ def resolve_account_selection(
             eligible_count=len(valid_selected),
             excluded_count=0,
         ),
+        legacy_adapter_used=is_legacy_mode,
     )
 
 
@@ -824,14 +828,14 @@ class AccountRunLedger:
             return "complete"
         if completed > 0:
             return "partial"
-        # Zero verified identity-specific completions:
-        if anon > 0 and failed == 0 and cancelled == 0:
-            return "partial"
-        if cancelled > 0 and failed == 0 and blocked == 0:
+        # Zero verified identity-specific completions (aligned with server hardware_v12c.js:1391):
+        # Separately labeled anonymous_smoke runs stay tracked in `anonymous_smoke_count` without
+        # upgrading identity-specific aggregate_outcome out of `blocked`.
+        if cancelled > 0 and failed == 0 and blocked == 0 and anon == 0:
             return "cancelled"
         if failed > 0:
             return "failed"
-        if cancelled > 0:
+        if cancelled > 0 and blocked == 0 and anon == 0:
             return "cancelled"
         return "blocked"
 

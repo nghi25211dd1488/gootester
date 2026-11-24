@@ -1127,7 +1127,13 @@ def capture_scoped_logcat(
         or ("ANR in" in ln)
         or ("AndroidRuntime" in ln)
     ]
-    joined = "\n".join(scoped_lines[:lines])
+    if scoped_lines:
+        joined = "\n".join(scoped_lines[:lines])
+    else:
+        # AUD-V12C-02: Emit deterministic redacted header on clean rc == 0 capture with 0 matching lines
+        # so server artifact verification distinguishes clean empty capture (byte_size > 0) from missing.
+        pid_label = str(int(pid)) if (pid is not None and pid > 0) else "any"
+        joined = f"# scoped_logcat package={package_name} pid={pid_label} matched_lines=0 rc=0\n"
     all_serials = list(serials or []) + [serial]
     redacted_text = redact_log_text(joined, extra_secrets=extra_secrets, serials=all_serials)
     raw_bytes = redacted_text.encode("utf-8")

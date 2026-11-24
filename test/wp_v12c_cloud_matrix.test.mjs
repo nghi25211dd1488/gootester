@@ -829,6 +829,23 @@ test("C-013, C-014, C-015, C-016: Distinct assertion/crash/ANR case outcomes, de
     const dlRow = await db.prepare("SELECT status, last_error_code FROM qa_jobs WHERE id = ?").bind(dlJob.data.job.id).first();
     assert.equal(dlRow.status, "failed");
     assert.equal(dlRow.last_error_code, "JOB_DEADLINE_EXCEEDED");
+
+    // AUD-V12C-03: Runner-parity allowlisted operation types accepted cleanly
+    for (const okOp of ["v12c_sequential_qa", "closed_loop_tour"]) {
+      const okOpRes = await apiCall("/api/app/qa-jobs", {
+        method: "POST",
+        body: {
+          campaign_id: "camp_v12c_a",
+          release_id: "rel_v12c_14",
+          device_id: DEV_ID,
+          operation_type: okOp,
+          selection_mode: "single_identity",
+          identity_id: "qa_acct_01",
+        },
+      });
+      assert.equal(okOpRes.status, 201, `expected ${okOp} to be allowed`);
+      assert.equal(okOpRes.data.job.operation_type, okOp);
+    }
   } finally {
     db.close();
   }

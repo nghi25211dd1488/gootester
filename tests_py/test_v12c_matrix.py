@@ -37,6 +37,7 @@ from agent.adb_core import (
 )
 from agent.cloud_daemon import (
     DaemonConfig,
+    main as daemon_main,
     run_v12c_daemon_cycle,
     signed_worker_v2_call_with_retry,
 )
@@ -404,6 +405,7 @@ class TestC006ToC008IdentityVerificationAndLifecycle(unittest.TestCase):
             sleep_fn=NO_SLEEP,
             lease_lock=LocalDeviceLeaseLock(),
         )
+        self.assertEqual(res_anon["aggregate_outcome"], "blocked")
         self.assertEqual(res_anon["counts"]["verified_count"], 0)
         self.assertEqual(res_anon["counts"]["completed_count"], 0)
         self.assertEqual(res_anon["counts"]["anonymous_smoke_count"], 1)
@@ -1238,6 +1240,160 @@ class TestGate2BaselineContrast(unittest.TestCase):
         self.assertFalse(res_uninstalled["ok"])
         self.assertEqual(res_uninstalled["aggregate_outcome"], "blocked")
         self.assertEqual(res_uninstalled["counts"]["completed_count"], 0)
+
+
+class TestAuditPass1CrossLayerFixes(unittest.TestCase):
+    def test_aud_v12c_01_legacy_compat_wire_parity_and_8_cap(self) -> None:
+        inv20 = make_inventory(20)
+        # 1. legacy_compat with <=8 requested IDs succeeds and marks legacy_adapter_used=True
+        plan_8 = resolve_account_selection(
+            inv20,
+            selection_mode="legacy_compat",
+            requested_ids=[f"qa_acct_{i:02d}" for i in range(1, 9)],
+            max_identities=20,
+        )
+        self.assertTrue(plan_8.ok)
+        self.assertTrue(plan_8.legacy_adapter_used)
+        self.assertEqual(len(plan_8.selected_identities), 8)
+        self.assertEqual(plan_8.max_identities, 8)
+
+        # 2. legacy_compat strictly refuses >8 (never expands to 20!)
+        plan_9 = resolve_account_selection(
+            inv20,
+            selection_mode="legacy_compat",
+            requested_ids=[f"qa_acct_{i:02d}" for i in range(1, 10)],
+            max_identities=20,
+        )
+        self.assertFalse(plan_9.ok)
+        self.assertEqual(plan_9.reason_code, "IDENTITY_LIMIT_EXCEEDED")
+        self.assertEqual(plan_9.counts["excluded_count"], 1)
+
+        # 3. End-to-end run_v12c_daemon_cycle when server polls selection_mode='legacy_compat'
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = DaemonConfig(
+                cloud_url="http://127.0.0.1:8787",
+                device_id="dev_sim_v12c",
+                device_secret="synthetic_device_secret_v12c_0123456789",
+                adb_serial=SIM_SERIAL,
+                state_dir=Path(tmpdir),
+            )
+            active = {"id": "qa_acct_01"}
+            checkpoints_seen: list[str] = []
+
+            def sw(_s: str, _p: str, ident: ApprovedIdentity) -> tuple[bool, str]:
+                active["id"] = ident.id
+                return True, "ok"
+
+            def fake_http(_m: str, url: str, _h: dict[str, str], body_bytes: bytes, _t: int) -> tuple[int, str]:
+                body = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
+                if url.endswith("/heartbeat"):
+                    return 200, '{"ok":true}'
+                if url.endswith("/poll"):
+                    return 200, json.dumps(
+                        {
+                            "ok": True,
+                            "job": {
+                                "job_id": "job_legacy_compat_1",
+                                "campaign_id": "camp_1",
+                                "release_id": "rel_1",
+                                "app_package": SIM_PKG,
+                                "operation_type": "sequential_identity_qa",
+                                "attempt_no": 1,
+                                "fencing_token": 2,
+                                "selection_mode": "legacy_compat",
+                                "requested_identities": ["qa_acct_01", "qa_acct_02", "qa_acct_03"],
+                                "max_identities_limit": 8,
+                                "expected_version_code": 42,
+                                "lease_token": "lease_legacy_compat_token_001",
+                            },
+                        }
+                    )
+                if url.endswith("/renew"):
+                    return 200, '{"ok":true,"job_status":"running"}'
+                if url.endswith("/checkpoint"):
+                    checkpoints_seen.append(body["opaque_id"])
+                    return 200, '{"ok":true}'
+                if url.endswith("/complete"):
+                    self.assertEqual(body["aggregate_outcome"], "complete")
+                    self.assertEqual(body["counts"]["completed_count"], 3)
+                    return 200, '{"ok":true,"run_id":"run_legacy_1"}'
+                return 404, "{}"
+
+            res = run_v12c_daemon_cycle(
+                cfg,
+                inventory=inv20,
+                runner_fn=make_v12c_fake_adb(
+                    ui_xml_fn=lambda: f'<hierarchy><node package="{SIM_PKG}" content-desc="qa_identity:{active["id"]}" bounds="[0,0][200,100]" /></hierarchy>'
+                ),
+                http_fn=fake_http,
+                sleep_fn=NO_SLEEP,
+                identity_switch_fn=sw,
+                lease_lock=LocalDeviceLeaseLock(),
+            )
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["aggregate_outcome"], "complete")
+            self.assertEqual(checkpoints_seen, ["qa_acct_01", "qa_acct_02", "qa_acct_03"])
+
+    def test_aud_v12c_02_empty_rc0_scoped_logcat_emits_redacted_header_nonzero_bytes(self) -> None:
+        # Clean rc == 0 capture with 0 matching lines emits deterministic redacted header (byte_size > 0)
+        adb_empty = make_v12c_fake_adb(
+            extra_overrides={"logcat -d -t": (0, "I OtherPkg: unrelated background line\n", "")}
+        )
+        res_ok = capture_scoped_logcat(SIM_SERIAL, SIM_PKG, pid=None, runner_fn=adb_empty)
+        self.assertTrue(res_ok["ok"])
+        self.assertEqual(res_ok["status"], "present")
+        self.assertGreater(res_ok["byte_size"], 0)
+        self.assertEqual(len(res_ok["sha256"]), 64)
+        self.assertIn("matched_lines=0 rc=0", res_ok["content"])
+        self.assertNotIn(SIM_SERIAL, res_ok["content"])
+
+        # Failed logcat (rc != 0) STILL returns ok=False, byte_size=0, sha256=None (-> missing)
+        adb_fail = make_v12c_fake_adb(extra_overrides={"logcat -d -t": (1, "", "read error")})
+        res_fail = capture_scoped_logcat(SIM_SERIAL, SIM_PKG, runner_fn=adb_fail)
+        self.assertFalse(res_fail["ok"])
+        self.assertEqual(res_fail["byte_size"], 0)
+        self.assertIsNone(res_fail["sha256"])
+
+    def test_aud_v12c_03_cli_v12c_flag_and_env_dispatch(self) -> None:
+        from unittest import mock
+
+        base_env = {
+            "GOOTESTER_CLOUD_URL": "http://127.0.0.1:8787",
+            "GOOTESTER_DEVICE_ID": "dev_cli_test",
+            "GOOTESTER_DEVICE_SECRET": "synthetic_cli_secret_0123456789",
+            "GOOTESTER_ADB_SERIAL": SIM_SERIAL,
+        }
+
+        # 1. --v12c --once dispatches run_v12c_daemon_cycle
+        with mock.patch.dict("os.environ", base_env, clear=True), \
+             mock.patch("agent.cloud_daemon.run_v12c_daemon_cycle", return_value={"ok": True, "stage": "idle"}) as m_v12c, \
+             mock.patch("agent.cloud_daemon.run_single_cycle") as m_v12a, \
+             mock.patch("builtins.print"):
+            rc = daemon_main(["--v12c", "--once"])
+            self.assertEqual(rc, 0)
+            m_v12c.assert_called_once()
+            m_v12a.assert_not_called()
+
+        # 2. GOOTESTER_V12C_ENGINE=1 --once also dispatches run_v12c_daemon_cycle
+        env_v12c = dict(base_env, GOOTESTER_V12C_ENGINE="1")
+        with mock.patch.dict("os.environ", env_v12c, clear=True), \
+             mock.patch("agent.cloud_daemon.run_v12c_daemon_cycle", return_value={"ok": True, "stage": "idle"}) as m_v12c, \
+             mock.patch("agent.cloud_daemon.run_single_cycle") as m_v12a, \
+             mock.patch("builtins.print"):
+            rc = daemon_main(["--once"])
+            self.assertEqual(rc, 0)
+            m_v12c.assert_called_once()
+            m_v12a.assert_not_called()
+
+        # 3. Default --once preserves V12-A run_single_cycle
+        with mock.patch.dict("os.environ", base_env, clear=True), \
+             mock.patch("agent.cloud_daemon.run_v12c_daemon_cycle") as m_v12c, \
+             mock.patch("agent.cloud_daemon.run_single_cycle", return_value={"ok": True, "stage": "idle"}) as m_v12a, \
+             mock.patch("builtins.print"):
+            rc = daemon_main(["--once"])
+            self.assertEqual(rc, 0)
+            m_v12a.assert_called_once()
+            m_v12c.assert_not_called()
 
 
 if __name__ == "__main__":
