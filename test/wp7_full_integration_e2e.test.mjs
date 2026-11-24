@@ -470,7 +470,26 @@ test("E2E-3 (P01-P10, E01-E10, Q01-Q09, S02, B04-B05): Complete Dodo Checkout/Ra
     assert.equal(preflight.json.readiness_status, "unknown");
     assert.equal(preflight.json.closed_track_verified, false);
 
-    // 4. Dodo Checkout + Concurrent Webhook & Browser Verify Race (P01, P02, P06)
+    // 4. INV-05 Capacity Gate blocks checkout when 0 verified consented testers exist; then seed synthetic testers in test mode
+    const blockedCheckout = await apiReq(env, "POST", "/api/app/checkout/dodo", {
+      cookie: tenantA.cookie,
+      body: { campaign_id: campaignId, plan_tier: "standard" }
+    });
+    assert.equal(blockedCheckout.status, 409);
+    assert.equal(blockedCheckout.json.error.code, "INSUFFICIENT_VERIFIED_TESTER_CAPACITY");
+
+    // Seed 20 synthetic consented testers in local/test mode so standard (15 humans) is fulfillable
+    for (let i = 1; i <= 20; i++) {
+      await db.prepare(`
+        INSERT INTO testers (
+          id, pseudonym_alias, status, consent_state, consent_version, consented_at,
+          identity_verified, identity_fingerprint_hash, regions_json, device_class,
+          capacity_limit, provenance
+        ) VALUES (?, ?, 'active', 'consented', 'consent-v12a-r2', datetime('now'), 1, ?, '["US","GB","DE"]', 'android_phone', 3, 'synthetic_local_test')
+      `).bind(`tst_e2e3_${i}`, `Tester-E2E-${String(i).padStart(2, "0")}`, `fp_e2e3_${i}`).run();
+    }
+
+    // Dodo Checkout + Concurrent Webhook & Browser Verify Race (P01, P02, P06)
     const checkout = await apiReq(env, "POST", "/api/app/checkout/dodo", {
       cookie: tenantA.cookie,
       body: { campaign_id: campaignId, plan_tier: "standard" }

@@ -143,6 +143,12 @@ class FakeElement {
     if (key === 'disabled') this.disabled = true;
     if (key === 'hidden') this.hidden = true;
   }
+  removeAttribute(name) {
+    const key = String(name);
+    this.attributes.delete(key);
+    if (key === 'disabled') this.disabled = false;
+    if (key === 'hidden') this.hidden = false;
+  }
   getAttribute(name) {
     return this.attributes.has(name) ? this.attributes.get(name) : null;
   }
@@ -1104,4 +1110,61 @@ test('A04/U01: Admin portal handles ADMIN_STEPUP_REQUIRED and ADMIN_STEPUP_INVAL
   assert.equal(state2.stepupToken, null);
   assert.equal(doc2.getElementById('adminModalBackdrop').classList.contains('is-hidden'), false);
   assert.equal(doc2.getElementById('modalStepupForm').classList.contains('is-hidden'), false);
+});
+
+// ---------------------------------------------------------------------------
+// V12-A Rev 2 UI Truthfulness: Zero fake discounts / claims, capacity gate,
+// separate service clock vs Google outcome & OpenAPI Rev 2 DTO contract parity
+// ---------------------------------------------------------------------------
+test('V12-A Rev 2 UI: Zero fake strikethrough prices/claims, capacity-gated plan rendering & OpenAPI Rev 2 DTOs', () => {
+  const indexHtml = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+  const appHtml = fs.readFileSync(path.join(PUBLIC_DIR, 'app.html'), 'utf8');
+
+  // Zero invented strikethrough discounts, zero "2,400+ apps", zero forced all-countries requirement
+  assert.equal(indexHtml.includes('2,400+'), false, 'index.html must not contain unverified 2,400+ apps claim');
+  assert.equal(indexHtml.includes('money-back guarantee'), false, 'index.html must not make unconditional money-back guarantees');
+  assert.equal(/<s>\s*\$(29|49|99)\s*<\/s>/i.test(indexHtml), false, 'index.html must not contain invented strikethrough prices');
+  assert.equal(/<s>\s*\$(29|49|99)\s*<\/s>/i.test(appHtml), false, 'app.html must not contain invented strikethrough prices');
+  assert.equal(appHtml.includes('Enabled "All Countries"'), false, 'app.html must not force an All Countries checkbox');
+  assert.ok(appHtml.includes('inpTargetCountries'), 'app.html must expose optional developer-selected target countries input');
+  assert.ok(appHtml.includes('serviceClockStarted'), 'app.html must separate service clock from Google Play outcome');
+  assert.ok(appHtml.includes('googleOutcomeBadgeSlot'), 'app.html must display independent Google Play outcome state');
+
+  // Capacity-gated public summary renders blocked state truthfully
+  const idxDoc = new FakeDocument();
+  for (const id of [
+    'publicCapacityBadge', 'publicCapacityText', 'planCapBasic', 'planCapStandard', 'planCapPremium',
+    'planCtaBasic', 'planCtaStandard', 'planCtaPremium'
+  ]) {
+    idxDoc.register(id);
+  }
+  renderPublicSummary(
+    {
+      observed_approved_devices: 0,
+      human_capacity: { available_verified_humans: 14, total_verified_humans: 14 },
+      pricing: {
+        basic: { tier: 'basic', purchasable: true, service_days: 14, buffer_days: 0, capacity_status: 'available' },
+        standard: { tier: 'standard', purchasable: false, service_days: 14, buffer_days: 2, capacity_status: 'capacity_blocked', block_reason: 'INSUFFICIENT_VERIFIED_TESTER_CAPACITY' },
+        premium: { tier: 'premium', purchasable: false, service_days: 21, buffer_days: 3, capacity_status: 'capacity_blocked', block_reason: 'INSUFFICIENT_VERIFIED_TESTER_CAPACITY' }
+      }
+    },
+    idxDoc
+  );
+  assert.ok(idxDoc.getElementById('planCapBasic').textContent.includes('Available'));
+  assert.ok(idxDoc.getElementById('planCapStandard').textContent.includes('Capacity unavailable'));
+  assert.equal(idxDoc.getElementById('planCtaStandard').getAttribute('aria-disabled'), 'true');
+  assert.equal(idxDoc.getElementById('planCtaPremium').getAttribute('aria-disabled'), 'true');
+
+  // OpenAPI v12a Rev 2 DTOs and new routes exist and match synced docs/v12a/API_CONTRACT.openapi.json
+  const repoDir = path.dirname(PUBLIC_DIR);
+  const openapiMain = JSON.parse(fs.readFileSync(path.join(repoDir, 'docs', 'openapi.v12.json'), 'utf8'));
+  const openapiV12a = JSON.parse(fs.readFileSync(path.join(repoDir, 'docs', 'v12a', 'API_CONTRACT.openapi.json'), 'utf8'));
+  assert.deepEqual(openapiMain, openapiV12a, 'docs/openapi.v12.json and docs/v12a/API_CONTRACT.openapi.json must match');
+  for (const dto of [
+    'SuccessEnvelope', 'ErrorEnvelope', 'CampaignSummary', 'CampaignDetail',
+    'HumanSummary', 'QASummary', 'OrderDetail', 'EvidenceDTO', 'FeedbackDTO',
+    'ReportDTO', 'AdminDeviceSummary', 'AdminAuditDTO', 'HonestEvidenceReport'
+  ]) {
+    assert.ok(openapiMain.components.schemas[dto], `Missing OpenAPI schema ${dto}`);
+  }
 });

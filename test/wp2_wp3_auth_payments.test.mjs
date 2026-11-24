@@ -136,6 +136,23 @@ async function seedCampaign(db, { id, userId, appPackage = "com.example.synthapp
   `).bind(id, userId, appPackage, plan.tier, plan.price_usd, plan.duration_days, plan.buffer_days).run();
 }
 
+async function seedConsentedTesters(db, count = 30, { provenance = "synthetic_local_test", capacityLimit = 5, regions = ["US", "GB", "DE", "JP"] } = {}) {
+  const stmts = [];
+  for (let i = 1; i <= count; i++) {
+    const id = `tst_pay_${provenance}_${i}`;
+    stmts.push(
+      db.prepare(`
+        INSERT OR IGNORE INTO testers (
+          id, pseudonym_alias, status, consent_state, consent_version, consented_at,
+          identity_verified, identity_fingerprint_hash, regions_json, device_class,
+          capacity_limit, provenance
+        ) VALUES (?, ?, 'active', 'consented', 'consent-v12a-r2', datetime('now'), 1, ?, ?, 'android_phone', ?, ?)
+      `).bind(id, `Tester-${String(i).padStart(3, "0")}`, `fp_hash_${provenance}_${i}`, JSON.stringify(regions), capacityLimit, provenance)
+    );
+  }
+  await db.batch(stmts);
+}
+
 async function createSignedWebhookRequest(payloadObj, { secret = TEST_WEBHOOK_SECRET, webhookId = "msg_test_001", timestampSec = Math.floor(Date.now() / 1000), rawBodyOverride = null, extraSignaturePrefix = "" } = {}) {
   const rawStr = rawBodyOverride !== null ? rawBodyOverride : JSON.stringify(payloadObj);
   const rawBytes = new TextEncoder().encode(rawStr);
@@ -1218,6 +1235,7 @@ test("B01, B02, B03: Strict JSON validation, atomic fail-closed rate limiter, an
 test("P01 & P02: Signed payment.succeeded fulfills exactly once; checkout.completed requires authoritative lookup; invalid webhooks mutate nothing", async () => {
   const db = createMigratedD1();
   const env = makeEnv(db);
+  await seedConsentedTesters(db, 30);
 
   const user = await seedVerifiedUser(db, { id: "usr_pay_1", email: "buyer1@example.test" });
   await seedCampaign(db, { id: "camp_pay_1", userId: user.id, planTier: "standard" });
@@ -1367,6 +1385,7 @@ test("P01 & P02: Signed payment.succeeded fulfills exactly once; checkout.comple
 test("P03 & P04: Missing metadata, untrusted browser return params, and amount/currency/product/quantity/env mismatches route to review_required", async () => {
   const db = createMigratedD1();
   const env = makeEnv(db);
+  await seedConsentedTesters(db, 40, { capacityLimit: 8 });
 
   const user = await seedVerifiedUser(db, { id: "usr_p34", email: "p34@example.test" });
 
@@ -1482,6 +1501,7 @@ test("P03 & P04: Missing metadata, untrusted browser return params, and amount/c
 test("P05 & P06: Same payment ID blocked on second order; concurrent webhook + browser verify creates strictly 1 fulfillment & ledger", async () => {
   const db = createMigratedD1();
   const env = makeEnv(db);
+  await seedConsentedTesters(db, 30);
 
   const user = await seedVerifiedUser(db, { id: "usr_p56", email: "p56@example.test" });
   await seedCampaign(db, { id: "camp_p56_1", userId: user.id, planTier: "standard" });
@@ -1593,6 +1613,7 @@ test("P05 & P06: Same payment ID blocked on second order; concurrent webhook + b
 test("P07: Checkout timeout saves durable pending order settled safely by webhook-before-return & retryable transient error", async () => {
   const db = createMigratedD1();
   const env = makeEnv(db);
+  await seedConsentedTesters(db, 30);
 
   const user = await seedVerifiedUser(db, { id: "usr_p07", email: "p07@example.test" });
   await seedCampaign(db, { id: "camp_p07", userId: user.id, planTier: "basic" });
@@ -1678,6 +1699,7 @@ test("P07: Checkout timeout saves durable pending order settled safely by webhoo
 test("P08: Partial refund, full refund, and dispute lifecycle preserve historical QA evidence", async () => {
   const db = createMigratedD1();
   const env = makeEnv(db);
+  await seedConsentedTesters(db, 30);
 
   const user = await seedVerifiedUser(db, { id: "usr_p08", email: "p08@example.test" });
   await seedCampaign(db, { id: "camp_p08", userId: user.id, planTier: "premium" });
@@ -1775,6 +1797,7 @@ test("P08: Partial refund, full refund, and dispute lifecycle preserve historica
 test("P09: Repeated checkout blocked once entitled; concurrent second paid order routes to review_required without overwriting paid plan", async () => {
   const db = createMigratedD1();
   const env = makeEnv(db);
+  await seedConsentedTesters(db, 40, { capacityLimit: 6 });
 
   const user = await seedVerifiedUser(db, { id: "usr_p09", email: "p09@example.test" });
   await seedCampaign(db, { id: "camp_p09", userId: user.id, planTier: "standard" });
@@ -1932,6 +1955,7 @@ test("P10: Admin waiver creates audited non-payment entitlement with zero fake o
   const db = createMigratedD1();
   const testEnv = makeEnv(db, { DODO_ENV: "test" });
   const liveEnv = makeEnv(db, { APP_ENV: "production", DODO_ENV: "live" });
+  await seedConsentedTesters(db, 30, { provenance: "operator_verified", capacityLimit: 5 });
 
   const admin = await seedVerifiedUser(db, {
     id: "usr_admin_p10",
