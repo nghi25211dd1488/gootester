@@ -605,12 +605,18 @@ export const AdminDevicesPage: React.FC = () => {
                     {
                       key: "counts",
                       header: "Identity Progress",
-                      render: (j) => (
-                        <span className="gt-small">
-                          {j.identity_counts.completed}/{j.identity_counts.planned} done · {j.identity_counts.blocked}{" "}
-                          blocked · {j.identity_counts.failed} failed
-                        </span>
-                      )
+                      render: (j) => {
+                        const totalPlanned =
+                          j.identity_counts.requested ?? j.identity_counts.planned ?? j.requested_identities.length;
+                        const anonCount = Number(j.identity_counts.anonymous_smoke || 0);
+                        return (
+                          <span className="gt-small">
+                            {j.identity_counts.completed}/{totalPlanned} verified · {j.identity_counts.blocked} blocked ·{" "}
+                            {j.identity_counts.failed} failed
+                            {anonCount > 0 ? ` · ${anonCount} anon smoke` : ""}
+                          </span>
+                        );
+                      }
                     },
                     {
                       key: "actions",
