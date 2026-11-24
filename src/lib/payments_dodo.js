@@ -1,0 +1,1971 @@
+/**
+ * GOOtester V12 — Dodo Payments Integrity, Authoritative Reconciliation,
+ * Atomic Single Fulfillment, Refund/Dispute Lifecycle, Admin Waivers & Discrepancy Reporting.
+ */
+
+import {
+  decodeUtf8Strict,
+  generateRequestId,
+  randomOpaqueToken,
+  redactValue,
+  sha256Hex,
+  verifyStandardWebhookRaw
+} from "./crypto_utils.js";
+import {
+  isLocalOrTestEnv,
+  requireVerifiedCustomer,
+  verifyAdminStepUp,
+  writeRedactedAuditLog
+} from "./auth_security.js";
+
+export const PRICING_PLANS_V12 = Object.freeze({
+  basic: Object.freeze({
+    tier: "basic",
+    name: "Basic",
+    amount_cents: 1400,
+    price_usd: 14,
+    currency: "USD",
+    quantity: 1,
+    testers_target: 12,
+    duration_days: 14,
+    buffer_days: 0
+  }),
+  standard: Object.freeze({
+    tier: "standard",
+    name: "Standard",
+    amount_cents: 2400,
+    price_usd: 24,
+    currency: "USD",
+    quantity: 1,
+    testers_target: 15,
+    duration_days: 14,
+    buffer_days: 2
+  }),
+  premium: Object.freeze({
+    tier: "premium",
+    name: "Premium",
+    amount_cents: 4900,
+    price_usd: 49,
+    currency: "USD",
+    quantity: 1,
+    testers_target: 25,
+    duration_days: 21,
+    buffer_days: 3
+  })
+});
+
+export const ORDER_LIFECYCLE_STATES = Object.freeze([
+  "created",
+  "checkout_pending",
+  "awaiting_payment",
+  "paid",
+  "canceled",
+  "expired",
+  "failed",
+  "refunded",
+  "partially_refunded",
+  "disputed",
+  "review_required"
+]);
+
+export const VALID_ORDER_TRANSITIONS = Object.freeze({
+  created: new Set(["checkout_pending", "failed", "canceled", "expired"]),
+  checkout_pending: new Set(["awaiting_payment", "paid", "failed", "canceled", "expired", "review_required"]),
+  awaiting_payment: new Set(["paid", "failed", "canceled", "expired", "review_required"]),
+  paid: new Set(["refunded", "partially_refunded", "disputed"]),
+  partially_refunded: new Set(["refunded", "disputed"]),
+  disputed: new Set(["paid", "refunded", "partially_refunded"]),
+  review_required: new Set(["paid", "refunded", "canceled", "failed"]),
+  canceled: new Set([]),
+  expired: new Set([]),
+  failed: new Set([]),
+  refunded: new Set([])
+});
+
+const MAX_WEBHOOK_BODY_BYTES = 262144; // 256 KB
+
+// ============================================================================
+// Settings & Environment Helpers
+// ============================================================================
+
+function isNonProductionAppEnv(env = {}) {
+  const appEnv = String(env?.APP_ENV || "").trim().toLowerCase();
+  return appEnv === "local" || appEnv === "test" || appEnv === "staging";
+}
+
+export async function getDodoSettings(env) {
+  const map = {
+    dodo_mode: isNonProductionAppEnv(env) ? "test" : "live",
+    dodo_product_basic: env?.DODO_PRODUCT_BASIC || "",
+    dodo_product_standard: env?.DODO_PRODUCT_STANDARD || "",
+    dodo_product_premium: env?.DODO_PRODUCT_PREMIUM || ""
+  };
+  try {
+    const res = await env.DB.prepare(
+      "SELECT key, value FROM system_settings WHERE key IN ('dodo_mode', 'dodo_product_basic', 'dodo_product_standard', 'dodo_product_premium')"
+    ).all();
+    for (const row of res?.results || []) {
+      if (row.key && typeof row.value === "string" && row.value.trim()) {
+        map[row.key] = row.value.trim();
+      }
+    }
+  } catch (_) {}
+  return map;
+}
+
+export function resolveDodoEnvironment(env = {}, settings = {}) {
+  // C03 / P10 Guard: local, test, and staging environments are STRICTLY capped to 'test' (never 'live')!
+  if (isNonProductionAppEnv(env)) {
+    return "test";
+  }
+  const explicitEnv = String(env?.DODO_ENV || env?.DODO_ENVIRONMENT || "").trim().toLowerCase();
+  if (explicitEnv === "test" || explicitEnv === "live") {
+    return explicitEnv;
+  }
+  const settingMode = String(settings?.dodo_mode || "").trim().toLowerCase();
+  if (settingMode === "test" || settingMode === "live") {
+    return settingMode;
+  }
+  return isLocalOrTestEnv(env) ? "test" : "live";
+}
+
+export function getDodoApiBase(environment) {
+  return environment === "live" ? "https://live.dodopayments.com" : "https://test.dodopayments.com";
+}
+
+function getDodoWebhookSecret(env, environment) {
+  if (environment === "test" && env?.DODO_PAYMENTS_TEST_WEBHOOK_KEY) {
+    return String(env.DODO_PAYMENTS_TEST_WEBHOOK_KEY).trim();
+  }
+  return String(env?.DODO_PAYMENTS_WEBHOOK_KEY || "").trim();
+}
+
+function getDodoApiKey(env, environment) {
+  if (environment === "test" && env?.DODO_PAYMENTS_TEST_API_KEY) {
+    return String(env.DODO_PAYMENTS_TEST_API_KEY).trim();
+  }
+  return String(env?.DODO_PAYMENTS_API_KEY || "").trim();
+}
+
+function resolveProductIdForTier(tierKey, settings, env) {
+  if (tierKey === "basic") return settings.dodo_product_basic || env?.DODO_PRODUCT_BASIC || "";
+  if (tierKey === "premium") return settings.dodo_product_premium || env?.DODO_PRODUCT_PREMIUM || "";
+  return settings.dodo_product_standard || env?.DODO_PRODUCT_STANDARD || "";
+}
+
+function extractPaymentProductAndQuantity(paymentPayload) {
+  if (Array.isArray(paymentPayload?.product_cart)) {
+    if (paymentPayload.product_cart.length !== 1) {
+      return { valid: false, reason: "PRODUCT_CART_LENGTH_MISMATCH" };
+    }
+    const item = paymentPayload.product_cart[0];
+    if (!item || typeof item.product_id !== "string" || !item.product_id.trim()) {
+      return { valid: false, reason: "MISSING_PRODUCT_ID" };
+    }
+    const qty = Number(item.quantity);
+    if (!Number.isInteger(qty) || qty < 1) {
+      return { valid: false, reason: "INVALID_QUANTITY" };
+    }
+    return { valid: true, product_id: item.product_id.trim(), quantity: qty };
+  }
+
+  if (typeof paymentPayload?.product_id === "string" && paymentPayload.product_id.trim()) {
+    const qty = paymentPayload.quantity === undefined ? 1 : Number(paymentPayload.quantity);
+    if (!Number.isInteger(qty) || qty < 1) {
+      return { valid: false, reason: "INVALID_QUANTITY" };
+    }
+    return { valid: true, product_id: paymentPayload.product_id.trim(), quantity: qty };
+  }
+
+  return { valid: false, reason: "MISSING_PRODUCT_ID" };
+}
+
+function extractPaymentAmountCents(paymentPayload) {
+  // Authoritative minor-unit integer amount in Dodo Payments API is `total_amount`
+  if (Number.isInteger(paymentPayload?.total_amount)) {
+    return paymentPayload.total_amount;
+  }
+  if (Number.isInteger(paymentPayload?.amount_cents)) {
+    return paymentPayload.amount_cents;
+  }
+  return null;
+}
+
+// ============================================================================
+// Durable Order Creation & External Dodo Checkout (P07, P09)
+// ============================================================================
+
+/**
+ * Creates an immutable durable payment_orders row (`created -> checkout_pending -> awaiting_payment`)
+ * BEFORE calling external Dodo Payments API, passing Idempotency-Key & strict metadata.
+ * Blocks creating a new paid checkout if campaign already holds an active entitlement (P09).
+ */
+export async function createDodoCheckoutOrder(
+  env,
+  user,
+  input = {},
+  { origin = "", fetchFn = fetch, clientIp = "0.0.0.0", requestId = null } = {}
+) {
+  const reqId = requestId || generateRequestId();
+  const verifiedCheck = requireVerifiedCustomer(user);
+  if (!verifiedCheck.ok) return verifiedCheck;
+
+  const campaignId = typeof input.campaign_id === "string" ? input.campaign_id.trim() : "";
+  if (!campaignId) {
+    return { ok: false, status: 400, code: "CAMPAIGN_ID_REQUIRED", message: "campaign_id is required." };
+  }
+
+  // Strict tenant ownership — never trust user_id in request body
+  const camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? AND user_id = ? LIMIT 1")
+    .bind(campaignId, user.id)
+    .first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found for this account." };
+  }
+
+  // Block repeated checkout when campaign already has an active entitlement (P09)
+  const activeEntitlement = await env.DB.prepare(
+    "SELECT id, source_type, plan_tier, order_id FROM campaign_entitlements WHERE campaign_id = ? AND status = 'active' LIMIT 1"
+  ).bind(camp.id).first();
+
+  if (activeEntitlement || camp.payment_status === "paid" || camp.payment_status === "waived_admin") {
+    await writeRedactedAuditLog(env, {
+      userId: user.id,
+      actorType: "user",
+      eventType: "payment.duplicate_checkout_blocked",
+      targetId: camp.id,
+      ipAddress: clientIp,
+      requestId: reqId,
+      metadata: { existing_entitlement_id: activeEntitlement?.id || null },
+      outcome: "denied"
+    });
+    return {
+      ok: false,
+      status: 409,
+      code: "CAMPAIGN_ALREADY_ENTITLED",
+      message: "This campaign already has an active entitlement. Repeated paid checkout is not allowed."
+    };
+  }
+
+  const requestedTier = typeof input.plan_tier === "string" ? input.plan_tier.trim().toLowerCase() : "";
+  const tierKey = PRICING_PLANS_V12[requestedTier]
+    ? requestedTier
+    : PRICING_PLANS_V12[camp.plan_tier]
+      ? camp.plan_tier
+      : "standard";
+  const plan = PRICING_PLANS_V12[tierKey];
+
+  const settings = await getDodoSettings(env);
+  const environment = resolveDodoEnvironment(env, settings);
+  const dodoApiKey = getDodoApiKey(env, environment);
+  if (!dodoApiKey) {
+    return {
+      ok: false,
+      status: 503,
+      code: "PAYMENT_PROVIDER_NOT_CONFIGURED",
+      message: "Payment provider credentials are not configured for this environment."
+    };
+  }
+
+  const productId = resolveProductIdForTier(tierKey, settings, env);
+  if (!productId) {
+    return {
+      ok: false,
+      status: 503,
+      code: "PAYMENT_PRODUCT_NOT_CONFIGURED",
+      message: `Dodo product ID is not configured for plan tier '${tierKey}'.`
+    };
+  }
+
+  // Sync draft campaign tier BEFORE locking immutable order snapshot (never after payment!)
+  await env.DB.prepare(`
+    UPDATE campaigns
+    SET plan_tier = ?, price_usd = ?, target_days = ?, buffer_days = ?, updated_at = datetime('now')
+    WHERE id = ? AND user_id = ? AND payment_status NOT IN ('paid', 'waived_admin')
+  `).bind(plan.tier, plan.price_usd, plan.duration_days, plan.buffer_days, camp.id, user.id).run();
+
+  const orderId = `ord_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+  const idempotencyKey =
+    typeof input.idempotency_key === "string" && input.idempotency_key.trim().length >= 8
+      ? input.idempotency_key.trim().slice(0, 128)
+      : `checkout_${orderId}`;
+
+  // Step 1: Persist durable order snapshot BEFORE external API call (created -> checkout_pending, P07)
+  await env.DB.prepare(`
+    INSERT INTO payment_orders (
+      id, user_id, user_email, campaign_id, plan_tier, amount_usd, amount_cents, currency, quantity,
+      credits_granted, provider, environment, dodo_product_id, status, lifecycle_state
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'dodopayments', ?, ?, 'pending', 'checkout_pending')
+  `).bind(
+    orderId,
+    user.id,
+    user.email,
+    camp.id,
+    plan.tier,
+    plan.price_usd,
+    plan.amount_cents,
+    plan.currency,
+    plan.quantity,
+    environment,
+    productId
+  ).run();
+
+  const returnOrigin = String(origin || env?.PUBLIC_ORIGIN || "https://totentung.tech").replace(/\/+$/, "");
+  const returnUrl = `${returnOrigin}/app?checkout=return&order_id=${encodeURIComponent(orderId)}`;
+  const apiBase = getDodoApiBase(environment);
+
+  let dodoResp;
+  try {
+    dodoResp = await fetchFn(`${apiBase}/checkouts`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${dodoApiKey}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey
+      },
+      body: JSON.stringify({
+        product_cart: [{ product_id: productId, quantity: plan.quantity }],
+        customer: { email: user.email, name: user.name },
+        return_url: returnUrl,
+        metadata: {
+          order_id: orderId,
+          user_id: user.id,
+          campaign_id: camp.id,
+          plan_tier: plan.tier,
+          expected_amount_cents: String(plan.amount_cents),
+          currency: plan.currency,
+          environment
+        }
+      })
+    });
+  } catch (_) {
+    // Ambiguous network timeout (P07): keep durable order in `checkout_pending` for safe reconciliation!
+    await writeRedactedAuditLog(env, {
+      userId: user.id,
+      actorType: "user",
+      eventType: "payment.checkout_timeout",
+      targetId: orderId,
+      ipAddress: clientIp,
+      requestId: reqId,
+      metadata: { campaign_id: camp.id, environment, lifecycle_state: "checkout_pending" },
+      outcome: "error"
+    });
+    return {
+      ok: false,
+      status: 504,
+      code: "CHECKOUT_PROVIDER_TIMEOUT",
+      order_id: orderId,
+      campaign_id: camp.id,
+      lifecycle_state: "checkout_pending",
+      message: "Payment provider timed out. Order has been durably recorded for safe reconciliation."
+    };
+  }
+
+  const dodoJson = await dodoResp.json().catch(() => ({}));
+  if (!dodoResp.ok || typeof dodoJson?.checkout_url !== "string" || !dodoJson.checkout_url.startsWith("https://")) {
+    await env.DB.prepare(`
+      UPDATE payment_orders
+      SET status = 'failed', lifecycle_state = 'failed'
+      WHERE id = ? AND lifecycle_state = 'checkout_pending'
+    `).bind(orderId).run();
+
+    await writeRedactedAuditLog(env, {
+      userId: user.id,
+      actorType: "user",
+      eventType: "payment.checkout_provider_error",
+      targetId: orderId,
+      ipAddress: clientIp,
+      requestId: reqId,
+      metadata: { http_status: dodoResp.status, environment },
+      outcome: "error"
+    });
+    return {
+      ok: false,
+      status: 502,
+      code: "CHECKOUT_PROVIDER_ERROR",
+      order_id: orderId,
+      lifecycle_state: "failed",
+      message: "Unable to initialize checkout session with payment provider."
+    };
+  }
+
+  const sessionId = typeof dodoJson.session_id === "string" ? dodoJson.session_id.trim() : "";
+
+  // Conditional transition: never downgrade if a webhook already settled this order mid-flight!
+  await env.DB.prepare(`
+    UPDATE payment_orders
+    SET dodo_session_id = COALESCE(NULLIF(?, ''), dodo_session_id),
+        checkout_url = ?,
+        lifecycle_state = CASE WHEN lifecycle_state = 'checkout_pending' THEN 'awaiting_payment' ELSE lifecycle_state END
+    WHERE id = ?
+  `).bind(sessionId, dodoJson.checkout_url, orderId).run();
+
+  const updatedOrder = await env.DB.prepare("SELECT lifecycle_state, status FROM payment_orders WHERE id = ? LIMIT 1")
+    .bind(orderId)
+    .first();
+
+  await writeRedactedAuditLog(env, {
+    userId: user.id,
+    actorType: "user",
+    eventType: "payment.checkout_created",
+    targetId: orderId,
+    ipAddress: clientIp,
+    requestId: reqId,
+    metadata: {
+      campaign_id: camp.id,
+      plan_tier: plan.tier,
+      amount_cents: plan.amount_cents,
+      currency: plan.currency,
+      environment,
+      dodo_session_id: sessionId
+    },
+    outcome: "success"
+  });
+
+  return {
+    ok: true,
+    status: 201,
+    order_id: orderId,
+    campaign_id: camp.id,
+    plan_tier: plan.tier,
+    amount_cents: plan.amount_cents,
+    currency: plan.currency,
+    environment,
+    session_id: sessionId,
+    checkout_url: dodoJson.checkout_url,
+    lifecycle_state: updatedOrder?.lifecycle_state || "awaiting_payment"
+  };
+}
+
+// ============================================================================
+// Server-to-Server Authoritative Dodo Lookup
+// ============================================================================
+
+async function fetchAuthoritativeDodoPayment(env, environment, { sessionId = "", paymentId = "" }, fetchFn = fetch) {
+  const apiKey = getDodoApiKey(env, environment);
+  if (!apiKey) {
+    return { ok: false, retryable: true, code: "PAYMENT_API_KEY_MISSING" };
+  }
+  const apiBase = getDodoApiBase(environment);
+  let resolvedPaymentId = paymentId;
+
+  // Prefer session lookup first when sessionId is present to bind payment to stored checkout session
+  if (sessionId) {
+    let sessResp;
+    try {
+      sessResp = await fetchFn(`${apiBase}/checkouts/${encodeURIComponent(sessionId)}`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiKey}` }
+      });
+    } catch (_) {
+      return { ok: false, retryable: true, code: "PROVIDER_SESSION_LOOKUP_TIMEOUT" };
+    }
+
+    if (sessResp.status >= 500 || sessResp.status === 429) {
+      return { ok: false, retryable: true, code: "PROVIDER_SESSION_LOOKUP_RETRYABLE" };
+    }
+    if (sessResp.ok) {
+      const sessData = await sessResp.json().catch(() => ({}));
+      const sessPayId = typeof sessData?.payment_id === "string" ? sessData.payment_id.trim() : "";
+      if (sessPayId) {
+        resolvedPaymentId = sessPayId;
+      } else {
+        return {
+          ok: true,
+          settled: false,
+          payment: null,
+          session: sessData
+        };
+      }
+    }
+  }
+
+  if (!resolvedPaymentId) {
+    return { ok: true, settled: false, payment: null };
+  }
+
+  let payResp;
+  try {
+    payResp = await fetchFn(`${apiBase}/payments/${encodeURIComponent(resolvedPaymentId)}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${apiKey}` }
+    });
+  } catch (_) {
+    return { ok: false, retryable: true, code: "PROVIDER_PAYMENT_LOOKUP_TIMEOUT" };
+  }
+
+  if (payResp.status >= 500 || payResp.status === 429) {
+    return { ok: false, retryable: true, code: "PROVIDER_PAYMENT_LOOKUP_RETRYABLE" };
+  }
+  if (!payResp.ok) {
+    return { ok: false, retryable: false, code: "PROVIDER_PAYMENT_NOT_FOUND" };
+  }
+
+  const payment = await payResp.json().catch(() => null);
+  if (!payment || typeof payment !== "object") {
+    return { ok: false, retryable: false, code: "PROVIDER_PAYMENT_MALFORMED" };
+  }
+
+  return { ok: true, settled: payment.status === "succeeded", payment };
+}
+
+// ============================================================================
+// Shared Authoritative Reconciliation Service (P01 - P10)
+// ============================================================================
+
+async function recordOrCheckPaymentEvent(env, { environment, eventId, eventType, orderId, dodoPaymentId, payloadSha256, payloadObj }) {
+  if (!eventId) return { duplicate: false, rowId: null };
+
+  const rowId = `pevt_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+  const redactedPayload = JSON.stringify(redactValue(payloadObj || {}));
+
+  const insertRes = await env.DB.prepare(`
+    INSERT INTO payment_events (
+      id, provider, environment, event_id, event_type, order_id, dodo_payment_id,
+      payload_sha256, payload_redacted_json, process_status
+    ) VALUES (?, 'dodopayments', ?, ?, ?, ?, ?, ?, ?, 'received')
+    ON CONFLICT(provider, environment, event_id) DO NOTHING
+  `).bind(
+    rowId,
+    environment,
+    eventId,
+    eventType,
+    orderId || null,
+    dodoPaymentId || null,
+    payloadSha256,
+    redactedPayload
+  ).run();
+
+  if (Number(insertRes?.meta?.changes || 0) === 0) {
+    const existing = await env.DB.prepare(`
+      SELECT id, process_status FROM payment_events
+      WHERE provider = 'dodopayments' AND environment = ? AND event_id = ?
+      LIMIT 1
+    `).bind(environment, eventId).first();
+
+    // Allow reprocessing if previous attempt failed transiently (`retryable_error` or `received`)
+    if (existing && existing.process_status !== "retryable_error" && existing.process_status !== "received") {
+      return { duplicate: true, rowId: existing.id, process_status: existing.process_status };
+    }
+    return { duplicate: false, rowId: existing?.id || null };
+  }
+
+  return { duplicate: false, rowId };
+}
+
+async function markPaymentEventStatus(env, rowId, status, orderId = null, dodoPaymentId = null) {
+  if (!rowId) return;
+  await env.DB.prepare(`
+    UPDATE payment_events
+    SET process_status = ?,
+        order_id = COALESCE(?, order_id),
+        dodo_payment_id = COALESCE(?, dodo_payment_id)
+    WHERE id = ?
+  `).bind(status, orderId, dodoPaymentId, rowId).run();
+}
+
+async function markOrderReviewRequired(env, orderId, reasonCode, { clientIp, requestId, actorType, userId, details = {} }) {
+  await env.DB.prepare(`
+    UPDATE payment_orders
+    SET status = 'review_required',
+        lifecycle_state = 'review_required',
+        review_reason = ?
+    WHERE id = ? AND status NOT IN ('paid', 'refunded', 'partially_refunded', 'disputed')
+  `).bind(String(reasonCode).slice(0, 240), orderId).run();
+
+  await writeRedactedAuditLog(env, {
+    userId: userId || null,
+    actorType: actorType || "reconciler",
+    eventType: "payment.review_required",
+    targetId: orderId,
+    ipAddress: clientIp || "0.0.0.0",
+    requestId,
+    metadata: { reason: reasonCode, ...details },
+    outcome: "review_required"
+  });
+}
+
+/**
+ * Shared reconciliation service used by webhooks, browser return verification, and periodic orphan jobs.
+ * Enforces strict metadata & snapshot matching, environment isolation, atomic single fulfillment,
+ * and refund/dispute state transitions without deleting historical QA evidence.
+ */
+export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
+  const requestId = input?.requestId || generateRequestId();
+  const clientIp = input?.clientIp || "0.0.0.0";
+  const source = input?.source || "reconciler";
+  const settings = await getDodoSettings(env);
+  const runtimeEnv = input?.runtimeEnvironment || resolveDodoEnvironment(env, settings);
+  const eventEnv = input?.environment || runtimeEnv;
+  const eventType = String(input?.eventType || "").trim();
+  const eventId = typeof input?.eventId === "string" && input.eventId.trim() ? input.eventId.trim() : null;
+  const rawPayloadObj = input?.rawEvent || input?.paymentPayload || {};
+  const payloadSha256 =
+    input?.payloadSha256 || (await sha256Hex(JSON.stringify(rawPayloadObj)));
+
+  const initialData = input?.paymentPayload || rawPayloadObj?.data || {};
+  const initialMeta = initialData?.metadata || {};
+  const initialOrderId =
+    (typeof input?.expectedOrderId === "string" && input.expectedOrderId.trim()) ||
+    (typeof initialMeta?.order_id === "string" ? initialMeta.order_id.trim() : "");
+  const initialPaymentId =
+    typeof initialData?.payment_id === "string"
+      ? initialData.payment_id.trim()
+      : typeof initialData?.id === "string"
+        ? initialData.id.trim()
+        : "";
+
+  // 1. Append-only event receipt with idempotent deduplication
+  const eventRec = await recordOrCheckPaymentEvent(env, {
+    environment: eventEnv,
+    eventId,
+    eventType: eventType || "verify_lookup",
+    orderId: initialOrderId || null,
+    dodoPaymentId: initialPaymentId || null,
+    payloadSha256,
+    payloadObj: rawPayloadObj
+  });
+
+  if (eventRec.duplicate) {
+    return {
+      ok: true,
+      status: 200,
+      deduplicated: true,
+      process_status: eventRec.process_status
+    };
+  }
+
+  // 2. Handle Refund events (P08)
+  if (eventType === "refund.succeeded") {
+    const refundOrderId = typeof initialMeta?.order_id === "string" ? initialMeta.order_id.trim() : "";
+    const refundPaymentId = typeof initialData?.payment_id === "string" ? initialData.payment_id.trim() : "";
+    const order = refundOrderId
+      ? await env.DB.prepare("SELECT * FROM payment_orders WHERE id = ? LIMIT 1").bind(refundOrderId).first()
+      : refundPaymentId
+        ? await env.DB.prepare(
+            "SELECT * FROM payment_orders WHERE provider = 'dodopayments' AND environment = ? AND dodo_payment_id = ? LIMIT 1"
+          ).bind(eventEnv, refundPaymentId).first()
+        : null;
+
+    if (!order) {
+      await markPaymentEventStatus(env, eventRec.rowId, "unmatched_order");
+      return { ok: true, status: 200, settled: false, lifecycle_state: "unmatched_order" };
+    }
+    if (order.environment !== eventEnv) {
+      await markPaymentEventStatus(env, eventRec.rowId, "review_required", order.id, refundPaymentId);
+      return { ok: false, status: 409, code: "ENVIRONMENT_MISMATCH", message: "Refund environment does not match order." };
+    }
+    const curState = order.lifecycle_state || order.status;
+    if (!["paid", "partially_refunded", "disputed"].includes(curState)) {
+      await markPaymentEventStatus(env, eventRec.rowId, "ignored_invalid_state", order.id, refundPaymentId);
+      return { ok: true, status: 200, ignored: true, order_id: order.id, lifecycle_state: curState };
+    }
+
+    const refundAmount = Number.isInteger(initialData?.amount) ? initialData.amount : null;
+    const isPartial =
+      initialData?.is_partial === true ||
+      (refundAmount !== null && refundAmount > 0 && Number.isInteger(order.amount_cents) && refundAmount < order.amount_cents);
+    const nextState = isPartial ? "partially_refunded" : "refunded";
+    const ledgerDelta = isPartial ? 0 : -1;
+    const ledgerReason = isPartial
+      ? `Dodo partial refund (${refundAmount ?? "unknown"} cents) on order ${order.id}; historical QA evidence preserved`
+      : `Dodo full refund on order ${order.id}; entitlement revoked and historical QA evidence preserved`;
+
+    const stmts = [
+      env.DB.prepare(`
+        UPDATE payment_orders
+        SET status = ?, lifecycle_state = ?
+        WHERE id = ? AND status IN ('paid', 'partially_refunded', 'disputed')
+      `).bind(nextState, nextState, order.id),
+      env.DB.prepare(`
+        UPDATE campaign_entitlements
+        SET status = ?, updated_at = datetime('now')
+        WHERE campaign_id = ? AND order_id = ?
+      `).bind(nextState, order.campaign_id, order.id),
+      env.DB.prepare(`
+        INSERT INTO credit_ledger (user_id, campaign_id, order_id, plan_tier, delta, balance_after, reason)
+        VALUES (
+          ?, ?, ?, ?, ?,
+          COALESCE((SELECT SUM(delta) FROM credit_ledger WHERE user_id = ?), 0) + ?,
+          ?
+        )
+      `).bind(order.user_id, order.campaign_id, order.id, order.plan_tier, ledgerDelta, order.user_id, ledgerDelta, ledgerReason)
+    ];
+
+    if (order.campaign_id) {
+      stmts.push(
+        env.DB.prepare(`
+          UPDATE campaigns
+          SET payment_status = ?, updated_at = datetime('now')
+          WHERE id = ? AND paid_order_id = ?
+        `).bind(nextState, order.campaign_id, order.id)
+      );
+    }
+
+    await env.DB.batch(stmts);
+    await markPaymentEventStatus(env, eventRec.rowId, "processed", order.id, refundPaymentId || order.dodo_payment_id);
+    await writeRedactedAuditLog(env, {
+      userId: order.user_id,
+      actorType: source,
+      eventType: `payment.${nextState}`,
+      targetId: order.id,
+      ipAddress: clientIp,
+      requestId,
+      metadata: {
+        campaign_id: order.campaign_id,
+        is_partial: isPartial,
+        refund_amount_cents: refundAmount,
+        qa_evidence_preserved: true
+      },
+      outcome: "success"
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: nextState,
+      entitlement_status: nextState
+    };
+  }
+
+  // 3. Handle Dispute events (P08)
+  if (eventType.startsWith("dispute.")) {
+    const disputeOrderId = typeof initialMeta?.order_id === "string" ? initialMeta.order_id.trim() : "";
+    const disputePaymentId = typeof initialData?.payment_id === "string" ? initialData.payment_id.trim() : "";
+    const order = disputeOrderId
+      ? await env.DB.prepare("SELECT * FROM payment_orders WHERE id = ? LIMIT 1").bind(disputeOrderId).first()
+      : disputePaymentId
+        ? await env.DB.prepare(
+            "SELECT * FROM payment_orders WHERE provider = 'dodopayments' AND environment = ? AND dodo_payment_id = ? LIMIT 1"
+          ).bind(eventEnv, disputePaymentId).first()
+        : null;
+
+    if (!order) {
+      await markPaymentEventStatus(env, eventRec.rowId, "unmatched_order");
+      return { ok: true, status: 200, settled: false, lifecycle_state: "unmatched_order" };
+    }
+    if (order.environment !== eventEnv) {
+      await markPaymentEventStatus(env, eventRec.rowId, "review_required", order.id, disputePaymentId);
+      return { ok: false, status: 409, code: "ENVIRONMENT_MISMATCH", message: "Dispute environment does not match order." };
+    }
+    const curState = order.lifecycle_state || order.status;
+    if (!["paid", "partially_refunded", "disputed"].includes(curState)) {
+      await markPaymentEventStatus(env, eventRec.rowId, "ignored_invalid_state", order.id, disputePaymentId);
+      return { ok: true, status: 200, ignored: true, order_id: order.id, lifecycle_state: curState };
+    }
+
+    const isWon = eventType === "dispute.won";
+    const nextOrderState = isWon ? "paid" : "disputed";
+    const nextEntitlementState = isWon ? "active" : "disputed";
+
+    const stmts = [
+      env.DB.prepare(`
+        UPDATE payment_orders
+        SET status = ?, lifecycle_state = ?
+        WHERE id = ? AND status IN ('paid', 'partially_refunded', 'disputed')
+      `).bind(nextOrderState, nextOrderState, order.id),
+      env.DB.prepare(`
+        UPDATE campaign_entitlements
+        SET status = ?, updated_at = datetime('now')
+        WHERE campaign_id = ? AND order_id = ?
+      `).bind(nextEntitlementState, order.campaign_id, order.id)
+    ];
+
+    if (order.campaign_id) {
+      stmts.push(
+        env.DB.prepare(`
+          UPDATE campaigns
+          SET payment_status = ?, updated_at = datetime('now')
+          WHERE id = ? AND paid_order_id = ?
+        `).bind(nextOrderState, order.campaign_id, order.id)
+      );
+    }
+
+    await env.DB.batch(stmts);
+    await markPaymentEventStatus(env, eventRec.rowId, "processed", order.id, disputePaymentId || order.dodo_payment_id);
+    await writeRedactedAuditLog(env, {
+      userId: order.user_id,
+      actorType: source,
+      eventType: `payment.${eventType}`,
+      targetId: order.id,
+      ipAddress: clientIp,
+      requestId,
+      metadata: {
+        campaign_id: order.campaign_id,
+        lifecycle_state: nextOrderState,
+        entitlement_status: nextEntitlementState,
+        qa_evidence_preserved: true
+      },
+      outcome: "success"
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: nextOrderState,
+      entitlement_status: nextEntitlementState
+    };
+  }
+
+  // 4. Handle Failed / Canceled / Expired Payment events
+  if (eventType === "payment.failed" || eventType === "payment.cancelled" || eventType === "payment.canceled" || eventType === "payment.expired") {
+    const nextState =
+      eventType === "payment.failed"
+        ? "failed"
+        : eventType === "payment.expired"
+          ? "expired"
+          : "canceled";
+
+    if (initialOrderId) {
+      await env.DB.prepare(`
+        UPDATE payment_orders
+        SET status = ?, lifecycle_state = ?
+        WHERE id = ? AND status NOT IN ('paid', 'refunded', 'partially_refunded', 'disputed')
+      `).bind(nextState, nextState, initialOrderId).run();
+    }
+    await markPaymentEventStatus(env, eventRec.rowId, "processed", initialOrderId || null, initialPaymentId || null);
+    return { ok: true, status: 200, settled: false, order_id: initialOrderId || null, lifecycle_state: nextState };
+  }
+
+  // 5. Resolve authoritative payment object
+  // CRITICAL: `checkout.completed` alone NEVER fulfills without authoritative payment lookup confirming `status === 'succeeded'`!
+  let authoritativePayment = null;
+
+  if (eventType === "checkout.completed") {
+    const sessionId = typeof initialData?.session_id === "string" ? initialData.session_id.trim() : "";
+    const payId = typeof initialData?.payment_id === "string" ? initialData.payment_id.trim() : "";
+    if (!sessionId && !payId) {
+      await markPaymentEventStatus(env, eventRec.rowId, "processed_pending_settlement", initialOrderId || null, null);
+      return {
+        ok: true,
+        status: 200,
+        settled: false,
+        lifecycle_state: "awaiting_payment",
+        message: "checkout.completed lacks payment settlement reference; awaiting authoritative confirmation."
+      };
+    }
+
+    const lookup = await fetchAuthoritativeDodoPayment(env, eventEnv, { sessionId, paymentId: payId }, fetchFn);
+    if (!lookup.ok) {
+      if (lookup.retryable) {
+        await markPaymentEventStatus(env, eventRec.rowId, "retryable_error", initialOrderId || null, payId || null);
+        return {
+          ok: false,
+          status: 503,
+          retryable: true,
+          code: lookup.code,
+          message: "Transient error verifying checkout settlement; webhook may retry."
+        };
+      }
+      await markPaymentEventStatus(env, eventRec.rowId, "processed_pending_settlement", initialOrderId || null, payId || null);
+      return {
+        ok: true,
+        status: 200,
+        settled: false,
+        lifecycle_state: "awaiting_payment",
+        message: "Payment settlement not yet confirmed by provider."
+      };
+    }
+
+    if (!lookup.settled || !lookup.payment) {
+      await markPaymentEventStatus(env, eventRec.rowId, "processed_pending_settlement", initialOrderId || null, payId || null);
+      return {
+        ok: true,
+        status: 200,
+        settled: false,
+        lifecycle_state: "awaiting_payment",
+        message: "Checkout completed but payment is not yet succeeded."
+      };
+    }
+
+    authoritativePayment = lookup.payment;
+  } else if (eventType === "payment.succeeded" || eventType === "verify_lookup") {
+    authoritativePayment = initialData;
+  } else {
+    // Unknown/informational event type — acknowledge without mutating fulfillment state
+    await markPaymentEventStatus(env, eventRec.rowId, "ignored", initialOrderId || null, initialPaymentId || null);
+    return { ok: true, status: 200, settled: false, ignored: true, event_type: eventType };
+  }
+
+  // 6. Strict Authoritative Payment Settlement Validation (P03, P04, P10)
+  if (!authoritativePayment || typeof authoritativePayment !== "object") {
+    await markPaymentEventStatus(env, eventRec.rowId, "review_required");
+    return { ok: false, status: 400, code: "INVALID_PAYMENT_PAYLOAD", message: "Missing payment payload." };
+  }
+
+  const dodoPaymentId =
+    typeof authoritativePayment.payment_id === "string" && authoritativePayment.payment_id.trim()
+      ? authoritativePayment.payment_id.trim()
+      : typeof authoritativePayment.id === "string" && authoritativePayment.id.trim()
+        ? authoritativePayment.id.trim()
+        : "";
+
+  if (!dodoPaymentId) {
+    await markPaymentEventStatus(env, eventRec.rowId, "review_required");
+    return { ok: false, status: 400, code: "MISSING_PAYMENT_ID", message: "Payment payload lacks payment_id." };
+  }
+
+  if (authoritativePayment.status !== "succeeded") {
+    await markPaymentEventStatus(env, eventRec.rowId, "processed_pending_settlement", initialOrderId || null, dodoPaymentId);
+    return {
+      ok: true,
+      status: 200,
+      settled: false,
+      lifecycle_state: "awaiting_payment",
+      payment_status: authoritativePayment.status || "unknown"
+    };
+  }
+
+  // Strictly require metadata linkage — NO permissive absent metadata! (P03)
+  const meta = authoritativePayment.metadata || {};
+  const metaOrderId = typeof meta.order_id === "string" ? meta.order_id.trim() : "";
+  const metaUserId = typeof meta.user_id === "string" ? meta.user_id.trim() : "";
+  const metaCampaignId = typeof meta.campaign_id === "string" ? meta.campaign_id.trim() : "";
+  const metaEnvironment = typeof meta.environment === "string" ? meta.environment.trim().toLowerCase() : "";
+
+  const targetOrderId = input?.expectedOrderId || metaOrderId;
+
+  if (!metaOrderId || !metaUserId || !metaCampaignId) {
+    if (targetOrderId) {
+      await markOrderReviewRequired(env, targetOrderId, "MISSING_REQUIRED_PAYMENT_METADATA", {
+        clientIp,
+        requestId,
+        actorType: source,
+        details: {
+          has_order_id: Boolean(metaOrderId),
+          has_user_id: Boolean(metaUserId),
+          has_campaign_id: Boolean(metaCampaignId)
+        }
+      });
+    }
+    await markPaymentEventStatus(env, eventRec.rowId, "review_required", targetOrderId || null, dodoPaymentId);
+    return {
+      ok: false,
+      status: 409,
+      code: "MISSING_REQUIRED_METADATA",
+      lifecycle_state: "review_required",
+      message: "Payment metadata is missing mandatory order_id, user_id, or campaign_id linkage."
+    };
+  }
+
+  const order = await env.DB.prepare("SELECT * FROM payment_orders WHERE id = ? LIMIT 1")
+    .bind(targetOrderId)
+    .first();
+
+  if (!order) {
+    await markPaymentEventStatus(env, eventRec.rowId, "unmatched_order", targetOrderId, dodoPaymentId);
+    await writeRedactedAuditLog(env, {
+      actorType: source,
+      eventType: "payment.unmatched_order",
+      targetId: targetOrderId,
+      ipAddress: clientIp,
+      requestId,
+      metadata: { dodo_payment_id: dodoPaymentId, environment: eventEnv },
+      outcome: "review_required"
+    });
+    return {
+      ok: false,
+      status: 404,
+      code: "ORDER_NOT_FOUND",
+      lifecycle_state: "review_required",
+      message: "No matching internal order found for payment."
+    };
+  }
+
+  // Validate EVERY immutable order snapshot attribute (P03, P04, P10)
+  const mismatches = [];
+
+  if (metaOrderId !== order.id) mismatches.push("ORDER_ID_MISMATCH");
+  if (metaUserId !== order.user_id) mismatches.push("USER_ID_MISMATCH");
+  if (metaCampaignId !== order.campaign_id) mismatches.push("CAMPAIGN_ID_MISMATCH");
+  if (typeof meta.plan_tier === "string" && meta.plan_tier.trim() && meta.plan_tier.trim().toLowerCase() !== order.plan_tier) {
+    mismatches.push("PLAN_TIER_MISMATCH");
+  }
+
+  const expectedAmountCents = Number.isInteger(order.amount_cents)
+    ? order.amount_cents
+    : Math.round(Number(order.amount_usd || 0) * 100);
+  if (meta.expected_amount_cents !== undefined && Number(meta.expected_amount_cents) !== expectedAmountCents) {
+    mismatches.push("EXPECTED_AMOUNT_META_MISMATCH");
+  }
+  const actualAmountCents = extractPaymentAmountCents(authoritativePayment);
+  if (actualAmountCents === null || actualAmountCents <= 0 || actualAmountCents !== expectedAmountCents) {
+    mismatches.push("AMOUNT_MISMATCH");
+  }
+
+  const expectedCurrency = String(order.currency || "USD").toUpperCase();
+  const actualCurrency = String(authoritativePayment.currency || "").trim().toUpperCase();
+  if (!actualCurrency || actualCurrency !== expectedCurrency) {
+    mismatches.push("CURRENCY_MISMATCH");
+  }
+
+  const prodCheck = extractPaymentProductAndQuantity(authoritativePayment);
+  if (!prodCheck.valid) {
+    mismatches.push(prodCheck.reason);
+  } else {
+    if (!order.dodo_product_id || prodCheck.product_id !== order.dodo_product_id) {
+      mismatches.push("PRODUCT_ID_MISMATCH");
+    }
+    if (prodCheck.quantity !== Number(order.quantity || 1)) {
+      mismatches.push("QUANTITY_MISMATCH");
+    }
+  }
+
+  // Strict test vs live environment isolation (P10)
+  const orderEnv = String(order.environment || "live").toLowerCase();
+  const effectivePaymentEnv = metaEnvironment || eventEnv;
+  if (orderEnv !== runtimeEnv || eventEnv !== orderEnv || effectivePaymentEnv !== orderEnv) {
+    mismatches.push("ENVIRONMENT_MISMATCH");
+  }
+
+  if (mismatches.length > 0) {
+    const reasonStr = mismatches.join(",");
+    await markOrderReviewRequired(env, order.id, reasonStr, {
+      clientIp,
+      requestId,
+      actorType: source,
+      userId: order.user_id,
+      details: {
+        mismatches,
+        order_env: orderEnv,
+        event_env: eventEnv,
+        runtime_env: runtimeEnv,
+        dodo_payment_id: dodoPaymentId
+      }
+    });
+    await markPaymentEventStatus(env, eventRec.rowId, "review_required", order.id, dodoPaymentId);
+    return {
+      ok: false,
+      status: 409,
+      code: "PAYMENT_RECONCILIATION_MISMATCH",
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: "review_required",
+      reasons: mismatches,
+      message: "Payment parameters did not match the immutable order snapshot; routed to manual review."
+    };
+  }
+
+  // 7. Check for Cross-Order Payment Reuse (P05) & Existing Campaign Entitlement (P09)
+  const existingFulfillmentByPayment = await env.DB.prepare(`
+    SELECT id, order_id, campaign_id FROM payment_fulfillments
+    WHERE provider = 'dodopayments' AND environment = ? AND dodo_payment_id = ?
+    LIMIT 1
+  `).bind(orderEnv, dodoPaymentId).first();
+
+  if (existingFulfillmentByPayment) {
+    if (existingFulfillmentByPayment.order_id === order.id) {
+      await markPaymentEventStatus(env, eventRec.rowId, "processed", order.id, dodoPaymentId);
+      return {
+        ok: true,
+        status: 200,
+        already_fulfilled: true,
+        order_id: order.id,
+        campaign_id: order.campaign_id,
+        lifecycle_state: "paid",
+        plan_tier: order.plan_tier
+      };
+    }
+
+    await markOrderReviewRequired(env, order.id, "DUPLICATE_PAYMENT_ID_ACROSS_ORDERS", {
+      clientIp,
+      requestId,
+      actorType: source,
+      userId: order.user_id,
+      details: { conflicting_order_id: existingFulfillmentByPayment.order_id, dodo_payment_id: dodoPaymentId }
+    });
+    await markPaymentEventStatus(env, eventRec.rowId, "review_required", order.id, dodoPaymentId);
+    return {
+      ok: false,
+      status: 409,
+      code: "DUPLICATE_PAYMENT_ID",
+      order_id: order.id,
+      lifecycle_state: "review_required",
+      message: "This provider payment ID is already bound to another order."
+    };
+  }
+
+  const existingOrderFulfillment = await env.DB.prepare(
+    "SELECT id, dodo_payment_id FROM payment_fulfillments WHERE order_id = ? LIMIT 1"
+  ).bind(order.id).first();
+
+  if (existingOrderFulfillment) {
+    if (existingOrderFulfillment.dodo_payment_id === dodoPaymentId) {
+      await markPaymentEventStatus(env, eventRec.rowId, "processed", order.id, dodoPaymentId);
+      return {
+        ok: true,
+        status: 200,
+        already_fulfilled: true,
+        order_id: order.id,
+        campaign_id: order.campaign_id,
+        lifecycle_state: "paid",
+        plan_tier: order.plan_tier
+      };
+    }
+
+    // Second DISTINCT payment ID settled on an already-fulfilled order -> manual refund/review! (P09)
+    await markPaymentEventStatus(env, eventRec.rowId, "review_required", order.id, dodoPaymentId);
+    await writeRedactedAuditLog(env, {
+      userId: order.user_id,
+      actorType: source,
+      eventType: "payment.second_payment_on_fulfilled_order",
+      targetId: order.id,
+      ipAddress: clientIp,
+      requestId,
+      metadata: {
+        reason: "SECOND_PAYMENT_ON_FULFILLED_ORDER",
+        existing_dodo_payment_id: existingOrderFulfillment.dodo_payment_id,
+        incoming_dodo_payment_id: dodoPaymentId,
+        campaign_id: order.campaign_id
+      },
+      outcome: "review_required"
+    });
+    return {
+      ok: false,
+      status: 409,
+      code: "SECOND_PAYMENT_ON_FULFILLED_ORDER",
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: "review_required",
+      message: "Order is already fulfilled by a different provider payment ID; incoming payment flagged for manual refund review."
+    };
+  }
+
+  const existingCampaignEntitlement = await env.DB.prepare(
+    "SELECT id, order_id, source_type, status FROM campaign_entitlements WHERE campaign_id = ? LIMIT 1"
+  ).bind(order.campaign_id).first();
+
+  if (existingCampaignEntitlement && existingCampaignEntitlement.order_id !== order.id) {
+    // Second paid order for an already-entitled campaign -> review/refund workflow, NO silent overwrite! (P09)
+    await markOrderReviewRequired(env, order.id, "CAMPAIGN_ALREADY_ENTITLED_REFUND_REVIEW", {
+      clientIp,
+      requestId,
+      actorType: source,
+      userId: order.user_id,
+      details: {
+        campaign_id: order.campaign_id,
+        existing_entitlement_id: existingCampaignEntitlement.id,
+        existing_order_id: existingCampaignEntitlement.order_id,
+        dodo_payment_id: dodoPaymentId
+      }
+    });
+    await markPaymentEventStatus(env, eventRec.rowId, "review_required", order.id, dodoPaymentId);
+    return {
+      ok: false,
+      status: 409,
+      code: "DUPLICATE_CAMPAIGN_ENTITLEMENT",
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: "review_required",
+      message: "Campaign already holds an active entitlement; second paid order queued for refund/manual review."
+    };
+  }
+
+  // 8. Atomic Single Fulfillment Transaction via env.DB.batch (P01, P05, P06)
+  // Unique constraints on payment_fulfillments(order_id), payment_fulfillments(provider, environment, dodo_payment_id),
+  // and campaign_entitlements(campaign_id) guarantee exactly ONE fulfillment & ledger entry under concurrency!
+  const plan = PRICING_PLANS_V12[order.plan_tier] || PRICING_PLANS_V12.standard;
+  const fulfillmentId = `ful_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+  const entitlementId = `ent_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+  const ledgerReason = `Dodo ${orderEnv} ${plan.name} (${expectedAmountCents} ${expectedCurrency}) reconciled for ${order.campaign_id}`;
+
+  try {
+    await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO payment_fulfillments (
+          id, order_id, provider, environment, dodo_payment_id,
+          campaign_id, user_id, plan_tier, amount_cents, currency, fulfilled_at
+        ) VALUES (?, ?, 'dodopayments', ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      `).bind(
+        fulfillmentId,
+        order.id,
+        orderEnv,
+        dodoPaymentId,
+        order.campaign_id,
+        order.user_id,
+        plan.tier,
+        expectedAmountCents,
+        expectedCurrency
+      ),
+      env.DB.prepare(`
+        INSERT INTO campaign_entitlements (
+          id, campaign_id, user_id, source_type, order_id, plan_tier,
+          testers_target, duration_days, status, reason, granted_by
+        ) VALUES (?, ?, ?, 'dodo_paid', ?, ?, ?, ?, 'active', 'Reconciled Dodo Payments settlement', 'dodopayments')
+      `).bind(
+        entitlementId,
+        order.campaign_id,
+        order.user_id,
+        order.id,
+        plan.tier,
+        plan.testers_target,
+        plan.duration_days
+      ),
+      env.DB.prepare(`
+        INSERT INTO credit_ledger (user_id, campaign_id, order_id, plan_tier, delta, balance_after, reason)
+        VALUES (
+          ?, ?, ?, ?, 1,
+          COALESCE((SELECT SUM(delta) FROM credit_ledger WHERE user_id = ?), 0) + 1,
+          ?
+        )
+      `).bind(order.user_id, order.campaign_id, order.id, plan.tier, order.user_id, ledgerReason),
+      env.DB.prepare(`
+        UPDATE payment_orders
+        SET status = 'paid',
+            lifecycle_state = 'paid',
+            dodo_payment_id = ?,
+            webhook_id = COALESCE(webhook_id, ?),
+            paid_at = COALESCE(paid_at, datetime('now'))
+        WHERE id = ? AND status NOT IN ('paid', 'refunded', 'partially_refunded', 'disputed')
+      `).bind(dodoPaymentId, eventId, order.id),
+      env.DB.prepare(`
+        UPDATE campaigns
+        SET payment_status = 'paid',
+            paid_order_id = ?,
+            plan_tier = ?,
+            price_usd = ?,
+            target_days = ?,
+            buffer_days = ?,
+            onboarding_step = MAX(onboarding_step, 3),
+            status = CASE WHEN status = 'active' THEN 'active' ELSE 'onboarding' END,
+            updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(
+        order.id,
+        plan.tier,
+        plan.price_usd,
+        plan.duration_days,
+        plan.buffer_days,
+        order.campaign_id
+      )
+    ]);
+  } catch (err) {
+    // Re-check post-rollback state to distinguish benign concurrent race (P06) from cross-order collision (P05 / P09)
+    const winnerByOrder = await env.DB.prepare(
+      "SELECT id, order_id, dodo_payment_id, campaign_id FROM payment_fulfillments WHERE order_id = ? LIMIT 1"
+    ).bind(order.id).first();
+
+    if (winnerByOrder && winnerByOrder.dodo_payment_id === dodoPaymentId) {
+      await markPaymentEventStatus(env, eventRec.rowId, "processed", order.id, dodoPaymentId);
+      return {
+        ok: true,
+        status: 200,
+        already_fulfilled: true,
+        concurrent_dedup: true,
+        order_id: order.id,
+        campaign_id: order.campaign_id,
+        lifecycle_state: "paid",
+        plan_tier: plan.tier
+      };
+    }
+
+    if (winnerByOrder && winnerByOrder.dodo_payment_id !== dodoPaymentId) {
+      await markPaymentEventStatus(env, eventRec.rowId, "review_required", order.id, dodoPaymentId);
+      await writeRedactedAuditLog(env, {
+        userId: order.user_id,
+        actorType: source,
+        eventType: "payment.second_payment_on_fulfilled_order",
+        targetId: order.id,
+        ipAddress: clientIp,
+        requestId,
+        metadata: {
+          reason: "SECOND_PAYMENT_ON_FULFILLED_ORDER",
+          existing_dodo_payment_id: winnerByOrder.dodo_payment_id,
+          incoming_dodo_payment_id: dodoPaymentId,
+          campaign_id: order.campaign_id
+        },
+        outcome: "review_required"
+      });
+      return {
+        ok: false,
+        status: 409,
+        code: "SECOND_PAYMENT_ON_FULFILLED_ORDER",
+        order_id: order.id,
+        campaign_id: order.campaign_id,
+        lifecycle_state: "review_required",
+        message: "Order was already fulfilled by a different provider payment ID; flagged for manual review."
+      };
+    }
+
+    const winnerByPayment = await env.DB.prepare(
+      "SELECT id, order_id FROM payment_fulfillments WHERE provider = 'dodopayments' AND environment = ? AND dodo_payment_id = ? LIMIT 1"
+    ).bind(orderEnv, dodoPaymentId).first();
+
+    if (winnerByPayment && winnerByPayment.order_id !== order.id) {
+      await markOrderReviewRequired(env, order.id, "DUPLICATE_PAYMENT_ID_ACROSS_ORDERS", {
+        clientIp,
+        requestId,
+        actorType: source,
+        userId: order.user_id,
+        details: { conflicting_order_id: winnerByPayment.order_id, dodo_payment_id: dodoPaymentId }
+      });
+      await markPaymentEventStatus(env, eventRec.rowId, "review_required", order.id, dodoPaymentId);
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_PAYMENT_ID",
+        order_id: order.id,
+        lifecycle_state: "review_required",
+        message: "This provider payment ID is already bound to another order."
+      };
+    }
+
+    const winnerByCampaign = await env.DB.prepare(
+      "SELECT id, order_id FROM campaign_entitlements WHERE campaign_id = ? LIMIT 1"
+    ).bind(order.campaign_id).first();
+
+    if (winnerByCampaign && winnerByCampaign.order_id !== order.id) {
+      await markOrderReviewRequired(env, order.id, "CAMPAIGN_ALREADY_ENTITLED_REFUND_REVIEW", {
+        clientIp,
+        requestId,
+        actorType: source,
+        userId: order.user_id,
+        details: { existing_order_id: winnerByCampaign.order_id, campaign_id: order.campaign_id }
+      });
+      await markPaymentEventStatus(env, eventRec.rowId, "review_required", order.id, dodoPaymentId);
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_CAMPAIGN_ENTITLEMENT",
+        order_id: order.id,
+        campaign_id: order.campaign_id,
+        lifecycle_state: "review_required",
+        message: "Campaign already holds an active entitlement; second paid order routed to manual review."
+      };
+    }
+
+    await markPaymentEventStatus(env, eventRec.rowId, "retryable_error", order.id, dodoPaymentId);
+    return {
+      ok: false,
+      status: 503,
+      retryable: true,
+      code: "FULFILLMENT_TRANSACTION_FAILED",
+      message: "Transient fulfillment transaction failure; safe to retry."
+    };
+  }
+
+  await markPaymentEventStatus(env, eventRec.rowId, "processed", order.id, dodoPaymentId);
+  await writeRedactedAuditLog(env, {
+    userId: order.user_id,
+    actorType: source,
+    eventType: "payment.dodo_fulfilled",
+    targetId: order.id,
+    ipAddress: clientIp,
+    requestId,
+    metadata: {
+      fulfillment_id: fulfillmentId,
+      entitlement_id: entitlementId,
+      campaign_id: order.campaign_id,
+      plan_tier: plan.tier,
+      amount_cents: expectedAmountCents,
+      currency: expectedCurrency,
+      environment: orderEnv,
+      dodo_payment_id: dodoPaymentId
+    },
+    outcome: "success"
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    already_fulfilled: false,
+    fulfillment_id: fulfillmentId,
+    entitlement_id: entitlementId,
+    order_id: order.id,
+    campaign_id: order.campaign_id,
+    plan_tier: plan.tier,
+    lifecycle_state: "paid"
+  };
+}
+
+// ============================================================================
+// Signed Dodo Webhook Entrypoint (P01, P02, P08)
+// ============================================================================
+
+export async function handleDodoWebhook(
+  env,
+  request,
+  { fetchFn = fetch, nowSec = Math.floor(Date.now() / 1000), toleranceSec = 300, clientIp = "0.0.0.0", requestId = null } = {}
+) {
+  const reqId = requestId || generateRequestId();
+  const settings = await getDodoSettings(env);
+  const environment = resolveDodoEnvironment(env, settings);
+  const whsecSecret = getDodoWebhookSecret(env, environment);
+
+  // Read exact raw bytes with bounded size limit
+  let rawBytes;
+  try {
+    const contentLen = Number(request?.headers?.get("Content-Length") || 0);
+    if (Number.isFinite(contentLen) && contentLen > MAX_WEBHOOK_BODY_BYTES) {
+      return { ok: false, status: 413, code: "WEBHOOK_PAYLOAD_TOO_LARGE", message: "Webhook payload exceeds size limit." };
+    }
+    const buf = await request.arrayBuffer();
+    if (buf.byteLength > MAX_WEBHOOK_BODY_BYTES) {
+      return { ok: false, status: 413, code: "WEBHOOK_PAYLOAD_TOO_LARGE", message: "Webhook payload exceeds size limit." };
+    }
+    rawBytes = new Uint8Array(buf);
+  } catch (_) {
+    return { ok: false, status: 400, code: "WEBHOOK_BODY_UNREADABLE", message: "Unable to read webhook request body." };
+  }
+
+  // Verify Standard Webhooks HMAC-SHA256 signature over EXACT raw bytes BEFORE touching state (P02)
+  const sigCheck = await verifyStandardWebhookRaw(request.headers, rawBytes, whsecSecret, nowSec, toleranceSec);
+  if (!sigCheck.ok) {
+    await writeRedactedAuditLog(env, {
+      actorType: "webhook",
+      eventType: "payment.webhook_rejected",
+      ipAddress: clientIp,
+      requestId: reqId,
+      metadata: { code: sigCheck.code, environment },
+      outcome: "denied"
+    });
+    return {
+      ok: false,
+      status: sigCheck.code === "WEBHOOK_SECRET_MISSING" ? 503 : 400,
+      code: sigCheck.code,
+      message: sigCheck.reason
+    };
+  }
+
+  let eventObj;
+  try {
+    eventObj = JSON.parse(decodeUtf8Strict(rawBytes));
+  } catch (_) {
+    await writeRedactedAuditLog(env, {
+      actorType: "webhook",
+      eventType: "payment.webhook_malformed_json",
+      ipAddress: clientIp,
+      requestId: reqId,
+      metadata: { webhook_id: sigCheck.webhook_id, environment },
+      outcome: "denied"
+    });
+    return { ok: false, status: 400, code: "MALFORMED_WEBHOOK_PAYLOAD", message: "Webhook body is not valid JSON." };
+  }
+
+  if (
+    !eventObj ||
+    typeof eventObj !== "object" ||
+    Array.isArray(eventObj) ||
+    typeof eventObj.type !== "string" ||
+    !eventObj.type.trim() ||
+    !eventObj.data ||
+    typeof eventObj.data !== "object"
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_WEBHOOK_SHAPE",
+      message: "Webhook JSON must include valid 'type' and 'data' fields."
+    };
+  }
+
+  return reconcileDodoPayment(
+    env,
+    {
+      source: "dodo_webhook",
+      environment,
+      runtimeEnvironment: environment,
+      eventId: sigCheck.webhook_id,
+      eventType: eventObj.type.trim(),
+      paymentPayload: eventObj.data,
+      rawEvent: eventObj,
+      payloadSha256: sigCheck.payload_sha256,
+      clientIp,
+      requestId: reqId
+    },
+    fetchFn
+  );
+}
+
+// ============================================================================
+// Browser Return Verification (P03, P04, P06)
+// ============================================================================
+
+/**
+ * Browser return ONLY triggers a server-to-server authoritative lookup for the user's OWN order.
+ * Client-supplied `payment_id`, `campaign_id`, or `status` are NEVER trusted as fulfillment authority!
+ */
+export async function verifyDodoCheckoutReturn(
+  env,
+  user,
+  input = {},
+  { fetchFn = fetch, clientIp = "0.0.0.0", requestId = null } = {}
+) {
+  const reqId = requestId || generateRequestId();
+  const verifiedCheck = requireVerifiedCustomer(user);
+  if (!verifiedCheck.ok) return verifiedCheck;
+
+  const orderId = typeof input?.order_id === "string" ? input.order_id.trim() : "";
+  if (!orderId) {
+    return { ok: false, status: 400, code: "ORDER_ID_REQUIRED", message: "order_id is required." };
+  }
+
+  // Strict tenant ownership — never expose or verify another tenant's order
+  const order = await env.DB.prepare("SELECT * FROM payment_orders WHERE id = ? AND user_id = ? LIMIT 1")
+    .bind(orderId, user.id)
+    .first();
+
+  if (!order) {
+    return { ok: false, status: 404, code: "ORDER_NOT_FOUND", message: "Order not found." };
+  }
+
+  // Already settled or in terminal review state
+  if (order.lifecycle_state === "paid" || order.status === "paid") {
+    return {
+      ok: true,
+      status: 200,
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: "paid",
+      payment_status: "paid"
+    };
+  }
+  if (order.lifecycle_state === "review_required" || order.status === "review_required") {
+    return {
+      ok: true,
+      status: 200,
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: "review_required",
+      payment_status: "review_required"
+    };
+  }
+
+  const settings = await getDodoSettings(env);
+  const runtimeEnv = resolveDodoEnvironment(env, settings);
+
+  // Environment isolation check before external lookup (P10)
+  if (order.environment !== runtimeEnv) {
+    await markOrderReviewRequired(env, order.id, "ENVIRONMENT_MISMATCH", {
+      clientIp,
+      requestId: reqId,
+      actorType: "browser_return",
+      userId: user.id,
+      details: { order_env: order.environment, runtime_env: runtimeEnv }
+    });
+    return {
+      ok: false,
+      status: 409,
+      code: "ENVIRONMENT_MISMATCH",
+      order_id: order.id,
+      lifecycle_state: "review_required",
+      message: "Order environment does not match active payment runtime."
+    };
+  }
+
+  // NEVER trust client-supplied payment_id as standalone proof; only query stored dodo_session_id or already-stored dodo_payment_id!
+  const storedSessionId = (order.dodo_session_id || "").trim();
+  const storedPaymentId = (order.dodo_payment_id || "").trim();
+
+  if (!storedSessionId && !storedPaymentId) {
+    return {
+      ok: true,
+      status: 200,
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: order.lifecycle_state || "checkout_pending",
+      payment_status: "awaiting_payment",
+      message: "Order is awaiting provider session linkage or webhook confirmation."
+    };
+  }
+
+  const lookup = await fetchAuthoritativeDodoPayment(
+    env,
+    order.environment,
+    { sessionId: storedSessionId, paymentId: storedPaymentId },
+    fetchFn
+  );
+
+  if (!lookup.ok) {
+    if (lookup.retryable) {
+      return {
+        ok: false,
+        status: 503,
+        code: lookup.code,
+        order_id: order.id,
+        lifecycle_state: order.lifecycle_state || "awaiting_payment",
+        message: "Payment provider verification temporarily unavailable. Please retry."
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: order.lifecycle_state || "awaiting_payment",
+      payment_status: "awaiting_payment",
+      message: "Payment confirmation is still pending from provider."
+    };
+  }
+
+  if (!lookup.payment || !lookup.settled) {
+    return {
+      ok: true,
+      status: 200,
+      order_id: order.id,
+      campaign_id: order.campaign_id,
+      lifecycle_state: order.lifecycle_state || "awaiting_payment",
+      payment_status: lookup.payment?.status || "awaiting_payment",
+      message: "Payment is still awaiting confirmation from Dodo Payments."
+    };
+  }
+
+  // Run full authoritative reconciliation against stored immutable order snapshot
+  return reconcileDodoPayment(
+    env,
+    {
+      source: "browser_return",
+      environment: order.environment,
+      runtimeEnvironment: runtimeEnv,
+      eventId: null, // Browser return is NOT a provider webhook event
+      eventType: "verify_lookup",
+      expectedOrderId: order.id,
+      paymentPayload: lookup.payment,
+      clientIp,
+      requestId: reqId
+    },
+    fetchFn
+  );
+}
+
+// ============================================================================
+// Periodic Orphan Order Reconciliation (P07)
+// ============================================================================
+
+export async function reconcileOrphanOrders(env, { fetchFn = fetch, limit = 20, expireAfterHours = 72 } = {}) {
+  const maxBatch = Math.max(1, Math.min(Number(limit) || 20, 100));
+  const settings = await getDodoSettings(env);
+  const runtimeEnv = resolveDodoEnvironment(env, settings);
+
+  // Expire abandoned orders older than expireAfterHours without payment
+  const expRes = await env.DB.prepare(`
+    UPDATE payment_orders
+    SET status = 'expired', lifecycle_state = 'expired'
+    WHERE lifecycle_state IN ('created', 'checkout_pending', 'awaiting_payment')
+      AND status = 'pending'
+      AND created_at <= datetime('now', ?)
+  `).bind(`-${Math.max(1, Math.floor(expireAfterHours))} hours`).run();
+
+  const candidatesRes = await env.DB.prepare(`
+    SELECT * FROM payment_orders
+    WHERE environment = ?
+      AND lifecycle_state IN ('checkout_pending', 'awaiting_payment')
+      AND (dodo_session_id IS NOT NULL OR dodo_payment_id IS NOT NULL)
+    ORDER BY created_at ASC
+    LIMIT ?
+  `).bind(runtimeEnv, maxBatch).all();
+
+  let settled = 0;
+  let reviewRequired = 0;
+  let errors = 0;
+
+  for (const order of candidatesRes?.results || []) {
+    const lookup = await fetchAuthoritativeDodoPayment(
+      env,
+      order.environment,
+      { sessionId: order.dodo_session_id || "", paymentId: order.dodo_payment_id || "" },
+      fetchFn
+    );
+    if (!lookup.ok) {
+      errors++;
+      continue;
+    }
+    if (!lookup.payment || !lookup.settled) continue;
+
+    const rec = await reconcileDodoPayment(
+      env,
+      {
+        source: "reconciliation_job",
+        environment: order.environment,
+        runtimeEnvironment: runtimeEnv,
+        eventId: null,
+        eventType: "verify_lookup",
+        expectedOrderId: order.id,
+        paymentPayload: lookup.payment
+      },
+      fetchFn
+    );
+    if (rec.ok && rec.lifecycle_state === "paid") settled++;
+    else if (rec.lifecycle_state === "review_required") reviewRequired++;
+    else if (!rec.ok) errors++;
+  }
+
+  return {
+    ok: true,
+    checked: (candidatesRes?.results || []).length,
+    settled,
+    review_required: reviewRequired,
+    expired: Number(expRes?.meta?.changes || 0),
+    errors
+  };
+}
+
+// ============================================================================
+// Audited Admin Waiver — Separate Non-Payment Entitlement (P10)
+// ============================================================================
+
+/**
+ * Grants an explicit, step-up verified, audited admin waiver (`source_type = 'admin_waiver'`).
+ * Creates ZERO fake `payment_orders`, `payment_fulfillments`, or `credit_ledger` paid rows!
+ */
+export async function grantAdminWaiver(
+  env,
+  adminUser,
+  campaignId,
+  reason,
+  { stepUp, clientIp = "0.0.0.0", requestId = null, fetchFn = fetch } = {}
+) {
+  const reqId = requestId || generateRequestId();
+  if (!adminUser || adminUser.role !== "admin" || Number(adminUser.email_verified) !== 1) {
+    return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "Verified administrator privileges required." };
+  }
+
+  const stepUpCheck = await verifyAdminStepUp(env, adminUser, stepUp, { consume: true, fetchFn });
+  if (!stepUpCheck.ok) {
+    return stepUpCheck;
+  }
+
+  const cleanReason = typeof reason === "string" ? reason.trim() : "";
+  if (cleanReason.length < 5 || cleanReason.length > 500) {
+    return {
+      ok: false,
+      status: 400,
+      code: "WAIVER_REASON_REQUIRED",
+      message: "A documented audit reason (5-500 characters) is required to grant an admin waiver."
+    };
+  }
+
+  const cleanCampaignId = typeof campaignId === "string" ? campaignId.trim() : "";
+  if (!cleanCampaignId) {
+    return { ok: false, status: 400, code: "CAMPAIGN_ID_REQUIRED", message: "campaignId is required." };
+  }
+
+  const camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? LIMIT 1")
+    .bind(cleanCampaignId)
+    .first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found." };
+  }
+
+  const existingEnt = await env.DB.prepare(
+    "SELECT id, source_type, status FROM campaign_entitlements WHERE campaign_id = ? LIMIT 1"
+  ).bind(camp.id).first();
+  if (existingEnt) {
+    return {
+      ok: false,
+      status: 409,
+      code: "CAMPAIGN_ALREADY_ENTITLED",
+      message: `Campaign already has an existing entitlement record (status: ${existingEnt.status}).`
+    };
+  }
+
+  const plan = PRICING_PLANS_V12[camp.plan_tier] || PRICING_PLANS_V12.standard;
+  const entitlementId = `ent_waiver_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO campaign_entitlements (
+        id, campaign_id, user_id, source_type, order_id, plan_tier,
+        testers_target, duration_days, status, reason, granted_by
+      ) VALUES (?, ?, ?, 'admin_waiver', NULL, ?, ?, ?, 'active', ?, ?)
+    `).bind(
+      entitlementId,
+      camp.id,
+      camp.user_id,
+      plan.tier,
+      plan.testers_target,
+      plan.duration_days,
+      cleanReason,
+      adminUser.id
+    ),
+    env.DB.prepare(`
+      UPDATE campaigns
+      SET payment_status = 'waived_admin',
+          onboarding_step = MAX(onboarding_step, 3),
+          status = CASE WHEN status = 'active' THEN 'active' ELSE 'onboarding' END,
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(camp.id)
+  ]);
+
+  await writeRedactedAuditLog(env, {
+    userId: adminUser.id,
+    actorType: "admin",
+    eventType: "admin.waiver_granted",
+    targetId: camp.id,
+    ipAddress: clientIp,
+    requestId: reqId,
+    metadata: {
+      entitlement_id: entitlementId,
+      source_type: "admin_waiver",
+      plan_tier: plan.tier,
+      reason: cleanReason,
+      stepup_method: stepUpCheck.method
+    },
+    outcome: "success"
+  });
+
+  return {
+    ok: true,
+    status: 201,
+    entitlement_id: entitlementId,
+    campaign_id: camp.id,
+    source_type: "admin_waiver",
+    order_id: null,
+    status_label: "active",
+    reason: cleanReason,
+    granted_by: adminUser.id
+  };
+}
+
+// ============================================================================
+// Read-Only Payment Discrepancy Report
+// ============================================================================
+
+export async function getPaymentDiscrepancyReport(env) {
+  const [
+    countsRow,
+    currencyRows,
+    reviewOrdersRows,
+    unmatchedEventsRows,
+    paidWithoutFulfillmentRows,
+    fulfillmentWithoutEntitlementRows,
+    pendingSummaryRow
+  ] = await Promise.all([
+    env.DB.prepare(`
+      SELECT
+        (SELECT COUNT(*) FROM payment_orders WHERE status = 'paid' OR lifecycle_state = 'paid') AS paid_orders_count,
+        (SELECT COUNT(*) FROM payment_orders WHERE lifecycle_state IN ('refunded', 'partially_refunded')) AS refunded_orders_count,
+        (SELECT COUNT(*) FROM payment_orders WHERE lifecycle_state = 'disputed') AS disputed_orders_count,
+        (SELECT COUNT(*) FROM payment_fulfillments) AS fulfillments_count,
+        (SELECT COUNT(*) FROM credit_ledger) AS ledger_entries_count,
+        (SELECT COUNT(*) FROM campaign_entitlements WHERE source_type = 'dodo_paid' AND status = 'active') AS active_paid_entitlements_count,
+        (SELECT COUNT(*) FROM campaign_entitlements WHERE source_type = 'admin_waiver' AND status = 'active') AS active_waiver_entitlements_count
+    `).first(),
+    env.DB.prepare(`
+      SELECT
+        COALESCE(currency, 'USD') AS currency,
+        COALESCE(environment, 'live') AS environment,
+        COUNT(*) AS paid_order_count,
+        COALESCE(SUM(COALESCE(amount_cents, amount_usd * 100)), 0) AS total_amount_cents
+      FROM payment_orders
+      WHERE status = 'paid' OR lifecycle_state = 'paid'
+      GROUP BY COALESCE(currency, 'USD'), COALESCE(environment, 'live')
+      ORDER BY environment, currency
+    `).all(),
+    env.DB.prepare(`
+      SELECT id, campaign_id, environment, plan_tier, amount_cents, currency, lifecycle_state, review_reason, created_at
+      FROM payment_orders
+      WHERE lifecycle_state = 'review_required' OR status = 'review_required'
+      ORDER BY created_at DESC
+      LIMIT 100
+    `).all(),
+    env.DB.prepare(`
+      SELECT id, provider, environment, event_id, event_type, order_id, dodo_payment_id, process_status, created_at
+      FROM payment_events
+      WHERE process_status IN ('unmatched_order', 'review_required', 'retryable_error')
+      ORDER BY created_at DESC
+      LIMIT 100
+    `).all(),
+    env.DB.prepare(`
+      SELECT po.id, po.campaign_id, po.environment, po.dodo_payment_id, po.amount_cents, po.currency, po.paid_at
+      FROM payment_orders po
+      LEFT JOIN payment_fulfillments pf ON pf.order_id = po.id
+      WHERE (po.status = 'paid' OR po.lifecycle_state = 'paid') AND pf.id IS NULL
+      ORDER BY po.created_at DESC
+      LIMIT 100
+    `).all(),
+    env.DB.prepare(`
+      SELECT pf.id, pf.order_id, pf.campaign_id, pf.environment, pf.dodo_payment_id, pf.fulfilled_at
+      FROM payment_fulfillments pf
+      LEFT JOIN campaign_entitlements ce ON ce.campaign_id = pf.campaign_id AND ce.order_id = pf.order_id
+      WHERE ce.id IS NULL
+      ORDER BY pf.fulfilled_at DESC
+      LIMIT 100
+    `).all(),
+    env.DB.prepare(`
+      SELECT
+        COUNT(*) AS pending_count,
+        MIN(created_at) AS oldest_pending_at,
+        CAST((julianday('now') - julianday(MIN(created_at))) * 86400 AS INTEGER) AS oldest_age_seconds
+      FROM payment_orders
+      WHERE lifecycle_state IN ('created', 'checkout_pending', 'awaiting_payment')
+    `).first()
+  ]);
+
+  const totalsByCurrency = currencyRows?.results || [];
+  const reviewOrders = reviewOrdersRows?.results || [];
+  const unmatchedEvents = unmatchedEventsRows?.results || [];
+  const paidWithoutFulfillment = paidWithoutFulfillmentRows?.results || [];
+  const fulfillmentWithoutEntitlement = fulfillmentWithoutEntitlementRows?.results || [];
+
+  const paidTotalCents = totalsByCurrency.reduce((acc, r) => acc + Number(r.total_amount_cents || 0), 0);
+  const primaryCurrency = totalsByCurrency[0]?.currency || "USD";
+  const refundedCount = Number(countsRow?.refunded_orders_count || 0);
+  const disputedCount = Number(countsRow?.disputed_orders_count || 0);
+
+  const anomalies = [
+    ...reviewOrders.map((o) => ({
+      code: "ORDER_REVIEW_REQUIRED",
+      order_id: o.id,
+      campaign_id: o.campaign_id,
+      reason: o.review_reason || "manual_review"
+    })),
+    ...unmatchedEvents.map((e) => ({
+      code: "EVENT_ANOMALY",
+      event_id: e.event_id,
+      order_id: e.order_id || undefined,
+      reason: `${e.event_type}:${e.process_status}`
+    })),
+    ...paidWithoutFulfillment.map((o) => ({
+      code: "PAID_WITHOUT_FULFILLMENT",
+      order_id: o.id,
+      campaign_id: o.campaign_id,
+      reason: "Paid order lacks payment_fulfillments record"
+    })),
+    ...fulfillmentWithoutEntitlement.map((f) => ({
+      code: "FULFILLMENT_WITHOUT_ENTITLEMENT",
+      order_id: f.order_id,
+      campaign_id: f.campaign_id,
+      reason: "Fulfillment lacks campaign_entitlements record"
+    }))
+  ];
+
+  const hasDiscrepancies = anomalies.length > 0;
+
+  return {
+    ok: true,
+    generated_at: new Date().toISOString(),
+    paid_total_cents: paidTotalCents,
+    currency: primaryCurrency,
+    review_required_count: reviewOrders.length,
+    unmatched_events_count: unmatchedEvents.length,
+    refunded_count: refundedCount,
+    disputed_count: disputedCount,
+    anomalies,
+    counts: {
+      paid_orders_count: Number(countsRow?.paid_orders_count || 0),
+      refunded_orders_count: refundedCount,
+      disputed_orders_count: disputedCount,
+      fulfillments_count: Number(countsRow?.fulfillments_count || 0),
+      ledger_entries_count: Number(countsRow?.ledger_entries_count || 0),
+      active_paid_entitlements_count: Number(countsRow?.active_paid_entitlements_count || 0),
+      active_waiver_entitlements_count: Number(countsRow?.active_waiver_entitlements_count || 0)
+    },
+    totals_by_currency: totalsByCurrency,
+    review_required_orders: reviewOrders,
+    unmatched_events: unmatchedEvents,
+    paid_without_fulfillment: paidWithoutFulfillment,
+    fulfillment_without_entitlement: fulfillmentWithoutEntitlement,
+    pending_orders_summary: {
+      count: Number(pendingSummaryRow?.pending_count || 0),
+      oldest_pending_at: pendingSummaryRow?.oldest_pending_at || null,
+      oldest_age_seconds: pendingSummaryRow?.oldest_age_seconds ?? null
+    },
+    has_discrepancies: hasDiscrepancies
+  };
+}
