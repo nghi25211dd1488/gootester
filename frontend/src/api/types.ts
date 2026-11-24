@@ -1,0 +1,739 @@
+/**
+ * GOOtester V12-B Canonical API Data Contract Types
+ * Aligned with specs/06_API_DATA_CONTRACT.md, specs/07_STATE_MACHINE.md,
+ * and V12-A backend routes in src/worker.js + V12-B routes in src/lib/v12b_routes.js.
+ */
+
+export type PlanTier = "basic" | "standard" | "premium";
+
+export type ServiceState =
+  | "draft"
+  | "awaiting_payment"
+  | "setup_incomplete"
+  | "recruiting"
+  | "active_testing"
+  | "ready_for_play_apply"
+  | "review_hold"
+  | "paused"
+  | "completed"
+  | "archived"
+  | "unknown";
+
+export type PaymentState =
+  | "not_started"
+  | "unpaid"
+  | "pending"
+  | "awaiting_payment"
+  | "checkout_pending"
+  | "paid"
+  | "paid_verified"
+  | "failed"
+  | "cancelled"
+  | "canceled"
+  | "expired"
+  | "disputed"
+  | "refund_pending"
+  | "refunded"
+  | "partially_refunded"
+  | "review_required"
+  | "waived_admin"
+  | "unknown";
+
+export type SetupState =
+  | "missing"
+  | "draft"
+  | "attested"
+  | "reachability_unknown"
+  | "review_required"
+  | "ready_for_recruitment"
+  | "unknown";
+
+export type HumanTestingState =
+  | "not_started"
+  | "recruiting"
+  | "opt_in_pending"
+  | "ongoing"
+  | "insufficient"
+  | "evidence_missing"
+  | "paused"
+  | "service_window_ended"
+  | "review_required"
+  | "completed"
+  | "unknown";
+
+export type QaRunOutcome = "running" | "passed" | "failed" | "inconclusive" | "unknown";
+
+export type EvidenceStatus =
+  | "pending"
+  | "verified"
+  | "rejected"
+  | "not_measured"
+  | "legacy_unverified"
+  | "unknown";
+
+export type MetricStatus =
+  | "measured"
+  | "not_measured"
+  | "parse_error"
+  | "timeout"
+  | "unsupported";
+
+export type GoogleOutcomeState =
+  | "not_reported"
+  | "reported_submitted"
+  | "reported_approved"
+  | "reported_rejected"
+  | "verified_outcome";
+
+export type SupportTicketState = "open" | "waiting_customer" | "waiting_ops" | "resolved" | "closed";
+
+export type RetestRefundState =
+  | "none"
+  | "requested"
+  | "reviewing"
+  | "accepted"
+  | "denied"
+  | "scheduled"
+  | "processing"
+  | "resolved";
+
+export interface ApiErrorEnvelope {
+  ok: false;
+  error: {
+    code: string;
+    message: string;
+    request_id: string;
+    field_errors?: Record<string, string>;
+  };
+}
+
+export class ApiClientError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly requestId: string;
+  public readonly fieldErrors?: Record<string, string>;
+  public readonly retryAfterSec?: number;
+
+  constructor(params: {
+    status: number;
+    code: string;
+    message: string;
+    requestId: string;
+    fieldErrors?: Record<string, string>;
+    retryAfterSec?: number;
+  }) {
+    super(params.message);
+    this.name = "ApiClientError";
+    this.status = params.status;
+    this.code = params.code;
+    this.requestId = params.requestId;
+    this.fieldErrors = params.fieldErrors;
+    this.retryAfterSec = params.retryAfterSec;
+  }
+}
+
+export interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+  total: number | null;
+  limit?: number;
+  offset?: number;
+}
+
+export interface PricingTierInfo {
+  tier: PlanTier;
+  name: string;
+  price_usd: number;
+  amount_cents: number;
+  currency: string;
+  testers_target: number;
+  duration_days: number;
+  buffer_days: number;
+  available: boolean;
+  availability_note?: string;
+}
+
+export interface PublicSummaryResponse {
+  ok: true;
+  platform: string;
+  api_version: string;
+  payment_provider: string;
+  payment_environment: "test" | "live";
+  default_google_group: string;
+  capabilities: {
+    automated_device_qa: boolean;
+    human_closed_testing_coordination: boolean;
+    automated_runs_count_as_human_testers: boolean;
+    production_approval_guaranteed: boolean;
+  };
+  observed_approved_devices: number;
+  total_registered_devices: number;
+  scope_note: string;
+  as_of: string;
+  pricing: Record<PlanTier, {
+    name?: string;
+    price?: number;
+    price_usd?: number;
+    amount_cents?: number;
+    currency?: string;
+    testers?: number;
+    testers_target?: number;
+    days?: number;
+    duration_days?: number;
+    buffer_days?: number;
+    available?: boolean;
+    purchasable?: boolean;
+    block_reason?: string | null;
+    verified_available_testers?: number;
+  }>;
+  verified_available_testers?: number;
+  policy_versions?: {
+    terms: string;
+    privacy: string;
+    refund: string;
+    owner_approved: boolean;
+  };
+  support_channel?: {
+    enabled: boolean;
+    email: string;
+    ticket_portal_enabled: boolean;
+  };
+}
+
+export interface LinkedIdentity {
+  id: string;
+  provider: "email" | "google" | "github";
+  provider_email: string | null;
+  email_verified: boolean;
+  created_at: string;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string | null;
+  role: "customer" | "admin";
+  email_verified: number | boolean;
+  auth_provider?: string;
+  stepup_verified?: boolean;
+  created_at?: string;
+  last_login_at?: string | null;
+  identities?: LinkedIdentity[];
+}
+
+export interface NextAction {
+  code: string;
+  label: string;
+  href: string;
+}
+
+export interface CampaignSummary {
+  id: string;
+  app_name: string;
+  app_package: string;
+  release_id: string | null;
+  version_name: string | null;
+  version_code: number | null;
+  tier: PlanTier;
+  service_state: ServiceState;
+  payment_state: PaymentState;
+  setup_state: SetupState;
+  human_testing_state: HumanTestingState;
+  provenance: string | null;
+  play_optin_url?: string | null;
+  google_group?: string | null;
+  next_action: NextAction;
+  as_of: string;
+  permissions: {
+    can_edit_draft: boolean;
+    can_change_plan: boolean;
+    can_checkout: boolean;
+    can_configure_setup: boolean;
+    can_launch: boolean;
+    can_report_google_decision: boolean;
+    can_request_retest: boolean;
+  };
+  owner_email_masked?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface HumanTestingSummary {
+  target_testers: number;
+  assigned_count: number | null;
+  confirmed_opt_in_count: number | null;
+  active_participation_count: number | null;
+  service_target_days: number;
+  observed_days: number | null;
+  google_reported_consecutive_days: number | null;
+  google_status_source: string | null;
+  as_of: string;
+  evidence_count: number | null;
+  gaps: string[];
+  estimated_end_date: string | null;
+  confidence: "observed" | "reported" | "insufficient" | "unknown";
+  continuity_policy_note?: string;
+  service_clock?: {
+    started_at: string | null;
+    service_end_at: string | null;
+    buffer_end_at: string | null;
+    elapsed_days: number | null;
+    clock_note: string;
+  };
+}
+
+export interface QASummary {
+  run_count: number | null;
+  passed_count: number;
+  failed_count: number;
+  inconclusive_count: number;
+  last_run_id: string | null;
+  last_run_state: QaRunOutcome | "not_requested";
+  measured_ram_mb: number | null;
+  ram_status: MetricStatus;
+  measured_jank_pct: number | null;
+  jank_status: MetricStatus;
+  observed_crashes: number | null;
+  crash_status: MetricStatus;
+  observed_anrs: number | null;
+  anr_status: MetricStatus;
+  measurement_coverage: string;
+  observed_release_id: string | null;
+  source: "automated_device_qa" | "none";
+  as_of: string;
+}
+
+export interface Evidence {
+  id: string;
+  type: "human_enrollment" | "human_checkin" | "qa_run" | "setup_preflight" | "google_decision" | "legacy_checkin";
+  provenance: string;
+  observed_at: string;
+  release_id: string | null;
+  verification_state: EvidenceStatus | string;
+  subject_alias: string | null;
+  measurement: Record<string, unknown> | null;
+  artifact_access: string | null;
+  summary?: string;
+}
+
+export interface HumanTesterEnrollment {
+  id: string;
+  campaign_id: string;
+  participant_ref: string;
+  enrollment_status: "assigned" | "opted_in_reported" | "opted_in_verified" | "dropped" | "unknown";
+  provenance: "human_attested" | "play_console_export" | "legacy_unverified";
+  consent_recorded_at: string | null;
+  evidence_ref: string | null;
+  feedback_summary: string | null;
+  recorded_at: string;
+}
+
+export interface TesterFeedbackItem {
+  id: string;
+  campaign_id: string;
+  release_id: string | null;
+  version_label: string | null;
+  participant_alias: string;
+  severity: "info" | "minor" | "major" | "blocker";
+  category: "usability" | "bug" | "performance" | "crash" | "general";
+  body: string;
+  provenance: "human_attested" | "play_console_export" | "ops_verified";
+  status: "open" | "acknowledged" | "resolved" | "redacted";
+  customer_note: string | null;
+  attachment_ref: string | null;
+  observed_at: string;
+  created_at: string;
+}
+
+export interface GoogleDecisionRecord {
+  id: string;
+  campaign_id: string;
+  decision_state: GoogleOutcomeState;
+  google_reported_consecutive_days: number | null;
+  source: "customer_reported" | "admin_reviewed" | "play_console_screenshot_attested";
+  notes: string | null;
+  evidence_ref: string | null;
+  reported_by_role: "customer" | "admin";
+  recorded_at: string;
+}
+
+export interface Order {
+  id: string;
+  campaign_id: string;
+  app_name?: string;
+  app_package?: string;
+  tier: PlanTier;
+  amount_minor: number;
+  currency: string;
+  environment: "test" | "live";
+  provider: string;
+  provider_state: string;
+  entitlement_state: string;
+  reconciliation_state: "matched" | "pending" | "review_required" | "mismatch" | "refunded" | "disputed";
+  review_reason: string | null;
+  dodo_session_id?: string | null;
+  dodo_payment_id?: string | null;
+  created_at: string;
+  paid_at: string | null;
+}
+
+export interface SupportMessage {
+  id: string;
+  ticket_id: string;
+  author_role: "customer" | "admin" | "system";
+  author_alias: string;
+  visibility: "customer_visible" | "internal_only";
+  body: string;
+  created_at: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  user_id?: string;
+  campaign_id: string | null;
+  app_name?: string | null;
+  category: "setup" | "testing" | "billing" | "retest" | "technical" | "other";
+  priority: "low" | "normal" | "high" | "urgent";
+  subject: string;
+  state: SupportTicketState;
+  created_at: string;
+  updated_at: string;
+  messages: SupportMessage[];
+}
+
+export interface RetestRefundRequest {
+  id: string;
+  campaign_id: string;
+  order_id: string | null;
+  app_name?: string;
+  app_package?: string;
+  request_type: "retest" | "refund";
+  state: RetestRefundState;
+  reason: string;
+  google_rejection_reason: string | null;
+  policy_version: string;
+  eligibility_note: string | null;
+  decision_reason: string | null;
+  provider_refund_status: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AppReleaseItem {
+  id: string;
+  campaign_id: string;
+  app_package: string;
+  version_name: string;
+  version_code: number;
+  source_origin: string;
+  created_at: string;
+}
+
+export interface QaJobItem {
+  id: string;
+  campaign_id: string;
+  release_id: string | null;
+  app_package: string;
+  operation_type: string;
+  status: string;
+  assigned_device_id: string | null;
+  attempt_no: number;
+  max_attempts: number;
+  leased_until: string | null;
+  next_retry_at: string | null;
+  last_error_code: string | null;
+  last_error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export interface QaRunItem {
+  id: string;
+  job_id: string;
+  attempt_no: number;
+  campaign_id: string;
+  release_id: string | null;
+  device_id: string;
+  observed_package: string | null;
+  observed_version_code: number | null;
+  observed_version_name: string | null;
+  outcome: QaRunOutcome;
+  evidence_status: EvidenceStatus;
+  rejection_reason: string | null;
+  ram_pss_mb: number | null;
+  ram_status: MetricStatus;
+  jank_pct: number | null;
+  jank_status: MetricStatus;
+  crash_count: number | null;
+  crash_status: MetricStatus;
+  anr_count: number | null;
+  anr_status: MetricStatus;
+  manifest_sha256: string | null;
+  started_at: string;
+  completed_at: string | null;
+}
+
+export interface ApiKeyItem {
+  id: string;
+  label: string;
+  key_prefix: string;
+  scopes: string[];
+  campaign_id: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface RegisteredDevice {
+  device_id: string;
+  label: string | null;
+  status: "active" | "revoked" | "offline" | "maintenance";
+  observed_model: string | null;
+  observed_android_ver: string | null;
+  owner_approved: number | boolean;
+  last_heartbeat_at: string | null;
+  heartbeat_freshness?: "fresh" | "stale" | "offline" | "unknown";
+  current_job_id?: string | null;
+  created_at: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  created_at: string;
+  user_id?: string | null;
+  actor_type: string;
+  event_type: string;
+  target_id: string | null;
+  outcome: string | null;
+  request_id: string | null;
+  metadata_json: string | null;
+}
+
+export interface LegacyQuarantineItem {
+  id: number;
+  source_table: string;
+  source_pk: string;
+  anomaly_code: string;
+  snapshot_redacted_json: string;
+  quarantined_at: string;
+}
+
+export interface CampaignDetailResponse {
+  ok: true;
+  campaign: CampaignSummary;
+  human_testing: HumanTestingSummary;
+  qa_summary: QASummary;
+  entitlement: {
+    source_type: "dodo_paid" | "admin_waiver";
+    status: string;
+    plan_tier: PlanTier;
+    testers_target: number | null;
+    duration_days: number | null;
+    order_id: string | null;
+    reason: string | null;
+  } | null;
+  setup: {
+    google_group: string;
+    play_optin_url: string | null;
+    group_saved_attested: boolean;
+    countries_saved_attested: boolean;
+    preflight_http_status: number | null;
+    preflight_checked_at: string | null;
+    preflight_note: string | null;
+    admin_review_state: "pending" | "accepted" | "changes_requested";
+    admin_review_note: string | null;
+  };
+  releases: AppReleaseItem[];
+  human_enrollments: HumanTesterEnrollment[];
+  qa_runs: QaRunItem[];
+  qa_jobs: QaJobItem[];
+  feedback: TesterFeedbackItem[];
+  evidence_rows: Evidence[];
+  day_calendar: Array<{
+    day_index: number;
+    date_utc: string;
+    state: "observed" | "partial" | "missed" | "unknown" | "pending";
+    human_checkins_count: number | null;
+    qa_runs_count: number | null;
+    source: string;
+  }>;
+  google_decisions: GoogleDecisionRecord[];
+  latest_google_decision: GoogleDecisionRecord | null;
+  retest_requests: RetestRefundRequest[];
+  orders: Order[];
+  legacy_records: Array<{
+    date_str: string;
+    day_number: number;
+    original_status: string;
+    provenance: string;
+  }>;
+  honest_report_draft: {
+    observed_window: string;
+    releases_covered: string[];
+    human_summary_line: string;
+    qa_summary_line: string;
+    limitations: string[];
+    missing_evidence: string[];
+    disclaimer: string;
+    draft_answers: Array<{
+      question: string;
+      evidence_backed_draft: string;
+      evidence_sufficient: boolean;
+    }>;
+  };
+  as_of: string;
+}
+
+export interface CustomerDashboardResponse {
+  ok: true;
+  user: UserProfile;
+  campaigns: CampaignSummary[];
+  orders: Order[];
+  api_keys: ApiKeyItem[];
+  default_google_group: string;
+  pagination: { limit: number; offset: number; total: number | null };
+  as_of: string;
+}
+
+export interface AlertItem {
+  id: string;
+  severity: "info" | "warning" | "critical";
+  category: "stale_lease" | "device_offline" | "payment_discrepancy" | "setup_blocker" | "dead_letter_job" | "evidence_gap" | "manual";
+  title: string;
+  detail: string;
+  related_entity_type: "campaign" | "order" | "device" | "job" | "support" | "system";
+  related_entity_id: string | null;
+  href: string;
+  state: "open" | "acknowledged" | "resolved";
+  acknowledged_by: string | null;
+  resolution_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TesterRegistryProfile {
+  id: string;
+  participant_ref: string;
+  display_alias: string;
+  consent_status: "consented" | "pending" | "withdrawn";
+  consent_recorded_at: string | null;
+  availability_status: "available" | "at_capacity" | "paused" | "inactive";
+  active_assignments_count: number;
+  max_concurrent_assignments: number;
+  android_version_observed: string | null;
+  device_class_label: string | null;
+  created_at: string;
+}
+
+export interface CostRecord {
+  id: string;
+  category: "tester_incentives" | "device_hardware" | "cloud_infra" | "payment_fees" | "tooling" | "other";
+  description: string;
+  amount_minor: number;
+  currency: string;
+  incurred_date: string;
+  source: "manual_authorized" | "accounting_import";
+  recorded_by: string;
+  created_at: string;
+}
+
+export interface AdminAnalyticsResponse {
+  ok: true;
+  date_range: { from: string; to: string; days: number };
+  feature_gate: {
+    analytics_available: boolean;
+    external_cost_feed_configured: boolean;
+    note: string;
+  };
+  kpis: {
+    paid_orders_count: number;
+    verified_revenue_by_currency: Array<{ currency: string; amount_minor: number }>;
+    waived_campaigns_count: number;
+    active_campaigns_count: number;
+    completed_campaigns_count: number;
+    completion_rate_pct: number | null;
+    completion_denominator: number;
+    known_google_decisions_count: number;
+    unknown_google_decisions_count: number;
+    approved_google_decisions_count: number;
+    approval_rate_pct: number | null;
+    retest_requests_count: number;
+    refunded_orders_count: number;
+    repeat_buyers_count: number;
+    repeat_buyer_rate_pct: number | null;
+    approved_devices_count: number;
+    consented_available_testers_count: number;
+  };
+  daily_series: Array<{
+    date_utc: string;
+    paid_orders: number;
+    revenue_usd_minor: number;
+    campaigns_created: number;
+    qa_runs_verified: number;
+  }>;
+  as_of: string;
+}
+
+export interface AdminOverviewResponse {
+  ok: true;
+  admin_user: UserProfile;
+  stepup_verified: boolean;
+  metrics: {
+    verified_revenue_cents: number;
+    currency: string;
+    paid_orders_count: number;
+    active_campaigns_count: number;
+    total_users_count: number;
+    approved_devices_count: number;
+    review_required_orders_count: number;
+    dead_letter_jobs_count: number;
+    open_support_tickets_count?: number;
+    pending_setup_reviews_count?: number;
+    pending_retest_refunds_count?: number;
+  };
+  secret_status: {
+    dodo_api_key_configured: boolean;
+    dodo_webhook_secret_configured: boolean;
+    worker_device_keys_configured: boolean;
+    google_oauth_configured: boolean;
+    github_oauth_configured: boolean;
+    cf_access_configured: boolean;
+  };
+  campaigns: Array<Record<string, unknown>>;
+  registered_devices: RegisteredDevice[];
+  qa_jobs: QaJobItem[];
+  qa_runs: QaRunItem[];
+  discrepancy_report: {
+    paid_total_cents: number;
+    currency: string;
+    review_required_count: number;
+    unmatched_events_count: number;
+    refunded_count: number;
+    disputed_count: number;
+    anomalies: Array<{ code: string; order_id?: string; event_id?: string; reason: string }>;
+  };
+  orders: Array<Record<string, unknown>>;
+  users: Array<{
+    id: string;
+    email: string;
+    name: string | null;
+    auth_provider: string;
+    email_verified: number;
+    role: "customer" | "admin";
+    created_at: string;
+    last_login_at: string | null;
+  }>;
+  audit_logs: AuditLogItem[];
+  legacy_quarantine: LegacyQuarantineItem[];
+  settings: {
+    dodo_mode?: string;
+    dodo_product_basic?: string;
+    dodo_product_standard?: string;
+    dodo_product_premium?: string;
+    default_google_group?: string;
+  };
+  webhook_endpoint: string;
+  pagination: { limit: number; offset: number };
+}

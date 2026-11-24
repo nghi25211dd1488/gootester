@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" width="240" height="200" fill="none" role="img" aria-label="Goo mascot preparing closed testing configuration">
+  <ellipse cx="120" cy="176" rx="82" ry="10" fill="#E6E8DE"/>
+
+  <!-- Configuration card on left -->
+  <rect x="26" y="38" width="108" height="118" rx="16" fill="#FFFFFF" stroke="#151A16" stroke-width="3"/>
+  <rect x="40" y="54" width="52" height="14" rx="7" fill="#EBF9CC"/>
+  <rect x="48" y="58.5" width="36" height="5" rx="2.5" fill="#151A16"/>
+  <!-- Toggle row 1 (on) -->
+  <rect x="40" y="80" width="80" height="22" rx="8" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="1.5"/>
+  <rect x="48" y="88" width="38" height="6" rx="3" fill="#525D54"/>
+  <rect x="94" y="85" width="20" height="12" rx="6" fill="#237A2A"/>
+  <circle cx="108" cy="91" r="4" fill="#FFFFFF"/>
+  <!-- Toggle row 2 (pending) -->
+  <rect x="40" y="110" width="80" height="22" rx="8" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="1.5"/>
+  <rect x="48" y="118" width="34" height="6" rx="3" fill="#525D54"/>
+  <rect x="94" y="115" width="20" height="12" rx="6" fill="#D5D9CE"/>
+  <circle cx="100" cy="121" r="4" fill="#FFFFFF"/>
+
+  <!-- Goo character on right -->
+  <g transform="translate(116 38)">
+    <path d="M40 4L48 12L64 -4" stroke="#151A16" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M50 11V24" stroke="#151A16" stroke-width="3" stroke-linecap="round"/>
+    <rect x="10" y="24" width="82" height="86" rx="28" fill="#FFFFFF" stroke="#151A16" stroke-width="3.5"/>
+    <rect x="22" y="38" width="58" height="38" rx="14" fill="#C1FA45" stroke="#151A16" stroke-width="2.8"/>
+    <circle cx="42" cy="56" r="5" fill="#151A16"/>
+    <circle cx="43.5" cy="54" r="1.8" fill="#FFFFFF"/>
+    <circle cx="62" cy="56" r="5" fill="#151A16"/>
+    <circle cx="63.5" cy="54" r="1.8" fill="#FFFFFF"/>
+    <path d="M46 66C49 69 55 69 58 66" stroke="#151A16" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- Wrench tool -->
+    <path d="M10 74L-8 66" stroke="#151A16" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="-11" cy="64" r="7" fill="#EBF9CC" stroke="#151A16" stroke-width="3"/>
+    <rect x="28" y="110" width="16" height="14" rx="7" fill="#151A16"/>
+    <rect x="58" y="110" width="16" height="14" rx="7" fill="#151A16"/>
+  </g>
+</svg>
