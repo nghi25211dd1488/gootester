@@ -1,0 +1,2352 @@
+/**
+ * src/lib/evidence_qa.js — GOOtester V12 Real QA Evidence, Campaigns, CI Releases & Honest Reporting
+ * --------------------------------------------------------------------------------------------------
+ * Enforces WP4 + B04 + B05 invariants:
+ * - Zero fabricated metrics, zero synthetic flagship fleet tables, zero default 83.4 MB / 4.2% jank.
+ * - Launch requires active campaign_entitlements + confirmed setup; creates pending/queued job only.
+ * - Public Play Store HTTP 404 or network failure is strictly `not_listed_or_unverified` / `unknown`.
+ * - Separates execution `outcome` (passed/failed/inconclusive) from `evidence_status` (verified/rejected/not_measured).
+ * - Separates `verified_human_testers` (human_tester_enrollments) from `automated_device_runs` (qa_runs).
+ * - Preserves `legacy_unverified` records read-only and EXCLUDES them from verified aggregates.
+ * - Disables synthetic admin `advance_day` verification (`403 UNSUPPORTED_SYNTHETIC_EVIDENCE`).
+ */
+
+export const MAX_VERSION_CODE = 2100000000;
+export const MAX_VERSION_NAME_LEN = 64;
+export const MAX_APP_NAME_LEN = 120;
+export const MAX_PAGE_LIMIT = 100;
+export const DEFAULT_PAGE_LIMIT = 20;
+export const MAX_CONCURRENT_CAMPAIGN_JOBS = 3;
+
+export const ALLOWED_METRIC_STATUSES = new Set([
+  "measured",
+  "not_measured",
+  "parse_error",
+  "timeout",
+  "unsupported",
+]);
+
+export const ALLOWED_RUN_OUTCOMES = new Set(["passed", "failed", "inconclusive"]);
+
+export const PLAN_CATALOG_V12 = Object.freeze({
+  basic: Object.freeze({
+    tier: "basic",
+    name: "Basic",
+    amount_cents: 1400,
+    price_usd: 14,
+    currency: "USD",
+    testers_target: 12,
+    duration_days: 14,
+    buffer_days: 0,
+  }),
+  standard: Object.freeze({
+    tier: "standard",
+    name: "Standard",
+    amount_cents: 2400,
+    price_usd: 24,
+    currency: "USD",
+    testers_target: 15,
+    duration_days: 14,
+    buffer_days: 2,
+  }),
+  premium: Object.freeze({
+    tier: "premium",
+    name: "Premium",
+    amount_cents: 4900,
+    price_usd: 49,
+    currency: "USD",
+    testers_target: 25,
+    duration_days: 21,
+    buffer_days: 3,
+  }),
+});
+
+const PACKAGE_RE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+const VERSION_NAME_RE = /^[^\x00-\x1f\x7f]{1,64}$/;
+
+function bytesToHex(bytes) {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text)));
+  return bytesToHex(new Uint8Array(buf));
+}
+
+export function randomId(prefix, byteLen = 12) {
+  const bytes = new Uint8Array(byteLen);
+  crypto.getRandomValues(bytes);
+  return `${prefix}${bytesToHex(bytes)}`;
+}
+
+function nowIso(nowMs = Date.now()) {
+  return new Date(nowMs).toISOString();
+}
+
+export function parseUtcMs(ts) {
+  if (typeof ts !== "string" || !ts.trim()) return NaN;
+  const s = ts.trim();
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(s)) {
+    return Date.parse(s.replace(" ", "T") + "Z");
+  }
+  return Date.parse(s);
+}
+
+export function isValidAndroidPackage(pkg) {
+  return typeof pkg === "string" && pkg.length >= 3 && pkg.length <= 150 && PACKAGE_RE.test(pkg);
+}
+
+export function isValidVersionCode(val) {
+  return typeof val === "number" && Number.isInteger(val) && val >= 1 && val <= MAX_VERSION_CODE;
+}
+
+export function isValidVersionName(val) {
+  return (
+    typeof val === "string" &&
+    val.trim().length >= 1 &&
+    val.trim().length <= MAX_VERSION_NAME_LEN &&
+    VERSION_NAME_RE.test(val.trim())
+  );
+}
+
+export function canonicalPlayOptInUrl(appPackage) {
+  return `https://play.google.com/apps/testing/${appPackage}`;
+}
+
+export function canonicalPlayStoreUrl(appPackage) {
+  return `https://play.google.com/store/apps/details?id=${encodeURIComponent(appPackage)}&hl=en`;
+}
+
+/**
+ * Validates that an opt-in URL strictly uses HTTPS on play.google.com and matches the exact package.
+ */
+export function validatePlayOptInUrl(urlStr, expectedPackage) {
+  if (!isValidAndroidPackage(expectedPackage)) {
+    return { ok: false, code: "INVALID_PACKAGE", error: "Invalid Android package ID." };
+  }
+  if (typeof urlStr !== "string" || !urlStr.trim()) {
+    return { ok: false, code: "INVALID_PLAY_OPTIN_URL", error: "Play opt-in URL is required." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(urlStr.trim());
+  } catch {
+    return { ok: false, code: "INVALID_PLAY_OPTIN_URL", error: "Malformed Play opt-in URL." };
+  }
+  const expectedPath = `/apps/testing/${expectedPackage}`;
+  if (parsed.protocol !== "https:" || parsed.hostname !== "play.google.com") {
+    return {
+      ok: false,
+      code: "INVALID_PLAY_OPTIN_URL",
+      error: "Play opt-in URL must use https://play.google.com/apps/testing/<package>.",
+    };
+  }
+  if (parsed.pathname !== expectedPath || parsed.search || parsed.hash) {
+    return {
+      ok: false,
+      code: "PACKAGE_MISMATCH",
+      error: `Play opt-in URL path must exactly match ${expectedPath}.`,
+    };
+  }
+  return { ok: true, canonical_url: canonicalPlayOptInUrl(expectedPackage) };
+}
+
+/**
+ * Smart parser for Android package ID, Play Store URL, Capacitor/Expo JSON, or Gradle/Manifest snippets.
+ */
+export function parseProjectConfigOrPackage(rawInput, explicitAppName = "") {
+  const text = typeof rawInput === "string" ? rawInput.trim() : "";
+  let pkg = "";
+  let detectedName = typeof explicitAppName === "string" ? explicitAppName.trim() : "";
+  let versionName = "1.0.0";
+  let versionCode = 1;
+  let detectedSource = "package_id";
+
+  if (!text) {
+    return {
+      is_valid: false,
+      app_package: "",
+      app_name: "",
+      version_name: "1.0.0",
+      version_code: 1,
+      detected_source: "empty",
+      play_optin_url: "",
+      play_store_url: "",
+    };
+  }
+
+  if (text.startsWith("{")) {
+    try {
+      const obj = JSON.parse(text);
+      if (obj && typeof obj === "object") {
+        if (obj.expo) {
+          pkg = String(obj.expo.android?.package || obj.expo.ios?.bundleIdentifier || "").trim();
+          detectedName = detectedName || String(obj.expo.name || "").trim();
+          if (typeof obj.expo.version === "string" && obj.expo.version.trim()) {
+            versionName = obj.expo.version.trim();
+          }
+          if (obj.expo.android?.versionCode !== undefined) {
+            versionCode = Number(obj.expo.android.versionCode);
+          }
+          detectedSource = "expo_app_json";
+        } else if (obj.appId || obj.appName) {
+          pkg = String(obj.appId || "").trim();
+          detectedName = detectedName || String(obj.appName || "").trim();
+          detectedSource = "capacitor_config";
+        } else if (obj.android?.package || obj.package) {
+          pkg = String(obj.android?.package || obj.package || "").trim();
+          detectedName = detectedName || String(obj.name || "").trim();
+          detectedSource = "json_config";
+        }
+      }
+    } catch {
+      // fall through to regex parsing
+    }
+  }
+
+  if (!pkg) {
+    const appIdMatch =
+      text.match(/applicationId\s*[=:]?\s*["']([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)["']/) ||
+      text.match(/appId\s*[=:]\s*["']([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)["']/) ||
+      text.match(/namespace\s*[=:]?\s*["']([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)["']/) ||
+      text.match(/package\s*=\s*["']([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)["']/);
+    if (appIdMatch) {
+      pkg = appIdMatch[1];
+      detectedSource = text.includes("appId") ? "capacitor_ts" : "gradle_or_manifest";
+    }
+    const nameMatch = text.match(/appName\s*[=:]\s*["']([^"']+)["']/);
+    if (nameMatch && !detectedName) {
+      detectedName = nameMatch[1].trim();
+    }
+    const vNameMatch = text.match(/versionName\s*[=:]?\s*["']([^"']+)["']/);
+    if (vNameMatch) versionName = vNameMatch[1].trim();
+    const vCodeMatch = text.match(/versionCode\s*[=:]?\s*(\d+)/);
+    if (vCodeMatch) versionCode = Number(vCodeMatch[1]);
+  }
+
+  if (!pkg) {
+    try {
+      if (/^https?:\/\//i.test(text)) {
+        const u = new URL(text);
+        if (u.hostname === "play.google.com") {
+          if (u.pathname.startsWith("/apps/testing/")) {
+            pkg = u.pathname.slice("/apps/testing/".length).split("/")[0].trim();
+            detectedSource = "play_optin_url";
+          } else if (u.searchParams.get("id")) {
+            pkg = u.searchParams.get("id").trim();
+            detectedSource = "play_store_url";
+          }
+        }
+      }
+    } catch {
+      // ignore URL parse error
+    }
+  }
+
+  if (!pkg && !/\s/.test(text) && !text.includes("://")) {
+    pkg = text;
+  }
+
+  const isValid = isValidAndroidPackage(pkg);
+  if (isValid && !detectedName) {
+    const parts = pkg.split(".");
+    const tail = parts[parts.length - 1] || "App";
+    const candidate = tail === "app" && parts.length >= 2 ? parts[parts.length - 2] : tail;
+    detectedName = candidate.replace(/^\w/, (c) => c.toUpperCase());
+  }
+
+  const cleanVersionCode = isValidVersionCode(versionCode) ? versionCode : 1;
+  const cleanVersionName = isValidVersionName(versionName) ? versionName.trim() : "1.0.0";
+
+  return {
+    is_valid: isValid,
+    app_package: isValid ? pkg : "",
+    app_name: detectedName.slice(0, MAX_APP_NAME_LEN),
+    version_name: cleanVersionName,
+    version_code: cleanVersionCode,
+    detected_source: detectedSource,
+    play_optin_url: isValid ? canonicalPlayOptInUrl(pkg) : "",
+    play_store_url: isValid ? canonicalPlayStoreUrl(pkg) : "",
+  };
+}
+
+async function writeAuditSafe(env, { userId, actorType, eventType, targetId, ipAddress, metadata, requestId, outcome }) {
+  try {
+    await env.DB.prepare(
+      `INSERT INTO audit_logs (user_id, actor_type, event_type, target_id, ip_address, metadata_json, request_id, outcome)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        userId || null,
+        actorType || "system",
+        eventType,
+        targetId || null,
+        ipAddress || "0.0.0.0",
+        JSON.stringify(metadata || {}),
+        requestId || null,
+        outcome || "ok"
+      )
+      .run();
+  } catch {
+    // fallback if running against pre-0002 audit_logs without request_id/outcome
+    try {
+      await env.DB.prepare(
+        `INSERT INTO audit_logs (user_id, actor_type, event_type, target_id, ip_address, metadata_json)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+        .bind(
+          userId || null,
+          actorType || "system",
+          eventType,
+          targetId || null,
+          ipAddress || "0.0.0.0",
+          JSON.stringify(metadata || {})
+        )
+        .run();
+    } catch {
+      // do not mask caller error
+    }
+  }
+}
+
+/**
+ * Clamp pagination inputs safely (`B05`).
+ */
+export function parsePaginationParams(params = {}) {
+  const rawLimit = Number(params.limit);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.max(1, Math.min(MAX_PAGE_LIMIT, Math.trunc(rawLimit)))
+    : DEFAULT_PAGE_LIMIT;
+
+  let offset = 0;
+  if (params.cursor !== undefined && params.cursor !== null && String(params.cursor).trim() !== "") {
+    const parsedCursor = Number(params.cursor);
+    if (Number.isFinite(parsedCursor) && parsedCursor >= 0) {
+      offset = Math.trunc(parsedCursor);
+    }
+  } else if (params.offset !== undefined && params.offset !== null && String(params.offset).trim() !== "") {
+    const parsedOffset = Number(params.offset);
+    if (Number.isFinite(parsedOffset) && parsedOffset >= 0) {
+      offset = Math.trunc(parsedOffset);
+    }
+  }
+  return { limit, offset };
+}
+
+/**
+ * Create or update an unpaid draft campaign with strictly null/unmeasured vitals and zero fake answers.
+ */
+export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {}) {
+  if (!user || !user.id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
+  }
+  if (Number(user.email_verified) !== 1) {
+    return {
+      ok: false,
+      status: 403,
+      code: "EMAIL_VERIFICATION_REQUIRED",
+      error: "Please verify your email address before creating a campaign.",
+    };
+  }
+
+  const parsed = parseProjectConfigOrPackage(
+    input.raw_input || input.app_package || "",
+    input.app_name || ""
+  );
+  if (!parsed.is_valid) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_PACKAGE",
+      error: "Provide a valid Android package ID (e.g., com.company.app) or project config.",
+    };
+  }
+
+  const tierKey = Object.prototype.hasOwnProperty.call(PLAN_CATALOG_V12, input.plan_tier)
+    ? input.plan_tier
+    : "standard";
+  const plan = PLAN_CATALOG_V12[tierKey];
+  const appName = String(input.app_name || parsed.app_name || "Android App").trim().slice(0, MAX_APP_NAME_LEN);
+
+  const vName = input.version_name !== undefined ? String(input.version_name).trim() : parsed.version_name;
+  if (!isValidVersionName(vName)) {
+    return { ok: false, status: 400, code: "INVALID_VERSION_NAME", error: "Invalid version_name." };
+  }
+
+  const vCodeRaw = input.version_code !== undefined ? Number(input.version_code) : parsed.version_code;
+  if (!isValidVersionCode(vCodeRaw)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_VERSION_CODE",
+      error: `version_code must be an integer between 1 and ${MAX_VERSION_CODE}.`,
+    };
+  }
+
+  const sourceOrigin = String(input.source_origin || parsed.detected_source || "web_console").slice(0, 40);
+  const ts = nowIso();
+
+  const unpaidExisting = await env.DB.prepare(
+    `SELECT c.* FROM campaigns c
+     LEFT JOIN campaign_entitlements ce ON ce.campaign_id = c.id AND ce.status = 'active'
+     WHERE c.user_id = ? AND c.app_package = ? AND c.payment_status = 'unpaid' AND ce.id IS NULL
+     ORDER BY c.created_at DESC LIMIT 1`
+  )
+    .bind(user.id, parsed.app_package)
+    .first();
+
+  if (unpaidExisting) {
+    await env.DB.prepare(
+      `UPDATE campaigns
+       SET app_name = ?, version_name = ?, version_code = ?, plan_tier = ?, price_usd = ?,
+           target_days = ?, buffer_days = ?, testers_assigned = ?, onboarding_step = 2,
+           play_optin_url = ?, updated_at = ?
+       WHERE id = ? AND user_id = ?`
+    )
+      .bind(
+        appName,
+        vName,
+        vCodeRaw,
+        plan.tier,
+        plan.price_usd,
+        plan.duration_days,
+        plan.buffer_days,
+        plan.testers_target,
+        parsed.play_optin_url,
+        ts,
+        unpaidExisting.id,
+        user.id
+      )
+      .run();
+
+    return {
+      ok: true,
+      status: 200,
+      campaign_id: unpaidExisting.id,
+      onboarding_step: 2,
+      payment_status: "unpaid",
+      app_package: parsed.app_package,
+      app_name: appName,
+      version_name: vName,
+      version_code: vCodeRaw,
+      plan_tier: plan.tier,
+      play_optin_url: parsed.play_optin_url,
+    };
+  }
+
+  const campId = randomId("camp_", 10);
+  await env.DB.prepare(
+    `INSERT INTO campaigns (
+       id, user_id, app_package, app_name, version_name, version_code, source_origin,
+       plan_tier, price_usd, payment_status, google_group, play_optin_url,
+       preflight_status, onboarding_step, group_confirmed, countries_confirmed,
+       status, current_day, target_days, buffer_days, testers_assigned, testers_opted_in,
+       avg_ram_mb, avg_jank_pct, crash_count, anr_count, production_answers_md,
+       provenance, original_status, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 'testers@gootester.com', ?, 'unknown', 2, 0, 0,
+               'awaiting_payment', 0, ?, ?, ?, 0, NULL, NULL, NULL, NULL, NULL, 'v12_verified', 'awaiting_payment', ?, ?)`
+  )
+    .bind(
+      campId,
+      user.id,
+      parsed.app_package,
+      appName,
+      vName,
+      vCodeRaw,
+      sourceOrigin,
+      plan.tier,
+      plan.price_usd,
+      parsed.play_optin_url,
+      plan.duration_days,
+      plan.buffer_days,
+      plan.testers_target,
+      ts,
+      ts
+    )
+    .run();
+
+  await writeAuditSafe(env, {
+    userId: user.id,
+    actorType: "user",
+    eventType: "campaign.draft_created",
+    targetId: campId,
+    ipAddress: ctx.clientIp,
+    requestId: ctx.requestId,
+    metadata: { app_package: parsed.app_package, plan_tier: plan.tier, source_origin: sourceOrigin },
+  });
+
+  return {
+    ok: true,
+    status: 201,
+    campaign_id: campId,
+    onboarding_step: 2,
+    payment_status: "unpaid",
+    app_package: parsed.app_package,
+    app_name: appName,
+    version_name: vName,
+    version_code: vCodeRaw,
+    plan_tier: plan.tier,
+    play_optin_url: parsed.play_optin_url,
+  };
+}
+
+/**
+ * E04 — Honest Google Play preflight reachability check.
+ * - Validates package matches campaign & canonical https://play.google.com/apps/testing/<pkg>.
+ * - Treats HTTP 404 or network error strictly as public_reachability='not_listed_or_unverified',
+ *   readiness_status='unknown' — NEVER claims closed-track readiness from HTTP 404!
+ */
+export function runPreflightCheck(env, user, input = {}, fetchFn = globalThis.fetch) {
+  return _runPreflightCheck(env, user, input, fetchFn);
+}
+
+async function _runPreflightCheck(env, user, input = {}, fetchFn = globalThis.fetch) {
+  if (!user || !user.id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
+  }
+  if (Number(user.email_verified) !== 1) {
+    return {
+      ok: false,
+      status: 403,
+      code: "EMAIL_VERIFICATION_REQUIRED",
+      error: "Please verify your email address before running preflight checks.",
+    };
+  }
+
+  const t0 = Date.now();
+  const campId = typeof input.campaign_id === "string" ? input.campaign_id.trim() : "";
+  let camp = null;
+
+  if (campId) {
+    camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? LIMIT 1").bind(campId).first();
+    if (!camp) {
+      return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+    }
+    if (camp.user_id !== user.id) {
+      return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
+    }
+  }
+
+  const requestedPkg =
+    typeof input.app_package === "string" && input.app_package.trim()
+      ? input.app_package.trim()
+      : camp?.app_package || "";
+
+  if (!isValidAndroidPackage(requestedPkg)) {
+    return { ok: false, status: 400, code: "INVALID_PACKAGE", error: "Invalid Android package ID." };
+  }
+
+  if (camp && requestedPkg !== camp.app_package) {
+    return {
+      ok: false,
+      status: 400,
+      code: "PACKAGE_MISMATCH",
+      error: `Requested package '${requestedPkg}' does not match campaign package '${camp.app_package}'.`,
+    };
+  }
+
+  const optinInput =
+    typeof input.play_optin_url === "string" && input.play_optin_url.trim()
+      ? input.play_optin_url.trim()
+      : canonicalPlayOptInUrl(requestedPkg);
+
+  const optinCheck = validatePlayOptInUrl(optinInput, requestedPkg);
+  if (!optinCheck.ok) {
+    return { ok: false, status: 400, code: optinCheck.code, error: optinCheck.error };
+  }
+
+  const playStoreUrl = canonicalPlayStoreUrl(requestedPkg);
+  let publicReachability = "not_listed_or_unverified";
+  const readinessStatus = "unknown";
+  let detectedTitle = null;
+  let httpCode = 0;
+  let probeError = null;
+
+  try {
+    const resp = await fetchFn(playStoreUrl, {
+      method: "GET",
+      headers: { "User-Agent": "GOOtester-Preflight/12.0" },
+    });
+    httpCode = Number(resp?.status || 0);
+    if (httpCode === 200) {
+      publicReachability = "publicly_listed";
+      const html = typeof resp.text === "function" ? await resp.text() : "";
+      const titleMatch = html.match(/<title>([^<]{1,200})<\/title>/i);
+      if (titleMatch) {
+        detectedTitle = titleMatch[1].replace(/\s*-\s*Apps on Google Play.*$/i, "").trim() || null;
+      }
+    } else if (httpCode === 404) {
+      // Strictly never infer closed-track readiness from HTTP 404!
+      publicReachability = "not_listed_or_unverified";
+    } else {
+      publicReachability = "not_listed_or_unverified";
+      probeError = `HTTP_${httpCode}`;
+    }
+  } catch {
+    publicReachability = "not_listed_or_unverified";
+    httpCode = 0;
+    probeError = "NETWORK_ERROR";
+  }
+
+  const checkedAt = nowIso();
+  if (camp) {
+    await env.DB.prepare(
+      `UPDATE campaigns
+       SET preflight_status = ?, preflight_http_code = ?, preflight_checked_at = ?, play_optin_url = ?, updated_at = ?
+       WHERE id = ?`
+    )
+      .bind(readinessStatus, httpCode, checkedAt, optinCheck.canonical_url, checkedAt, camp.id)
+      .run();
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    app_package: requestedPkg,
+    play_optin_url: optinCheck.canonical_url,
+    play_store_http_status: httpCode,
+    public_reachability: publicReachability,
+    readiness_status: readinessStatus,
+    closed_track_verified: false,
+    detected_title: detectedTitle,
+    probe_error: probeError,
+    notice:
+      "Unauthenticated Play Store HTTP checks only measure public listing reachability. HTTP 404 or network errors never confirm closed-track opt-in readiness.",
+    checked_at: checkedAt,
+    elapsed_ms: Date.now() - t0,
+  };
+}
+
+/**
+ * E01, E02, E03, E05 — Honest, idempotent V12 campaign launch.
+ * - Requires active campaign_entitlements ('dodo_paid' or 'admin_waiver') + confirmed setup.
+ * - Creates initial app_releases if needed and queues a single `queued` job in `qa_jobs`
+ *   ONLY if an active owner-approved registered device exists (else keeps campaign `awaiting_device_capacity`).
+ * - NEVER sets verified, NEVER sets opted_in=1, NEVER inserts daily_checkins, NEVER writes fake RAM/jank.
+ */
+export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
+  if (!user || !user.id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
+  }
+  if (Number(user.email_verified) !== 1) {
+    return {
+      ok: false,
+      status: 403,
+      code: "EMAIL_VERIFICATION_REQUIRED",
+      error: "Email verification required.",
+    };
+  }
+
+  const campId = typeof input.campaign_id === "string" ? input.campaign_id.trim() : "";
+  if (!campId) {
+    return { ok: false, status: 400, code: "CAMPAIGN_ID_REQUIRED", error: "campaign_id is required." };
+  }
+
+  const camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? LIMIT 1").bind(campId).first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+  }
+  if (camp.user_id !== user.id) {
+    return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
+  }
+
+  // E03: Require active campaign_entitlements row ('dodo_paid' or 'admin_waiver')
+  const entitlement = await env.DB.prepare(
+    `SELECT * FROM campaign_entitlements
+     WHERE campaign_id = ? AND status = 'active' AND source_type IN ('dodo_paid', 'admin_waiver')
+     LIMIT 1`
+  )
+    .bind(camp.id)
+    .first();
+
+  if (!entitlement) {
+    return {
+      ok: false,
+      status: 402,
+      code: "ENTITLEMENT_REQUIRED",
+      needs_payment: true,
+      error: "Active paid or waived entitlement is required before launching QA.",
+    };
+  }
+
+  // Require explicit setup confirmation
+  if (input.group_confirmed !== true || input.countries_confirmed !== true) {
+    return {
+      ok: false,
+      status: 400,
+      code: "SETUP_INCOMPLETE",
+      error: "Confirm both Google Group access and country availability in Play Console before launching.",
+    };
+  }
+
+  const optinUrlInput =
+    typeof input.play_optin_url === "string" && input.play_optin_url.trim()
+      ? input.play_optin_url.trim()
+      : camp.play_optin_url || canonicalPlayOptInUrl(camp.app_package);
+  const optinCheck = validatePlayOptInUrl(optinUrlInput, camp.app_package);
+  if (!optinCheck.ok) {
+    return { ok: false, status: 400, code: optinCheck.code, error: optinCheck.error };
+  }
+
+  const ts = nowIso();
+  const vCode = isValidVersionCode(Number(camp.version_code)) ? Number(camp.version_code) : 1;
+  const vName = isValidVersionName(camp.version_name) ? camp.version_name.trim() : "1.0.0";
+
+  // Idempotently ensure initial immutable app_releases record exists
+  const releaseIdCandidate = randomId("rel_", 10);
+  const releaseIdemKey = `launch_rel:${camp.id}:${vCode}:${vName}`;
+  const releasePayloadHash = await sha256Hex(
+    JSON.stringify({
+      campaign_id: camp.id,
+      app_package: camp.app_package,
+      version_code: vCode,
+      version_name: vName,
+    })
+  );
+
+  await env.DB.prepare(
+    `INSERT INTO app_releases (
+       id, campaign_id, app_package, version_name, version_code,
+       source_origin, idempotency_key, payload_sha256, created_by, created_at
+     ) VALUES (?, ?, ?, ?, ?, 'campaign_launch', ?, ?, ?, ?)
+     ON CONFLICT(campaign_id, version_code, version_name) DO NOTHING`
+  )
+    .bind(
+      releaseIdCandidate,
+      camp.id,
+      camp.app_package,
+      vName,
+      vCode,
+      releaseIdemKey,
+      releasePayloadHash,
+      user.id,
+      ts
+    )
+    .run();
+
+  const release = await env.DB.prepare(
+    `SELECT * FROM app_releases
+     WHERE campaign_id = ? AND version_code = ? AND version_name = ?
+     LIMIT 1`
+  )
+    .bind(camp.id, vCode, vName)
+    .first();
+
+  // E05: Check actual observed registered active + approved hardware capacity (ZERO hardcoded serials!)
+  const devCap = await env.DB.prepare(
+    `SELECT COUNT(*) AS active_approved_count
+     FROM registered_devices
+     WHERE status = 'active' AND owner_approved = 1`
+  ).first();
+  const activeApprovedDevices = Number(devCap?.active_approved_count || 0);
+
+  let job = null;
+  let createdJob = false;
+  let nextCampaignStatus = "awaiting_device_capacity";
+
+  if (activeApprovedDevices > 0) {
+    nextCampaignStatus = "queued";
+    const jobIdCandidate = randomId("job_", 10);
+    const launchJobIdemKey = `launch:${camp.id}:${release.id}`;
+
+    const insertRes = await env.DB.prepare(
+      `INSERT INTO qa_jobs (
+         id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+         status, assigned_device_id, attempt_no, max_attempts, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, 'launch_smoke_tour', ?, 'queued', NULL, 0, 3, ?, ?)
+       ON CONFLICT(idempotency_key) DO NOTHING`
+    )
+      .bind(jobIdCandidate, camp.id, release.id, camp.app_package, launchJobIdemKey, ts, ts)
+      .run();
+
+    createdJob = Number(insertRes?.meta?.changes ?? insertRes?.changes ?? 0) === 1;
+    job = await env.DB.prepare("SELECT * FROM qa_jobs WHERE idempotency_key = ? LIMIT 1")
+      .bind(launchJobIdemKey)
+      .first();
+  }
+
+  // Update campaign setup & status ONLY — NEVER touch current_day, testers_opted_in, daily_checkins, avg_ram_mb, avg_jank_pct, or preflight_status='verified'!
+  await env.DB.prepare(
+    `UPDATE campaigns
+     SET onboarding_step = 4,
+         group_confirmed = 1,
+         countries_confirmed = 1,
+         play_optin_url = ?,
+         status = CASE
+           WHEN status IN ('active', 'queued') AND ? = 'queued' THEN status
+           ELSE ?
+         END,
+         updated_at = ?
+     WHERE id = ?`
+  )
+    .bind(optinCheck.canonical_url, nextCampaignStatus, nextCampaignStatus, ts, camp.id)
+    .run();
+
+  await writeAuditSafe(env, {
+    userId: user.id,
+    actorType: "user",
+    eventType: "campaign.launched_v12",
+    targetId: camp.id,
+    ipAddress: ctx.clientIp,
+    requestId: ctx.requestId,
+    metadata: {
+      release_id: release.id,
+      job_id: job?.id || null,
+      created_job: createdJob,
+      active_approved_devices: activeApprovedDevices,
+      campaign_status: nextCampaignStatus,
+    },
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    campaign_id: camp.id,
+    onboarding_step: 4,
+    campaign_status: nextCampaignStatus,
+    release_id: release.id,
+    job_id: job?.id || null,
+    job_status: job?.status || null,
+    job_queued: Boolean(job),
+    already_launched: activeApprovedDevices > 0 ? !createdJob : false,
+    active_approved_devices: activeApprovedDevices,
+    verified_runs: 0,
+  };
+}
+
+/**
+ * S02, B04, E10, Q08 — Immutable CI release creation/sync.
+ * - Strictly requires `ci:release` scope and campaign/tenant ownership (no admin cross-tenant bypass!).
+ * - Validates version_code (1..2100000000) and bounded version_name.
+ * - Idempotency key: same key + same payload -> original release; same key + different payload -> 409 IDEMPOTENCY_CONFLICT.
+ * - Rejects downgrade version_code unless `allow_downgrade_test === true`.
+ * - Preserves all prior release `qa_runs` intact.
+ * - Queues a `qa_jobs` row ONLY when active entitlement + approved device capacity exist.
+ */
+export async function createOrSyncCiRelease(env, apiKeyCtx, input = {}, ctx = {}) {
+  if (!apiKeyCtx || !apiKeyCtx.user_id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Valid Developer API Key required." };
+  }
+
+  let scopes = [];
+  if (Array.isArray(apiKeyCtx.scopes)) {
+    scopes = apiKeyCtx.scopes;
+  } else if (typeof apiKeyCtx.scopes_json === "string") {
+    try {
+      const parsedScopes = JSON.parse(apiKeyCtx.scopes_json);
+      if (Array.isArray(parsedScopes)) scopes = parsedScopes;
+    } catch {
+      scopes = [];
+    }
+  }
+
+  if (!scopes.includes("ci:release")) {
+    return {
+      ok: false,
+      status: 403,
+      code: "INSUFFICIENT_SCOPE",
+      error: "API key does not include required scope 'ci:release'.",
+    };
+  }
+
+  if (apiKeyCtx.revoked_at) {
+    return { ok: false, status: 401, code: "API_KEY_REVOKED", error: "API key has been revoked." };
+  }
+  if (apiKeyCtx.expires_at && Date.parse(apiKeyCtx.expires_at) <= Date.now()) {
+    return { ok: false, status: 401, code: "API_KEY_EXPIRED", error: "API key has expired." };
+  }
+
+  const parsed = parseProjectConfigOrPackage(
+    input.config_raw || input.app_package || input.play_url || "",
+    input.app_name || ""
+  );
+  if (!parsed.is_valid) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_PACKAGE",
+      error: "Valid Android package ID is required.",
+    };
+  }
+
+  // Strict version_code and version_name validation (do not coerce invalid inputs silently)
+  const vCodeRaw = input.version_code;
+  const vNameRaw = input.version_name;
+  const vCode = vCodeRaw !== undefined ? vCodeRaw : parsed.version_code;
+  const vName = typeof vNameRaw === "string" ? vNameRaw.trim() : parsed.version_name;
+
+  if (!isValidVersionCode(vCode)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_VERSION_CODE",
+      error: `version_code must be a positive integer <= ${MAX_VERSION_CODE}.`,
+    };
+  }
+  if (!isValidVersionName(vName)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_VERSION_NAME",
+      error: `version_name must be a non-empty string up to ${MAX_VERSION_NAME_LEN} chars without control characters.`,
+    };
+  }
+
+  const allowDowngradeTest = input.allow_downgrade_test === true;
+  const rawIdemKey =
+    typeof input.idempotency_key === "string" && input.idempotency_key.trim()
+      ? input.idempotency_key.trim()
+      : null;
+  if (rawIdemKey && rawIdemKey.length > 128) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_IDEMPOTENCY_KEY",
+      error: "idempotency_key must be 128 characters or fewer.",
+    };
+  }
+
+  // Strictly enforce tenant ownership (even if key owner is admin — B04 / S02!)
+  const requestedCampaignId = typeof input.campaign_id === "string" ? input.campaign_id.trim() : "";
+  if (apiKeyCtx.campaign_id && requestedCampaignId && apiKeyCtx.campaign_id !== requestedCampaignId) {
+    return {
+      ok: false,
+      status: 403,
+      code: "CAMPAIGN_SCOPE_MISMATCH",
+      error: "API key is scoped to a different campaign.",
+    };
+  }
+
+  const targetCampaignId = requestedCampaignId || apiKeyCtx.campaign_id || "";
+  let camp = null;
+  if (targetCampaignId) {
+    camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? AND user_id = ? LIMIT 1")
+      .bind(targetCampaignId, apiKeyCtx.user_id)
+      .first();
+    if (!camp) {
+      return {
+        ok: false,
+        status: 404,
+        code: "CAMPAIGN_NOT_FOUND",
+        error: "Campaign not found for this API key owner.",
+      };
+    }
+    if (camp.app_package !== parsed.app_package) {
+      return {
+        ok: false,
+        status: 400,
+        code: "PACKAGE_MISMATCH",
+        error: `Package '${parsed.app_package}' does not match campaign package '${camp.app_package}'.`,
+      };
+    }
+  } else {
+    camp = await env.DB.prepare(
+      "SELECT * FROM campaigns WHERE app_package = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1"
+    )
+      .bind(parsed.app_package, apiKeyCtx.user_id)
+      .first();
+  }
+
+  const ts = nowIso();
+  let createdCampaign = false;
+  if (!camp) {
+    const tierKey = Object.prototype.hasOwnProperty.call(PLAN_CATALOG_V12, input.plan_tier)
+      ? input.plan_tier
+      : "standard";
+    const plan = PLAN_CATALOG_V12[tierKey];
+    const campId = randomId("camp_", 10);
+    const appName = String(input.app_name || parsed.app_name || "Android App").trim().slice(0, MAX_APP_NAME_LEN);
+    await env.DB.prepare(
+      `INSERT INTO campaigns (
+         id, user_id, app_package, app_name, version_name, version_code, source_origin,
+         plan_tier, price_usd, payment_status, google_group, play_optin_url,
+         preflight_status, onboarding_step, group_confirmed, countries_confirmed,
+         status, current_day, target_days, buffer_days, testers_assigned, testers_opted_in,
+         avg_ram_mb, avg_jank_pct, crash_count, anr_count, production_answers_md,
+         provenance, original_status, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, 'ci_api', ?, ?, 'unpaid', 'testers@gootester.com', ?, 'unknown', 2, 0, 0,
+                 'awaiting_payment', 0, ?, ?, ?, 0, NULL, NULL, NULL, NULL, NULL, 'v12_verified', 'awaiting_payment', ?, ?)`
+    )
+      .bind(
+        campId,
+        apiKeyCtx.user_id,
+        parsed.app_package,
+        appName,
+        vName,
+        vCode,
+        plan.tier,
+        plan.price_usd,
+        parsed.play_optin_url,
+        plan.duration_days,
+        plan.buffer_days,
+        plan.testers_target,
+        ts,
+        ts
+      )
+      .run();
+    camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? LIMIT 1").bind(campId).first();
+    createdCampaign = true;
+  }
+
+  const payloadSha256 = await sha256Hex(
+    JSON.stringify({
+      campaign_id: camp.id,
+      app_package: camp.app_package,
+      version_code: vCode,
+      version_name: vName,
+      allow_downgrade_test: allowDowngradeTest,
+    })
+  );
+
+  // Idempotency key semantics
+  if (rawIdemKey) {
+    const existingByKey = await env.DB.prepare(
+      `SELECT * FROM app_releases WHERE campaign_id = ? AND idempotency_key = ? LIMIT 1`
+    )
+      .bind(camp.id, rawIdemKey)
+      .first();
+
+    if (existingByKey) {
+      if (existingByKey.payload_sha256 === payloadSha256) {
+        const existingJob = await env.DB.prepare(
+          `SELECT id, status FROM qa_jobs WHERE campaign_id = ? AND release_id = ? ORDER BY created_at DESC LIMIT 1`
+        )
+          .bind(camp.id, existingByKey.id)
+          .first();
+
+        return {
+          ok: true,
+          status: 200,
+          idempotent_replay: true,
+          campaign_id: camp.id,
+          release: existingByKey,
+          job_id: existingJob?.id || null,
+          job_queued: Boolean(existingJob),
+        };
+      }
+      return {
+        ok: false,
+        status: 409,
+        code: "IDEMPOTENCY_CONFLICT",
+        error: "Idempotency-Key was already used with a different release payload.",
+      };
+    }
+  }
+
+  // Enforce unique release identity & monotonic version_code unless allow_downgrade_test === true
+  const exactExisting = await env.DB.prepare(
+    `SELECT * FROM app_releases WHERE campaign_id = ? AND version_code = ? AND version_name = ? LIMIT 1`
+  )
+    .bind(camp.id, vCode, vName)
+    .first();
+
+  if (exactExisting) {
+    return {
+      ok: false,
+      status: 409,
+      code: "RELEASE_ALREADY_EXISTS",
+      error: `Release ${vName} (${vCode}) already exists for this campaign.`,
+    };
+  }
+
+  const sameCodeExisting = await env.DB.prepare(
+    `SELECT id, version_name FROM app_releases WHERE campaign_id = ? AND version_code = ? LIMIT 1`
+  )
+    .bind(camp.id, vCode)
+    .first();
+
+  if (sameCodeExisting) {
+    return {
+      ok: false,
+      status: 409,
+      code: "RELEASE_VERSION_CODE_CONFLICT",
+      error: `version_code ${vCode} is already registered under version_name '${sameCodeExisting.version_name}'.`,
+    };
+  }
+
+  const maxRow = await env.DB.prepare(
+    `SELECT MAX(version_code) AS max_vc FROM app_releases WHERE campaign_id = ?`
+  )
+    .bind(camp.id)
+    .first();
+
+  if (maxRow && maxRow.max_vc !== null && vCode < Number(maxRow.max_vc) && !allowDowngradeTest) {
+    return {
+      ok: false,
+      status: 409,
+      code: "VERSION_DOWNGRADE_REJECTED",
+      error: `version_code ${vCode} is lower than latest release (${maxRow.max_vc}). Pass allow_downgrade_test=true only for authorized downgrade tests.`,
+    };
+  }
+
+  const releaseId = randomId("rel_", 10);
+  const sourceOrigin = allowDowngradeTest ? "ci_downgrade_test" : "ci_api";
+  try {
+    await env.DB.prepare(
+      `INSERT INTO app_releases (
+         id, campaign_id, app_package, version_name, version_code,
+         source_origin, idempotency_key, payload_sha256, created_by, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        releaseId,
+        camp.id,
+        camp.app_package,
+        vName,
+        vCode,
+        sourceOrigin,
+        rawIdemKey,
+        payloadSha256,
+        apiKeyCtx.user_id,
+        ts
+      )
+      .run();
+  } catch (err) {
+    // Handle concurrent race on identical idempotency key or unique release
+    if (rawIdemKey) {
+      const raced = await env.DB.prepare(
+        `SELECT * FROM app_releases WHERE campaign_id = ? AND idempotency_key = ? LIMIT 1`
+      )
+        .bind(camp.id, rawIdemKey)
+        .first();
+      if (raced && raced.payload_sha256 === payloadSha256) {
+        return {
+          ok: true,
+          status: 200,
+          idempotent_replay: true,
+          campaign_id: camp.id,
+          release: raced,
+          job_queued: false,
+        };
+      }
+      if (raced) {
+        return {
+          ok: false,
+          status: 409,
+          code: "IDEMPOTENCY_CONFLICT",
+          error: "Idempotency-Key was already used with a different release payload.",
+        };
+      }
+    }
+    return {
+      ok: false,
+      status: 409,
+      code: "RELEASE_CONFLICT",
+      error: "Concurrent release conflict detected.",
+    };
+  }
+
+  const release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1")
+    .bind(releaseId)
+    .first();
+
+  // Update campaign's latest version pointer ONLY (never rewrite prior qa_runs or synthesize answers!)
+  if (!allowDowngradeTest) {
+    await env.DB.prepare(
+      `UPDATE campaigns SET version_name = ?, version_code = ?, updated_at = ? WHERE id = ?`
+    )
+      .bind(vName, vCode, ts, camp.id)
+      .run();
+  }
+
+  // Queue a qa_jobs entry ONLY if campaign has active entitlement + confirmed setup + device capacity + bounded concurrency
+  const entitlement = await env.DB.prepare(
+    `SELECT id FROM campaign_entitlements
+     WHERE campaign_id = ? AND status = 'active' AND source_type IN ('dodo_paid', 'admin_waiver')
+     LIMIT 1`
+  )
+    .bind(camp.id)
+    .first();
+
+  let job = null;
+  let jobQueued = false;
+  let queueSkipReason = null;
+
+  if (!entitlement) {
+    queueSkipReason = "entitlement_required";
+  } else if (Number(camp.group_confirmed) !== 1 || Number(camp.countries_confirmed) !== 1) {
+    queueSkipReason = "setup_incomplete";
+  } else {
+    const devCap = await env.DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM registered_devices WHERE status = 'active' AND owner_approved = 1`
+    ).first();
+    const activeJobsRow = await env.DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM qa_jobs WHERE campaign_id = ? AND status IN ('queued', 'leased', 'running', 'evidence_validation')`
+    )
+      .bind(camp.id)
+      .first();
+
+    if (Number(devCap?.cnt || 0) <= 0) {
+      queueSkipReason = "awaiting_device_capacity";
+    } else if (Number(activeJobsRow?.cnt || 0) >= MAX_CONCURRENT_CAMPAIGN_JOBS) {
+      queueSkipReason = "campaign_queue_capacity_limit";
+    } else {
+      const jobIdCandidate = randomId("job_", 10);
+      const jobIdemKey = `ci_release:${camp.id}:${release.id}`;
+      await env.DB.prepare(
+        `INSERT INTO qa_jobs (
+           id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+           status, assigned_device_id, attempt_no, max_attempts, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, 'version_update_patrol', ?, 'queued', NULL, 0, 3, ?, ?)
+         ON CONFLICT(idempotency_key) DO NOTHING`
+      )
+        .bind(jobIdCandidate, camp.id, release.id, camp.app_package, jobIdemKey, ts, ts)
+        .run();
+      job = await env.DB.prepare("SELECT * FROM qa_jobs WHERE idempotency_key = ? LIMIT 1")
+        .bind(jobIdemKey)
+        .first();
+      jobQueued = Boolean(job);
+    }
+  }
+
+  await writeAuditSafe(env, {
+    userId: apiKeyCtx.user_id,
+    actorType: "ci_api",
+    eventType: "ci.release_created",
+    targetId: release.id,
+    ipAddress: ctx.clientIp,
+    requestId: ctx.requestId,
+    metadata: {
+      campaign_id: camp.id,
+      version_code: vCode,
+      version_name: vName,
+      allow_downgrade_test: allowDowngradeTest,
+      job_queued: jobQueued,
+      queue_skip_reason: queueSkipReason,
+    },
+  });
+
+  return {
+    ok: true,
+    status: createdCampaign ? 201 : 200,
+    mode: createdCampaign ? "created_campaign_and_release" : "created_release",
+    idempotent_replay: false,
+    campaign_id: camp.id,
+    release,
+    job_id: job?.id || null,
+    job_queued: jobQueued,
+    queue_skip_reason: queueSkipReason,
+  };
+}
+
+/**
+ * Normalizes and validates one telemetry metric + status pair.
+ * Unmeasured statuses MUST keep value === null (NEVER 0 or synthetic default!).
+ */
+function normalizeMetric(rawVal, rawStatus, { integerOnly = false } = {}) {
+  const status = typeof rawStatus === "string" ? rawStatus.trim() : "not_measured";
+  if (!ALLOWED_METRIC_STATUSES.has(status)) {
+    return { valid: false, reason: `INVALID_METRIC_STATUS:${status}`, value: null, status: "not_measured" };
+  }
+  if (status !== "measured") {
+    if (rawVal !== null && rawVal !== undefined) {
+      return {
+        valid: false,
+        reason: "NON_NULL_VALUE_FOR_UNMEASURED_METRIC",
+        value: null,
+        status,
+      };
+    }
+    return { valid: true, value: null, status };
+  }
+  if (typeof rawVal !== "number" || !Number.isFinite(rawVal) || rawVal < 0) {
+    return { valid: false, reason: "INVALID_MEASURED_METRIC_VALUE", value: null, status: "not_measured" };
+  }
+  if (integerOnly && !Number.isInteger(rawVal)) {
+    return { valid: false, reason: "NON_INTEGER_COUNT_METRIC", value: null, status: "not_measured" };
+  }
+  return { valid: true, value: rawVal, status: "measured" };
+}
+
+/**
+ * Pure validation helper used by both `validateAndRecordRunEvidence` and `hardware_queue.js` complete flow.
+ * Separates execution `outcome` from `evidence_status`.
+ */
+export function evaluateRunEvidence(job, release, device, payload) {
+  const outcome = typeof payload.outcome === "string" ? payload.outcome.trim() : "";
+  if (!ALLOWED_RUN_OUTCOMES.has(outcome)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_OUTCOME",
+      error: "outcome must be one of 'passed', 'failed', or 'inconclusive'.",
+    };
+  }
+
+  const metricsObj = payload.metrics && typeof payload.metrics === "object" ? payload.metrics : payload;
+  const ram = normalizeMetric(metricsObj.ram_pss_mb, metricsObj.ram_status, { integerOnly: false });
+  const jank = normalizeMetric(metricsObj.jank_pct, metricsObj.jank_status, { integerOnly: false });
+  const crash = normalizeMetric(metricsObj.crash_count, metricsObj.crash_status, { integerOnly: true });
+  const anr = normalizeMetric(metricsObj.anr_count, metricsObj.anr_status, { integerOnly: true });
+
+  const steps = Array.isArray(payload.steps) ? payload.steps : [];
+  const manifestSha = typeof payload.manifest_sha256 === "string" ? payload.manifest_sha256.trim().toLowerCase() : "";
+  const observedPkg =
+    typeof payload.observed_package === "string" && payload.observed_package.trim()
+      ? payload.observed_package.trim()
+      : null;
+  const observedVerCode =
+    payload.observed_version_code !== null && payload.observed_version_code !== undefined
+      ? Number(payload.observed_version_code)
+      : null;
+  const observedVerName =
+    typeof payload.observed_version_name === "string" && payload.observed_version_name.trim()
+      ? payload.observed_version_name.trim().slice(0, MAX_VERSION_NAME_LEN)
+      : null;
+  const reasonCode = typeof payload.reason_code === "string" ? payload.reason_code.trim().slice(0, 80) : "";
+
+  let evidenceStatus = "verified";
+  let rejectionReason = null;
+
+  if (!device || device.status !== "active" || Number(device.owner_approved) !== 1) {
+    evidenceStatus = "rejected";
+    rejectionReason = "UNTRUSTED_OR_INACTIVE_DEVICE";
+  } else if (!SHA256_HEX_RE.test(manifestSha)) {
+    evidenceStatus = "rejected";
+    rejectionReason = "INVALID_MANIFEST_SHA256";
+  } else if (!ram.valid || !jank.valid || !crash.valid || !anr.valid) {
+    evidenceStatus = "rejected";
+    rejectionReason = ram.reason || jank.reason || crash.reason || anr.reason || "INVALID_METRIC_PAYLOAD";
+  } else if (outcome === "passed") {
+    if (observedPkg !== job.app_package) {
+      evidenceStatus = "rejected";
+      rejectionReason = "OBSERVED_PACKAGE_MISMATCH";
+    } else if (
+      release &&
+      release.version_code !== null &&
+      release.version_code !== undefined &&
+      observedVerCode !== Number(release.version_code)
+    ) {
+      evidenceStatus = "rejected";
+      rejectionReason = "OBSERVED_VERSION_MISMATCH";
+    } else if (
+      (crash.status === "measured" && crash.value > 0) ||
+      (anr.status === "measured" && anr.value > 0)
+    ) {
+      evidenceStatus = "rejected";
+      rejectionReason = "PASSED_OUTCOME_CONTRADICTS_CRASH_OR_ANR";
+    } else if (
+      ram.status !== "measured" &&
+      jank.status !== "measured" &&
+      crash.status !== "measured" &&
+      anr.status !== "measured" &&
+      steps.length === 0
+    ) {
+      evidenceStatus = "not_measured";
+      rejectionReason = "NO_MEASURED_TELEMETRY_OR_ASSERTIONS";
+    }
+  } else if (outcome === "failed") {
+    // E09: A genuine failing run (crash > 0, app not installed, wrong version, assertion failed)
+    // with valid device binding & telemetry is stored as outcome='failed', evidence_status='verified'!
+    const allowedMismatchReasons = new Set([
+      "APP_NOT_INSTALLED",
+      "VERSION_MISMATCH",
+      "FOREGROUND_VERIFICATION_FAILED",
+      "PACKAGE_MISMATCH",
+      "UNAUTHORIZED_PACKAGE",
+    ]);
+    if (observedPkg && observedPkg !== job.app_package && !allowedMismatchReasons.has(reasonCode)) {
+      evidenceStatus = "rejected";
+      rejectionReason = "OBSERVED_PACKAGE_MISMATCH";
+    }
+  } else if (outcome === "inconclusive") {
+    const anyMeasured =
+      ram.status === "measured" ||
+      jank.status === "measured" ||
+      crash.status === "measured" ||
+      anr.status === "measured";
+    evidenceStatus = anyMeasured ? "verified" : "not_measured";
+  }
+
+  // Validate artifacts list if provided
+  const rawArtifacts = Array.isArray(payload.artifacts) ? payload.artifacts : [];
+  const artifacts = [];
+  for (const a of rawArtifacts) {
+    if (!a || typeof a !== "object") continue;
+    const sha = typeof a.sha256 === "string" ? a.sha256.trim().toLowerCase() : "";
+    const byteSize = Number(a.byte_size);
+    if (!SHA256_HEX_RE.test(sha) || !Number.isInteger(byteSize) || byteSize < 0) {
+      evidenceStatus = "rejected";
+      rejectionReason = rejectionReason || "INVALID_ARTIFACT_METADATA";
+      continue;
+    }
+    artifacts.push({
+      kind: String(a.kind || "manifest").slice(0, 48),
+      storage_ref: String(a.storage_ref || "").slice(0, 256),
+      sha256: sha,
+      byte_size: byteSize,
+      redacted: a.redacted === false ? 0 : 1,
+    });
+  }
+
+  const jobStatus =
+    evidenceStatus === "rejected"
+      ? "failed"
+      : outcome === "passed"
+      ? "succeeded"
+      : outcome === "failed"
+      ? "failed"
+      : "inconclusive";
+
+  return {
+    ok: true,
+    outcome,
+    evidence_status: evidenceStatus,
+    rejection_reason: rejectionReason,
+    job_status: jobStatus,
+    observed_package: observedPkg,
+    observed_version_code: Number.isInteger(observedVerCode) ? observedVerCode : null,
+    observed_version_name: observedVerName,
+    ram_pss_mb: ram.valid ? ram.value : null,
+    ram_status: ram.status,
+    jank_pct: jank.valid ? jank.value : null,
+    jank_status: jank.status,
+    crash_count: crash.valid ? crash.value : null,
+    crash_status: crash.status,
+    anr_count: anr.valid ? anr.value : null,
+    anr_status: anr.status,
+    steps,
+    manifest_sha256: manifestSha,
+    artifacts,
+    reason_code: reasonCode || null,
+  };
+}
+
+/**
+ * E09 — Validates a run payload against a leased qa_jobs row + registered_devices row and atomically records qa_runs + qa_artifacts.
+ */
+export async function validateAndRecordRunEvidence(env, validatedPayload) {
+  const jobId = typeof validatedPayload?.job_id === "string" ? validatedPayload.job_id.trim() : "";
+  const deviceId = typeof validatedPayload?.device_id === "string" ? validatedPayload.device_id.trim() : "";
+  const attemptNo = Number(validatedPayload?.attempt_no);
+
+  if (!jobId || !deviceId || !Number.isInteger(attemptNo) || attemptNo < 1) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_RUN_BINDING",
+      error: "job_id, device_id, and positive integer attempt_no are required.",
+    };
+  }
+
+  const [job, device] = await Promise.all([
+    env.DB.prepare("SELECT * FROM qa_jobs WHERE id = ? LIMIT 1").bind(jobId).first(),
+    env.DB.prepare("SELECT * FROM registered_devices WHERE device_id = ? LIMIT 1").bind(deviceId).first(),
+  ]);
+
+  if (!job) {
+    return { ok: false, status: 404, code: "JOB_NOT_FOUND", error: "QA job not found." };
+  }
+  if (validatedPayload.campaign_id && validatedPayload.campaign_id !== job.campaign_id) {
+    return { ok: false, status: 403, code: "CAMPAIGN_MISMATCH", error: "campaign_id does not match job." };
+  }
+  if (validatedPayload.release_id && validatedPayload.release_id !== job.release_id) {
+    return { ok: false, status: 403, code: "RELEASE_MISMATCH", error: "release_id does not match job." };
+  }
+  if (job.assigned_device_id !== deviceId) {
+    return { ok: false, status: 403, code: "WRONG_DEVICE_FOR_JOB", error: "Job is not leased to this device." };
+  }
+  if (Number(job.attempt_no) !== attemptNo) {
+    return { ok: false, status: 409, code: "ATTEMPT_MISMATCH", error: "attempt_no does not match active lease." };
+  }
+  if (!["leased", "running", "evidence_validation"].includes(job.status)) {
+    return {
+      ok: false,
+      status: 409,
+      code: "JOB_NOT_ACTIVE",
+      error: `Job status '${job.status}' cannot accept new run evidence.`,
+    };
+  }
+  const nowMs = Date.now();
+  if (job.leased_until) {
+    const leaseExpMs = parseUtcMs(job.leased_until);
+    if (Number.isFinite(leaseExpMs) && leaseExpMs <= nowMs) {
+      return {
+        ok: false,
+        status: 409,
+        code: "LEASE_EXPIRED",
+        error: "Job lease has expired; stale run evidence rejected.",
+      };
+    }
+  }
+
+  const release = job.release_id
+    ? await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(job.release_id).first()
+    : null;
+
+  const evalRes = evaluateRunEvidence(job, release, device, validatedPayload);
+  if (!evalRes.ok) return evalRes;
+
+  const ts = nowIso();
+  const runId = randomId("run_", 10);
+  const startedAt =
+    typeof validatedPayload.started_at === "string" && validatedPayload.started_at.trim()
+      ? validatedPayload.started_at.trim()
+      : job.lease_started_at || ts;
+  const completedAt =
+    typeof validatedPayload.completed_at === "string" && validatedPayload.completed_at.trim()
+      ? validatedPayload.completed_at.trim()
+      : ts;
+
+  const stmts = [
+    env.DB.prepare(
+      `INSERT INTO qa_runs (
+         id, job_id, attempt_no, campaign_id, release_id, device_id,
+         observed_package, observed_version_code, observed_version_name,
+         outcome, evidence_status, rejection_reason,
+         ram_pss_mb, ram_status, jank_pct, jank_status,
+         crash_count, crash_status, anr_count, anr_status,
+         steps_json, manifest_sha256, started_at, completed_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      runId,
+      job.id,
+      attemptNo,
+      job.campaign_id,
+      job.release_id,
+      deviceId,
+      evalRes.observed_package,
+      evalRes.observed_version_code,
+      evalRes.observed_version_name,
+      evalRes.outcome,
+      evalRes.evidence_status,
+      evalRes.rejection_reason,
+      evalRes.ram_pss_mb,
+      evalRes.ram_status,
+      evalRes.jank_pct,
+      evalRes.jank_status,
+      evalRes.crash_count,
+      evalRes.crash_status,
+      evalRes.anr_count,
+      evalRes.anr_status,
+      JSON.stringify(evalRes.steps),
+      evalRes.manifest_sha256,
+      startedAt,
+      completedAt
+    ),
+    env.DB.prepare(
+      `UPDATE qa_jobs
+       SET status = ?,
+           leased_until = NULL,
+           last_error_code = ?,
+           last_error_message = ?,
+           updated_at = ?,
+           completed_at = ?
+       WHERE id = ? AND attempt_no = ? AND assigned_device_id = ?`
+    ).bind(
+      evalRes.job_status,
+      evalRes.rejection_reason || evalRes.reason_code || null,
+      typeof validatedPayload.error_message === "string"
+        ? validatedPayload.error_message.slice(0, 240)
+        : evalRes.rejection_reason || null,
+      ts,
+      completedAt,
+      job.id,
+      attemptNo,
+      deviceId
+    ),
+  ];
+
+  for (const art of evalRes.artifacts) {
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO qa_artifacts (id, run_id, kind, storage_ref, sha256, byte_size, redacted, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        randomId("art_", 10),
+        runId,
+        art.kind,
+        art.storage_ref,
+        art.sha256,
+        art.byte_size,
+        art.redacted,
+        ts
+      )
+    );
+  }
+
+  await env.DB.batch(stmts);
+
+  return {
+    ok: true,
+    status: 200,
+    run_id: runId,
+    job_id: job.id,
+    attempt_no: attemptNo,
+    campaign_id: job.campaign_id,
+    release_id: job.release_id,
+    outcome: evalRes.outcome,
+    evidence_status: evalRes.evidence_status,
+    rejection_reason: evalRes.rejection_reason,
+    job_status: evalRes.job_status,
+    manifest_sha256: evalRes.manifest_sha256,
+    metrics: {
+      ram_pss_mb: evalRes.ram_pss_mb,
+      ram_status: evalRes.ram_status,
+      jank_pct: evalRes.jank_pct,
+      jank_status: evalRes.jank_status,
+      crash_count: evalRes.crash_count,
+      crash_status: evalRes.crash_status,
+      anr_count: evalRes.anr_count,
+      anr_status: evalRes.anr_status,
+    },
+  };
+}
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * E06, E07, E08, E09, E10 — Fact-driven honest evidence report replacing buildProductionAnswersStructured().
+ * - Never fabricates metrics, device names, feedback stories, or approval guarantees.
+ * - Excludes `legacy_unverified` records from verified aggregates while keeping them transparently readable.
+ * - Strictly separates `human_testing.verified_human_testers` from `automated_device_runs`.
+ */
+export async function buildHonestEvidenceReport(env, campaignId) {
+  const camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? LIMIT 1").bind(campaignId).first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+  }
+
+  const [entitlement, releasesRes, runsRes, jobsRes, humanRes, legacyCheckinsRes] = await Promise.all([
+    env.DB.prepare("SELECT * FROM campaign_entitlements WHERE campaign_id = ? LIMIT 1").bind(campaignId).first(),
+    env.DB.prepare("SELECT * FROM app_releases WHERE campaign_id = ? ORDER BY created_at ASC").bind(campaignId).all(),
+    env.DB.prepare("SELECT * FROM qa_runs WHERE campaign_id = ? ORDER BY started_at ASC, id ASC").bind(campaignId).all(),
+    env.DB.prepare("SELECT * FROM qa_jobs WHERE campaign_id = ? ORDER BY created_at ASC").bind(campaignId).all(),
+    env.DB.prepare("SELECT * FROM human_tester_enrollments WHERE campaign_id = ? ORDER BY recorded_at ASC").bind(campaignId).all(),
+    env.DB.prepare(
+      `SELECT id, day_number, date_str, version_code, testers_active, avg_ram_mb, avg_jank_pct,
+              crash_count, anr_count, proof_sha256, status, provenance, original_status
+       FROM daily_checkins
+       WHERE campaign_id = ?
+       ORDER BY day_number ASC`
+    )
+      .bind(campaignId)
+      .all()
+      .catch(() => ({ results: [] })),
+  ]);
+
+  const releases = releasesRes.results || [];
+  const allRuns = runsRes.results || [];
+  const allJobs = jobsRes.results || [];
+  const allHuman = humanRes.results || [];
+  const legacyCheckins = (legacyCheckinsRes.results || []).map((row) => ({
+    ...row,
+    provenance: row.provenance || "legacy_unverified",
+  }));
+
+  // Partition runs strictly by evidence_status (E08, E09)
+  const verifiedRuns = allRuns.filter((r) => r.evidence_status === "verified");
+  const legacyRuns = allRuns.filter((r) => r.evidence_status === "legacy_unverified");
+  const rejectedRuns = allRuns.filter((r) => r.evidence_status === "rejected");
+  const notMeasuredRuns = allRuns.filter((r) => r.evidence_status === "not_measured");
+
+  const passedRuns = verifiedRuns.filter((r) => r.outcome === "passed");
+  const failedRuns = verifiedRuns.filter((r) => r.outcome === "failed");
+  const inconclusiveRuns = verifiedRuns.filter((r) => r.outcome === "inconclusive");
+
+  // Observed UTC date range over verified runs ONLY
+  const observedDatesSet = new Set();
+  for (const r of verifiedRuns) {
+    const ts = r.completed_at || r.started_at || "";
+    if (ts.length >= 10) observedDatesSet.add(ts.slice(0, 10));
+  }
+  const distinctObservedDates = Array.from(observedDatesSet).sort();
+
+  // Per-metric measured averages / sums strictly over verified runs where *_status === 'measured' and non-null
+  const ramSamples = verifiedRuns
+    .filter((r) => r.ram_status === "measured" && typeof r.ram_pss_mb === "number" && Number.isFinite(r.ram_pss_mb))
+    .map((r) => r.ram_pss_mb);
+  const jankSamples = verifiedRuns
+    .filter((r) => r.jank_status === "measured" && typeof r.jank_pct === "number" && Number.isFinite(r.jank_pct))
+    .map((r) => r.jank_pct);
+  const crashSamples = verifiedRuns
+    .filter((r) => r.crash_status === "measured" && typeof r.crash_count === "number" && Number.isFinite(r.crash_count))
+    .map((r) => r.crash_count);
+  const anrSamples = verifiedRuns
+    .filter((r) => r.anr_status === "measured" && typeof r.anr_count === "number" && Number.isFinite(r.anr_count))
+    .map((r) => r.anr_count);
+
+  const avgRam = ramSamples.length > 0 ? round2(ramSamples.reduce((a, b) => a + b, 0) / ramSamples.length) : null;
+  const avgJank = jankSamples.length > 0 ? round2(jankSamples.reduce((a, b) => a + b, 0) / jankSamples.length) : null;
+  const totalCrashes = crashSamples.length > 0 ? crashSamples.reduce((a, b) => a + b, 0) : null;
+  const totalAnrs = anrSamples.length > 0 ? anrSamples.reduce((a, b) => a + b, 0) : null;
+
+  const measuredMetrics = {
+    ram_pss_mb: {
+      avg: avgRam,
+      sample_count: ramSamples.length,
+      unit: "MB",
+      status: ramSamples.length > 0 ? "measured" : "not_measured",
+      display: avgRam !== null ? `${avgRam.toFixed(2)} MB (n=${ramSamples.length})` : "Not measured",
+    },
+    jank_pct: {
+      avg: avgJank,
+      sample_count: jankSamples.length,
+      unit: "%",
+      status: jankSamples.length > 0 ? "measured" : "not_measured",
+      display: avgJank !== null ? `${avgJank.toFixed(2)}% (n=${jankSamples.length})` : "Not measured",
+    },
+    crash_count: {
+      total: totalCrashes,
+      sample_count: crashSamples.length,
+      status: crashSamples.length > 0 ? "measured" : "not_measured",
+      display: totalCrashes !== null ? `${totalCrashes} across ${crashSamples.length} measured runs` : "Not measured",
+    },
+    anr_count: {
+      total: totalAnrs,
+      sample_count: anrSamples.length,
+      status: anrSamples.length > 0 ? "measured" : "not_measured",
+      display: totalAnrs !== null ? `${totalAnrs} across ${anrSamples.length} measured runs` : "Not measured",
+    },
+  };
+
+  // Releases tested with isolated per-release run summaries (E10)
+  const releasesTested = releases.map((rel) => {
+    const relVerified = verifiedRuns.filter((r) => r.release_id === rel.id);
+    return {
+      release_id: rel.id,
+      version_name: rel.version_name,
+      version_code: rel.version_code,
+      source_origin: rel.source_origin,
+      created_at: rel.created_at,
+      verified_runs: relVerified.length,
+      passed_runs: relVerified.filter((r) => r.outcome === "passed").length,
+      failed_runs: relVerified.filter((r) => r.outcome === "failed").length,
+      inconclusive_runs: relVerified.filter((r) => r.outcome === "inconclusive").length,
+      evidence_run_ids: relVerified.map((r) => r.id),
+    };
+  });
+
+  // Human tester enrollments strictly separated from automated runs (E06)
+  const nonLegacyHumans = allHuman.filter((h) => h.provenance !== "legacy_unverified");
+  const legacyHumans = allHuman.filter((h) => h.provenance === "legacy_unverified");
+  const verifiedHumans = nonLegacyHumans.filter((h) => h.enrollment_status === "opted_in_verified");
+  const reportedHumans = nonLegacyHumans.filter((h) => h.enrollment_status === "opted_in_reported");
+  const assignedHumans = nonLegacyHumans.filter((h) => h.enrollment_status === "assigned");
+
+  const feedbackItems = nonLegacyHumans
+    .filter((h) => typeof h.feedback_summary === "string" && h.feedback_summary.trim().length > 0)
+    .map((h) => ({
+      enrollment_id: h.id,
+      participant_ref: h.participant_ref,
+      enrollment_status: h.enrollment_status,
+      provenance: h.provenance,
+      feedback_summary: h.feedback_summary.trim(),
+      recorded_at: h.recorded_at,
+    }));
+
+  // Missing prerequisites checklist (E07)
+  const missingPrerequisites = [];
+  if (!entitlement || entitlement.status !== "active") {
+    missingPrerequisites.push("Active campaign entitlement (paid order or audited admin waiver) is missing.");
+  }
+  if (Number(camp.group_confirmed) !== 1 || Number(camp.countries_confirmed) !== 1) {
+    missingPrerequisites.push("Play Console closed-track setup confirmation (Google Group & countries) is incomplete.");
+  }
+  if (verifiedRuns.length === 0) {
+    missingPrerequisites.push("No verified automated device QA runs have been recorded yet.");
+  }
+  if (failedRuns.length > 0) {
+    missingPrerequisites.push(`${failedRuns.length} verified automated QA run(s) failed and require investigation.`);
+  }
+  if (ramSamples.length === 0 || jankSamples.length === 0 || crashSamples.length === 0 || anrSamples.length === 0) {
+    missingPrerequisites.push("One or more Android Vitals telemetry metrics are currently 'Not measured'.");
+  }
+  if (verifiedHumans.length === 0) {
+    missingPrerequisites.push(
+      "No verified human closed-track tester opt-ins are recorded (automated device runs do not substitute for human Play Console closed testers)."
+    );
+  }
+  if (feedbackItems.length === 0) {
+    missingPrerequisites.push("No verified human tester feedback recorded yet.");
+  }
+
+  // Distinct observed devices used in verified runs
+  const observedDeviceIds = Array.from(new Set(verifiedRuns.map((r) => r.device_id).filter(Boolean)));
+
+  // Factual draft notes (NEVER invent devices, feedback stories, or 100% crash-free claims!)
+  const q1 =
+    verifiedHumans.length > 0
+      ? `Recorded human closed-testing participants: ${verifiedHumans.length} verified opt-in(s) and ${reportedHumans.length} reported opt-in(s) (continuity status: unknown unless verified via Play Console export). Separately, ${verifiedRuns.length} verified automated QA run(s) executed across ${observedDeviceIds.length} registered device(s) on ${distinctObservedDates.length} observed UTC date(s).`
+      : `No verified human closed-track tester enrollments are recorded in GOOtester for ${camp.app_package} yet (${assignedHumans.length} assigned, ${reportedHumans.length} reported). Separately, ${verifiedRuns.length} verified automated device QA run(s) have been recorded across ${observedDeviceIds.length} registered device(s). Automated runs are not human testers; developer must verify human tester recruitment and continuous opt-in directly in Google Play Console.`;
+
+  const q2 =
+    feedbackItems.length > 0
+      ? `Recorded human tester feedback (${feedbackItems.length} item(s)): ` +
+        feedbackItems.map((f) => `[${f.participant_ref}] ${f.feedback_summary}`).join("; ")
+      : "No verified human tester feedback recorded yet.";
+
+  const q3 =
+    verifiedRuns.length > 0
+      ? `Verified automated QA evidence for ${camp.app_name} (${camp.app_package}): ${verifiedRuns.length} verified run(s) (${passedRuns.length} passed, ${failedRuns.length} failed, ${inconclusiveRuns.length} inconclusive; ${rejectedRuns.length} rejected, ${notMeasuredRuns.length} not_measured). Measured metrics: RAM PSS ${measuredMetrics.ram_pss_mb.display}; Frame Jank ${measuredMetrics.jank_pct.display}; Crashes ${measuredMetrics.crash_count.display}; ANRs ${measuredMetrics.anr_count.display}. Developer review is required before submitting any production access request to Google Play.`
+      : `No verified automated QA evidence has been recorded for ${camp.app_name} (${camp.app_package}) yet. All telemetry metrics are currently 'Not measured'. Developer review and verified testing evidence are required before applying for Google Play production access.`;
+
+  const markdown = [
+    `# Honest QA & Closed-Testing Evidence Summary — ${camp.app_name} (${camp.app_package})`,
+    `> Notice: Developer review required. GOOtester does not guarantee Google Play production approval and does not submit answers automatically.`,
+    ``,
+    `## 1. Tester Enrollment & Automated Run Coverage`,
+    q1,
+    ``,
+    `## 2. Recorded Human Tester Feedback`,
+    q2,
+    ``,
+    `## 3. Observed Automated QA Telemetry`,
+    q3,
+  ].join("\n");
+
+  const firstVerifiedRunAt = verifiedRuns.length > 0 ? (verifiedRuns[0].completed_at || verifiedRuns[0].started_at || null) : null;
+  const lastVerifiedRunAt = verifiedRuns.length > 0 ? (verifiedRuns[verifiedRuns.length - 1].completed_at || verifiedRuns[verifiedRuns.length - 1].started_at || null) : null;
+  const legacyExcludedTotal = legacyCheckins.length + legacyRuns.length + legacyHumans.length;
+
+  return {
+    ok: true,
+    status: 200,
+    campaign_id: camp.id,
+    app_package: camp.app_package,
+    app_name: camp.app_name,
+    campaign_status: camp.status,
+    entitlement_status: entitlement ? `${entitlement.source_type}:${entitlement.status}` : "none",
+    timezone: "UTC",
+    requires_developer_review: true,
+    approval_guarantee: false,
+    auto_submit_supported: false,
+    observed_window: {
+      first_verified_run_at: firstVerifiedRunAt,
+      last_verified_run_at: lastVerifiedRunAt,
+    },
+    observed_date_range: {
+      start: distinctObservedDates[0] || null,
+      end: distinctObservedDates[distinctObservedDates.length - 1] || null,
+      distinct_observed_utc_dates: distinctObservedDates,
+      continuity_disclaimer: "Observed automated run dates do not prove consecutive human Play Console opt-in.",
+    },
+    releases_tested: releasesTested,
+    automated_qa_summary: {
+      verified_runs_total: verifiedRuns.length,
+      passed_runs: passedRuns.length,
+      failed_runs: failedRuns.length,
+      inconclusive_runs: inconclusiveRuns.length,
+      avg_ram_pss_mb: { value: avgRam, status: measuredMetrics.ram_pss_mb.status, sample_count: ramSamples.length },
+      avg_jank_pct: { value: avgJank, status: measuredMetrics.jank_pct.status, sample_count: jankSamples.length },
+      total_crashes: { value: totalCrashes, status: measuredMetrics.crash_count.status, sample_count: crashSamples.length },
+      total_anrs: { value: totalAnrs, status: measuredMetrics.anr_count.status, sample_count: anrSamples.length },
+    },
+    automated_device_runs: {
+      total_verified_runs: verifiedRuns.length,
+      passed_runs: passedRuns.length,
+      failed_runs: failedRuns.length,
+      inconclusive_runs: inconclusiveRuns.length,
+      rejected_runs: rejectedRuns.length,
+      not_measured_runs: notMeasuredRuns.length,
+      observed_device_ids: observedDeviceIds,
+      queued_or_active_jobs: allJobs.filter((j) => ["queued", "leased", "running", "evidence_validation"].includes(j.status)).length,
+      dead_letter_jobs: allJobs.filter((j) => j.status === "dead_letter").length,
+    },
+    measured_metrics: measuredMetrics,
+    human_testing_summary: {
+      verified_human_testers: verifiedHumans.length,
+      assigned_human_testers: assignedHumans.length,
+      continuity_status: "unknown",
+      feedback_items: feedbackItems,
+    },
+    human_testing: {
+      total_enrollments: nonLegacyHumans.length,
+      verified_human_testers: verifiedHumans.length,
+      reported_human_testers: reportedHumans.length,
+      assigned_human_testers: assignedHumans.length,
+      continuity_status: "unknown",
+      feedback_items: feedbackItems,
+      feedback_note:
+        feedbackItems.length > 0
+          ? `${feedbackItems.length} recorded human tester feedback item(s).`
+          : "No verified human tester feedback recorded yet",
+      legacy_human_records_excluded: legacyHumans.length,
+    },
+    legacy_unverified_excluded_count: legacyExcludedTotal,
+    evidence_traceability: verifiedRuns.map((r) => ({
+      run_id: r.id,
+      job_id: r.job_id,
+      release_id: r.release_id,
+      device_id: r.device_id,
+      observed_version_code: r.observed_version_code,
+      observed_version_name: r.observed_version_name,
+      outcome: r.outcome,
+      evidence_status: r.evidence_status,
+      manifest_sha256: r.manifest_sha256,
+      completed_at: r.completed_at,
+    })),
+    legacy_records: {
+      excluded_from_verified_aggregates: true,
+      provenance: "legacy_unverified",
+      legacy_daily_checkins_count: legacyCheckins.length,
+      legacy_qa_runs_count: legacyRuns.length,
+      legacy_daily_checkins: legacyCheckins,
+      legacy_qa_runs: legacyRuns.map((r) => ({
+        run_id: r.id,
+        outcome: r.outcome,
+        evidence_status: r.evidence_status,
+        completed_at: r.completed_at,
+      })),
+    },
+    missing_prerequisites: missingPrerequisites,
+    draft_notes: {
+      q1_recruitment_and_engagement: q1,
+      q2_feedback_and_changes: q2,
+      q3_readiness_verification: q3,
+      markdown,
+    },
+  };
+}
+
+/**
+ * E05 — Observed registered device inventory ONLY (zero synthetic flagship fleet profiles).
+ */
+export async function getDeviceInventory(env, pagination = {}) {
+  const { limit, offset } = parsePaginationParams(pagination);
+  const [devicesRes, countRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT device_id, label, key_version, status, observed_model, observed_android_ver,
+              capabilities_json, owner_approved, last_heartbeat_at, created_at
+       FROM registered_devices
+       ORDER BY created_at DESC, device_id ASC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(limit, offset)
+      .all(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS total_count,
+              SUM(CASE WHEN status = 'active' AND owner_approved = 1 THEN 1 ELSE 0 END) AS active_approved_count
+       FROM registered_devices`
+    ).first(),
+  ]);
+
+  const observedDevices = (devicesRes.results || []).map((d) => {
+    let capabilities = null;
+    if (d.capabilities_json) {
+      try {
+        capabilities = JSON.parse(d.capabilities_json);
+      } catch {
+        capabilities = null;
+      }
+    }
+    return {
+      device_id: d.device_id,
+      label: d.label,
+      key_version: d.key_version,
+      status: d.status,
+      observed_model: d.observed_model || null,
+      observed_android_ver: d.observed_android_ver || null,
+      capabilities,
+      owner_approved: Number(d.owner_approved) === 1,
+      last_heartbeat_at: d.last_heartbeat_at || null,
+      created_at: d.created_at,
+    };
+  });
+
+  const totalCount = Number(countRow?.total_count || 0);
+  const activeApprovedCount = Number(countRow?.active_approved_count || 0);
+
+  return {
+    ok: true,
+    observed_devices: observedDevices,
+    active_approved_count: activeApprovedCount,
+    total_registered_count: totalCount,
+    pagination: {
+      limit,
+      offset,
+      next_cursor: offset + observedDevices.length < totalCount ? String(offset + observedDevices.length) : null,
+    },
+    capacity_disclaimer:
+      "Lists observed registered devices only. Planned tier targets do not imply active hardware devices or verified human testers.",
+  };
+}
+
+/**
+ * E10 — Admin campaign actions with synthetic `advance_day` permanently disabled.
+ */
+export async function handleAdminCampaignActionV12(env, adminUser, input = {}, ctx = {}) {
+  if (!adminUser || adminUser.role !== "admin") {
+    return { ok: false, status: 403, code: "FORBIDDEN", error: "Admin privileges required." };
+  }
+
+  const action = typeof input.action === "string" ? input.action.trim() : "";
+  const campId = typeof input.campaign_id === "string" ? input.campaign_id.trim() : "";
+
+  if (action === "advance_day") {
+    await writeAuditSafe(env, {
+      userId: adminUser.id,
+      actorType: "admin",
+      eventType: "admin.blocked_synthetic_advance_day",
+      targetId: campId || null,
+      ipAddress: ctx.clientIp,
+      requestId: ctx.requestId,
+      outcome: "denied",
+      metadata: { reason: "UNSUPPORTED_SYNTHETIC_EVIDENCE" },
+    });
+    return {
+      ok: false,
+      status: 403,
+      code: "UNSUPPORTED_SYNTHETIC_EVIDENCE",
+      error:
+        "Synthetic advance_day verification is disabled in V12. Verified evidence can only originate from authenticated device runs or attested human enrollment records.",
+    };
+  }
+
+  if (action === "dispatch_p780") {
+    return {
+      ok: false,
+      status: 403,
+      code: "HARDCODED_DEVICE_DISPATCH_DISABLED",
+      error: "Hardcoded single-serial dispatch is disabled in V12. Use device-agnostic QA job queueing.",
+    };
+  }
+
+  return {
+    ok: false,
+    status: 400,
+    code: "UNSUPPORTED_ADMIN_ACTION",
+    error: `Unsupported campaign action '${action}'.`,
+  };
+}
+
+function redactTextDefenseInDepth(raw) {
+  if (typeof raw !== "string" || !raw) return raw ?? null;
+  return raw
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[REDACTED_EMAIL]")
+    .replace(/Bearer\s+[A-Za-z0-9._\-+/=]+/gi, "Bearer [REDACTED_TOKEN]")
+    .replace(/\b(?:gt_live|gts|whsec|lease)_[A-Za-z0-9_\-+/=]{6,}\b/g, "[REDACTED_SECRET]");
+}
+
+/**
+ * B05 — Paginated, tenant-isolated developer dashboard data with honest aggregates and redacted private fields.
+ */
+export async function getDashboardDataV12(env, user, queryParams = {}) {
+  if (!user || !user.id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
+  }
+  if (Number(user.email_verified) !== 1) {
+    return {
+      ok: false,
+      status: 403,
+      code: "EMAIL_VERIFICATION_REQUIRED",
+      error: "Please verify your email address before accessing the developer dashboard.",
+    };
+  }
+
+  const { limit, offset } = parsePaginationParams(queryParams);
+  const requestedCampaignId =
+    typeof queryParams.campaign_id === "string" ? queryParams.campaign_id.trim() : "";
+
+  // Strict tenant isolation: developer dashboard ALWAYS filters by user_id = user.id
+  const [campaignsRes, countRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, user_id, app_package, app_name, version_name, version_code, source_origin,
+              plan_tier, price_usd, payment_status, google_group, play_optin_url,
+              preflight_status, preflight_http_code, preflight_checked_at, onboarding_step,
+              group_confirmed, countries_confirmed, status, target_days, buffer_days,
+              testers_assigned, provenance, original_status, created_at, updated_at
+       FROM campaigns
+       WHERE user_id = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(user.id, limit, offset)
+      .all(),
+    env.DB.prepare("SELECT COUNT(*) AS cnt FROM campaigns WHERE user_id = ?").bind(user.id).first(),
+  ]);
+
+  const campaigns = campaignsRes.results || [];
+  const totalCampaigns = Number(countRow?.cnt || 0);
+
+  let activeCampaign = campaigns[0] || null;
+  if (requestedCampaignId) {
+    const ownedCamp = await env.DB.prepare(
+      `SELECT id, user_id, app_package, app_name, version_name, version_code, source_origin,
+              plan_tier, price_usd, payment_status, google_group, play_optin_url,
+              preflight_status, preflight_http_code, preflight_checked_at, onboarding_step,
+              group_confirmed, countries_confirmed, status, target_days, buffer_days,
+              testers_assigned, provenance, original_status, created_at, updated_at
+       FROM campaigns
+       WHERE id = ? AND user_id = ?
+       LIMIT 1`
+    )
+      .bind(requestedCampaignId, user.id)
+      .first();
+    if (!ownedCamp) {
+      return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+    }
+    activeCampaign = ownedCamp;
+  }
+
+  let honestReport = null;
+  let releases = [];
+  let qaJobs = [];
+  let qaRuns = [];
+  let humanEnrollments = [];
+  let entitlement = null;
+
+  if (activeCampaign) {
+    const [rep, relRes, jobRes, runRes, humRes, entRow] = await Promise.all([
+      buildHonestEvidenceReport(env, activeCampaign.id),
+      env.DB.prepare(
+        `SELECT id, campaign_id, app_package, version_name, version_code, source_origin, created_at
+         FROM app_releases WHERE campaign_id = ? ORDER BY created_at DESC LIMIT ?`
+      )
+        .bind(activeCampaign.id, limit)
+        .all(),
+      env.DB.prepare(
+        `SELECT id, campaign_id, release_id, app_package, operation_type, status,
+                assigned_device_id, attempt_no, max_attempts, leased_until, next_retry_at,
+                last_error_code, last_error_message, created_at, updated_at, completed_at
+         FROM qa_jobs WHERE campaign_id = ? ORDER BY created_at DESC LIMIT ?`
+      )
+        .bind(activeCampaign.id, limit)
+        .all(),
+      env.DB.prepare(
+        `SELECT id, job_id, attempt_no, campaign_id, release_id, device_id,
+                observed_package, observed_version_code, observed_version_name,
+                outcome, evidence_status, rejection_reason,
+                ram_pss_mb, ram_status, jank_pct, jank_status,
+                crash_count, crash_status, anr_count, anr_status,
+                manifest_sha256, started_at, completed_at
+         FROM qa_runs WHERE campaign_id = ? ORDER BY started_at DESC LIMIT ?`
+      )
+        .bind(activeCampaign.id, limit)
+        .all(),
+      env.DB.prepare(
+        `SELECT id, campaign_id, participant_ref, consent_recorded_at, enrollment_status,
+                provenance, feedback_summary, recorded_at
+         FROM human_tester_enrollments WHERE campaign_id = ? ORDER BY recorded_at DESC LIMIT ?`
+      )
+        .bind(activeCampaign.id, limit)
+        .all(),
+      env.DB.prepare(
+        `SELECT id, source_type, order_id, plan_tier, testers_target, duration_days, status, reason, created_at, updated_at
+         FROM campaign_entitlements WHERE campaign_id = ? LIMIT 1`
+      )
+        .bind(activeCampaign.id)
+        .first(),
+    ]);
+    honestReport = rep.ok ? rep : null;
+    releases = relRes.results || [];
+    qaJobs = jobRes.results || [];
+    qaRuns = runRes.results || [];
+    humanEnrollments = humRes.results || [];
+    entitlement = entRow || null;
+  }
+
+  const [ordersRes, keysRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, campaign_id, plan_tier, amount_usd, amount_cents, currency, provider, environment,
+              status, lifecycle_state, review_reason, created_at, paid_at
+       FROM payment_orders
+       WHERE user_id = ?
+       ORDER BY created_at DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(user.id, limit, offset)
+      .all(),
+    env.DB.prepare(
+      `SELECT id, key_prefix, label, scopes_json, campaign_id, expires_at, revoked_at, last_used_at, created_at
+       FROM api_keys
+       WHERE user_id = ?
+       ORDER BY created_at DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(user.id, limit, offset)
+      .all(),
+  ]);
+
+  return {
+    ok: true,
+    status: 200,
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      auth_provider: user.auth_provider,
+      email_verified: Number(user.email_verified) === 1,
+      role: user.role,
+    },
+    campaigns,
+    active_campaign: activeCampaign,
+    entitlement,
+    releases,
+    qa_jobs: qaJobs,
+    qa_runs: qaRuns,
+    human_tester_enrollments: humanEnrollments,
+    human_enrollments: humanEnrollments,
+    legacy_records: honestReport?.legacy_records?.legacy_daily_checkins || [],
+    honest_report: honestReport,
+    orders: ordersRes.results || [],
+    api_keys: keysRes.results || [],
+    pricing: PLAN_CATALOG_V12,
+    pagination: {
+      limit,
+      offset,
+      total: totalCampaigns,
+      next_cursor: offset + campaigns.length < totalCampaigns ? String(offset + campaigns.length) : null,
+    },
+  };
+}
+
+/**
+ * B05 — Paginated, redacted admin evidence & queue overview (strips secret hashes, password hashes, internal PII).
+ */
+export async function getAdminOverviewV12(env, queryParams = {}) {
+  const { limit, offset } = parsePaginationParams(queryParams);
+  const [campaignsRes, jobsRes, runsRes, devicesInv, auditRes, quarantineRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT c.id, c.user_id, c.app_package, c.app_name, c.version_name, c.version_code,
+              c.plan_tier, c.payment_status, c.status, c.provenance, c.created_at, c.updated_at,
+              ce.source_type AS entitlement_source, ce.status AS entitlement_status
+       FROM campaigns c
+       LEFT JOIN campaign_entitlements ce ON ce.campaign_id = c.id
+       ORDER BY c.created_at DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(limit, offset)
+      .all(),
+    env.DB.prepare(
+      `SELECT id, campaign_id, release_id, app_package, operation_type, status,
+              assigned_device_id, attempt_no, max_attempts, leased_until, next_retry_at,
+              last_error_code, last_error_message, created_at, updated_at, completed_at
+       FROM qa_jobs
+       ORDER BY created_at DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(limit, offset)
+      .all(),
+    env.DB.prepare(
+      `SELECT id, job_id, attempt_no, campaign_id, release_id, device_id,
+              observed_package, observed_version_code, outcome, evidence_status,
+              rejection_reason, ram_pss_mb, ram_status, jank_pct, jank_status,
+              crash_count, crash_status, anr_count, anr_status, manifest_sha256, started_at, completed_at
+       FROM qa_runs
+       ORDER BY started_at DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(limit, offset)
+      .all(),
+    getDeviceInventory(env, { limit, offset }),
+    env.DB.prepare(
+      `SELECT id, user_id, actor_type, event_type, target_id, metadata_json, request_id, outcome, created_at
+       FROM audit_logs
+       ORDER BY id DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(limit, offset)
+      .all()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT id, source_table, source_pk, anomaly_code, snapshot_redacted_json, quarantined_at
+       FROM legacy_quarantine
+       ORDER BY id DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(limit, offset)
+      .all()
+      .catch(() => ({ results: [] })),
+  ]);
+
+  const safeAudits = (auditRes.results || []).map((row) => ({
+    ...row,
+    metadata_json: redactTextDefenseInDepth(row.metadata_json),
+  }));
+  const safeQuarantine = (quarantineRes.results || []).map((row) => ({
+    ...row,
+    snapshot_redacted_json: redactTextDefenseInDepth(row.snapshot_redacted_json),
+  }));
+
+  return {
+    ok: true,
+    status: 200,
+    campaigns: campaignsRes.results || [],
+    qa_jobs: jobsRes.results || [],
+    qa_runs: runsRes.results || [],
+    devices: devicesInv.observed_devices,
+    device_capacity: {
+      active_approved_count: devicesInv.active_approved_count,
+      total_registered_count: devicesInv.total_registered_count,
+    },
+    audit_logs: safeAudits,
+    legacy_quarantine: safeQuarantine,
+    pagination: { limit, offset },
+  };
+}
+
+/**
+ * S02 / B04 / E07 — Scoped CI status lookup returning honest evidence report instead of fabricated claims.
+ */
+export async function getCiStatusV12(env, apiKeyCtx, queryParams = {}) {
+  if (!apiKeyCtx || !apiKeyCtx.user_id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Valid Developer API Key required." };
+  }
+  let scopes = [];
+  if (Array.isArray(apiKeyCtx.scopes)) {
+    scopes = apiKeyCtx.scopes;
+  } else if (typeof apiKeyCtx.scopes_json === "string") {
+    try {
+      const parsed = JSON.parse(apiKeyCtx.scopes_json);
+      if (Array.isArray(parsed)) scopes = parsed;
+    } catch {
+      scopes = [];
+    }
+  }
+  if (!scopes.includes("ci:read") && !scopes.includes("ci:release")) {
+    return { ok: false, status: 403, code: "INSUFFICIENT_SCOPE", error: "API key lacks 'ci:read' scope." };
+  }
+  if (apiKeyCtx.revoked_at) {
+    return { ok: false, status: 401, code: "API_KEY_REVOKED", error: "API key has been revoked." };
+  }
+  if (apiKeyCtx.expires_at && Date.parse(apiKeyCtx.expires_at) <= Date.now()) {
+    return { ok: false, status: 401, code: "API_KEY_EXPIRED", error: "API key has expired." };
+  }
+
+  const reqCampId = typeof queryParams.campaign_id === "string" ? queryParams.campaign_id.trim() : "";
+  const reqPkg = typeof queryParams.app_package === "string" ? queryParams.app_package.trim() : "";
+
+  if (apiKeyCtx.campaign_id && reqCampId && apiKeyCtx.campaign_id !== reqCampId) {
+    return { ok: false, status: 403, code: "CAMPAIGN_SCOPE_MISMATCH", error: "API key scoped to another campaign." };
+  }
+
+  const targetCampId = reqCampId || apiKeyCtx.campaign_id || "";
+  const camp = targetCampId
+    ? await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? AND user_id = ? LIMIT 1")
+        .bind(targetCampId, apiKeyCtx.user_id)
+        .first()
+    : await env.DB.prepare(
+        "SELECT * FROM campaigns WHERE app_package = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1"
+      )
+        .bind(reqPkg, apiKeyCtx.user_id)
+        .first();
+
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found for this API key." };
+  }
+
+  const report = await buildHonestEvidenceReport(env, camp.id);
+  return {
+    ok: true,
+    status: 200,
+    campaign: {
+      id: camp.id,
+      app_package: camp.app_package,
+      app_name: camp.app_name,
+      version_name: camp.version_name,
+      version_code: camp.version_code,
+      plan_tier: camp.plan_tier,
+      payment_status: camp.payment_status,
+      status: camp.status,
+      onboarding_step: camp.onboarding_step,
+    },
+    honest_report: report.ok ? report : null,
+  };
+}
+
