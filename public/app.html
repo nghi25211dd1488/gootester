@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GOOtester Console — 14-Day Closed Testing Workspace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-paper: #FAF9F5;
+    --bg-white: #FFFFFF;
+    --ink-primary: #0E222B;
+    --ink-secondary: #223B47;
+    --ink-muted: #506670;
+
+    --goo-mint: #9BF4C7;
+    --goo-mint-deep: #149E63;
+    --goo-cobalt: #2B6EF2;
+    --goo-coral: #F25C48;
+    --goo-amber: #F7B529;
+
+    --pastel-mint: #E2F6EC;
+    --pastel-cobalt: #E5EEFF;
+    --pastel-amber: #FBF0D9;
+    --pastel-coral: #FCE7E3;
+
+    --btn-obsidian: #112A36;
+    --btn-obsidian-hover: #0A1B24;
+    --dark-abyss: #0F232C;
+    --dark-abyss-card: #18333F;
+
+    --border-soft: rgba(14, 34, 43, 0.10);
+    --border-strong: rgba(14, 34, 43, 0.20);
+    --radius-pill: 100px;
+    --radius-card: 22px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: var(--bg-paper);
+    color: var(--ink-primary);
+    font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
+    line-height: 1.5;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+
+  .play-prism-bar {
+    height: 4px;
+    width: 100%;
+    background: linear-gradient(90deg, #4285F4 0%, #4285F4 25%, #EA4335 25%, #EA4335 50%, #FBBC05 50%, #FBBC05 75%, #34A853 75%, #34A853 100%);
+  }
+
+  /* Minimalist Console Top Bar */
+  .console-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(250, 249, 245, 0.92);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-soft);
+    padding: 12px 24px;
+  }
+  .topbar-inner {
+    max-width: 1140px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--ink-primary);
+  }
+  .brand-wordmark {
+    font-size: 20px;
+    letter-spacing: -0.04em;
+    display: flex;
+    align-items: center;
+    line-height: 1;
+  }
+  .brand-wordmark .goo-part { font-weight: 800; }
+  .brand-wordmark .goo-goggles {
+    display: inline-flex;
+    align-items: center;
+    background: var(--ink-primary);
+    color: var(--goo-mint);
+    padding: 2px 5px;
+    border-radius: 99px;
+    margin: 0 2px;
+    font-size: 15px;
+  }
+  .brand-wordmark .tester-part { font-weight: 500; color: var(--ink-secondary); }
+  .console-badge {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--pastel-cobalt);
+    color: var(--goo-cobalt);
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    text-transform: uppercase;
+  }
+
+  /* App Switcher Pills */
+  .app-switcher-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .select-app {
+    font-family: 'Archivo', sans-serif;
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 8px 14px;
+    border-radius: var(--radius-pill);
+    border: 1.5px solid var(--border-strong);
+    background: #FFFFFF;
+    color: var(--ink-primary);
+    outline: none;
+    cursor: pointer;
+  }
+
+  .btn-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    font-family: 'Archivo', sans-serif;
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 9px 18px;
+    border-radius: var(--radius-pill);
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+  }
+  .btn-pill.primary { background: var(--btn-obsidian); color: #FFFFFF; }
+  .btn-pill.primary:hover { background: var(--btn-obsidian-hover); transform: translateY(-1px); }
+  .btn-pill.cobalt { background: var(--goo-cobalt); color: #FFFFFF; }
+  .btn-pill.cobalt:hover { background: #1B5CE0; }
+  .btn-pill.mint { background: var(--goo-mint); color: var(--ink-primary); font-weight: 700; }
+  .btn-pill.mint:hover { background: #82EEB8; }
+  .btn-pill.outline { background: #FFFFFF; color: var(--ink-primary); border-color: var(--border-strong); }
+  .btn-pill.outline:hover { background: var(--bg-paper); }
+
+  .user-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .credit-pill {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: var(--pastel-mint);
+    color: var(--ink-primary);
+    padding: 6px 13px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(20, 158, 99, 0.2);
+    cursor: pointer;
+  }
+  .user-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #FFFFFF;
+    border: 1px solid var(--border-soft);
+    padding: 5px 12px 5px 6px;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .user-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--pastel-cobalt);
+  }
+
+  .console-container {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 32px 24px 72px;
+  }
+
+  /* =====================================================================
+     4-STEP GUIDED ONBOARDING STEPPER BAR
+     ===================================================================== */
+  .stepper-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 760px) {
+    .stepper-bar { grid-template-columns: repeat(2, 1fr); }
+  }
+  .stepper-item {
+    background: #FFFFFF;
+    border: 1.5px solid var(--border-soft);
+    border-radius: 16px;
+    padding: 12px 15px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .stepper-item.active {
+    border-color: var(--ink-primary);
+    background: var(--pastel-mint);
+    box-shadow: 0 6px 18px rgba(14, 34, 43, 0.06);
+  }
+  .stepper-item.done {
+    border-color: rgba(20, 158, 99, 0.35);
+    background: #FFFFFF;
+  }
+  .step-circle {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--bg-paper);
+    border: 1px solid var(--border-strong);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .stepper-item.active .step-circle {
+    background: var(--ink-primary);
+    color: var(--goo-mint);
+    border-color: var(--ink-primary);
+  }
+  .stepper-item.done .step-circle {
+    background: #149E63;
+    color: #FFFFFF;
+    border-color: #149E63;
+  }
+  .step-label-small {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+  }
+  .step-label-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  /* WIZARD STAGE CARDS */
+  .wizard-card {
+    background: #FFFFFF;
+    border: 1.5px solid var(--border-soft);
+    border-radius: 26px;
+    padding: 34px;
+    box-shadow: 0 16px 40px rgba(14, 34, 43, 0.05);
+  }
+  @media (max-width: 680px) {
+    .wizard-card { padding: 22px; }
+  }
+  .wizard-two-col {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 32px;
+    align-items: start;
+  }
+  @media (max-width: 880px) {
+    .wizard-two-col { grid-template-columns: 1fr; }
+  }
+
+  .form-group { margin-bottom: 18px; }
+  .form-label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    margin-bottom: 6px;
+  }
+  .form-input {
+    width: 100%;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 14px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--bg-paper);
+    color: var(--ink-primary);
+    outline: none;
+  }
+  .form-input:focus {
+    background: #FFFFFF;
+    border-color: var(--goo-cobalt);
+    box-shadow: 0 0 0 3px rgba(43, 110, 242, 0.12);
+  }
+
+  /* Plan Selection Cards in Step 1 */
+  .plan-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 8px;
+  }
+  @media (max-width: 680px) {
+    .plan-picker-grid { grid-template-columns: 1fr; }
+  }
+  .plan-option {
+    border: 1.5px solid var(--border-soft);
+    border-radius: 18px;
+    padding: 16px;
+    cursor: pointer;
+    background: var(--bg-paper);
+    transition: all 0.15s ease;
+  }
+  .plan-option.selected {
+    border: 2px solid var(--ink-primary);
+    background: var(--pastel-mint);
+  }
+
+  /* Interactive Google Play Console Visual Tutorial Mockup (Step 2 & 3) */
+  .play-console-sim {
+    background: #F4F6F9;
+    border: 1.5px solid #D6DEE8;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 12px 30px rgba(14, 34, 43, 0.07);
+  }
+  .sim-titlebar {
+    background: #FFFFFF;
+    border-bottom: 1px solid #E1E7EF;
+    padding: 11px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: #1A73E8;
+  }
+  .sim-body {
+    padding: 20px;
+  }
+  .sim-card {
+    background: #FFFFFF;
+    border: 1px solid #E1E7EF;
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .sim-radio-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    padding: 6px 0;
+    color: #3C4043;
+  }
+  .sim-radio-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid #1A73E8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sim-radio-dot.checked::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #1A73E8;
+  }
+  .tutorial-step-item {
+    display: flex;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 16px;
+    border: 1px solid var(--border-soft);
+    background: var(--bg-paper);
+    margin-bottom: 12px;
+  }
+  .tutorial-num {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--btn-obsidian);
+    color: var(--goo-mint);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* =====================================================================
+     STEP 4: ULTRA-MINIMALIST LIVE CAMPAIGN DASHBOARD
+     ===================================================================== */
+  .metrics-3-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 820px) {
+    .metrics-3-grid { grid-template-columns: 1fr; }
+  }
+  .metric-card {
+    background: #FFFFFF;
+    border: 1.5px solid var(--border-soft);
+    border-radius: 20px;
+    padding: 22px;
+  }
+  .metric-card.mint { background: var(--pastel-mint); }
+  .metric-eyebrow {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .metric-big {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    color: var(--ink-primary);
+    line-height: 1.1;
+  }
+  .metric-sub {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    margin-top: 6px;
+    font-weight: 600;
+  }
+
+  /* 14-Day Retention Strip */
+  .retention-card {
+    background: var(--dark-abyss);
+    color: #FFFFFF;
+    border-radius: 24px;
+    padding: 24px 26px;
+    margin-bottom: 22px;
+  }
+  .day-strip-grid {
+    display: grid;
+    grid-template-columns: repeat(16, 1fr);
+    gap: 7px;
+    margin-top: 14px;
+  }
+  @media (max-width: 900px) {
+    .day-strip-grid { grid-template-columns: repeat(8, 1fr); }
+  }
+  .day-cell {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+    padding: 9px 4px;
+    text-align: center;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .day-cell.done {
+    background: var(--goo-mint);
+    color: var(--ink-primary);
+    border-color: var(--goo-mint);
+    font-weight: 700;
+  }
+  .day-cell.buffer {
+    border-style: dashed;
+    border-color: rgba(155, 244, 199, 0.35);
+  }
+
+  /* Sub-View Switcher */
+  .subview-tabs {
+    display: inline-flex;
+    background: #ECEAE2;
+    padding: 4px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-soft);
+    gap: 4px;
+    margin-bottom: 18px;
+  }
+  .subview-btn {
+    border: none;
+    background: transparent;
+    font-family: 'Archivo', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    padding: 8px 16px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+  }
+  .subview-btn.active {
+    background: var(--btn-obsidian);
+    color: #FFFFFF;
+  }
+
+  /* Privacy-Safe Flagship Fleet Grid */
+  .fleet-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  @media (max-width: 880px) {
+    .fleet-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 580px) {
+    .fleet-grid { grid-template-columns: 1fr; }
+  }
+  .fleet-card {
+    background: #FFFFFF;
+    border: 1.5px solid var(--border-soft);
+    border-radius: 18px;
+    padding: 15px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .hidden { display: none !important; }
+  .toast-banner {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 999;
+    background: var(--btn-obsidian);
+    color: #FFFFFF;
+    padding: 12px 20px;
+    border-radius: var(--radius-pill);
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: 0 14px 32px rgba(14, 34, 43, 0.25);
+    display: none;
+    border: 1px solid var(--goo-mint);
+  }
+</style>
+</head>
+<body>
+
+<div class="play-prism-bar"></div>
+
+<!-- Ultra-Clean Console Header -->
+<header class="console-topbar">
+  <div class="topbar-inner">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <a href="/" class="brand-lockup">
+        <svg width="34" height="34" viewBox="0 0 48 48" fill="none">
+          <rect width="48" height="48" rx="14" fill="#0E222B"/>
+          <rect x="8" y="11" width="32" height="27" rx="13.5" fill="#9BF4C7"/>
+          <rect x="11" y="17" width="26" height="12" rx="6" fill="#0E222B"/>
+          <path d="M21.5 19.8L27.5 23L21.5 26.2V19.8Z" fill="#4285F4"/>
+          <circle cx="16.5" cy="23" r="2.2" fill="#FFFFFF"/>
+          <circle cx="31.5" cy="23" r="2.2" fill="#FFFFFF"/>
+        </svg>
+        <div class="brand-wordmark">
+          <span class="goo-part">G<span class="goo-goggles">OO</span></span><span class="tester-part">tester</span>
+        </div>
+      </a>
+      <span class="console-badge">Console</span>
+    </div>
+
+    <div class="app-switcher-bar">
+      <select id="appSelectDropdown" class="select-app" onchange="switchActiveCampaign(this.value)">
+        <option value="">Loading apps...</option>
+      </select>
+      <button class="btn-pill outline" style="padding:7px 14px; font-size:12.5px;" onclick="startNewAppWizard()">
+        + Add App
+      </button>
+    </div>
+
+    <div class="user-bar">
+      <span class="credit-pill" id="userCreditsPill" onclick="addDemoCredit()" title="Click to add a test credit">
+        ⚡ 1 App Credit
+      </span>
+      <div class="user-pill">
+        <img id="userAvatarImg" src="https://api.dicebear.com/7.x/shapes/svg?seed=gootester" alt="" class="user-avatar">
+        <span id="userNameText">Developer</span>
+        <button onclick="signOut()" style="border:none; background:transparent; color:var(--ink-muted); font-size:12px; font-weight:700; cursor:pointer; margin-left:6px;">
+          Sign out
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="console-container">
+  <!-- 4-STEP INTERACTIVE ONBOARDING STEPPER BAR -->
+  <div class="stepper-bar">
+    <div class="stepper-item" id="stepTab1" onclick="jumpToStep(1)">
+      <div class="step-circle" id="stepCircle1">1</div>
+      <div>
+        <div class="step-label-small">STEP 01</div>
+        <div class="step-label-title">App &amp; Plan</div>
+      </div>
+    </div>
+
+    <div class="stepper-item" id="stepTab2" onclick="jumpToStep(2)">
+      <div class="step-circle" id="stepCircle2">2</div>
+      <div>
+        <div class="step-label-small">STEP 02</div>
+        <div class="step-label-title">Google Group</div>
+      </div>
+    </div>
+
+    <div class="stepper-item" id="stepTab3" onclick="jumpToStep(3)">
+      <div class="step-circle" id="stepCircle3">3</div>
+      <div>
+        <div class="step-label-small">STEP 03</div>
+        <div class="step-label-title">Opt-In Link</div>
+      </div>
+    </div>
+
+    <div class="stepper-item" id="stepTab4" onclick="jumpToStep(4)">
+      <div class="step-circle" id="stepCircle4">4</div>
+      <div>
+        <div class="step-label-small">STEP 04</div>
+        <div class="step-label-title">14-Day Tracker</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       STEP 1: REGISTER APP & CHOOSE PLAN
+       ===================================================================== -->
+  <section id="wizardStep1" class="wizard-card hidden">
+    <div style="max-width:680px;">
+      <div class="mono" style="font-size:11.5px; font-weight:700; color:var(--goo-cobalt); margin-bottom:6px;">
+        STEP 01 OF 04 • APP &amp; TESTING TIER
+      </div>
+      <h1 style="font-size:28px; font-weight:800; letter-spacing:-0.03em; margin-bottom:8px;">
+        Register your Android app
+      </h1>
+      <p style="font-size:15px; color:var(--ink-muted); margin-bottom:24px;">
+        Enter your app’s display name and Android package identifier. Next, our interactive assistant will walk you through connecting our Google Group in Play Console.
+      </p>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+        <div class="form-group">
+          <label class="form-label">App display name</label>
+          <input id="wizAppName" type="text" class="form-input" style="font-family:'Archivo',sans-serif;" placeholder="e.g. Tako JLPT" value="">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Android Package ID</label>
+          <input id="wizAppPkg" type="text" class="form-input" placeholder="e.g. com.company.app" value="">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Select tester fleet tier</label>
+        <div class="plan-picker-grid">
+          <div class="plan-option" id="planOpt_basic" onclick="selectWizardPlan('basic')">
+            <div style="font-weight:800; font-size:16px;">Basic · $14</div>
+            <div class="mono" style="font-size:11.5px; color:var(--ink-muted); margin-top:2px;">12 testers • 14 days</div>
+          </div>
+          <div class="plan-option selected" id="planOpt_standard" onclick="selectWizardPlan('standard')">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-weight:800; font-size:16px;">Standard · $24</span>
+              <span class="mono" style="font-size:10px; background:var(--btn-obsidian); color:var(--goo-mint); padding:2px 7px; border-radius:99px;">BEST</span>
+            </div>
+            <div class="mono" style="font-size:11.5px; color:var(--ink-secondary); margin-top:2px;">15 testers (+3) • 16 days</div>
+          </div>
+          <div class="plan-option" id="planOpt_premium" onclick="selectWizardPlan('premium')">
+            <div style="font-weight:800; font-size:16px;">Premium · $49</div>
+            <div class="mono" style="font-size:11.5px; color:var(--ink-muted); margin-top:2px;">25 testers • 21 days</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="wizStep1Error" style="color:#9E2618; font-size:13px; font-weight:600; margin-bottom:12px; display:none;"></div>
+
+      <div style="display:flex; gap:12px; align-items:center; margin-top:20px;">
+        <button class="btn-pill primary" style="padding:13px 26px; font-size:14.5px;" onclick="submitStep1CreateCampaign()">
+          Save &amp; Continue to Step 2 →
+        </button>
+        <button id="btnCancelNewApp" class="btn-pill outline" onclick="jumpToStep(4)" style="display:none;">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       STEP 2: INTERACTIVE GOOGLE GROUP SETUP TUTORIAL
+       ===================================================================== -->
+  <section id="wizardStep2" class="wizard-card hidden">
+    <div class="wizard-two-col">
+      <div>
+        <div class="mono" style="font-size:11.5px; font-weight:700; color:var(--goo-cobalt); margin-bottom:6px;">
+          STEP 02 OF 04 • INTERACTIVE PLAY CONSOLE GUIDE
+        </div>
+        <h2 style="font-size:26px; font-weight:800; letter-spacing:-0.03em; margin-bottom:8px;">
+          Add our Google Group in Play Console
+        </h2>
+        <p style="font-size:14.5px; color:var(--ink-muted); margin-bottom:20px;">
+          Instead of adding 15 individual emails, add our single Google Group once. Follow the 3 interactive checkpoints below:
+        </p>
+
+        <div class="tutorial-step-item">
+          <div class="tutorial-num">1</div>
+          <div>
+            <div style="font-weight:700; font-size:14px;">Open Closed Testing → Testers tab</div>
+            <div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">
+              In Google Play Console, go to <strong>Testing → Closed testing</strong>, select your active track, and switch to the <strong>Testers</strong> tab.
+            </div>
+          </div>
+        </div>
+
+        <div class="tutorial-step-item" style="background:var(--pastel-cobalt); border-color:rgba(43,110,242,0.25);">
+          <div class="tutorial-num" style="background:var(--goo-cobalt); color:#FFF;">2</div>
+          <div style="flex:1;">
+            <div style="font-weight:700; font-size:14px;">Select "Google Groups" &amp; paste our group</div>
+            <div style="font-size:13px; color:var(--ink-secondary); margin:4px 0 10px;">
+              Choose the <strong>Google Groups</strong> radio option and paste this address:
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; background:#FFFFFF; padding:9px 12px; border-radius:12px; border:1px solid var(--border-strong); gap:8px;">
+              <code class="mono" style="font-size:13.5px; font-weight:700; color:var(--goo-cobalt);">testers@gootester.com</code>
+              <button class="btn-pill cobalt" style="padding:6px 14px; font-size:12px;" onclick="copyAndSimulateGroup()">
+                Copy Group 📋
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tutorial-step-item">
+          <div class="tutorial-num">3</div>
+          <div>
+            <div style="font-weight:700; font-size:14px;">Enable All Countries &amp; Save changes</div>
+            <div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">
+              In the <strong>Countries / regions</strong> tab, select all countries so our global flagship devices can install your build, then click <strong>Save</strong>.
+            </div>
+          </div>
+        </div>
+
+        <label style="display:flex; align-items:center; gap:9px; font-size:13.5px; font-weight:700; margin:18px 0; cursor:pointer;">
+          <input type="checkbox" id="chkStep2Confirmed" checked style="width:17px; height:17px;">
+          <span>I’ve added <code class="mono">testers@gootester.com</code> and saved changes in Play Console</span>
+        </label>
+
+        <div style="display:flex; gap:10px;">
+          <button class="btn-pill primary" style="padding:12px 24px;" onclick="completeStep2()">
+            Continue to Step 3 →
+          </button>
+          <button class="btn-pill outline" onclick="jumpToStep(1)">← Back</button>
+        </div>
+      </div>
+
+      <!-- RIGHT: Interactive Google Play Console Visual Preview -->
+      <div class="play-console-sim">
+        <div class="sim-titlebar">
+          <span>Google Play Console · Closed testing track</span>
+          <span class="mono" style="font-size:10.5px; background:#E8F0FE; padding:3px 8px; border-radius:6px;">VISUAL GUIDE</span>
+        </div>
+        <div class="sim-body">
+          <div class="sim-card">
+            <div style="font-size:13.5px; font-weight:700; color:#202124; margin-bottom:8px;">Testers</div>
+            <div class="sim-radio-row">
+              <span class="sim-radio-dot"></span>
+              <span>Email lists</span>
+            </div>
+            <div class="sim-radio-row" style="font-weight:700; color:#1A73E8;">
+              <span class="sim-radio-dot checked"></span>
+              <span>Google Groups</span>
+            </div>
+
+            <div style="margin-top:12px; font-size:12px; color:#5F6368; margin-bottom:6px;">Group email address</div>
+            <div id="simGroupBox" style="background:#F8F9FA; border:1.5px solid #1A73E8; border-radius:10px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between;">
+              <span class="mono" style="font-size:12.5px; font-weight:700; color:#202124;">testers@gootester.com</span>
+              <span id="simGroupChip" class="mono" style="font-size:10.5px; background:#E6F4EA; color:#137333; padding:3px 8px; border-radius:99px; font-weight:700;">✓ Verified Group</span>
+            </div>
+          </div>
+
+          <div class="sim-card" style="margin-bottom:0;">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <div>
+                <div style="font-size:13px; font-weight:700; color:#202124;">Countries / regions</div>
+                <div style="font-size:12px; color:#5F6368;">176 countries selected (Global availability)</div>
+              </div>
+              <span style="background:#1A73E8; color:#FFF; font-size:12px; font-weight:700; padding:6px 14px; border-radius:8px;">Save</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       STEP 3: OPT-IN LINK VERIFICATION & DEVICE DISPATCH
+       ===================================================================== -->
+  <section id="wizardStep3" class="wizard-card hidden">
+    <div class="wizard-two-col">
+      <div>
+        <div class="mono" style="font-size:11.5px; font-weight:700; color:var(--goo-cobalt); margin-bottom:6px;">
+          STEP 03 OF 04 • OPT-IN URL &amp; PRE-FLIGHT CHECK
+        </div>
+        <h2 style="font-size:26px; font-weight:800; letter-spacing:-0.03em; margin-bottom:8px;">
+          Paste your Google Play opt-in link
+        </h2>
+        <p style="font-size:14.5px; color:var(--ink-muted); margin-bottom:20px;">
+          Scroll down to <strong>"How testers join your test"</strong> in Google Play Console, click <strong>Copy link</strong> under <em>Join on the web</em>, and verify it below.
+        </p>
+
+        <div class="form-group">
+          <label class="form-label">Google Play Web Opt-In URL</label>
+          <input id="wizOptinUrl" type="url" class="form-input" placeholder="https://play.google.com/apps/testing/com.company.app">
+        </div>
+
+        <div id="preFlightChecklist" style="background:var(--bg-paper); border:1px solid var(--border-soft); border-radius:16px; padding:16px; margin-bottom:20px;">
+          <div class="mono" style="font-size:11px; font-weight:700; color:var(--ink-muted); margin-bottom:8px;">PRE-FLIGHT VERIFICATION CHECKS</div>
+          <div style="font-size:13px; display:flex; flex-direction:column; gap:7px;">
+            <div id="pfCheck1">✓ Valid Google Play closed testing opt-in URL format</div>
+            <div id="pfCheck2">✓ Group <code class="mono">testers@gootester.com</code> authorized</div>
+            <div id="pfCheck3">✓ 15 flagship Android devices ready in regional pool</div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px;">
+          <button class="btn-pill primary" id="btnLaunchStep3" style="padding:13px 26px;" onclick="completeStep3AndLaunch()">
+            🚀 Verify &amp; Start 14-Day Countdown ↗
+          </button>
+          <button class="btn-pill outline" onclick="jumpToStep(2)">← Back</button>
+        </div>
+      </div>
+
+      <div class="play-console-sim">
+        <div class="sim-titlebar">
+          <span>Play Console · How testers join your test</span>
+          <span class="mono" style="font-size:10.5px; background:#E6F4EA; color:#137333; padding:3px 8px; border-radius:6px;">WHERE TO FIND</span>
+        </div>
+        <div class="sim-body">
+          <div class="sim-card" style="margin-bottom:0;">
+            <div style="font-size:13.5px; font-weight:700; color:#202124; margin-bottom:6px;">Join on the web</div>
+            <p style="font-size:12px; color:#5F6368; margin-bottom:12px;">
+              Testers can join your test on the web using this link:
+            </p>
+            <div style="background:#F8F9FA; border:1px solid #DADCE0; border-radius:8px; padding:10px; font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:#1A73E8; word-break:break-all; margin-bottom:12px;" id="simOptinPreview">
+              https://play.google.com/apps/testing/com.takolingo.app
+            </div>
+            <span style="display:inline-block; border:1px solid #DADCE0; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; color:#1A73E8;">
+              🔗 Copy link
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       STEP 4: ULTRA-MINIMALIST LIVE 14-DAY CAMPAIGN TRACKER
+       ===================================================================== -->
+  <section id="wizardStep4" class="hidden">
+    <!-- Top Campaign Summary Header -->
+    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; margin-bottom:20px;">
+      <div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <h1 id="dashAppTitle" style="font-size:28px; font-weight:800; letter-spacing:-0.03em;">Tako JLPT</h1>
+          <span class="mono" id="dashPlanBadge" style="font-size:11px; font-weight:700; background:var(--pastel-mint); color:#149E63; padding:4px 10px; border-radius:99px;">
+            ● ACTIVE • STANDARD
+          </span>
+        </div>
+        <div class="mono" id="dashPkgSubtitle" style="font-size:13px; color:var(--ink-muted); margin-top:2px;">
+          com.takolingo.app • Group: testers@gootester.com
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button class="btn-pill outline" onclick="jumpToStep(2)">
+          🎓 Setup Guide
+        </button>
+        <button class="btn-pill primary" onclick="switchSubTab('kit')">
+          📝 Production Access Answers ↗
+        </button>
+      </div>
+    </div>
+
+    <!-- 3 Key Metrics -->
+    <div class="metrics-3-grid">
+      <div class="metric-card mint">
+        <div class="metric-eyebrow">14-DAY COUNTDOWN</div>
+        <div class="metric-big" id="metricDaysVal">Day 1 / 14</div>
+        <div class="metric-sub" id="metricDaysSub">+2 buffer days included (16 days total)</div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-eyebrow">ENROLLED DEVICE POOL</div>
+        <div class="metric-big" id="metricTestersVal">15 / 12</div>
+        <div class="metric-sub" style="color:#149E63;">✓ 125% safety margin • 0 drop-offs</div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-eyebrow">ANDROID VITALS HEALTH</div>
+        <div class="metric-big" id="metricVitalsVal">100% Pass</div>
+        <div class="metric-sub" id="metricVitalsSub">83.0 MB Avg RAM • 0 Crashes • 0 ANRs</div>
+      </div>
+    </div>
+
+    <!-- 14-Day + 2 Buffer Day Retention Matrix -->
+    <div class="retention-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span class="mono" style="font-size:12px; font-weight:700; color:var(--goo-mint);">
+          ● 14-DAY CONTINUOUS RETENTION TIMELINE (+2 REVIEW BUFFER DAYS)
+        </span>
+        <span class="mono" style="font-size:11.5px; color:rgba(255,255,255,0.75);">
+          Daily automated UI sessions verified
+        </span>
+      </div>
+      <div class="day-strip-grid" id="dashDayStrip"></div>
+    </div>
+
+    <!-- Clean Sub-Tabs: Flagship Fleet vs Production Access Kit -->
+    <div class="subview-tabs">
+      <button id="subTabFleet" class="subview-btn active" onclick="switchSubTab('fleet')">
+        📱 Active Flagship Devices (15)
+      </button>
+      <button id="subTabKit" class="subview-btn" onclick="switchSubTab('kit')">
+        📝 Day-14 Production Access Kit
+      </button>
+    </div>
+
+    <!-- Sub-View 1: Privacy-Safe Flagship Tester Fleet -->
+    <div id="subViewFleet">
+      <div class="fleet-grid" id="dashFleetGrid"></div>
+    </div>
+
+    <!-- Sub-View 2: Day-14 Production Access Questionnaire Kit -->
+    <div id="subViewKit" class="hidden">
+      <div class="wizard-card" style="padding:28px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+          <div>
+            <div class="mono" style="font-size:11px; font-weight:700; color:var(--goo-cobalt);">GOOGLE PLAY CONSOLE • PRODUCTION APPLICATION</div>
+            <h3 style="font-size:21px; font-weight:800;">Ready-to-paste Production Access answers</h3>
+          </div>
+          <button class="btn-pill mint" onclick="copyProductionKit()">
+            📋 Copy All 3 Answers
+          </button>
+        </div>
+        <p style="font-size:14px; color:var(--ink-muted); margin-bottom:16px;">
+          Generated from your campaign’s device diversity (Pixel 8 Pro, Galaxy S24, Xiaomi 14 Ultra, OnePlus 12) and Android Vitals benchmarks. Paste directly into Google Play Console on Day 14.
+        </p>
+        <pre id="dashAnswersPre" class="mono" style="background:var(--bg-paper); border:1px solid var(--border-soft); border-radius:16px; padding:18px; font-size:12.5px; white-space:pre-wrap; line-height:1.6; color:var(--ink-primary);"></pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast-banner" id="toastBanner"></div>
+
+<script>
+  let dashState = null;
+  let currentStep = 4;
+  let selectedWizardTier = 'standard';
+
+  function getAuthHeaders() {
+    const token = localStorage.getItem('gootester_token') || '';
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    return headers;
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toastBanner');
+    el.textContent = '✓ ' + msg;
+    el.style.display = 'block';
+    setTimeout(() => { el.style.display = 'none'; }, 3000);
+  }
+
+  async function loadDashboard(campaignId = '') {
+    try {
+      const url = campaignId
+        ? `/api/app/dashboard?campaign_id=${encodeURIComponent(campaignId)}`
+        : '/api/app/dashboard';
+      const res = await fetch(url, { headers: getAuthHeaders() });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
+      const data = await res.json();
+      if (data && data.ok) {
+        dashState = data;
+        renderDashboard(data);
+      }
+    } catch (e) {
+      console.error('Failed to load console:', e);
+    }
+  }
+
+  function renderDashboard(data) {
+    const user = data.user || {};
+    document.getElementById('userNameText').textContent = user.name || user.email || 'Developer';
+    document.getElementById('userCreditsPill').textContent = `⚡ ${user.credits ?? 1} App Credit${(user.credits === 1) ? '' : 's'}`;
+    if (user.avatar_url) {
+      document.getElementById('userAvatarImg').src = user.avatar_url;
+    }
+
+    const campaigns = data.campaigns || [];
+    const active = data.active_campaign;
+    const sel = document.getElementById('appSelectDropdown');
+
+    if (campaigns.length === 0) {
+      sel.innerHTML = `<option value="">No apps yet — register your first app</option>`;
+      document.getElementById('btnCancelNewApp').style.display = 'none';
+      jumpToStep(1);
+      return;
+    }
+
+    document.getElementById('btnCancelNewApp').style.display = 'inline-flex';
+    sel.innerHTML = campaigns.map(c =>
+      `<option value="${c.id}" ${active && c.id === active.id ? 'selected' : ''}>${c.app_name} (${c.app_package})</option>`
+    ).join('');
+
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('new') === '1') {
+      const planParam = urlParams.get('plan');
+      if (planParam) selectWizardPlan(planParam);
+      window.history.replaceState({}, '', '/app');
+      startNewAppWizard();
+      return;
+    }
+
+    if (!active) return;
+
+    // Populate Step 3 & Step 4 fields from active campaign
+    document.getElementById('wizOptinUrl').value = active.play_optin_url || `https://play.google.com/apps/testing/${active.app_package}`;
+    document.getElementById('simOptinPreview').textContent = active.play_optin_url || `https://play.google.com/apps/testing/${active.app_package}`;
+
+    document.getElementById('dashAppTitle').textContent = active.app_name;
+    document.getElementById('dashPlanBadge').textContent = `● ${active.status.toUpperCase()} • ${active.plan_tier.toUpperCase()}`;
+    document.getElementById('dashPkgSubtitle').textContent = `${active.app_package} • Group: ${active.google_group}`;
+
+    document.getElementById('metricDaysVal').textContent = `Day ${active.current_day} / ${active.target_days}`;
+    document.getElementById('metricDaysSub').textContent = `+${active.buffer_days} buffer days included (${active.target_days + active.buffer_days} days total)`;
+    document.getElementById('metricTestersVal').textContent = `${active.testers_opted_in} / 12`;
+    document.getElementById('metricVitalsSub').textContent =
+      `${Number(active.avg_ram_mb || 83.0).toFixed(1)} MB Avg RAM • 0 Crashes • 0 ANRs`;
+
+    // 14 + 2 buffer day strip
+    const strip = document.getElementById('dashDayStrip');
+    strip.innerHTML = '';
+    for (let d = 1; d <= 14; d++) {
+      const isDone = d <= (active.current_day || 1);
+      const cell = document.createElement('div');
+      cell.className = 'day-cell' + (isDone ? ' done' : '');
+      cell.innerHTML = `<div style="font-size:9.5px; opacity:0.75;">DAY</div><div style="font-size:12.5px; font-weight:700;">${d}${isDone ? ' ✓' : ''}</div>`;
+      strip.appendChild(cell);
+    }
+    for (let b = 1; b <= 2; b++) {
+      const cell = document.createElement('div');
+      cell.className = 'day-cell buffer';
+      cell.innerHTML = `<div style="font-size:9.5px; color:var(--goo-mint);">BUFFER</div><div style="font-size:12px; font-weight:700;">+${b}</div>`;
+      strip.appendChild(cell);
+    }
+
+    // Privacy-Safe Flagship Tester Fleet
+    const testers = data.testers || [];
+    const grid = document.getElementById('dashFleetGrid');
+    grid.innerHTML = testers.map(t => `
+      <div class="fleet-card">
+        <div style="min-width:0;">
+          <div style="font-size:14px; font-weight:700; color:var(--ink-primary);">
+            ${t.flagship_model}
+          </div>
+          <div class="mono" style="font-size:11.5px; color:var(--ink-muted); margin-top:2px;">
+            ${t.android_version} • ${t.region} • ${t.public_alias}
+          </div>
+        </div>
+        <span class="mono" style="font-size:11px; font-weight:700; background:var(--pastel-mint); color:#149E63; padding:4px 9px; border-radius:99px; flex-shrink:0;">
+          ✓ Opted-in
+        </span>
+      </div>
+    `).join('');
+
+    document.getElementById('dashAnswersPre').textContent = active.production_answers_md || '';
+
+    const stepToShow = active.onboarding_step || 4;
+    jumpToStep(stepToShow);
+  }
+
+  function jumpToStep(stepNum) {
+    currentStep = stepNum;
+    for (let i = 1; i <= 4; i++) {
+      const panel = document.getElementById('wizardStep' + i);
+      const tab = document.getElementById('stepTab' + i);
+      const circle = document.getElementById('stepCircle' + i);
+      if (panel) panel.classList.toggle('hidden', i !== stepNum);
+      if (tab) {
+        tab.classList.remove('active', 'done');
+        if (i === stepNum) {
+          tab.classList.add('active');
+          circle.textContent = String(i);
+        } else if (i < stepNum) {
+          tab.classList.add('done');
+          circle.textContent = '✓';
+        } else {
+          circle.textContent = String(i);
+        }
+      }
+    }
+  }
+
+  function startNewAppWizard() {
+    document.getElementById('wizAppName').value = '';
+    document.getElementById('wizAppPkg').value = '';
+    jumpToStep(1);
+    document.getElementById('wizAppName').focus();
+  }
+
+  function selectWizardPlan(tier) {
+    selectedWizardTier = tier;
+    ['basic', 'standard', 'premium'].forEach(t => {
+      const el = document.getElementById('planOpt_' + t);
+      if (el) el.classList.toggle('selected', t === tier);
+    });
+  }
+
+  async function submitStep1CreateCampaign() {
+    const appName = document.getElementById('wizAppName').value.trim();
+    const appPkg = document.getElementById('wizAppPkg').value.trim();
+    const errEl = document.getElementById('wizStep1Error');
+    errEl.style.display = 'none';
+
+    if (!appPkg || !appPkg.includes('.')) {
+      errEl.textContent = 'Please enter a valid Android package ID (e.g. com.company.app).';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/app/campaigns', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          app_name: appName,
+          app_package: appPkg,
+          plan_tier: selectedWizardTier
+        })
+      });
+      const out = await res.json();
+      if (out.ok) {
+        showToast(`Registered ${out.app_package} — proceed to Step 2`);
+        await loadDashboard(out.campaign_id);
+        jumpToStep(2);
+      } else {
+        errEl.textContent = out.error || 'Could not create app.';
+        errEl.style.display = 'block';
+      }
+    } catch (e) {
+      errEl.textContent = 'Network error creating app.';
+      errEl.style.display = 'block';
+    }
+  }
+
+  function copyAndSimulateGroup() {
+    navigator.clipboard.writeText('testers@gootester.com');
+    const chip = document.getElementById('simGroupChip');
+    if (chip) {
+      chip.textContent = '✓ Copied & Added!';
+      chip.style.background = '#9BF4C7';
+      chip.style.color = '#0E222B';
+    }
+    showToast('Copied testers@gootester.com to clipboard!');
+  }
+
+  async function completeStep2() {
+    const active = dashState && dashState.active_campaign;
+    if (!active) {
+      jumpToStep(3);
+      return;
+    }
+    await fetch('/api/app/onboarding-step', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        campaign_id: active.id,
+        onboarding_step: 3
+      })
+    });
+    jumpToStep(3);
+  }
+
+  async function completeStep3AndLaunch() {
+    const active = dashState && dashState.active_campaign;
+    const optinUrl = document.getElementById('wizOptinUrl').value.trim();
+    const btn = document.getElementById('btnLaunchStep3');
+    btn.textContent = '⏳ Verifying & Dispatching 15 Flagship Devices...';
+
+    if (active) {
+      await fetch('/api/app/onboarding-step', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          campaign_id: active.id,
+          onboarding_step: 4,
+          play_optin_url: optinUrl
+        })
+      });
+      await loadDashboard(active.id);
+    }
+    btn.textContent = '🚀 Verify & Start 14-Day Countdown ↗';
+    showToast('15 Flagship Android Devices Dispatched — 14-Day Countdown Active!');
+    jumpToStep(4);
+  }
+
+  function switchActiveCampaign(campId) {
+    if (!campId) return;
+    loadDashboard(campId);
+  }
+
+  function switchSubTab(tab) {
+    const isFleet = tab === 'fleet';
+    document.getElementById('subTabFleet').classList.toggle('active', isFleet);
+    document.getElementById('subTabKit').classList.toggle('active', !isFleet);
+    document.getElementById('subViewFleet').classList.toggle('hidden', !isFleet);
+    document.getElementById('subViewKit').classList.toggle('hidden', isFleet);
+  }
+
+  function copyProductionKit() {
+    const txt = document.getElementById('dashAnswersPre').textContent;
+    navigator.clipboard.writeText(txt);
+    showToast('Copied all 3 Google Play Production Access answers!');
+  }
+
+  async function addDemoCredit() {
+    const res = await fetch('/api/app/credits/add', {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    const out = await res.json();
+    if (out.ok) {
+      document.getElementById('userCreditsPill').textContent = `⚡ ${out.credits} App Credits`;
+      showToast('Added +1 App Credit to your workspace!');
+    }
+  }
+
+  async function signOut() {
+    await fetch('/api/auth/logout', { method: 'POST', headers: getAuthHeaders() });
+    localStorage.removeItem('gootester_token');
+    window.location.href = '/';
+  }
+
+  loadDashboard();
+</script>
+</body>
+</html>

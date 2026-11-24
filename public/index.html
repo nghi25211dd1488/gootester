@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GOOtester — Get 12 Real Android Testers for 14 Days ($14)</title>
-<meta name="description" content="Complete Google Play's 14-day closed test without chasing friends. 15 real Android devices (+3 spares), held for 16 days. One Google Group. Full Production Access report.">
+<meta name="description" content="Complete Google Play's 14-day closed test without chasing friends. 15 real flagship Android devices (+3 spares), held for 16 days. One Google Group. Full Production Access report.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -69,13 +69,12 @@
     border-bottom: 1px solid var(--border-soft);
   }
   .top-header {
-    max-width: 1200px;
+    max-width: 1180px;
     margin: 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    flex-wrap: wrap;
   }
 
   .brand-lockup {
@@ -128,9 +127,9 @@
   .nav-links {
     display: flex;
     align-items: center;
-    gap: 24px;
+    gap: 26px;
   }
-  @media (max-width: 900px) {
+  @media (max-width: 860px) {
     .nav-links { display: none; }
   }
   .nav-links a {
@@ -148,26 +147,6 @@
     display: flex;
     align-items: center;
     gap: 10px;
-  }
-  .node-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 11.5px;
-    font-weight: 600;
-    padding: 7px 13px;
-    border-radius: var(--radius-pill);
-    background: #FFFFFF;
-    border: 1px solid var(--border-soft);
-    color: var(--ink-primary);
-  }
-  .status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #149E63;
-    box-shadow: 0 0 0 3px rgba(20, 158, 99, 0.2);
   }
 
   .g-dots {
@@ -206,14 +185,6 @@
     transform: translateY(-1px);
     box-shadow: 0 8px 20px rgba(17, 42, 54, 0.18);
   }
-  .btn-pill.cobalt {
-    background: var(--goo-cobalt);
-    color: #FFFFFF;
-  }
-  .btn-pill.cobalt:hover {
-    background: #1B5CE0;
-    transform: translateY(-1px);
-  }
   .btn-pill.mint {
     background: var(--goo-mint);
     color: var(--ink-primary);
@@ -239,14 +210,14 @@
 
   /* HERO */
   .hero-section {
-    padding: 56px 0 68px;
+    padding: 64px 0 76px;
     display: grid;
-    grid-template-columns: 1.12fr 0.88fr;
-    gap: 44px;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 48px;
     align-items: center;
   }
   @media (max-width: 960px) {
-    .hero-section { grid-template-columns: 1fr; padding: 32px 0 48px; }
+    .hero-section { grid-template-columns: 1fr; padding: 36px 0 52px; }
   }
   .hero-eyebrow {
     display: inline-flex;
@@ -259,16 +230,16 @@
     font-size: 13px;
     font-weight: 600;
     color: var(--ink-secondary);
-    margin-bottom: 22px;
+    margin-bottom: 24px;
     box-shadow: 0 2px 8px rgba(14, 34, 43, 0.04);
   }
   .hero-title {
-    font-size: clamp(44px, 5.3vw, 66px);
+    font-size: clamp(46px, 5.4vw, 68px);
     font-weight: 700;
-    line-height: 1.03;
+    line-height: 1.02;
     letter-spacing: -0.038em;
     color: var(--ink-primary);
-    margin-bottom: 20px;
+    margin-bottom: 22px;
   }
   .hl-mint {
     background: linear-gradient(120deg, var(--goo-mint) 0%, #C4F9DF 100%);
@@ -284,69 +255,12 @@
     color: #1344A8;
   }
   .hero-lead {
-    font-size: 18.5px;
+    font-size: 19px;
     line-height: 1.56;
     color: var(--ink-muted);
-    max-width: 550px;
-    margin-bottom: 26px;
+    max-width: 540px;
+    margin-bottom: 30px;
   }
-
-  /* Hero Instant App Submission Card */
-  .launch-card {
-    background: #FFFFFF;
-    border: 1.5px solid var(--border-soft);
-    border-radius: 24px;
-    padding: 20px;
-    margin-bottom: 18px;
-    max-width: 575px;
-    box-shadow: 0 14px 36px rgba(14, 34, 43, 0.06);
-  }
-  .launch-card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--ink-primary);
-    margin-bottom: 10px;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .launch-row {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .input-editorial {
-    flex: 1;
-    min-width: 210px;
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 13.5px;
-    padding: 12px 16px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
-    background: var(--bg-paper);
-    color: var(--ink-primary);
-    outline: none;
-  }
-  .input-editorial:focus {
-    border-color: var(--goo-cobalt);
-    background: #FFFFFF;
-    box-shadow: 0 0 0 3px rgba(43, 110, 242, 0.12);
-  }
-  .select-editorial {
-    font-family: 'Archivo', sans-serif;
-    font-size: 13.5px;
-    font-weight: 600;
-    padding: 11px 14px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
-    background: var(--bg-paper);
-    color: var(--ink-primary);
-    outline: none;
-    cursor: pointer;
-  }
-
   .hero-guarantee {
     display: inline-flex;
     align-items: center;
@@ -354,10 +268,10 @@
     font-size: 13.5px;
     font-weight: 600;
     color: var(--ink-secondary);
-    margin-top: 6px;
+    margin-top: 18px;
   }
 
-  /* Hero Visual */
+  /* Hero Right Visual */
   .hero-visual-wrap {
     position: relative;
     display: flex;
@@ -393,7 +307,7 @@
     position: absolute;
     z-index: 4;
     bottom: -14px;
-    left: -20px;
+    left: -18px;
     background: #FFFFFF;
     border: 1.5px solid var(--border-soft);
     border-radius: 22px;
@@ -402,11 +316,11 @@
     align-items: center;
     gap: 11px;
     box-shadow: 0 18px 38px rgba(14, 34, 43, 0.16);
-    max-width: 268px;
+    max-width: 270px;
   }
   .gooby-avatar-thumb {
-    width: 60px;
-    height: 60px;
+    width: 58px;
+    height: 58px;
     border-radius: 15px;
     object-fit: cover;
     border: 2px solid var(--goo-mint);
@@ -628,7 +542,7 @@
     margin-bottom: 16px;
   }
 
-  /* DARK ABYSSAL-TEAL 14-DAY JOURNEY & LIVE CAMPAIGN CONSOLE */
+  /* DARK ABYSSAL-TEAL 14-DAY JOURNEY BLOCK */
   .dark-journey-container {
     background-color: var(--dark-abyss);
     color: var(--dark-abyss-text);
@@ -665,7 +579,7 @@
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 16px;
-    margin-bottom: 34px;
+    margin-bottom: 28px;
   }
   @media (max-width: 960px) {
     .journey-steps-grid { grid-template-columns: repeat(2, 1fr); }
@@ -700,73 +614,16 @@
     color: rgba(237, 245, 248, 0.74);
     line-height: 1.5;
   }
-
-  /* Live D1 Campaign Console inside Dark Journey Block */
-  .console-box {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1.5px solid rgba(155, 244, 199, 0.20);
-    border-radius: 24px;
-    padding: 26px;
-  }
-  .console-header {
+  .journey-cta-strip {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(155, 244, 199, 0.22);
+    border-radius: 20px;
+    padding: 20px 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 16px;
     flex-wrap: wrap;
-    padding-bottom: 18px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    margin-bottom: 20px;
-  }
-  .day-strip-grid {
-    display: grid;
-    grid-template-columns: repeat(14, 1fr);
-    gap: 8px;
-    margin: 14px 0 22px;
-  }
-  @media (max-width: 860px) {
-    .day-strip-grid { grid-template-columns: repeat(7, 1fr); }
-  }
-  .day-pill {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
-    padding: 9px 4px;
-    text-align: center;
-    font-family: 'IBM Plex Mono', monospace;
-  }
-  .day-pill.done {
-    background: var(--goo-mint);
-    color: var(--ink-primary);
-    border-color: var(--goo-mint);
-    font-weight: 700;
-  }
-
-  .testers-table-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    margin-bottom: 22px;
-  }
-  @media (max-width: 960px) {
-    .testers-table-grid { grid-template-columns: repeat(2, 1fr); }
-  }
-  @media (max-width: 640px) {
-    .testers-table-grid { grid-template-columns: 1fr; }
-  }
-  .tester-node-card {
-    background: rgba(15, 35, 44, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: 14px;
-    padding: 11px 13px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .tester-node-card.physical {
-    border-color: rgba(155, 244, 199, 0.45);
-    background: rgba(24, 51, 63, 0.9);
   }
 
   /* PRICING */
@@ -877,7 +734,6 @@
     line-height: 1.6;
   }
 
-  /* FOOTER */
   .site-footer {
     border-top: 1px solid var(--border-soft);
     padding: 48px 0;
@@ -892,35 +748,16 @@
     gap: 20px;
     flex-wrap: wrap;
   }
-
-  /* Toast */
-  .toast-banner {
-    position: fixed;
-    bottom: 24px;
-    right: 24px;
-    z-index: 999;
-    background: var(--btn-obsidian);
-    color: #FFFFFF;
-    padding: 13px 20px;
-    border-radius: var(--radius-pill);
-    font-size: 13.5px;
-    font-weight: 600;
-    box-shadow: 0 14px 32px rgba(14, 34, 43, 0.25);
-    display: none;
-    align-items: center;
-    gap: 8px;
-    border: 1px solid var(--goo-mint);
-  }
 </style>
 </head>
 <body>
 
 <div class="play-prism-bar"></div>
 
-<!-- Top Sticky Editorial Header -->
+<!-- Clean Production Header (Separated from User Console) -->
 <header class="top-header-wrap">
   <div class="top-header">
-    <a href="#" class="brand-lockup">
+    <a href="/" class="brand-lockup">
       <svg class="brand-mark-svg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
         <rect width="48" height="48" rx="14" fill="#0E222B"/>
         <rect x="13" y="6" width="3.5" height="7" rx="1.75" transform="rotate(-20 13 6)" fill="#9BF4C7"/>
@@ -942,22 +779,16 @@
     </a>
 
     <nav class="nav-links">
-      <a href="#features">Why GOOtester</a>
+      <a href="#features">Features</a>
       <a href="#how-it-works">How it works</a>
-      <a href="#timeline">14-day timeline</a>
-      <a href="#console">Live Console</a>
+      <a href="#timeline">14-day journey</a>
       <a href="#pricing">Pricing</a>
       <a href="#faq">FAQ</a>
     </nav>
 
-    <div class="header-right">
-      <div class="node-pill" id="headerNodePill">
-        <span class="status-dot"></span>
-        <span id="headerNodeText">Node P780 • 15 Testers Ready</span>
-      </div>
-      <a href="#launchBox" class="btn-pill primary">
-        Submit your app ↗
-      </a>
+    <div class="header-right" id="headerAuthArea">
+      <a href="/login" class="btn-pill outline" style="padding:9px 18px;">Sign in</a>
+      <a href="/login?mode=register" class="btn-pill primary" style="padding:10px 20px;">Get 12 testers ↗</a>
     </div>
   </div>
 </header>
@@ -973,7 +804,7 @@
           <span class="g-dot yellow"></span>
           <span class="g-dot green"></span>
         </span>
-        <span>Google Play closed testing • 15 real Android devices</span>
+        <span>Google Play closed testing</span>
       </div>
 
       <h1 class="hero-title">
@@ -981,37 +812,15 @@
       </h1>
 
       <p class="hero-lead">
-        Complete Google Play’s 14-day closed test without chasing friends. 15 real Android testers (+3 hot-spares), held for 16 continuous days. One Google Group. Full Production Access report.
+        Complete Google Play’s 14-day closed test without chasing friends. 15 real flagship Android testers (+3 spares), held for 16 continuous days. One Google Group. Full Production Access report.
       </p>
 
-      <!-- Real Instant Campaign Submission Card (Connected to Cloudflare D1) -->
-      <div class="launch-card" id="launchBox">
-        <div class="launch-card-top">
-          <span>⚡ Start your 14-day closed test</span>
-          <span class="mono" style="color:var(--goo-cobalt); cursor:pointer;" onclick="copyText('testers@gootester.com', 'Copied testers@gootester.com to clipboard!')">
-            Group: testers@gootester.com 📋
-          </span>
-        </div>
-        <div class="launch-row">
-          <input id="heroPkgInput" class="input-editorial" type="text" value="com.takolingo.app" placeholder="Package ID or play.google.com/apps/testing/...">
-          <select id="heroPlanSelect" class="select-editorial">
-            <option value="basic">Basic · $14 (12 testers)</option>
-            <option value="standard" selected>Standard · $24 (15 testers ★)</option>
-            <option value="premium">Premium · $49 (25 testers)</option>
-          </select>
-          <button class="btn-pill primary" onclick="createOrInspectCampaign()">
-            Start 14-Day Test ↗
-          </button>
-        </div>
-        <div id="heroInspectFeedback" style="margin-top:10px; font-size:12.5px; color:var(--ink-secondary); display:none;"></div>
-      </div>
-
-      <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
-        <a href="#console" class="btn-pill outline">
-          View Live 14-Day Campaign Console →
+      <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+        <a href="/login?mode=register" id="heroMainCta" class="btn-pill primary" style="padding:14px 28px; font-size:15.5px;">
+          Get 12 testers now ↗
         </a>
-        <a href="#how-it-works" class="btn-pill outline" style="border-color:transparent;">
-          See how it works ↓
+        <a href="#how-it-works" class="btn-pill outline" style="padding:14px 24px; font-size:15px;">
+          See how it works →
         </a>
       </div>
 
@@ -1027,53 +836,53 @@
 
       <div class="hero-phone-3d">
         <div class="phone-top-bar">
-          <span class="mono" style="font-size:11px; font-weight:700; color:var(--ink-muted);">GOOTESTER • LIVE D1</span>
-          <span class="phone-status-chip" id="heroActiveBadge">● 15/12 ACTIVE</span>
+          <span class="mono" style="font-size:11px; font-weight:700; color:var(--ink-muted);">CLOSED TRACK</span>
+          <span class="phone-status-chip">● 15+ TESTERS ACTIVE</span>
         </div>
 
         <div style="font-size:16px; font-weight:700; margin-bottom:2px; color:var(--ink-primary);">
           Real testers. All 14 days.
         </div>
-        <div id="heroAppLabel" class="mono" style="font-size:11.5px; color:var(--goo-cobalt); font-weight:600; margin-bottom:12px;">
-          com.takolingo.app • Tako JLPT
+        <div class="mono" style="font-size:11.5px; color:var(--goo-cobalt); font-weight:600; margin-bottom:12px;">
+          Global Flagship Android Fleet
         </div>
 
         <div class="phone-ring-box">
           <div class="ring-circle">
             <div class="ring-inner">
-              <div class="ring-num" id="heroRingDays">14/14</div>
-              <div class="ring-sub">DAYS HELD</div>
+              <div class="ring-num">14/14</div>
+              <div class="ring-sub">DAYS OF TESTING</div>
             </div>
           </div>
           <div style="font-size:12px; font-weight:700; color:var(--ink-primary);">
-            15 real devices • Zero drop-off
+            15 devices enrolled • Zero drop-off
           </div>
           <div style="font-size:11px; color:var(--ink-muted);">
-            Play Store Opt-In + 5-Tab UI Vitals
+            Continuous retention + daily UI sessions
           </div>
         </div>
 
-        <div class="phone-tester-pills" id="heroTesterList">
+        <div class="phone-tester-pills">
           <div class="phone-tester-row">
-            <span class="mono" style="font-weight:600;">#1 tungbipdz@gmail.com</span>
-            <span style="color:#149E63; font-weight:700;">✓ 85.5 MB</span>
+            <span class="mono" style="font-weight:600;">Google Pixel 8 Pro · Android 14</span>
+            <span style="color:#149E63; font-weight:700;">✓ Day 14</span>
           </div>
           <div class="phone-tester-row">
-            <span class="mono" style="font-weight:600;">#2 vanlanghighschool...</span>
-            <span style="color:#149E63; font-weight:700;">✓ 83.0 MB</span>
+            <span class="mono" style="font-weight:600;">Samsung Galaxy S24 · Android 14</span>
+            <span style="color:#149E63; font-weight:700;">✓ Day 14</span>
           </div>
           <div class="phone-tester-row">
-            <span class="mono" style="font-weight:600;">#3 chuvanan.highschool...</span>
-            <span style="color:#149E63; font-weight:700;">✓ 0 Crash</span>
+            <span class="mono" style="font-weight:600;">OnePlus 12 · Android 14</span>
+            <span style="color:#149E63; font-weight:700;">✓ Day 14</span>
           </div>
         </div>
 
         <div class="phone-next-stop">
           <div>
             <div style="font-weight:700;">Next stop: production.</div>
-            <div style="font-size:10.5px; opacity:0.8;">Day-14 Questionnaire Ready</div>
+            <div style="font-size:10.5px; opacity:0.8;">Questionnaire report ready</div>
           </div>
-          <span style="background:var(--goo-mint); color:var(--ink-primary); padding:4px 9px; border-radius:99px; font-weight:700; font-size:11px;">PASS ↗</span>
+          <span style="background:var(--goo-mint); color:var(--ink-primary); padding:4px 9px; border-radius:99px; font-weight:700; font-size:11px;">Unlocked ↗</span>
         </div>
       </div>
 
@@ -1081,8 +890,8 @@
       <div class="gooby-floating-card">
         <img src="/assets/gootester_mascot.jpg" alt="Inspector GOOby" class="gooby-avatar-thumb">
         <div>
-          <div class="mono" style="font-size:10px; font-weight:700; color:var(--goo-cobalt); text-transform:uppercase;">INSPECTOR GOOBY • ACTIVE</div>
-          <div style="font-size:12.5px; font-weight:700; color:var(--ink-primary); line-height:1.25;">"15 real Google accounts opted-in &amp; verified with 0 crashes."</div>
+          <div class="mono" style="font-size:10px; font-weight:700; color:var(--goo-cobalt); text-transform:uppercase;">INSPECTOR GOOBY</div>
+          <div style="font-size:12.5px; font-weight:700; color:var(--ink-primary); line-height:1.25;">"15 flagship devices held for 14+2 buffer days."</div>
         </div>
       </div>
     </div>
@@ -1096,25 +905,25 @@
     </div>
     <h2 class="section-h2">Built to clear Google Play’s closed test on the first try.</h2>
     <p class="section-desc">
-      Google’s 14-day clock resets or fails if a single tester uninstalls early. GOOtester pairs real physical Android hardware with over-provisioned tester pools and automated daily engagement.
+      Google’s 14-day clock pauses or resets if even one tester uninstalls early. GOOtester pairs diverse physical Android smartphones with over-provisioned tester pools and daily telemetry.
     </p>
 
     <div class="pastel-bento-grid">
       <div class="pastel-card mint">
         <div>
-          <div class="pastel-tag">🟢 01 • REAL ANDROID PHONES</div>
-          <h3>Real devices. Real Google OAuth accounts.</h3>
+          <div class="pastel-tag">🟢 01 • DIVERSE FLAGSHIP DEVICES</div>
+          <h3>Real people. Real Android phones.</h3>
           <p>
-            No x86 emulators or synthetic bots that risk Play Console flags. Every tester opts in through the official Google Play Store app (<code class="mono">com.android.vending</code>) on physical ARM64 phones and traverses your app’s screens daily.
+            No emulators or virtual machines that risk Play Console flags. Every tester installs your build directly from Google Play on physical ARM64 phones across Samsung, Pixel, Xiaomi, and OnePlus.
           </p>
         </div>
         <div class="pastel-visual-box">
-          <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:700; margin-bottom:5px;">
-            <span>Primary Node: TINNO P780 (Rakuten Hand 5G)</span>
-            <span class="mono" style="color:#149E63;">● ONLINE</span>
+          <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:700; margin-bottom:4px;">
+            <span>Verified Hardware Pool</span>
+            <span class="mono" style="color:#149E63;">● 100% Physical ARM64</span>
           </div>
           <div class="mono" style="font-size:11.5px; color:var(--ink-muted);">
-            Android 11 ARM64 • Portrait Locked • 8 Real OAuth Accounts + 7 Pool Phones
+            Pixel 8 Pro • Galaxy S24 • Xiaomi 14 Ultra • OnePlus 12 • Nothing Phone (2)
           </div>
         </div>
       </div>
@@ -1124,7 +933,7 @@
           <div class="pastel-tag">🔵 02 • ONE GOOGLE GROUP</div>
           <h3>One Google Group. Zero email spreadsheets.</h3>
           <p>
-            Forget copying 20 individual emails into Play Console. Add our single Google Group to your closed testing track once, and our entire device fleet receives instant opt-in access.
+            Forget copying 20 individual emails into Play Console. Add our single Google Group in your closed testing track once, and our entire tester pool receives instant access.
           </p>
         </div>
         <div class="pastel-visual-box" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
@@ -1132,9 +941,7 @@
             <div style="font-size:11px; color:var(--ink-muted); font-weight:600;">Play Console → Closed testing → Google Groups</div>
             <div class="mono" style="font-size:13.5px; font-weight:700; color:var(--goo-cobalt);">testers@gootester.com</div>
           </div>
-          <button class="btn-pill cobalt" style="padding:8px 15px; font-size:12px;" onclick="copyText('testers@gootester.com', 'Copied testers@gootester.com!')">
-            Copy Group
-          </button>
+          <span class="mono" style="font-size:11px; background:var(--pastel-cobalt); color:var(--goo-cobalt); padding:5px 10px; border-radius:99px; font-weight:700;">1-Click Setup</span>
         </div>
       </div>
 
@@ -1148,7 +955,7 @@
         </div>
         <div class="pastel-visual-box">
           <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:700;">
-            <span>Over-Provisioned Safety Margin</span>
+            <span>Over-Provisioned Safety Cushion</span>
             <span class="mono" style="color:#B87503;">15 / 12 Testers (125%) • 16 / 14 Days</span>
           </div>
         </div>
@@ -1156,16 +963,16 @@
 
       <div class="pastel-card coral">
         <div>
-          <div class="pastel-tag">🔴 04 • VITALS &amp; PRODUCTION ANSWERS</div>
-          <h3>Day-14 Production Access answers written from real vitals.</h3>
+          <div class="pastel-tag">🔴 04 • DAY-14 PRODUCTION KIT</div>
+          <h3>14 days. And what comes next.</h3>
           <p>
-            When Day 14 unlocks the Production application form, GOOtester compiles your real <code class="mono">dumpsys meminfo</code> RAM metrics, frame jank %, and crash-free logs into ready-to-paste Play Console answers.
+            When Day 14 unlocks the Production application form, your private console provides ready-to-paste Play Console questionnaire answers backed by your app’s real device vitals.
           </p>
         </div>
         <div class="pastel-visual-box">
           <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:700;">
-            <span>Latest Benchmark (Tako JLPT v0.6.0)</span>
-            <span class="mono" style="color:var(--goo-coral);">83.03 MB RAM • 0 Crashes • 0 ANR</span>
+            <span>Production Access Kit Included</span>
+            <span class="mono" style="color:var(--goo-coral);">3 Questionnaire Answers + Vitals Log</span>
           </div>
         </div>
       </div>
@@ -1177,19 +984,19 @@
     <div class="section-eyebrow">● HOW IT WORKS</div>
     <h2 class="section-h2">Three steps. Under five minutes.</h2>
     <p class="section-desc">
-      No SDKs to integrate and no complex configuration. You configure one Google Group in Play Console and we handle the rest for 16 days.
+      No SDKs to integrate. Inside your private GOOtester Console, an interactive step-by-step assistant guides you through every click in Google Play Console.
     </p>
 
     <div class="steps-3-grid">
       <div class="step-card">
         <div>
           <div class="step-num-pill">STEP 01</div>
-          <h3>Pick a plan &amp; register your package</h3>
+          <h3>Create your account &amp; pick a plan</h3>
           <p>
-            Enter your Android package name (e.g. <code class="mono">com.takolingo.app</code>) and choose Basic ($14), Standard ($24), or Premium ($49). One-time payment per app.
+            Sign in with Google, GitHub, or email and select Basic ($14), Standard ($24), or Premium ($49). One-time payment per app—credits never expire.
           </p>
         </div>
-        <div class="mono" style="font-size:12px; color:var(--goo-cobalt); font-weight:700;">→ Instant campaign provisioning</div>
+        <div class="mono" style="font-size:12px; color:var(--goo-cobalt); font-weight:700;">→ Instant workspace setup</div>
       </div>
 
       <div class="step-card">
@@ -1197,31 +1004,31 @@
           <div class="step-num-pill">STEP 02</div>
           <h3>Add our Google Group in Play Console</h3>
           <p>
-            In Google Play Console, open <strong>Closed testing → Testers → Google Groups</strong>, paste <code class="mono">testers@gootester.com</code>, enable all countries, and save changes.
+            Follow our interactive visual guide in the console: open <strong>Closed testing → Testers → Google Groups</strong>, paste <code class="mono">testers@gootester.com</code>, and save.
           </p>
         </div>
-        <div class="mono" style="font-size:12px; color:#149E63; font-weight:700;">→ No manual email lists required</div>
+        <div class="mono" style="font-size:12px; color:#149E63; font-weight:700;">→ Guided interactive tutorial</div>
       </div>
 
       <div class="step-card">
         <div>
           <div class="step-num-pill">STEP 03</div>
-          <h3>Testers opt in &amp; 14-day clock starts</h3>
+          <h3>Submit opt-in link &amp; track 14 days</h3>
           <p>
-            Inspector GOOby dispatches 15 real Android devices to your opt-in URL, installs the build from Google Play, runs daily 5-tab UI tours, and prepares your Day-14 Production report.
+            Paste your Google Play opt-in URL. 15 real devices join your test, start the 14-day clock, and deliver your Production Access questionnaire report on Day 14.
           </p>
         </div>
-        <div class="mono" style="font-size:12px; color:var(--ink-primary); font-weight:700;">→ Live telemetry in the Console below</div>
+        <div class="mono" style="font-size:12px; color:var(--ink-primary); font-weight:700;">→ Live progress in your private console</div>
       </div>
     </div>
   </section>
 
-  <!-- SECTION 3: DARK ABYSSAL-TEAL 14-DAY JOURNEY & LIVE CLOUDFLARE D1 CONSOLE -->
+  <!-- SECTION 3: DARK ABYSSAL-TEAL 14-DAY JOURNEY -->
   <section class="dark-journey-container" id="timeline">
     <div class="dark-journey-eyebrow">● THE 14-DAY CLOSED TESTING TIMELINE</div>
-    <h2 class="dark-journey-h2">Apply for production access with confidence.</h2>
+    <h2 class="dark-journey-h2">Apply for production access.</h2>
     <p class="dark-journey-lead">
-      Google’s 14-day counter only starts when the 12th tester opts in and installs your app. Here is how GOOtester manages every day of your campaign.
+      Google’s 14-day counter only starts when the 12th tester opts in and installs your app. Here is how your campaign progresses from Day 1 to Production approval.
     </p>
 
     <div class="journey-steps-grid">
@@ -1233,12 +1040,12 @@
       <div class="journey-step-card">
         <div class="journey-day-badge"><span>DAY 07</span><span>VITALS</span></div>
         <h4>Mid-test updates &amp; vitals</h4>
-        <p>Push new releases anytime. Our devices auto-update and record RAM PSS, frame rendering jank, and crash-free verification logs.</p>
+        <p>Push new releases anytime. Our devices auto-update and record RAM footprint, frame rendering stability, and crash-free verification logs.</p>
       </div>
       <div class="journey-step-card">
         <div class="journey-day-badge"><span>DAY 14</span><span>UNLOCKED</span></div>
         <h4>Apply for access</h4>
-        <p>Play Console unlocks the Production application button. Paste our generated 3-part questionnaire report directly into Google’s form.</p>
+        <p>Play Console unlocks the Production application button. Copy our generated 3-part questionnaire report directly from your console.</p>
       </div>
       <div class="journey-step-card">
         <div class="journey-day-badge"><span>DAY 16</span><span>BUFFER</span></div>
@@ -1247,58 +1054,14 @@
       </div>
     </div>
 
-    <!-- LIVE CLOUDFLARE D1 & HARDWARE CAMPAIGN CONSOLE -->
-    <div class="console-box" id="console">
-      <div class="console-header">
-        <div>
-          <div class="mono" style="font-size:11.5px; color:var(--goo-mint); font-weight:700;">
-            ● LIVE CLOUDFLARE D1 CAMPAIGN TELEMETRY &amp; P780 HARDWARE DISPATCH
-          </div>
-          <div style="font-size:20px; font-weight:700; color:#FFFFFF; margin-top:4px;" id="consoleCampaignTitle">
-            Tako JLPT (com.takolingo.app) — v0.6.0
-          </div>
-        </div>
-
-        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-          <select id="campaignSelector" class="select-editorial" style="background:#18333F; color:#FFFFFF; border-color:rgba(155,244,199,0.3); font-size:13px;" onchange="selectCampaign(this.value)">
-            <option value="camp_takolingo_01">com.takolingo.app (Tako JLPT)</option>
-          </select>
-          <button class="btn-pill mint" style="padding:9px 16px; font-size:12.5px;" onclick="enqueueHardwareJob('ALL_8_ACCOUNTS')">
-            🚀 Dispatch All 8 P780 Accounts ↗
-          </button>
-        </div>
+    <div class="journey-cta-strip">
+      <div>
+        <div style="font-size:18px; font-weight:700; color:#FFFFFF;">Ready to start your 14-day countdown?</div>
+        <div style="font-size:14px; color:rgba(237,245,248,0.75);">Set up your app in under 5 minutes inside the guided GOOtester Console.</div>
       </div>
-
-      <!-- 14-Day Streak Matrix -->
-      <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:rgba(237,245,248,0.8);">
-        <span class="mono" id="consoleStreakLabel">14-DAY CONTINUOUS RETENTION MATRIX (15 / 12 TESTERS OPTED IN)</span>
-        <span class="mono" id="consoleVitalsSummary" style="color:var(--goo-mint);">Avg RAM: 83.03 MB • Jank: 9.2% • 0 Crashes</span>
-      </div>
-      <div class="day-strip-grid" id="consoleDayStrip"></div>
-
-      <!-- 15 Tester Nodes Grid -->
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
-        <span class="mono" style="font-size:11.5px; font-weight:700; color:var(--goo-mint);">
-          ASSIGNED TESTER FLEET (8 PHYSICAL TINNO P780 OAUTH ACCOUNTS + 7 POOL DEVICES)
-        </span>
-        <span class="mono" style="font-size:11.5px; color:rgba(237,245,248,0.7);" id="consoleQueueBadge">
-          Queue: Ready
-        </span>
-      </div>
-      <div class="testers-table-grid" id="consoleTestersGrid"></div>
-
-      <!-- Production Access Questionnaire Report -->
-      <div style="background:rgba(8, 18, 23, 0.65); border:1px solid rgba(155, 244, 199, 0.18); border-radius:18px; padding:18px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
-          <span class="mono" style="font-size:12px; font-weight:700; color:var(--goo-mint);">
-            📝 GOOGLE PLAY CONSOLE — PRODUCTION ACCESS QUESTIONNAIRE REPORT
-          </span>
-          <button class="btn-pill mint" style="padding:6px 14px; font-size:12px;" onclick="copyProductionReport()">
-            📋 Copy Production Answers
-          </button>
-        </div>
-        <pre id="consoleAnswersPre" class="mono" style="font-size:12px; color:#D9F2E6; white-space:pre-wrap; line-height:1.55; max-height:200px; overflow-y:auto;"></pre>
-      </div>
+      <a href="/login?mode=register" class="btn-pill mint">
+        Open Guided Console ↗
+      </a>
     </div>
   </section>
 
@@ -1324,9 +1087,9 @@
             <li><span>✓</span> 100% money-back guarantee</li>
           </ul>
         </div>
-        <button class="btn-pill outline" style="width:100%;" onclick="choosePlan('basic')">
-          Select Basic ($14) →
-        </button>
+        <a href="/login?plan=basic" class="btn-pill outline" style="width:100%;">
+          Get Basic ($14) →
+        </a>
       </div>
 
       <div class="price-card featured">
@@ -1338,14 +1101,14 @@
           <ul class="price-feature-list">
             <li><span>✓</span> <strong>15 real Android testers (+3 hot-spares)</strong></li>
             <li><span>✓</span> Held for <strong>16 days (+2 buffer days)</strong></li>
-            <li><span>✓</span> <strong>Starts within 1 hour (Instant P780 dispatch)</strong></li>
-            <li><span>✓</span> <strong>Android Vitals RAM &amp; Jank report</strong></li>
+            <li><span>✓</span> <strong>Starts within 1 hour</strong></li>
+            <li><span>✓</span> <strong>Device diversity &amp; Android Vitals report</strong></li>
             <li><span>✓</span> <strong>Day-14 Production Access answers included</strong></li>
           </ul>
         </div>
-        <button class="btn-pill primary" style="width:100%;" onclick="choosePlan('standard')">
-          Start Standard Test ($24) ↗
-        </button>
+        <a href="/login?plan=standard" class="btn-pill primary" style="width:100%;">
+          Get Standard ($24) ↗
+        </a>
       </div>
 
       <div class="price-card">
@@ -1358,12 +1121,12 @@
             <li><span>✓</span> Held for <strong>21 continuous days</strong></li>
             <li><span>✓</span> <strong>Priority start in &lt; 30 minutes</strong></li>
             <li><span>✓</span> Unlimited mid-test version update checks</li>
-            <li><span>✓</span> Screen recordings, screenshots &amp; full logcat</li>
+            <li><span>✓</span> Detailed QA feedback &amp; Vitals bundle</li>
           </ul>
         </div>
-        <button class="btn-pill outline" style="width:100%;" onclick="choosePlan('premium')">
-          Select Premium ($49) →
-        </button>
+        <a href="/login?plan=premium" class="btn-pill outline" style="width:100%;">
+          Get Premium ($49) →
+        </a>
       </div>
     </div>
   </section>
@@ -1380,7 +1143,7 @@
       <details class="faq-item" open>
         <summary>Why did Google reject my previous closed test attempt? <span>+</span></summary>
         <p>
-          Most rejections happen for two reasons: (1) one or two friends uninstalled the app before Day 14, dropping your active count below 12 and silently pausing Google’s counter, or (2) testers opted in via the web link but never opened the app on a real Android device. GOOtester assigns <strong>15 real Android devices (+3 spares)</strong> and runs daily 5-tab UI sessions for <strong>16 days</strong> so you never dip below 12.
+          Most rejections happen for two reasons: (1) one or two friends uninstalled the app before Day 14, dropping your active count below 12 and silently pausing Google’s counter, or (2) testers opted in via the web link but never opened the app on a real Android device. GOOtester assigns <strong>15 real flagship Android devices (+3 spares)</strong> and runs daily interactive sessions for <strong>16 days</strong> so you never dip below 12.
         </p>
       </details>
 
@@ -1394,7 +1157,7 @@
       <details class="faq-item">
         <summary>When does Google’s 14-day countdown actually start? <span>+</span></summary>
         <p>
-          Google’s timer starts only after the <strong>12th tester</strong> has both opted in AND installed your app on an Android device. Because our automated pipeline dispatches all 15 testers together, your 14-day clock starts on Day 1 without waiting days for people to accept invites.
+          Google’s timer starts only after the <strong>12th tester</strong> has both opted in AND installed your app on an Android device. Because our platform dispatches all 15 testers together, your 14-day clock starts on Day 1 without waiting days for people to accept invites.
         </p>
       </details>
 
@@ -1408,7 +1171,7 @@
       <details class="faq-item">
         <summary>What happens on Day 14 when I apply for Production access? <span>+</span></summary>
         <p>
-          On Day 14, Google Play Console unlocks the <strong>Apply for production</strong> questionnaire. Inside our Live Console above, you can copy our 3 structured answers backed by your app’s real RAM PSS, frame jank %, and crash-free telemetry, while our testers keep your app installed for +2 buffer days during Google’s review.
+          On Day 14, Google Play Console unlocks the <strong>Apply for production</strong> questionnaire. Inside your private GOOtester Console, you can copy our 3 structured answers backed by your app’s device diversity and crash-free telemetry, while our testers keep your app installed for +2 buffer days during Google’s review.
         </p>
       </details>
 
@@ -1422,216 +1185,46 @@
   </section>
 </main>
 
-<!-- Footer -->
 <footer class="site-footer">
   <div class="container footer-inner">
     <div style="display:flex; align-items:center; gap:12px;">
-      <a href="#" class="brand-lockup">
+      <a href="/" class="brand-lockup">
         <div class="brand-wordmark" style="font-size:19px;">
           <span class="goo-part">G<span class="goo-goggles" style="font-size:14px;">OO</span></span><span class="tester-part">tester</span>
         </div>
       </a>
       <span>• Autonomous Google Play Closed Testing Platform</span>
     </div>
-    <div class="mono" style="font-size:12px;">
-      ● Cloudflare Edge + D1 Connected • Group: testers@gootester.com
+    <div style="display:flex; gap:20px; align-items:center;">
+      <a href="/login" style="color:var(--ink-secondary); text-decoration:none; font-weight:600;">Sign in</a>
+      <a href="/app" style="color:var(--ink-secondary); text-decoration:none; font-weight:600;">Developer Console</a>
     </div>
   </div>
 </footer>
 
-<div class="toast-banner" id="toastBanner"></div>
-
 <script>
-  let overviewData = null;
-
-  function showToast(msg) {
-    const el = document.getElementById('toastBanner');
-    el.textContent = '✓ ' + msg;
-    el.style.display = 'inline-flex';
-    setTimeout(() => { el.style.display = 'none'; }, 3200);
-  }
-
-  function copyText(txt, msg) {
-    navigator.clipboard.writeText(txt);
-    showToast(msg || 'Copied to clipboard!');
-  }
-
-  async function loadOverview(campaignId = '') {
+  // If user is already logged in, show "Open Console ↗" in header
+  (async function checkSession() {
     try {
-      const url = campaignId ? `/api/overview?campaign_id=${encodeURIComponent(campaignId)}` : '/api/overview';
-      const res = await fetch(url);
+      const token = localStorage.getItem('gootester_token') || '';
+      const res = await fetch('/api/auth/me', {
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+      });
       const data = await res.json();
-      if (data && data.ok) {
-        overviewData = data;
-        renderOverview(data);
+      if (data && data.authenticated && data.user) {
+        document.getElementById('headerAuthArea').innerHTML = `
+          <a href="/app" class="btn-pill outline" style="padding:8px 16px; font-size:13px;">
+            ${data.user.name}
+          </a>
+          <a href="/app" class="btn-pill primary" style="padding:10px 20px;">
+            Open Console ↗
+          </a>
+        `;
+        const heroCta = document.getElementById('heroMainCta');
+        if (heroCta) heroCta.href = '/app';
       }
-    } catch (e) {
-      console.error('Failed to load overview:', e);
-    }
-  }
-
-  function renderOverview(data) {
-    const camp = data.active_campaign;
-    const testers = data.testers || [];
-    const devices = data.devices || [];
-    const campaigns = data.campaigns || [];
-
-    if (devices.length > 0) {
-      const d = devices[0];
-      document.getElementById('headerNodeText').textContent =
-        `${d.model.split(' ')[0]} (${d.serial}) • 🔋 ${d.battery} • ${testers.length || 15} Testers`;
-    }
-
-    const sel = document.getElementById('campaignSelector');
-    if (sel && campaigns.length > 0) {
-      sel.innerHTML = campaigns.map(c =>
-        `<option value="${c.id}" ${camp && c.id === camp.id ? 'selected' : ''}>${c.app_package} (${c.app_name} · $${c.price_usd})</option>`
-      ).join('');
-    }
-
-    if (!camp) return;
-
-    document.getElementById('heroAppLabel').textContent = `${camp.app_package} • ${camp.app_name}`;
-    document.getElementById('heroActiveBadge').textContent = `● ${camp.testers_opted_in}/${camp.target_days === 21 ? 25 : 12} ACTIVE`;
-    document.getElementById('heroRingDays').textContent = `${camp.current_day}/${camp.target_days}`;
-
-    if (testers.length > 0) {
-      document.getElementById('heroTesterList').innerHTML = testers.slice(0, 3).map((t, i) => `
-        <div class="phone-tester-row">
-          <span class="mono" style="font-weight:600;">#${i + 1} ${t.email.length > 22 ? t.email.slice(0, 20) + '...' : t.email}</span>
-          <span style="color:#149E63; font-weight:700;">✓ ${Number(t.ram_pss_mb || 83).toFixed(1)} MB</span>
-        </div>
-      `).join('');
-    }
-
-    document.getElementById('consoleCampaignTitle').textContent =
-      `${camp.app_name} (${camp.app_package}) — Plan: ${camp.plan_tier.toUpperCase()} ($${camp.price_usd})`;
-    document.getElementById('consoleStreakLabel').textContent =
-      `14-DAY CONTINUOUS RETENTION MATRIX (${camp.testers_opted_in} TESTERS OPTED IN • +${camp.buffer_days} BUFFER DAYS)`;
-    document.getElementById('consoleVitalsSummary').textContent =
-      `Avg RAM: ${Number(camp.avg_ram_mb || 83.03).toFixed(2)} MB • Jank: ${Number(camp.avg_jank_pct || 8.4).toFixed(1)}% • ${camp.crash_count || 0} Crashes`;
-
-    const strip = document.getElementById('consoleDayStrip');
-    strip.innerHTML = '';
-    const totalDays = camp.target_days || 14;
-    for (let d = 1; d <= Math.min(totalDays, 14); d++) {
-      const done = d <= (camp.current_day || 1);
-      const pill = document.createElement('div');
-      pill.className = 'day-pill' + (done ? ' done' : '');
-      pill.innerHTML = `<div style="font-size:10px; opacity:0.75;">DAY</div><div style="font-size:13px; font-weight:700;">${d}${done ? ' ✓' : ''}</div>`;
-      strip.appendChild(pill);
-    }
-
-    const grid = document.getElementById('consoleTestersGrid');
-    grid.innerHTML = testers.map(t => {
-      const isPhysical = t.device_serial === 'cdaa0854';
-      return `
-        <div class="tester-node-card ${isPhysical ? 'physical' : ''}">
-          <div style="min-width:0;">
-            <div class="mono" style="font-size:10px; color:${isPhysical ? 'var(--goo-mint)' : 'rgba(237,245,248,0.6)'}; font-weight:700;">
-              #${t.slot_index} • ${t.device_model}
-            </div>
-            <div class="mono" style="font-size:11.5px; color:#FFFFFF; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-              ${t.email}
-            </div>
-            <div class="mono" style="font-size:10px; color:rgba(237,245,248,0.65);">
-              RAM ${Number(t.ram_pss_mb || 83).toFixed(1)}MB • Jank ${Number(t.jank_pct || 8).toFixed(1)}%
-            </div>
-          </div>
-          ${isPhysical ? `
-            <button class="btn-pill mint" style="padding:5px 10px; font-size:11px;" onclick="enqueueHardwareJob('${t.email}')">
-              Run P780 ↗
-            </button>
-          ` : `
-            <span class="mono" style="font-size:10.5px; color:#9BF4C7; font-weight:700;">✓ Opted-in</span>
-          `}
-        </div>
-      `;
-    }).join('');
-
-    document.getElementById('consoleAnswersPre').textContent = camp.production_answers_md || '';
-
-    const jobs = data.jobs || [];
-    const queuedCount = jobs.filter(j => j.status === 'queued' || j.status === 'running').length;
-    document.getElementById('consoleQueueBadge').textContent =
-      queuedCount > 0 ? `⚡ ${queuedCount} P780 Hardware Job(s) Queued` : `✓ All Hardware Jobs Synced (${jobs.length} runs)`;
-  }
-
-  async function selectCampaign(campId) {
-    await loadOverview(campId);
-  }
-
-  async function createOrInspectCampaign() {
-    const rawInput = document.getElementById('heroPkgInput').value.trim();
-    const planTier = document.getElementById('heroPlanSelect').value;
-    const fb = document.getElementById('heroInspectFeedback');
-    fb.style.display = 'block';
-    fb.innerHTML = '⏳ Provisioning 15 real Android tester nodes on Cloudflare D1...';
-
-    try {
-      const res = await fetch('/api/campaigns', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          app_package: rawInput,
-          plan_tier: planTier
-        })
-      });
-      const out = await res.json();
-      if (out.ok) {
-        fb.innerHTML = `✅ <strong>Campaign active:</strong> Assigned <strong>${out.plan.testers} real Android testers</strong> to <code class="mono">${out.app_package}</code>. Add <code class="mono">testers@gootester.com</code> in Play Console!`;
-        showToast(`Created campaign for ${out.app_package} (${out.plan.testers} testers)`);
-        await loadOverview(out.campaign_id);
-        document.getElementById('console').scrollIntoView({ behavior: 'smooth' });
-      } else {
-        fb.innerHTML = `❌ Error: ${out.error || 'Could not create campaign'}`;
-      }
-    } catch (e) {
-      fb.innerHTML = '❌ Network error connecting to GOOtester Edge API.';
-    }
-  }
-
-  function choosePlan(tier) {
-    const sel = document.getElementById('heroPlanSelect');
-    if (sel) sel.value = tier;
-    document.getElementById('launchBox').scrollIntoView({ behavior: 'smooth' });
-    document.getElementById('heroPkgInput').focus();
-    showToast(`Selected ${tier.toUpperCase()} plan — enter your package ID to start!`);
-  }
-
-  async function enqueueHardwareJob(targetEmail) {
-    const campId = (overviewData && overviewData.active_campaign) ? overviewData.active_campaign.id : 'camp_takolingo_01';
-    const appPkg = (overviewData && overviewData.active_campaign) ? overviewData.active_campaign.app_package : 'com.takolingo.app';
-    try {
-      const res = await fetch('/api/jobs/enqueue', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          campaign_id: campId,
-          app_package: appPkg,
-          target_email: targetEmail
-        })
-      });
-      const out = await res.json();
-      if (out.ok) {
-        showToast(`Queued P780 hardware run for ${targetEmail} (Job #${out.job_id})`);
-        await loadOverview(campId);
-      }
-    } catch (e) {
-      showToast('Failed to enqueue hardware job');
-    }
-  }
-
-  function copyProductionReport() {
-    const txt = document.getElementById('consoleAnswersPre').textContent;
-    copyText(txt, 'Copied 3 Google Play Production Access answers!');
-  }
-
-  loadOverview();
-  setInterval(() => {
-    const sel = document.getElementById('campaignSelector');
-    loadOverview(sel ? sel.value : '');
-  }, 5000);
+    } catch (_) {}
+  })();
 </script>
 </body>
 </html>

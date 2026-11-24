@@ -25,8 +25,9 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 def http_json(url: str, method: str = "GET", payload: dict = None, timeout: int = 12):
     data = None
     headers = {
-        "User-Agent": "GOOtester-P780-Agent/1.0",
-        "X-GOOtester-Node": "cdaa0854"
+        "User-Agent": "GOOtester-P780-Agent/2.0",
+        "X-GOOtester-Node": "cdaa0854",
+        "X-Worker-Secret": "gootester_internal_node_secret_2026"
     }
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
