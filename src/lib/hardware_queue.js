@@ -1,0 +1,1456 @@
+/**
+ * src/lib/hardware_queue.js — GOOtester V12 Worker Protocol v2, Device Trust & Atomic Lease Queue
+ * -----------------------------------------------------------------------------------------------
+ * Enforces WP5 + Q01–Q09 invariants:
+ * - Versioned Worker Signed Protocol v2 (shared byte-for-byte with Python `agent/cloud_daemon.py`).
+ * - Per-device credentials verified against `registered_devices.secret_hash` + `WORKER_DEVICE_KEYS_JSON`
+ *   (ZERO shared fallback secret; legacy v1 endpoints refused with HTTP 426 LEGACY_PROTOCOL_DISABLED).
+ * - Anti-replay: 60s timestamp skew limit + atomic `(device_id, nonce)` insert in `worker_nonces`.
+ * - Atomic single-claim lease via conditional UPDATE (`changes === 1`).
+ * - Bounded lease renewal (default max runtime 15 minutes from `lease_started_at`).
+ * - Bound completion validation (`job_id`, `device_id`, `campaign_id`, `release_id`, `attempt_no`, `lease_token`, non-expired).
+ * - Idempotent duplicate completion vs `409 STALE_OR_CONFLICTING_COMPLETION`.
+ * - Watchdog bounded exponential backoff + honest `dead_letter` on `MAX_ATTEMPTS_EXHAUSTED` (zero fake hot-spare failover).
+ */
+
+import { evaluateRunEvidence, parseUtcMs, randomId, sha256Hex, MAX_CONCURRENT_CAMPAIGN_JOBS } from "./evidence_qa.js";
+
+export const WORKER_PROTOCOL_VERSION = "v2";
+export const WORKER_MAX_CLOCK_SKEW_SEC = 60;
+export const WORKER_MAX_BODY_BYTES = 262144; // 256 KiB
+export const WORKER_DEFAULT_LEASE_SEC = 300; // 5 minutes
+export const WORKER_DEFAULT_RENEW_SEC = 180; // 3 minutes
+export const WORKER_MAX_RUNTIME_SEC = 900; // 15 minutes
+export const WORKER_DEFAULT_BACKOFF_BASE_SEC = 30;
+export const WORKER_MAX_BACKOFF_SEC = 900;
+export const WORKER_NONCE_TTL_SEC = 300;
+export const WORKER_MAX_CONCURRENT_PER_DEVICE = 1;
+
+const DEVICE_ID_RE = /^[a-zA-Z0-9_-]{3,64}$/;
+const NONCE_RE = /^[a-zA-Z0-9_-]{8,128}$/;
+const HEX64_RE = /^[0-9a-f]{64}$/;
+
+const DISALLOWED_HEARTBEAT_PII_FIELDS = [
+  "accounts",
+  "google_accounts",
+  "emails",
+  "account_emails",
+  "user_emails",
+];
+
+function bytesToHex(bytes) {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export function timingSafeEqualStr(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * RFC 3986 percent-encoding matching Python `urllib.parse.quote(s, safe="-_.~")` byte-for-byte.
+ */
+export function rfc3986Encode(str) {
+  return encodeURIComponent(String(str)).replace(/[!'()*]/g, (c) =>
+    "%" + c.charCodeAt(0).toString(16).toUpperCase()
+  );
+}
+
+function compareUtf8(a, b) {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const len = Math.min(ab.length, bb.length);
+  for (let i = 0; i < len; i++) {
+    if (ab[i] !== bb[i]) return ab[i] - bb[i];
+  }
+  return ab.length - bb.length;
+}
+
+/**
+ * Canonicalize query string by sorting decoded (key, value) pairs in UTF-8 byte order
+ * and RFC 3986 percent-encoding keys and values.
+ */
+export function canonicalizeQuery(searchOrParams) {
+  let params;
+  if (searchOrParams instanceof URLSearchParams) {
+    params = searchOrParams;
+  } else if (typeof searchOrParams === "string") {
+    const clean = searchOrParams.startsWith("?") ? searchOrParams.slice(1) : searchOrParams;
+    if (!clean) return "";
+    params = new URLSearchParams(clean);
+  } else {
+    return "";
+  }
+
+  const pairs = [];
+  for (const [k, v] of params.entries()) {
+    pairs.push([k, v]);
+  }
+  if (pairs.length === 0) return "";
+  pairs.sort((a, b) => compareUtf8(a[0], b[0]) || compareUtf8(a[1], b[1]));
+  return pairs.map(([k, v]) => `${rfc3986Encode(k)}=${rfc3986Encode(v)}`).join("&");
+}
+
+/**
+ * Shared v2 canonical string (byte-for-byte identical to Python `build_canonical_string_v2`):
+ * v2\n${deviceId}\n${timestampSec}\n${nonce}\n${method.toUpperCase()}\n${pathname}\n${canonicalQueryString}\n${bodySha256Hex}
+ */
+export function buildCanonicalStringV2({
+  deviceId,
+  timestampSec,
+  nonce,
+  method,
+  pathname,
+  queryString = "",
+  bodySha256Hex,
+}) {
+  const canonicalQuery = canonicalizeQuery(queryString);
+  return [
+    WORKER_PROTOCOL_VERSION,
+    String(deviceId),
+    String(timestampSec),
+    String(nonce),
+    String(method).toUpperCase(),
+    String(pathname),
+    canonicalQuery,
+    String(bodySha256Hex).toLowerCase(),
+  ].join("\n");
+}
+
+export async function computeWorkerV2Signature(secret, canonicalString) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(String(secret)),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuf = await crypto.subtle.sign("HMAC", key, enc.encode(canonicalString));
+  return bytesToHex(new Uint8Array(sigBuf));
+}
+
+/**
+ * Helper to sign an outgoing v2 worker request (used by tests & shared vector verification).
+ */
+export async function signWorkerV2Request({
+  deviceId,
+  secret,
+  method,
+  urlOrPath,
+  rawBody = "",
+  timestampSec = Math.floor(Date.now() / 1000),
+  nonce = randomId("nc_", 12),
+}) {
+  const parsedUrl = urlOrPath.startsWith("http://") || urlOrPath.startsWith("https://")
+    ? new URL(urlOrPath)
+    : new URL(urlOrPath, "https://worker.local");
+  const bodyStr = typeof rawBody === "string" ? rawBody : JSON.stringify(rawBody);
+  const bodySha256Hex = await sha256Hex(bodyStr);
+  const canonical = buildCanonicalStringV2({
+    deviceId,
+    timestampSec,
+    nonce,
+    method,
+    pathname: parsedUrl.pathname,
+    queryString: parsedUrl.search,
+    bodySha256Hex,
+  });
+  const signature = await computeWorkerV2Signature(secret, canonical);
+  return {
+    canonical,
+    bodySha256Hex,
+    signature,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Worker-Protocol": WORKER_PROTOCOL_VERSION,
+      "X-Worker-Device-Id": String(deviceId),
+      "X-Worker-Timestamp": String(timestampSec),
+      "X-Worker-Nonce": String(nonce),
+      "X-Worker-Signature": signature,
+    },
+  };
+}
+
+/**
+ * Hash a per-device secret with optional salt for storage/verification against `registered_devices.secret_hash`.
+ */
+export async function hashDeviceSecret(secret, salt = "") {
+  const cleanSalt = typeof salt === "string" ? salt : "";
+  return cleanSalt ? sha256Hex(`${cleanSalt}:${secret}`) : sha256Hex(String(secret));
+}
+
+/**
+ * Provision or rotate a device in `registered_devices` storing ONLY the salted hash (never raw secret).
+ */
+export async function registerDevice(
+  env,
+  { device_id, label = "Registered Device", secret, owner_approved = 0, status = "active", key_version = 1 }
+) {
+  if (!DEVICE_ID_RE.test(String(device_id || ""))) {
+    return { ok: false, status: 400, code: "INVALID_DEVICE_ID", error: "Invalid device_id format." };
+  }
+  if (typeof secret !== "string" || secret.length < 16) {
+    return { ok: false, status: 400, code: "WEAK_DEVICE_SECRET", error: "Device secret must be at least 16 chars." };
+  }
+  const salt = randomId("dsalt_", 12);
+  const secretHash = await hashDeviceSecret(secret, salt);
+  const ts = new Date().toISOString();
+
+  await env.DB.prepare(
+    `INSERT INTO registered_devices (
+       device_id, label, secret_hash, secret_salt, key_version, status, owner_approved, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(device_id) DO UPDATE SET
+       label = excluded.label,
+       secret_hash = excluded.secret_hash,
+       secret_salt = excluded.secret_salt,
+       key_version = excluded.key_version,
+       status = excluded.status,
+       owner_approved = excluded.owner_approved`
+  )
+    .bind(device_id, String(label).slice(0, 120), secretHash, salt, key_version, status, owner_approved ? 1 : 0, ts)
+    .run();
+
+  return { ok: true, device_id, key_version, status, owner_approved: Boolean(owner_approved) };
+}
+
+export async function revokeDevice(env, deviceId, reason = "operator_revoked") {
+  const res = await env.DB.prepare(
+    `UPDATE registered_devices
+     SET status = 'revoked', key_version = key_version + 1
+     WHERE device_id = ?`
+  )
+    .bind(deviceId)
+    .run();
+  await writeWorkerAuditSafe(env, {
+    eventType: "worker.device_revoked",
+    targetId: deviceId,
+    outcome: "ok",
+    metadata: { reason },
+  });
+  return { ok: true, changes: Number(res?.meta?.changes ?? res?.changes ?? 0) };
+}
+
+function parseDeviceKeysMap(env) {
+  const raw = env?.WORKER_DEVICE_KEYS_JSON;
+  if (!raw) return null;
+  if (typeof raw === "object" && !Array.isArray(raw)) return raw;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function writeWorkerAuditSafe(env, { eventType, targetId, ipAddress = "0.0.0.0", metadata = {}, outcome = "ok" }) {
+  try {
+    await env.DB.prepare(
+      `INSERT INTO audit_logs (user_id, actor_type, event_type, target_id, ip_address, metadata_json, request_id, outcome)
+       VALUES (NULL, 'hardware_worker', ?, ?, ?, ?, NULL, ?)`
+    )
+      .bind(eventType, targetId || null, ipAddress, JSON.stringify(metadata), outcome)
+      .run();
+  } catch {
+    try {
+      await env.DB.prepare(
+        `INSERT INTO audit_logs (user_id, actor_type, event_type, target_id, ip_address, metadata_json)
+         VALUES (NULL, 'hardware_worker', ?, ?, ?, ?)`
+      )
+        .bind(eventType, targetId || null, ipAddress, JSON.stringify(metadata))
+        .run();
+    } catch {
+      // non-fatal
+    }
+  }
+}
+
+/**
+ * Q04, Q09 — Authenticate Worker Protocol v2 request.
+ * - Refuses legacy v1 protocol/endpoints with 426 LEGACY_PROTOCOL_DISABLED.
+ * - Zero fallback to shared WORKER_HMAC_SECRET.
+ * - Verifies registered active + approved device, per-device secret hash, HMAC-SHA256 canonical signature,
+ *   60s clock skew, and atomic nonce uniqueness in `worker_nonces`.
+ */
+export async function verifyWorkerV2Request(request, rawBodyText, env, options = {}) {
+  const nowMs = typeof options.nowMs === "number" ? options.nowMs : Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
+  const url = new URL(request.url);
+
+  // Q09: Refuse legacy v1 endpoints explicitly (426 Upgrade Required)
+  if (
+    url.pathname === "/api/worker/poll" ||
+    url.pathname === "/api/worker/complete" ||
+    url.pathname === "/api/worker/heartbeat"
+  ) {
+    return {
+      ok: false,
+      status: 426,
+      code: "LEGACY_PROTOCOL_DISABLED",
+      error: "Legacy worker v1 protocol is disabled. Upgrade daemon to signed /api/worker/v2/* endpoints.",
+    };
+  }
+
+  // Enforce TLS in non-local/non-test environments (production AND staging)
+  const appEnv = String(env?.APP_ENV || "").toLowerCase();
+  if ((appEnv === "production" || appEnv === "staging") && url.protocol !== "https:") {
+    return {
+      ok: false,
+      status: 403,
+      code: "TLS_REQUIRED",
+      error: "HTTPS is required for worker protocol v2 requests in staging and production.",
+    };
+  }
+
+  const bodyBytesLen = new TextEncoder().encode(rawBodyText || "").byteLength;
+  if (bodyBytesLen > WORKER_MAX_BODY_BYTES) {
+    return {
+      ok: false,
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+      error: `Worker request body exceeds ${WORKER_MAX_BODY_BYTES} bytes.`,
+    };
+  }
+
+  const proto = (request.headers.get("X-Worker-Protocol") || "").trim();
+  if (proto !== WORKER_PROTOCOL_VERSION) {
+    return {
+      ok: false,
+      status: 426,
+      code: "LEGACY_PROTOCOL_DISABLED",
+      error: "X-Worker-Protocol: v2 header is required.",
+    };
+  }
+
+  const deviceId = (request.headers.get("X-Worker-Device-Id") || "").trim();
+  const tsHeader = (request.headers.get("X-Worker-Timestamp") || "").trim();
+  const nonce = (request.headers.get("X-Worker-Nonce") || "").trim();
+  const sigHeader = (request.headers.get("X-Worker-Signature") || "").trim().toLowerCase();
+
+  if (!deviceId || !tsHeader || !nonce || !sigHeader) {
+    return {
+      ok: false,
+      status: 401,
+      code: "MISSING_AUTH_HEADERS",
+      error: "Missing required X-Worker-* v2 authentication headers.",
+    };
+  }
+
+  if (!DEVICE_ID_RE.test(deviceId)) {
+    return { ok: false, status: 400, code: "INVALID_DEVICE_ID", error: "Malformed X-Worker-Device-Id." };
+  }
+  if (!NONCE_RE.test(nonce)) {
+    return { ok: false, status: 400, code: "INVALID_NONCE", error: "Malformed X-Worker-Nonce." };
+  }
+  if (!HEX64_RE.test(sigHeader)) {
+    return { ok: false, status: 403, code: "INVALID_SIGNATURE", error: "Malformed HMAC-SHA256 signature." };
+  }
+
+  const tsSec = Number(tsHeader);
+  if (!Number.isInteger(tsSec) || Math.abs(nowSec - tsSec) > WORKER_MAX_CLOCK_SKEW_SEC) {
+    return {
+      ok: false,
+      status: 401,
+      code: "TIMESTAMP_OUT_OF_WINDOW",
+      error: `Request timestamp outside ${WORKER_MAX_CLOCK_SKEW_SEC}-second anti-replay window.`,
+    };
+  }
+
+  // Load registered device from D1 (must be active & owner-approved)
+  const device = await env.DB.prepare("SELECT * FROM registered_devices WHERE device_id = ? LIMIT 1")
+    .bind(deviceId)
+    .first();
+
+  if (!device) {
+    return { ok: false, status: 403, code: "DEVICE_NOT_REGISTERED", error: "Device is not registered." };
+  }
+  if (device.status !== "active") {
+    return {
+      ok: false,
+      status: 403,
+      code: "DEVICE_NOT_ACTIVE",
+      error: `Device status '${device.status}' is not authorized to access worker endpoints.`,
+    };
+  }
+  if (Number(device.owner_approved) !== 1) {
+    return {
+      ok: false,
+      status: 403,
+      code: "DEVICE_NOT_APPROVED",
+      error: "Device has not been approved by the owner.",
+    };
+  }
+
+  // Per-device key lookup from WORKER_DEVICE_KEYS_JSON ONLY (NEVER fallback to WORKER_HMAC_SECRET!)
+  const keysMap = parseDeviceKeysMap(env);
+  if (!keysMap || !Object.prototype.hasOwnProperty.call(keysMap, deviceId)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "DEVICE_KEY_NOT_PROVISIONED",
+      error: "Per-device signing secret is not provisioned in WORKER_DEVICE_KEYS_JSON.",
+    };
+  }
+  const deviceSecret = keysMap[deviceId];
+  if (typeof deviceSecret !== "string" || deviceSecret.length < 16) {
+    return {
+      ok: false,
+      status: 403,
+      code: "DEVICE_KEY_INVALID",
+      error: "Per-device signing secret is invalid.",
+    };
+  }
+
+  // Verify provisioned secret matches D1 registered_devices.secret_hash (supports rotation/revocation)
+  const expectedSecretHash = await hashDeviceSecret(deviceSecret, device.secret_salt || "");
+  if (!device.secret_hash || !timingSafeEqualStr(expectedSecretHash, String(device.secret_hash).toLowerCase())) {
+    return {
+      ok: false,
+      status: 403,
+      code: "DEVICE_KEY_MISMATCH",
+      error: "Device key hash mismatch (credential may have been rotated or revoked).",
+    };
+  }
+
+  // Verify HMAC-SHA256 over canonical v2 string
+  const bodySha256Hex = await sha256Hex(rawBodyText || "");
+  const canonical = buildCanonicalStringV2({
+    deviceId,
+    timestampSec: tsSec,
+    nonce,
+    method: request.method,
+    pathname: url.pathname,
+    queryString: url.search,
+    bodySha256Hex,
+  });
+  const expectedSig = await computeWorkerV2Signature(deviceSecret, canonical);
+  if (!timingSafeEqualStr(sigHeader, expectedSig)) {
+    return { ok: false, status: 403, code: "INVALID_SIGNATURE", error: "Invalid HMAC-SHA256 signature." };
+  }
+
+  // Atomic nonce replay check (INSERT ... ON CONFLICT DO NOTHING checking changes === 1)
+  const createdAtIso = new Date(nowMs).toISOString();
+  const expiresAtIso = new Date(nowMs + WORKER_NONCE_TTL_SEC * 1000).toISOString();
+  const nonceRes = await env.DB.prepare(
+    `INSERT INTO worker_nonces (device_id, nonce, expires_at, created_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(device_id, nonce) DO NOTHING`
+  )
+    .bind(deviceId, nonce, expiresAtIso, createdAtIso)
+    .run();
+
+  const inserted = Number(nonceRes?.meta?.changes ?? nonceRes?.changes ?? 0);
+  if (inserted !== 1) {
+    await writeWorkerAuditSafe(env, {
+      eventType: "worker.nonce_replay_blocked",
+      targetId: deviceId,
+      outcome: "denied",
+      metadata: { pathname: url.pathname },
+    });
+    return {
+      ok: false,
+      status: 409,
+      code: "NONCE_REPLAY",
+      error: "Nonce has already been used for this device.",
+    };
+  }
+
+  return {
+    ok: true,
+    device_id: deviceId,
+    device,
+    timestamp_sec: tsSec,
+    nonce,
+    nowMs,
+  };
+}
+
+function parseJsonBodySafe(rawBodyText) {
+  if (!rawBodyText || !rawBodyText.trim()) return { ok: true, data: {} };
+  try {
+    const parsed = JSON.parse(rawBodyText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, status: 400, code: "INVALID_JSON", error: "Request body must be a JSON object." };
+    }
+    return { ok: true, data: parsed };
+  } catch {
+    return { ok: false, status: 400, code: "INVALID_JSON", error: "Malformed JSON body." };
+  }
+}
+
+/**
+ * POST /api/worker/v2/heartbeat
+ * Records observed model, Android version, and capabilities (null/unknown for failed probes).
+ * Explicitly rejects any Google account email lists!
+ */
+export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options = {}) {
+  if (request.method.toUpperCase() !== "POST") {
+    return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use POST for /api/worker/v2/heartbeat." };
+  }
+
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  if (!auth.ok) return auth;
+
+  const parsed = parseJsonBodySafe(rawBodyText);
+  if (!parsed.ok) return parsed;
+  const body = parsed.data;
+
+  // Reject any Google account email list fields!
+  for (const forbidden of DISALLOWED_HEARTBEAT_PII_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(body, forbidden)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "DISALLOWED_PII_FIELD",
+        error: `Field '${forbidden}' is disallowed in worker heartbeats; never upload device account email lists.`,
+      };
+    }
+  }
+
+  if (body.device_id && body.device_id !== auth.device_id) {
+    return { ok: false, status: 403, code: "DEVICE_MISMATCH", error: "Body device_id does not match signed header." };
+  }
+
+  const observedModel =
+    typeof body.model === "string" && body.model.trim() ? body.model.trim().slice(0, 120) : null;
+  const observedAndroidVer =
+    typeof body.android_ver === "string" && body.android_ver.trim()
+      ? body.android_ver.trim().slice(0, 64)
+      : null;
+
+  const rawCaps = body.capabilities && typeof body.capabilities === "object" && !Array.isArray(body.capabilities)
+    ? body.capabilities
+    : {};
+
+  // Strip any disallowed PII nested inside capabilities as defense-in-depth
+  const safeCaps = {};
+  for (const [k, v] of Object.entries(rawCaps)) {
+    if (DISALLOWED_HEARTBEAT_PII_FIELDS.includes(k.toLowerCase())) {
+      return {
+        ok: false,
+        status: 400,
+        code: "DISALLOWED_PII_FIELD",
+        error: `Capabilities field '${k}' is disallowed.`,
+      };
+    }
+    safeCaps[k.slice(0, 64)] = v === undefined ? null : v;
+  }
+
+  const hbAt = new Date(auth.nowMs).toISOString();
+  await env.DB.prepare(
+    `UPDATE registered_devices
+     SET observed_model = ?,
+         observed_android_ver = ?,
+         capabilities_json = ?,
+         last_heartbeat_at = ?
+     WHERE device_id = ?`
+  )
+    .bind(observedModel, observedAndroidVer, JSON.stringify(safeCaps), hbAt, auth.device_id)
+    .run();
+
+  return {
+    ok: true,
+    status: 200,
+    device_id: auth.device_id,
+    device_status: auth.device.status,
+    observed_model: observedModel,
+    observed_android_ver: observedAndroidVer,
+    capabilities: safeCaps,
+    last_heartbeat_at: hbAt,
+  };
+}
+
+/**
+ * Q01, Q09 — POST /api/worker/v2/poll
+ * Atomic single-claim lease via conditional UPDATE checking changes === 1.
+ * Returns opaque `lease_token` once and persists ONLY `sha256(lease_token)` as `active_lease_hash`.
+ */
+export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}) {
+  if (request.method.toUpperCase() !== "POST") {
+    return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use POST for /api/worker/v2/poll." };
+  }
+
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  if (!auth.ok) return auth;
+
+  const parsed = parseJsonBodySafe(rawBodyText);
+  if (!parsed.ok) return parsed;
+  const body = parsed.data;
+
+  if (body.device_id && body.device_id !== auth.device_id) {
+    return { ok: false, status: 403, code: "DEVICE_MISMATCH", error: "Body device_id does not match signed header." };
+  }
+
+  const nowIso = new Date(auth.nowMs).toISOString();
+  const leaseDurationSec =
+    typeof options.leaseDurationSec === "number" && options.leaseDurationSec > 0
+      ? options.leaseDurationSec
+      : WORKER_DEFAULT_LEASE_SEC;
+  const maxConcurrentPerDevice =
+    typeof options.maxConcurrentPerDevice === "number" && options.maxConcurrentPerDevice > 0
+      ? options.maxConcurrentPerDevice
+      : WORKER_MAX_CONCURRENT_PER_DEVICE;
+
+  // Per-device active lease concurrency check
+  const activeForDevice = await env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM qa_jobs
+     WHERE assigned_device_id = ?
+       AND status IN ('leased', 'running', 'evidence_validation')
+       AND julianday(leased_until) > julianday(?)`
+  )
+    .bind(auth.device_id, nowIso)
+    .first();
+
+  if (Number(activeForDevice?.cnt || 0) >= maxConcurrentPerDevice) {
+    return { ok: true, status: 200, job: null, reason: "device_at_capacity" };
+  }
+
+  // Select candidate queued jobs belonging to campaigns with active entitlement
+  const candidatesRes = await env.DB.prepare(
+    `SELECT j.*
+     FROM qa_jobs j
+     JOIN campaign_entitlements ce ON ce.campaign_id = j.campaign_id AND ce.status = 'active'
+     WHERE j.status = 'queued'
+       AND j.attempt_no < j.max_attempts
+       AND (j.next_retry_at IS NULL OR julianday(j.next_retry_at) <= julianday(?))
+       AND (j.assigned_device_id IS NULL OR j.assigned_device_id = ?)
+     ORDER BY j.created_at ASC, j.id ASC
+     LIMIT 10`
+  )
+    .bind(nowIso, auth.device_id)
+    .all();
+
+  // Parse device capabilities to enforce JOB-02 compatibility before leasing
+  let deviceCaps = {};
+  try {
+    const parsedCaps = JSON.parse(auth.device.capabilities_json || "{}");
+    if (parsedCaps && typeof parsedCaps === "object" && !Array.isArray(parsedCaps)) {
+      deviceCaps = parsedCaps;
+    }
+  } catch {
+    deviceCaps = {};
+  }
+  if (deviceCaps.adb_available === false) {
+    return { ok: true, status: 200, job: null, reason: "device_incompatible_adb_unavailable" };
+  }
+  const allowedOps = Array.isArray(body.supported_operations)
+    ? body.supported_operations.map((v) => String(v))
+    : Array.isArray(deviceCaps.supported_operations)
+    ? deviceCaps.supported_operations.map((v) => String(v))
+    : null;
+  const blockedOps = Array.isArray(deviceCaps.unsupported_operations)
+    ? new Set(deviceCaps.unsupported_operations.map((v) => String(v)))
+    : null;
+
+  const candidates = candidatesRes.results || [];
+  for (const cand of candidates) {
+    if (allowedOps && !allowedOps.includes(String(cand.operation_type || ""))) {
+      continue;
+    }
+    if (blockedOps && blockedOps.has(String(cand.operation_type || ""))) {
+      continue;
+    }
+    const leaseToken = randomId("lease_", 24);
+    const leaseHash = await sha256Hex(leaseToken);
+    const leasedUntilIso = new Date(auth.nowMs + leaseDurationSec * 1000).toISOString();
+
+    // Atomic conditional single-claim UPDATE (Q01)
+    const claimRes = await env.DB.prepare(
+      `UPDATE qa_jobs
+       SET status = 'leased',
+           assigned_device_id = ?,
+           attempt_no = attempt_no + 1,
+           active_lease_hash = ?,
+           leased_until = ?,
+           lease_started_at = ?,
+           updated_at = ?
+       WHERE id = ?
+         AND status = 'queued'
+         AND attempt_no = ?
+         AND (next_retry_at IS NULL OR julianday(next_retry_at) <= julianday(?))`
+    )
+      .bind(
+        auth.device_id,
+        leaseHash,
+        leasedUntilIso,
+        nowIso,
+        nowIso,
+        cand.id,
+        cand.attempt_no,
+        nowIso
+      )
+      .run();
+
+    const changes = Number(claimRes?.meta?.changes ?? claimRes?.changes ?? 0);
+    if (changes === 1) {
+      const release = cand.release_id
+        ? await env.DB.prepare("SELECT version_code, version_name FROM app_releases WHERE id = ? LIMIT 1")
+            .bind(cand.release_id)
+            .first()
+        : null;
+
+      return {
+        ok: true,
+        status: 200,
+        job: {
+          job_id: cand.id,
+          id: cand.id,
+          campaign_id: cand.campaign_id,
+          release_id: cand.release_id,
+          app_package: cand.app_package,
+          operation_type: cand.operation_type,
+          attempt_no: Number(cand.attempt_no) + 1,
+          max_attempts: cand.max_attempts,
+          expected_version_code: release?.version_code ?? null,
+          expected_version_name: release?.version_name ?? null,
+          lease_token: leaseToken,
+          leased_until: leasedUntilIso,
+          lease_started_at: nowIso,
+          max_runtime_sec: WORKER_MAX_RUNTIME_SEC,
+        },
+      };
+    }
+  }
+
+  return { ok: true, status: 200, job: null };
+}
+
+/**
+ * Q05 — POST /api/worker/v2/renew
+ * Renews lease ONLY for matching device_id + active_lease_hash + attempt_no,
+ * strictly enforcing max total runtime from `lease_started_at`.
+ */
+export async function handleWorkerV2Renew(request, rawBodyText, env, options = {}) {
+  if (request.method.toUpperCase() !== "POST") {
+    return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use POST for /api/worker/v2/renew." };
+  }
+
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  if (!auth.ok) return auth;
+
+  const parsed = parseJsonBodySafe(rawBodyText);
+  if (!parsed.ok) return parsed;
+  const body = parsed.data;
+
+  const jobId = typeof body.job_id === "string" ? body.job_id.trim() : "";
+  const leaseToken = typeof body.lease_token === "string" ? body.lease_token.trim() : "";
+  const attemptNo = Number(body.attempt_no);
+
+  if (!jobId || !leaseToken || !Number.isInteger(attemptNo) || attemptNo < 1) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_RENEW_PAYLOAD",
+      error: "job_id, lease_token, and positive integer attempt_no are required.",
+    };
+  }
+
+  const job = await env.DB.prepare("SELECT * FROM qa_jobs WHERE id = ? LIMIT 1").bind(jobId).first();
+  if (!job) {
+    return { ok: false, status: 404, code: "JOB_NOT_FOUND", error: "Job not found." };
+  }
+  if (job.assigned_device_id !== auth.device_id) {
+    return { ok: false, status: 403, code: "WRONG_DEVICE_FOR_JOB", error: "Job is leased to another device." };
+  }
+  if (Number(job.attempt_no) !== attemptNo) {
+    return { ok: false, status: 409, code: "ATTEMPT_MISMATCH", error: "Lease attempt_no does not match." };
+  }
+  if (job.status !== "leased" && job.status !== "running") {
+    return { ok: false, status: 409, code: "JOB_NOT_ACTIVE", error: `Job status '${job.status}' cannot be renewed.` };
+  }
+
+  const providedHash = await sha256Hex(leaseToken);
+  if (!job.active_lease_hash || !timingSafeEqualStr(providedHash, job.active_lease_hash)) {
+    return { ok: false, status: 403, code: "INVALID_LEASE_TOKEN", error: "Invalid lease_token." };
+  }
+
+  const nowIso = new Date(auth.nowMs).toISOString();
+  const leaseUntilMs = parseUtcMs(job.leased_until);
+  if (!Number.isFinite(leaseUntilMs) || leaseUntilMs <= auth.nowMs) {
+    return { ok: false, status: 409, code: "LEASE_EXPIRED", error: "Lease has already expired." };
+  }
+
+  const maxRuntimeSec =
+    typeof options.maxRuntimeSec === "number" && options.maxRuntimeSec > 0
+      ? options.maxRuntimeSec
+      : WORKER_MAX_RUNTIME_SEC;
+  const leaseStartedMs = parseUtcMs(job.lease_started_at || nowIso);
+  const maxRuntimeAtMs = leaseStartedMs + maxRuntimeSec * 1000;
+
+  if (auth.nowMs >= maxRuntimeAtMs) {
+    return {
+      ok: false,
+      status: 409,
+      code: "MAX_RUNTIME_EXCEEDED",
+      error: `Job has reached maximum allowed runtime of ${maxRuntimeSec}s.`,
+    };
+  }
+
+  const requestedExtendSec = Number(body.extend_sec);
+  const extendSec = Number.isFinite(requestedExtendSec)
+    ? Math.max(30, Math.min(300, Math.trunc(requestedExtendSec)))
+    : WORKER_DEFAULT_RENEW_SEC;
+
+  const newLeasedUntilMs = Math.min(auth.nowMs + extendSec * 1000, maxRuntimeAtMs);
+  if (newLeasedUntilMs <= auth.nowMs) {
+    return {
+      ok: false,
+      status: 409,
+      code: "MAX_RUNTIME_EXCEEDED",
+      error: `Job has reached maximum allowed runtime of ${maxRuntimeSec}s.`,
+    };
+  }
+
+  const newLeasedUntilIso = new Date(newLeasedUntilMs).toISOString();
+  const nextStatus = body.status === "running" ? "running" : job.status;
+
+  const updRes = await env.DB.prepare(
+    `UPDATE qa_jobs
+     SET status = ?, leased_until = ?, updated_at = ?
+     WHERE id = ?
+       AND assigned_device_id = ?
+       AND attempt_no = ?
+       AND active_lease_hash = ?
+       AND status IN ('leased', 'running')
+       AND julianday(leased_until) > julianday(?)`
+  )
+    .bind(nextStatus, newLeasedUntilIso, nowIso, job.id, auth.device_id, attemptNo, job.active_lease_hash, nowIso)
+    .run();
+
+  if (Number(updRes?.meta?.changes ?? updRes?.changes ?? 0) !== 1) {
+    return { ok: false, status: 409, code: "LEASE_CONFLICT", error: "Lease state changed concurrently." };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    job_id: job.id,
+    attempt_no: attemptNo,
+    job_status: nextStatus,
+    leased_until: newLeasedUntilIso,
+    max_runtime_at: new Date(maxRuntimeAtMs).toISOString(),
+  };
+}
+
+/**
+ * Q02, Q03, Q06, E09 — POST /api/worker/v2/complete
+ * - Validates full job/device/campaign/release/attempt/lease binding & non-expiry.
+ * - Identical duplicate completion for (job_id, attempt_no) returns idempotent 200.
+ * - Conflicting payload or expired/reclaimed lease rejected with 409 STALE_OR_CONFLICTING_COMPLETION.
+ * - Atomically writes `qa_runs` + `qa_artifacts` + updates `qa_jobs`.
+ */
+export async function handleWorkerV2Complete(request, rawBodyText, env, options = {}) {
+  if (request.method.toUpperCase() !== "POST") {
+    return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use POST for /api/worker/v2/complete." };
+  }
+
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  if (!auth.ok) return auth;
+
+  const parsed = parseJsonBodySafe(rawBodyText);
+  if (!parsed.ok) return parsed;
+  const body = parsed.data;
+
+  const jobId = typeof body.job_id === "string" ? body.job_id.trim() : "";
+  const campaignId = typeof body.campaign_id === "string" ? body.campaign_id.trim() : "";
+  const releaseId = typeof body.release_id === "string" ? body.release_id.trim() : "";
+  const leaseToken = typeof body.lease_token === "string" ? body.lease_token.trim() : "";
+  const attemptNo = Number(body.attempt_no);
+
+  if (!jobId || !campaignId || !releaseId || !leaseToken || !Number.isInteger(attemptNo) || attemptNo < 1) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_COMPLETION_PAYLOAD",
+      error: "job_id, campaign_id, release_id, lease_token, and positive integer attempt_no are required.",
+    };
+  }
+
+  if (body.device_id && body.device_id !== auth.device_id) {
+    return { ok: false, status: 403, code: "DEVICE_MISMATCH", error: "Body device_id does not match signed header." };
+  }
+
+  const job = await env.DB.prepare("SELECT * FROM qa_jobs WHERE id = ? LIMIT 1").bind(jobId).first();
+  if (!job) {
+    return { ok: false, status: 404, code: "JOB_NOT_FOUND", error: "QA job not found." };
+  }
+
+  // Q03: Strict cross-entity binding checks before any mutation
+  if (job.campaign_id !== campaignId) {
+    return { ok: false, status: 403, code: "CAMPAIGN_MISMATCH", error: "campaign_id does not match job." };
+  }
+  if (job.release_id !== releaseId) {
+    return { ok: false, status: 403, code: "RELEASE_MISMATCH", error: "release_id does not match job." };
+  }
+
+  // Q06: Check for duplicate/idempotent completion vs conflicting completion on (job_id, attempt_no)
+  const existingRun = await env.DB.prepare(
+    `SELECT * FROM qa_runs WHERE job_id = ? AND attempt_no = ? LIMIT 1`
+  )
+    .bind(job.id, attemptNo)
+    .first();
+
+  if (existingRun) {
+    if (existingRun.device_id !== auth.device_id) {
+      return {
+        ok: false,
+        status: 403,
+        code: "WRONG_DEVICE_FOR_JOB",
+        error: "This attempt was completed by a different device.",
+      };
+    }
+
+    if (Number(job.attempt_no) === attemptNo && job.active_lease_hash) {
+      const providedHash = await sha256Hex(leaseToken);
+      if (!timingSafeEqualStr(providedHash, job.active_lease_hash)) {
+        return {
+          ok: false,
+          status: 403,
+          code: "INVALID_LEASE_TOKEN",
+          error: "Invalid lease_token for completed attempt.",
+        };
+      }
+    }
+
+    const incomingManifest =
+      typeof body.manifest_sha256 === "string" ? body.manifest_sha256.trim().toLowerCase() : "";
+    const incomingOutcome = typeof body.outcome === "string" ? body.outcome.trim() : "";
+
+    const metricsObj = body.metrics && typeof body.metrics === "object" ? body.metrics : body;
+    const sameMetrics =
+      (metricsObj.ram_pss_mb ?? null) === (existingRun.ram_pss_mb ?? null) &&
+      (metricsObj.ram_status || "not_measured") === existingRun.ram_status &&
+      (metricsObj.jank_pct ?? null) === (existingRun.jank_pct ?? null) &&
+      (metricsObj.jank_status || "not_measured") === existingRun.jank_status &&
+      (metricsObj.crash_count ?? null) === (existingRun.crash_count ?? null) &&
+      (metricsObj.crash_status || "not_measured") === existingRun.crash_status &&
+      (metricsObj.anr_count ?? null) === (existingRun.anr_count ?? null) &&
+      (metricsObj.anr_status || "not_measured") === existingRun.anr_status &&
+      (body.observed_package ?? null) === (existingRun.observed_package ?? null) &&
+      (body.observed_version_code ?? null) === (existingRun.observed_version_code ?? null);
+
+    if (
+      incomingManifest &&
+      existingRun.manifest_sha256 === incomingManifest &&
+      existingRun.outcome === incomingOutcome &&
+      sameMetrics
+    ) {
+      return {
+        ok: true,
+        status: 200,
+        idempotent_replay: true,
+        run_id: existingRun.id,
+        job_id: job.id,
+        attempt_no: attemptNo,
+        outcome: existingRun.outcome,
+        evidence_status: existingRun.evidence_status,
+        rejection_reason: existingRun.rejection_reason,
+        manifest_sha256: existingRun.manifest_sha256,
+      };
+    }
+
+    await writeWorkerAuditSafe(env, {
+      eventType: "worker.conflicting_completion_rejected",
+      targetId: job.id,
+      outcome: "denied",
+      metadata: { device_id: auth.device_id, attempt_no: attemptNo },
+    });
+    return {
+      ok: false,
+      status: 409,
+      code: "STALE_OR_CONFLICTING_COMPLETION",
+      error: "A conflicting completion payload was submitted for an already-completed job attempt.",
+    };
+  }
+
+  // Q02 & Q03: Check active attempt, device ownership, lease token hash, and non-expiry
+  if (Number(job.attempt_no) !== attemptNo) {
+    return {
+      ok: false,
+      status: 409,
+      code: "STALE_OR_CONFLICTING_COMPLETION",
+      error: `Attempt ${attemptNo} is stale or does not match active attempt ${job.attempt_no}.`,
+    };
+  }
+  if (job.assigned_device_id !== auth.device_id) {
+    return {
+      ok: false,
+      status: 403,
+      code: "WRONG_DEVICE_FOR_JOB",
+      error: "Job is not currently leased to this device.",
+    };
+  }
+  if (job.status !== "leased" && job.status !== "running") {
+    return {
+      ok: false,
+      status: 409,
+      code: "STALE_OR_CONFLICTING_COMPLETION",
+      error: `Job status '${job.status}' cannot accept completion.`,
+    };
+  }
+
+  const providedLeaseHash = await sha256Hex(leaseToken);
+  if (!job.active_lease_hash || !timingSafeEqualStr(providedLeaseHash, job.active_lease_hash)) {
+    return { ok: false, status: 403, code: "INVALID_LEASE_TOKEN", error: "Invalid lease_token for active lease." };
+  }
+
+  const nowIso = new Date(auth.nowMs).toISOString();
+  const leaseUntilMs = parseUtcMs(job.leased_until);
+  if (!Number.isFinite(leaseUntilMs) || leaseUntilMs <= auth.nowMs) {
+    return {
+      ok: false,
+      status: 409,
+      code: "STALE_OR_CONFLICTING_COMPLETION",
+      error: "Lease has expired; stale completion rejected.",
+    };
+  }
+
+  // Evaluate evidence before claiming transition
+  const release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1")
+    .bind(job.release_id)
+    .first();
+  const evalRes = evaluateRunEvidence(job, release, auth.device, body);
+  if (!evalRes.ok) return evalRes;
+
+  // Atomically lock job into 'evidence_validation' before inserting run + artifacts (prevents race with watchdog/duplicate)
+  const lockRes = await env.DB.prepare(
+    `UPDATE qa_jobs
+     SET status = 'evidence_validation', updated_at = ?
+     WHERE id = ?
+       AND assigned_device_id = ?
+       AND attempt_no = ?
+       AND active_lease_hash = ?
+       AND status IN ('leased', 'running')
+       AND julianday(leased_until) > julianday(?)`
+  )
+    .bind(nowIso, job.id, auth.device_id, attemptNo, job.active_lease_hash, nowIso)
+    .run();
+
+  if (Number(lockRes?.meta?.changes ?? lockRes?.changes ?? 0) !== 1) {
+    return {
+      ok: false,
+      status: 409,
+      code: "STALE_OR_CONFLICTING_COMPLETION",
+      error: "Lease expired or changed concurrently before completion lock.",
+    };
+  }
+
+  const runId = randomId("run_", 10);
+  const startedAt =
+    typeof body.started_at === "string" && body.started_at.trim()
+      ? body.started_at.trim()
+      : job.lease_started_at || nowIso;
+  const completedAt =
+    typeof body.completed_at === "string" && body.completed_at.trim()
+      ? body.completed_at.trim()
+      : nowIso;
+
+  const stmts = [
+    env.DB.prepare(
+      `INSERT INTO qa_runs (
+         id, job_id, attempt_no, campaign_id, release_id, device_id,
+         observed_package, observed_version_code, observed_version_name,
+         outcome, evidence_status, rejection_reason,
+         ram_pss_mb, ram_status, jank_pct, jank_status,
+         crash_count, crash_status, anr_count, anr_status,
+         steps_json, manifest_sha256, started_at, completed_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      runId,
+      job.id,
+      attemptNo,
+      job.campaign_id,
+      job.release_id,
+      auth.device_id,
+      evalRes.observed_package,
+      evalRes.observed_version_code,
+      evalRes.observed_version_name,
+      evalRes.outcome,
+      evalRes.evidence_status,
+      evalRes.rejection_reason,
+      evalRes.ram_pss_mb,
+      evalRes.ram_status,
+      evalRes.jank_pct,
+      evalRes.jank_status,
+      evalRes.crash_count,
+      evalRes.crash_status,
+      evalRes.anr_count,
+      evalRes.anr_status,
+      JSON.stringify(evalRes.steps),
+      evalRes.manifest_sha256,
+      startedAt,
+      completedAt
+    ),
+    env.DB.prepare(
+      `UPDATE qa_jobs
+       SET status = ?,
+           leased_until = NULL,
+           last_error_code = ?,
+           last_error_message = ?,
+           updated_at = ?,
+           completed_at = ?
+       WHERE id = ? AND status = 'evidence_validation' AND attempt_no = ?`
+    ).bind(
+      evalRes.job_status,
+      evalRes.rejection_reason || evalRes.reason_code || null,
+      typeof body.error_message === "string" ? body.error_message.slice(0, 240) : evalRes.rejection_reason || null,
+      nowIso,
+      completedAt,
+      job.id,
+      attemptNo
+    ),
+  ];
+
+  for (const art of evalRes.artifacts) {
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO qa_artifacts (id, run_id, kind, storage_ref, sha256, byte_size, redacted, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        randomId("art_", 10),
+        runId,
+        art.kind,
+        art.storage_ref,
+        art.sha256,
+        art.byte_size,
+        art.redacted,
+        nowIso
+      )
+    );
+  }
+
+  await env.DB.batch(stmts);
+
+  return {
+    ok: true,
+    status: 200,
+    idempotent_replay: false,
+    run_id: runId,
+    job_id: job.id,
+    attempt_no: attemptNo,
+    campaign_id: job.campaign_id,
+    release_id: job.release_id,
+    outcome: evalRes.outcome,
+    evidence_status: evalRes.evidence_status,
+    rejection_reason: evalRes.rejection_reason,
+    job_status: evalRes.job_status,
+    manifest_sha256: evalRes.manifest_sha256,
+  };
+}
+
+/**
+ * Bounded stream reader to reject oversized worker payloads (413) before buffering unbounded text in memory.
+ */
+export async function readBoundedBodyText(request, maxBytes = WORKER_MAX_BODY_BYTES) {
+  const clHeader = request.headers.get("Content-Length");
+  if (clHeader !== null && clHeader.trim() !== "") {
+    const declared = Number(clHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        code: "PAYLOAD_TOO_LARGE",
+        error: `Worker request body exceeds ${maxBytes} bytes.`,
+      };
+    }
+  }
+
+  if (!request.body) {
+    return { ok: true, text: "" };
+  }
+
+  if (typeof request.body.getReader === "function") {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+        totalBytes += chunk.byteLength;
+        if (totalBytes > maxBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            // ignore cancel error
+          }
+          return {
+            ok: false,
+            status: 413,
+            code: "PAYLOAD_TOO_LARGE",
+            error: `Worker request body exceeds ${maxBytes} bytes.`,
+          };
+        }
+        chunks.push(chunk);
+      }
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // ignore release error
+      }
+    }
+
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return { ok: true, text: new TextDecoder("utf-8").decode(merged) };
+  }
+
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength > maxBytes) {
+    return {
+      ok: false,
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+      error: `Worker request body exceeds ${maxBytes} bytes.`,
+    };
+  }
+  return { ok: true, text: new TextDecoder("utf-8").decode(buf) };
+}
+
+/**
+ * Unified router for all `/api/worker/*` paths.
+ */
+export async function handleWorkerRequest(request, env, options = {}) {
+  const url = new URL(request.url);
+
+  // Explicitly refuse legacy v1 endpoints (Q09)
+  if (
+    url.pathname === "/api/worker/poll" ||
+    url.pathname === "/api/worker/complete" ||
+    url.pathname === "/api/worker/heartbeat"
+  ) {
+    return {
+      ok: false,
+      status: 426,
+      code: "LEGACY_PROTOCOL_DISABLED",
+      error: "Legacy worker v1 protocol is disabled. Upgrade daemon to signed /api/worker/v2/* endpoints.",
+    };
+  }
+
+  let rawBody = "";
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const bodyRes = await readBoundedBodyText(request, WORKER_MAX_BODY_BYTES);
+    if (!bodyRes.ok) return bodyRes;
+    rawBody = bodyRes.text;
+  }
+
+  if (url.pathname === "/api/worker/v2/heartbeat") {
+    return handleWorkerV2Heartbeat(request, rawBody, env, options);
+  }
+  if (url.pathname === "/api/worker/v2/poll") {
+    return handleWorkerV2Poll(request, rawBody, env, options);
+  }
+  if (url.pathname === "/api/worker/v2/renew") {
+    return handleWorkerV2Renew(request, rawBody, env, options);
+  }
+  if (url.pathname === "/api/worker/v2/complete") {
+    return handleWorkerV2Complete(request, rawBody, env, options);
+  }
+
+  return {
+    ok: false,
+    status: 404,
+    code: "WORKER_ENDPOINT_NOT_FOUND",
+    error: `Unknown worker endpoint '${url.pathname}'.`,
+  };
+}
+
+/**
+ * Q07, Q08 — Reclaim expired leases with bounded exponential backoff; dead-letter exhausted jobs cleanly.
+ * Never fabricates "hot-spare failover" completion and never uses hardcoded device serials!
+ */
+export async function runQueueWatchdog(env, options = {}) {
+  const nowMs = typeof options.nowMs === "number" ? options.nowMs : Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const baseBackoffSec =
+    typeof options.baseBackoffSec === "number" && options.baseBackoffSec >= 0
+      ? options.baseBackoffSec
+      : WORKER_DEFAULT_BACKOFF_BASE_SEC;
+  const maxBackoffSec =
+    typeof options.maxBackoffSec === "number" && options.maxBackoffSec >= 0
+      ? options.maxBackoffSec
+      : WORKER_MAX_BACKOFF_SEC;
+
+  let requeuedCount = 0;
+  let deadLetterCount = 0;
+  let scheduledCount = 0;
+
+  const expiredRes = await env.DB.prepare(
+    `SELECT * FROM qa_jobs
+     WHERE status IN ('leased', 'running', 'evidence_validation')
+       AND leased_until IS NOT NULL
+       AND julianday(leased_until) <= julianday(?)`
+  )
+    .bind(nowIso)
+    .all();
+
+  for (const job of expiredRes.results || []) {
+    const attemptNo = Number(job.attempt_no || 0);
+    const maxAttempts = Number(job.max_attempts || 3);
+
+    if (attemptNo < maxAttempts) {
+      const backoffSec = Math.min(baseBackoffSec * Math.pow(2, Math.max(0, attemptNo - 1)), maxBackoffSec);
+      const nextRetryAt = new Date(nowMs + backoffSec * 1000).toISOString();
+      const res = await env.DB.prepare(
+        `UPDATE qa_jobs
+         SET status = 'queued',
+             assigned_device_id = NULL,
+             active_lease_hash = NULL,
+             leased_until = NULL,
+             next_retry_at = ?,
+             last_error_code = 'LEASE_EXPIRED_REQUEUED',
+             last_error_message = ?,
+             updated_at = ?
+         WHERE id = ? AND status = ? AND attempt_no = ? AND julianday(leased_until) <= julianday(?)`
+      )
+        .bind(
+          nextRetryAt,
+          `Lease expired on attempt ${attemptNo}/${maxAttempts}; requeued with ${backoffSec}s backoff`,
+          nowIso,
+          job.id,
+          job.status,
+          attemptNo,
+          nowIso
+        )
+        .run();
+
+      if (Number(res?.meta?.changes ?? res?.changes ?? 0) === 1) {
+        requeuedCount++;
+      }
+    } else {
+      const res = await env.DB.prepare(
+        `UPDATE qa_jobs
+         SET status = 'dead_letter',
+             active_lease_hash = NULL,
+             leased_until = NULL,
+             last_error_code = 'MAX_ATTEMPTS_EXHAUSTED',
+             last_error_message = 'Maximum lease attempts exhausted; moved to dead_letter for operator review',
+             updated_at = ?,
+             completed_at = ?
+         WHERE id = ? AND status = ? AND attempt_no = ? AND julianday(leased_until) <= julianday(?)`
+      )
+        .bind(nowIso, nowIso, job.id, job.status, attemptNo, nowIso)
+        .run();
+
+      if (Number(res?.meta?.changes ?? res?.changes ?? 0) === 1) {
+        deadLetterCount++;
+        await writeWorkerAuditSafe(env, {
+          eventType: "queue.job_dead_lettered",
+          targetId: job.id,
+          outcome: "dead_letter",
+          metadata: { campaign_id: job.campaign_id, attempt_no: attemptNo, max_attempts: maxAttempts },
+        });
+      }
+    }
+  }
+
+  // Prune expired anti-replay nonces
+  const pruneRes = await env.DB.prepare("DELETE FROM worker_nonces WHERE julianday(expires_at) <= julianday(?)").bind(nowIso).run();
+  const prunedNonces = Number(pruneRes?.meta?.changes ?? pruneRes?.changes ?? 0);
+
+  // Q08: Optional idempotent daily scheduling for active entitled campaigns when approved devices exist
+  if (options.scheduleDaily === true) {
+    const devCap = await env.DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM registered_devices WHERE status = 'active' AND owner_approved = 1`
+    ).first();
+
+    if (Number(devCap?.cnt || 0) > 0) {
+      const utcDate = nowIso.slice(0, 10);
+      const entitledCampsRes = await env.DB.prepare(
+        `SELECT c.id, c.app_package
+         FROM campaigns c
+         JOIN campaign_entitlements ce ON ce.campaign_id = c.id AND ce.status = 'active'
+         WHERE c.group_confirmed = 1 AND c.countries_confirmed = 1
+           AND c.status IN ('active', 'queued', 'pending_qa')`
+      ).all();
+
+      for (const camp of entitledCampsRes.results || []) {
+        const latestRel = await env.DB.prepare(
+          `SELECT id FROM app_releases WHERE campaign_id = ? ORDER BY created_at DESC, version_code DESC LIMIT 1`
+        )
+          .bind(camp.id)
+          .first();
+        if (!latestRel) continue;
+
+        const activeJobsRow = await env.DB.prepare(
+          `SELECT COUNT(*) AS cnt FROM qa_jobs
+           WHERE campaign_id = ? AND status IN ('queued', 'leased', 'running', 'evidence_validation')`
+        )
+          .bind(camp.id)
+          .first();
+        if (Number(activeJobsRow?.cnt || 0) >= MAX_CONCURRENT_CAMPAIGN_JOBS) continue;
+
+        const idemKey = `daily:${camp.id}:${latestRel.id}:${utcDate}`;
+        const ins = await env.DB.prepare(
+          `INSERT INTO qa_jobs (
+             id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+             status, assigned_device_id, attempt_no, max_attempts, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, 'daily_patrol', ?, 'queued', NULL, 0, 3, ?, ?)
+           ON CONFLICT(idempotency_key) DO NOTHING`
+        )
+          .bind(randomId("job_", 10), camp.id, latestRel.id, camp.app_package, idemKey, nowIso, nowIso)
+          .run();
+
+        if (Number(ins?.meta?.changes ?? ins?.changes ?? 0) === 1) {
+          scheduledCount++;
+        }
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    requeued_count: requeuedCount,
+    dead_letter_count: deadLetterCount,
+    pruned_nonces: prunedNonces,
+    scheduled_count: scheduledCount,
+    checked_at: nowIso,
+  };
+}
+
+/**
+ * Explicit cancellation helper for queued or active jobs.
+ */
+export async function cancelQaJob(env, jobId, reason = "operator_canceled", options = {}) {
+  const nowIso = new Date(typeof options.nowMs === "number" ? options.nowMs : Date.now()).toISOString();
+  const res = await env.DB.prepare(
+    `UPDATE qa_jobs
+     SET status = 'canceled',
+         active_lease_hash = NULL,
+         leased_until = NULL,
+         last_error_code = 'JOB_CANCELED',
+         last_error_message = ?,
+         updated_at = ?,
+         completed_at = ?
+     WHERE id = ? AND status IN ('queued', 'leased', 'running')`
+  )
+    .bind(String(reason).slice(0, 240), nowIso, nowIso, jobId)
+    .run();
+
+  const changes = Number(res?.meta?.changes ?? res?.changes ?? 0);
+  if (changes !== 1) {
+    return { ok: false, status: 409, code: "JOB_NOT_CANCELABLE", error: "Job is already terminal or not found." };
+  }
+  return { ok: true, status: 200, job_id: jobId, job_status: "canceled" };
+}

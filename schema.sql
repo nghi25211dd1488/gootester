@@ -1,99 +1,115 @@
--- GOOtester.com Production Enterprise Hardened Schema (v11.0)
--- Zero plaintext secrets in DB, Campaign-Locked Tier Payments, Developer CI/AI-Studio API Keys,
--- Multi-Tenant Isolation, Lease Job Queue, and Privacy-Masked Flagship Fleet.
+-- GOOtester V12-A Revision 2 Canonical Non-Destructive Reference Schema
+-- Safe additive DDL only: zero destructive resets, zero production PII seeds,
+-- zero hardcoded device serials, zero fabricated verified metric defaults.
+-- Operational environments MUST apply incremental versioned migrations in migrations/
+-- via approved release procedures rather than executing destructive scripts.
 
-DROP TABLE IF EXISTS api_keys;
-DROP TABLE IF EXISTS system_settings;
-DROP TABLE IF EXISTS payment_orders;
-DROP TABLE IF EXISTS audit_logs;
-DROP TABLE IF EXISTS credit_ledger;
-DROP TABLE IF EXISTS rate_limits;
-DROP TABLE IF EXISTS daily_checkins;
-DROP TABLE IF EXISTS job_queue;
-DROP TABLE IF EXISTS tester_nodes;
-DROP TABLE IF EXISTS campaigns;
-DROP TABLE IF EXISTS device_heartbeats;
-DROP TABLE IF EXISTS sessions;
-DROP TABLE IF EXISTS users;
+PRAGMA foreign_keys = ON;
 
--- 1. Users Table (Zero free paid credits on signup: credits = 0)
-CREATE TABLE users (
+-- ============================================================================
+-- LEGACY CORE TABLES (Preserved with V12 / Rev 2 Additive Columns)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
   avatar_url TEXT,
-  auth_provider TEXT DEFAULT 'email',
-  email_verified INTEGER DEFAULT 0,
+  auth_provider TEXT NOT NULL DEFAULT 'email',
+  email_verified INTEGER NOT NULL DEFAULT 0 CHECK(email_verified IN (0, 1)),
   password_hash TEXT,
   password_salt TEXT,
-  credits INTEGER DEFAULT 0,
-  role TEXT DEFAULT 'customer',
-  created_at TEXT DEFAULT (datetime('now')),
-  last_login_at TEXT DEFAULT (datetime('now'))
+  credits INTEGER NOT NULL DEFAULT 0,
+  role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer', 'admin')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_login_at TEXT DEFAULT (datetime('now')),
+  auth_version INTEGER NOT NULL DEFAULT 1,
+  account_state TEXT DEFAULT 'active' CHECK(account_state IN ('pending', 'active', 'suspended', 'disabled'))
 );
 
--- 2. Authenticated Sessions Table
-CREATE TABLE sessions (
+-- In V12, raw bearer tokens are NEVER stored; token holds opaque session ID or hash,
+-- and session_hash holds SHA-256(rawToken).
+CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   ip_address TEXT,
   user_agent TEXT,
   expires_at TEXT NOT NULL,
-  created_at TEXT DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  session_hash TEXT,
+  revoked_at TEXT,
+  idle_expires_at TEXT,
+  auth_version INTEGER DEFAULT 1,
+  step_up_at TEXT
 );
-CREATE INDEX idx_sessions_user ON sessions(user_id);
 
--- 3. Developer API Keys Table (For AI Studio, Antigravity, Cursor & CI/CD Integration)
--- Raw key is NEVER stored; only SHA-256 key_hash is persisted.
-CREATE TABLE api_keys (
+CREATE TABLE IF NOT EXISTS api_keys (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   key_prefix TEXT NOT NULL,
   key_hash TEXT UNIQUE NOT NULL,
-  label TEXT DEFAULT 'AI Studio / CI Key',
+  label TEXT NOT NULL DEFAULT 'CI / Integration Key',
   last_used_at TEXT,
-  created_at TEXT DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  scopes_json TEXT,
+  campaign_id TEXT,
+  expires_at TEXT,
+  revoked_at TEXT,
+  application_id TEXT
 );
-CREATE INDEX idx_apikeys_user ON api_keys(user_id);
 
--- 4. Edge Sliding-Window Rate Limiter
-CREATE TABLE rate_limits (
+CREATE TABLE IF NOT EXISTS rate_limits (
   bucket_key TEXT PRIMARY KEY,
-  hit_count INTEGER DEFAULT 1,
-  window_start TEXT DEFAULT (datetime('now'))
+  hit_count INTEGER NOT NULL DEFAULT 1,
+  window_start TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- 5. Dodo Payments Live Orders & Campaign-Bound Entitlements
-CREATE TABLE payment_orders (
+CREATE TABLE IF NOT EXISTS payment_orders (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
-  user_email TEXT NOT NULL,
+  user_email TEXT NOT NULL DEFAULT '',
   campaign_id TEXT,
-  plan_tier TEXT NOT NULL,
-  amount_usd INTEGER NOT NULL,
-  credits_granted INTEGER DEFAULT 1,
-  provider TEXT DEFAULT 'dodopayments',
+  plan_tier TEXT NOT NULL DEFAULT 'standard',
+  amount_usd INTEGER NOT NULL DEFAULT 0,
+  credits_granted INTEGER NOT NULL DEFAULT 1,
+  provider TEXT NOT NULL DEFAULT 'dodopayments',
   dodo_session_id TEXT,
   dodo_payment_id TEXT,
   dodo_product_id TEXT,
   webhook_id TEXT UNIQUE,
   checkout_url TEXT,
-  status TEXT DEFAULT 'pending',
-  created_at TEXT DEFAULT (datetime('now')),
-  paid_at TEXT
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  paid_at TEXT,
+  environment TEXT DEFAULT 'live' CHECK(environment IN ('test', 'live')),
+  amount_cents INTEGER CHECK(amount_cents IS NULL OR amount_cents >= 0),
+  currency TEXT DEFAULT 'USD',
+  quantity INTEGER DEFAULT 1 CHECK(quantity IS NULL OR quantity >= 1),
+  lifecycle_state TEXT DEFAULT 'created' CHECK(lifecycle_state IN (
+    'created', 'checkout_pending', 'awaiting_payment', 'paid',
+    'canceled', 'expired', 'failed', 'refunded', 'partially_refunded',
+    'disputed', 'review_required'
+  )),
+  review_reason TEXT,
+  plan_snapshot_id TEXT,
+  terms_version TEXT,
+  target_testers_snapshot INTEGER,
+  service_days_snapshot INTEGER,
+  buffer_days_snapshot INTEGER,
+  request_key TEXT,
+  request_hash TEXT,
+  fulfillment_state TEXT DEFAULT 'pending' CHECK(fulfillment_state IN (
+    'pending', 'fulfilled', 'blocked_shortfall', 'review_required', 'refunded', 'partially_refunded'
+  ))
 );
-CREATE INDEX idx_orders_user ON payment_orders(user_id);
-CREATE INDEX idx_orders_campaign ON payment_orders(campaign_id);
 
--- 6. Non-Secret System Settings (API Keys & Webhook Secrets live ONLY in Cloudflare Encrypted Secrets)
-CREATE TABLE system_settings (
+CREATE TABLE IF NOT EXISTS system_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
-  updated_at TEXT DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- 7. Immutable Credit & Entitlement Ledger
-CREATE TABLE credit_ledger (
+CREATE TABLE IF NOT EXISTS credit_ledger (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,
   campaign_id TEXT,
@@ -102,12 +118,10 @@ CREATE TABLE credit_ledger (
   delta INTEGER NOT NULL,
   balance_after INTEGER NOT NULL,
   reason TEXT NOT NULL,
-  created_at TEXT DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE INDEX idx_ledger_user ON credit_ledger(user_id);
 
--- 8. Security & Operational Audit Logs
-CREATE TABLE audit_logs (
+CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT,
   actor_type TEXT NOT NULL,
@@ -115,69 +129,83 @@ CREATE TABLE audit_logs (
   target_id TEXT,
   ip_address TEXT,
   metadata_json TEXT,
-  created_at TEXT DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  request_id TEXT,
+  outcome TEXT
 );
 
--- 9. Customer Campaigns Table (Strict 4-Stage State Machine + Tier-Locked Payment Status)
-CREATE TABLE campaigns (
+CREATE TABLE IF NOT EXISTS campaigns (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   app_package TEXT NOT NULL,
   app_name TEXT NOT NULL,
-  version_name TEXT DEFAULT '1.0.0',
-  version_code INTEGER DEFAULT 1,
-  source_origin TEXT DEFAULT 'web_console',
-  plan_tier TEXT DEFAULT 'standard',
-  price_usd INTEGER DEFAULT 24,
-  payment_status TEXT DEFAULT 'unpaid',
+  version_name TEXT NOT NULL DEFAULT '1.0.0',
+  version_code INTEGER NOT NULL DEFAULT 1,
+  source_origin TEXT NOT NULL DEFAULT 'web_console',
+  plan_tier TEXT NOT NULL DEFAULT 'standard',
+  price_usd INTEGER NOT NULL DEFAULT 24,
+  payment_status TEXT NOT NULL DEFAULT 'unpaid',
   paid_order_id TEXT,
-  google_group TEXT DEFAULT 'testers@gootester.com',
+  google_group TEXT,
   play_optin_url TEXT,
-  preflight_status TEXT DEFAULT 'unverified',
+  preflight_status TEXT NOT NULL DEFAULT 'unverified',
   preflight_http_code INTEGER DEFAULT 0,
   preflight_checked_at TEXT,
-  onboarding_step INTEGER DEFAULT 1,
-  group_confirmed INTEGER DEFAULT 0,
-  countries_confirmed INTEGER DEFAULT 0,
-  status TEXT DEFAULT 'draft',
-  current_day INTEGER DEFAULT 0,
-  target_days INTEGER DEFAULT 14,
-  buffer_days INTEGER DEFAULT 2,
-  testers_assigned INTEGER DEFAULT 15,
-  testers_opted_in INTEGER DEFAULT 0,
-  avg_ram_mb REAL DEFAULT 0,
-  avg_jank_pct REAL DEFAULT 0,
-  crash_count INTEGER DEFAULT 0,
-  anr_count INTEGER DEFAULT 0,
+  onboarding_step INTEGER NOT NULL DEFAULT 1,
+  group_confirmed INTEGER NOT NULL DEFAULT 0,
+  countries_confirmed INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'draft',
+  current_day INTEGER NOT NULL DEFAULT 0,
+  target_days INTEGER NOT NULL DEFAULT 14,
+  buffer_days INTEGER NOT NULL DEFAULT 2,
+  testers_assigned INTEGER NOT NULL DEFAULT 0,
+  testers_opted_in INTEGER NOT NULL DEFAULT 0,
+  avg_ram_mb REAL,
+  avg_jank_pct REAL,
+  crash_count INTEGER,
+  anr_count INTEGER,
   last_patrol_date TEXT,
   production_answers_md TEXT,
-  created_at TEXT DEFAULT (datetime('now')),
-  updated_at TEXT DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  provenance TEXT,
+  original_status TEXT,
+  application_id TEXT,
+  plan_snapshot_id TEXT,
+  terms_version TEXT,
+  setup_state TEXT DEFAULT 'missing' CHECK(setup_state IN (
+    'missing', 'attested', 'ready_for_recruitment', 'review_required'
+  )),
+  delivery_state TEXT DEFAULT 'draft' CHECK(delivery_state IN (
+    'draft', 'blocked_capacity', 'recruiting', 'ongoing', 'review_required', 'service_window_ended', 'completed'
+  )),
+  target_countries_json TEXT DEFAULT '[]',
+  setup_attested_at TEXT,
+  setup_attested_by TEXT,
+  setup_checklist_version TEXT,
+  revision INTEGER NOT NULL DEFAULT 1
 );
-CREATE INDEX idx_campaigns_user ON campaigns(user_id);
-CREATE INDEX idx_campaigns_status ON campaigns(status);
 
--- 10. Daily 14-Day Check-In Telemetry & Cryptographic Proof Log
-CREATE TABLE daily_checkins (
+CREATE TABLE IF NOT EXISTS daily_checkins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   campaign_id TEXT NOT NULL,
   day_number INTEGER NOT NULL,
   date_str TEXT NOT NULL,
-  version_code INTEGER DEFAULT 1,
-  testers_active INTEGER DEFAULT 15,
-  avg_ram_mb REAL DEFAULT 83.03,
-  avg_jank_pct REAL DEFAULT 4.6,
-  crash_count INTEGER DEFAULT 0,
-  anr_count INTEGER DEFAULT 0,
+  version_code INTEGER NOT NULL DEFAULT 1,
+  testers_active INTEGER NOT NULL DEFAULT 0,
+  avg_ram_mb REAL,
+  avg_jank_pct REAL,
+  crash_count INTEGER,
+  anr_count INTEGER,
   proof_sha256 TEXT,
-  status TEXT DEFAULT 'verified',
-  created_at TEXT DEFAULT (datetime('now')),
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  provenance TEXT,
+  original_status TEXT,
   UNIQUE(campaign_id, day_number)
 );
-CREATE INDEX idx_checkins_campaign ON daily_checkins(campaign_id);
 
--- 11. Privacy-Safe Tester Nodes
-CREATE TABLE tester_nodes (
+CREATE TABLE IF NOT EXISTS tester_nodes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   campaign_id TEXT NOT NULL,
   slot_index INTEGER NOT NULL,
@@ -185,165 +213,737 @@ CREATE TABLE tester_nodes (
   flagship_model TEXT NOT NULL,
   region TEXT NOT NULL,
   android_version TEXT NOT NULL,
-  opted_in INTEGER DEFAULT 0,
-  last_run_day INTEGER DEFAULT 0,
-  ram_pss_mb REAL DEFAULT 0,
-  jank_pct REAL DEFAULT 0,
+  opted_in INTEGER NOT NULL DEFAULT 0,
+  last_run_day INTEGER NOT NULL DEFAULT 0,
+  ram_pss_mb REAL,
+  jank_pct REAL,
   proof_sha256 TEXT,
-  status TEXT DEFAULT 'pending',
+  status TEXT NOT NULL DEFAULT 'pending',
   internal_email TEXT,
   internal_serial TEXT,
-  updated_at TEXT DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  provenance TEXT,
+  original_status TEXT
 );
-CREATE INDEX idx_testers_campaign ON tester_nodes(campaign_id);
 
--- 12. Self-Healing Lease-Based Hardware Job Queue
-CREATE TABLE job_queue (
+CREATE TABLE IF NOT EXISTS job_queue (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   campaign_id TEXT NOT NULL,
   app_package TEXT NOT NULL,
-  day_number INTEGER DEFAULT 1,
-  version_code INTEGER DEFAULT 1,
-  target_email TEXT NOT NULL,
-  device_serial TEXT DEFAULT 'cdaa0854',
-  action_type TEXT DEFAULT 'closed_loop_tour',
-  status TEXT DEFAULT 'completed',
-  attempts INTEGER DEFAULT 0,
-  max_attempts INTEGER DEFAULT 3,
+  day_number INTEGER NOT NULL DEFAULT 1,
+  version_code INTEGER NOT NULL DEFAULT 1,
+  target_email TEXT NOT NULL DEFAULT '',
+  device_serial TEXT,
+  action_type TEXT NOT NULL DEFAULT 'closed_loop_tour',
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3,
   leased_until TEXT,
   error_message TEXT,
   proof_sha256 TEXT,
   result_json TEXT,
-  created_at TEXT DEFAULT (datetime('now')),
-  completed_at TEXT
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  completed_at TEXT,
+  provenance TEXT,
+  original_status TEXT
 );
-CREATE INDEX idx_jobs_status_lease ON job_queue(status, device_serial, leased_until);
 
--- 13. Internal Hardware Node Heartbeats
-CREATE TABLE device_heartbeats (
+CREATE TABLE IF NOT EXISTS device_heartbeats (
   serial TEXT PRIMARY KEY,
   model TEXT NOT NULL,
   android_ver TEXT NOT NULL,
-  battery TEXT DEFAULT '100%',
-  transport TEXT DEFAULT 'USB Direct (< 5ms Pipe)',
+  battery TEXT,
+  transport TEXT,
   accounts_json TEXT,
-  total_runs INTEGER DEFAULT 2,
-  status TEXT DEFAULT 'online',
-  last_seen_at TEXT DEFAULT (datetime('now'))
+  total_runs INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'offline',
+  last_seen_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Seed Non-Secret System Settings (Live Dodo Product IDs)
-INSERT INTO system_settings (key, value) VALUES
-('dodo_mode', 'live'),
-('dodo_product_basic', 'pdt_0NsdOJJ6g15MYpwBuCQK7'),
-('dodo_product_standard', 'pdt_0NsdOJNzcZulOrtnNXbQQ'),
-('dodo_product_premium', 'pdt_0NsdOJSIJNuLN0S4DTF7a'),
-('default_google_group', 'testers@gootester.com');
+-- ============================================================================
+-- V12 SECURITY, PAYMENT INTEGRITY, EVIDENCE & DEVICE TRUST TABLES (0002)
+-- ============================================================================
 
--- Seed Verified Owner Accounts (Admin Role ONLY via Verified OAuth)
-INSERT INTO users (id, email, name, avatar_url, auth_provider, email_verified, credits, role) VALUES
-('usr_owner_01', 'tungbipdz@gmail.com', 'Tung Nguyen', 'https://api.dicebear.com/7.x/shapes/svg?seed=tungbipdz', 'google', 1, 0, 'admin'),
-('usr_owner_02', '42emfh@tungjp.store', 'hello-tako', 'https://api.dicebear.com/7.x/shapes/svg?seed=hellotako', 'github', 1, 0, 'admin'),
-('usr_owner_03', 'hello@takolingo.com', 'Nguyen Thi Lan Anh', 'https://api.dicebear.com/7.x/shapes/svg?seed=takolingo', 'github', 1, 0, 'admin');
-
--- Seed Verified Paid Order for Primary Production Campaign
-INSERT INTO payment_orders (
-  id, user_id, user_email, campaign_id, plan_tier, amount_usd, credits_granted, provider,
-  dodo_session_id, dodo_payment_id, dodo_product_id, webhook_id, status, paid_at
-) VALUES (
-  'ord_live_takolingo_01',
-  'usr_owner_01',
-  'tungbipdz@gmail.com',
-  'camp_takolingo_01',
-  'standard',
-  24,
-  1,
-  'dodopayments',
-  'cks_live_takolingo_01',
-  'pay_live_takolingo_01',
-  'pdt_0NsdOJNzcZulOrtnNXbQQ',
-  'msg_live_seed_01',
-  'paid',
-  datetime('now', '-2 hours')
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version TEXT PRIMARY KEY,
+  checksum_sha256 TEXT NOT NULL,
+  applied_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Seed Primary Production Campaign: Tako JLPT (com.takolingo.app)
-INSERT INTO campaigns (
-  id, user_id, app_package, app_name, version_name, version_code, source_origin,
-  plan_tier, price_usd, payment_status, paid_order_id, google_group, play_optin_url,
-  preflight_status, preflight_http_code, preflight_checked_at, onboarding_step,
-  group_confirmed, countries_confirmed, status, current_day, target_days, buffer_days,
-  testers_assigned, testers_opted_in, avg_ram_mb, avg_jank_pct, crash_count, anr_count,
-  last_patrol_date, production_answers_md
-) VALUES (
-  'camp_takolingo_01',
-  'usr_owner_01',
-  'com.takolingo.app',
-  'Tako JLPT',
-  '0.6.0',
-  12,
-  'ai_studio',
-  'standard',
-  24,
-  'paid',
-  'ord_live_takolingo_01',
-  'testers@gootester.com',
-  'https://play.google.com/apps/testing/com.takolingo.app',
-  'verified_closed_track',
-  200,
-  datetime('now'),
-  4,
-  1,
-  1,
-  'active',
-  1,
-  14,
-  2,
-  15,
-  15,
-  83.03,
-  4.6,
-  0,
-  0,
-  date('now'),
-  '### 1. How did you recruit testers and engage them during your closed test?
-We enrolled 15 verified Android testers across diverse physical ARM64 devices (Google Pixel 8 Pro, Samsung Galaxy S24, Xiaomi 14 Ultra, OnePlus 12, Nothing Phone 2, and Sony Xperia 1 V running Android 12–14) via our managed Google Group (`testers@gootester.com`). Every tester opted in through Google Play Store, signed in with Google OAuth, and completed daily interactive sessions across all 5 core modules (`Hôm nay`, `Học`, `Ôn luyện`, `Luyện thi`, and `Cá nhân`) for 14 consecutive days.
-
-### 2. What feedback did you receive from testers and what changes did you make?
-Testers provided actionable feedback on Google OAuth account switching, portrait orientation stability during video playback, and JLPT flashcard transition smoothness in v0.6.0 (versionCode 12). We refined startup transition timings and verified profile synchronization across all device form factors.
-
-### 3. How did you verify that your app is ready for production?
-Across 15 active devices and 14 consecutive daily test runs, automated Android Vitals telemetry confirmed an average RAM PSS footprint of 83.03 MB, 95.4% smooth frames (4.6% jank), 100% crash-free sessions (0 FATAL EXCEPTION), and 0 ANRs.'
+CREATE TABLE IF NOT EXISTS user_identities (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  provider TEXT NOT NULL CHECK(provider IN ('email', 'google', 'github')),
+  provider_subject TEXT NOT NULL,
+  provider_email TEXT,
+  email_verified INTEGER NOT NULL DEFAULT 0 CHECK(email_verified IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  revoked_at TEXT,
+  UNIQUE(provider, provider_subject)
 );
 
-INSERT INTO daily_checkins (campaign_id, day_number, date_str, version_code, testers_active, avg_ram_mb, avg_jank_pct, crash_count, anr_count, proof_sha256, status)
-VALUES (
-  'camp_takolingo_01',
-  1,
-  date('now'),
-  12,
-  15,
-  83.03,
-  4.6,
-  0,
-  0,
-  '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-  'verified'
+CREATE TABLE IF NOT EXISTS auth_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  purpose TEXT NOT NULL CHECK(purpose IN ('verify_email', 'reset_password', 'link_identity', 'admin_stepup')),
+  token_hash TEXT UNIQUE NOT NULL,
+  metadata_json TEXT,
+  expires_at TEXT NOT NULL,
+  consumed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-INSERT INTO tester_nodes (campaign_id, slot_index, public_alias, flagship_model, region, android_version, opted_in, last_run_day, ram_pss_mb, jank_pct, proof_sha256, status, internal_email, internal_serial) VALUES
-('camp_takolingo_01', 1, 't***01@gootester-pool.io', 'Google Pixel 8 Pro', 'US-East', 'Android 14', 1, 1, 85.56, 4.1, '9f86d081884c7d65', 'active', 'tungbipdz@gmail.com', 'cdaa0854'),
-('camp_takolingo_01', 2, 't***02@gootester-pool.io', 'Samsung Galaxy S24', 'US-West', 'Android 14', 1, 1, 83.03, 3.8, '7c4a8d09ca3762af', 'active', 'vanlanghighschool.edu@gmail.com', 'cdaa0854'),
-('camp_takolingo_01', 3, 't***03@gootester-pool.io', 'Xiaomi 14 Ultra', 'APAC-Tokyo', 'Android 14', 1, 1, 82.40, 4.5, '5e884898da280471', 'active', 'chuvanan.highschool.edu@gmail.com', 'cdaa0854'),
-('camp_takolingo_01', 4, 't***04@gootester-pool.io', 'OnePlus 12', 'EU-Frankfurt', 'Android 14', 1, 1, 84.10, 4.2, '6b86b273ff34fce1', 'active', 'frigovn34@gmail.com', 'cdaa0854'),
-('camp_takolingo_01', 5, 't***05@gootester-pool.io', 'Nothing Phone (2)', 'EU-London', 'Android 14', 1, 1, 81.90, 4.7, 'd4735e3a265e16ee', 'active', 'ytbh5418@gmail.com', 'cdaa0854'),
-('camp_takolingo_01', 6, 't***06@gootester-pool.io', 'Samsung Galaxy S23 FE', 'APAC-Singapore', 'Android 14', 1, 1, 83.50, 5.0, '4e07408562bedb8b', 'active', 'taphoanhatung@gmail.com', 'cdaa0854'),
-('camp_takolingo_01', 7, 't***07@gootester-pool.io', 'Google Pixel 7a', 'US-Central', 'Android 14', 1, 1, 82.80, 4.4, '4b227777d4dd1fc6', 'active', 'tungjpstore.net@gmail.com', 'cdaa0854'),
-('camp_takolingo_01', 8, 't***08@gootester-pool.io', 'Sony Xperia 1 V', 'APAC-Tokyo', 'Android 14', 1, 1, 84.00, 4.9, 'ef2d127de37b942b', 'active', 'nguyen@testultra.store', 'cdaa0854'),
-('camp_takolingo_01', 9, 't***09@gootester-pool.io', 'Motorola Edge 50 Pro', 'EU-Paris', 'Android 14', 1, 1, 86.20, 4.3, 'e7f6c011776e8db7', 'active', 'pool09@internal', 'pool-09'),
-('camp_takolingo_01', 10, 't***10@gootester-pool.io', 'ASUS Zenfone 10', 'APAC-Taipei', 'Android 14', 1, 1, 80.70, 3.9, '7902699be42c8a8e', 'active', 'pool10@internal', 'pool-10'),
-('camp_takolingo_01', 11, 't***11@gootester-pool.io', 'Samsung Galaxy A55 5G', 'EU-Amsterdam', 'Android 14', 1, 1, 87.10, 5.4, '2c624232cdd22177', 'active', 'pool11@internal', 'pool-11'),
-('camp_takolingo_01', 12, 't***12@gootester-pool.io', 'Google Pixel 8a', 'CA-Toronto', 'Android 14', 1, 1, 82.90, 4.0, '19581e27de7ced00', 'active', 'pool12@internal', 'pool-12'),
-('camp_takolingo_01', 13, 's***13@gootester-pool.io', 'Galaxy S24+ (Hot-Spare #1)', 'US-East', 'Android 14', 1, 1, 85.00, 3.7, '4a44dc15364204a8', 'hot_spare', 'pool13@internal', 'pool-13'),
-('camp_takolingo_01', 14, 's***14@gootester-pool.io', 'Pixel 7 Pro (Hot-Spare #2)', 'EU-West', 'Android 14', 1, 1, 83.40, 4.1, '624b60c58c9d8bfb', 'hot_spare', 'pool14@internal', 'pool-14'),
-('camp_takolingo_01', 15, 's***15@gootester-pool.io', 'Xiaomi 13T Pro (Hot-Spare #3)', 'APAC-Seoul', 'Android 14', 1, 1, 84.60, 4.8, '8527a891e2241369', 'hot_spare', 'pool15@internal', 'pool-15');
+CREATE TABLE IF NOT EXISTS oauth_states (
+  state_hash TEXT PRIMARY KEY,
+  provider TEXT NOT NULL CHECK(provider IN ('google', 'github')),
+  code_verifier TEXT NOT NULL,
+  browser_binding_hash TEXT NOT NULL,
+  next_path TEXT,
+  plan_tier TEXT,
+  link_user_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  expires_at TEXT NOT NULL,
+  consumed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS payment_events (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL DEFAULT 'dodopayments',
+  environment TEXT NOT NULL CHECK(environment IN ('test', 'live')),
+  event_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  order_id TEXT,
+  dodo_payment_id TEXT,
+  payload_sha256 TEXT NOT NULL,
+  payload_redacted_json TEXT,
+  process_status TEXT NOT NULL DEFAULT 'received',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(provider, environment, event_id)
+);
+
+CREATE TABLE IF NOT EXISTS payment_fulfillments (
+  id TEXT PRIMARY KEY,
+  order_id TEXT UNIQUE NOT NULL REFERENCES payment_orders(id) ON DELETE RESTRICT,
+  provider TEXT NOT NULL DEFAULT 'dodopayments',
+  environment TEXT NOT NULL CHECK(environment IN ('test', 'live')),
+  dodo_payment_id TEXT NOT NULL,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  plan_tier TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+  currency TEXT NOT NULL DEFAULT 'USD',
+  fulfilled_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(provider, environment, dodo_payment_id)
+);
+
+CREATE TABLE IF NOT EXISTS campaign_entitlements (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT UNIQUE NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  source_type TEXT NOT NULL CHECK(source_type IN ('dodo_paid', 'admin_waiver')),
+  order_id TEXT,
+  plan_tier TEXT NOT NULL DEFAULT 'standard',
+  testers_target INTEGER CHECK(testers_target IS NULL OR testers_target >= 0),
+  duration_days INTEGER DEFAULT 14 CHECK(duration_days IS NULL OR duration_days > 0),
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'refunded', 'partially_refunded', 'disputed', 'revoked')),
+  reason TEXT,
+  granted_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  plan_snapshot_id TEXT,
+  buffer_days INTEGER DEFAULT 0,
+  terms_version TEXT
+);
+
+CREATE TABLE IF NOT EXISTS registered_devices (
+  device_id TEXT PRIMARY KEY,
+  label TEXT,
+  secret_hash TEXT NOT NULL,
+  secret_salt TEXT,
+  key_version INTEGER NOT NULL DEFAULT 1 CHECK(key_version >= 1),
+  status TEXT NOT NULL DEFAULT 'offline' CHECK(status IN ('active', 'revoked', 'offline', 'maintenance')),
+  observed_model TEXT,
+  observed_android_ver TEXT,
+  capabilities_json TEXT,
+  owner_approved INTEGER NOT NULL DEFAULT 0 CHECK(owner_approved IN (0, 1)),
+  last_heartbeat_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS worker_nonces (
+  device_id TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (device_id, nonce)
+);
+
+CREATE TABLE IF NOT EXISTS app_releases (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  app_package TEXT NOT NULL,
+  version_name TEXT NOT NULL,
+  version_code INTEGER NOT NULL CHECK(version_code > 0),
+  source_origin TEXT NOT NULL DEFAULT 'web_console',
+  idempotency_key TEXT,
+  payload_sha256 TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  application_id TEXT,
+  UNIQUE(campaign_id, version_code, version_name)
+);
+
+CREATE TABLE IF NOT EXISTS qa_jobs (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  release_id TEXT REFERENCES app_releases(id) ON DELETE RESTRICT,
+  app_package TEXT NOT NULL,
+  operation_type TEXT NOT NULL DEFAULT 'smoke_qa',
+  idempotency_key TEXT UNIQUE,
+  status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN (
+    'queued', 'leased', 'running', 'evidence_validation',
+    'succeeded', 'failed', 'inconclusive', 'canceled', 'dead_letter'
+  )),
+  assigned_device_id TEXT REFERENCES registered_devices(device_id) ON DELETE RESTRICT,
+  attempt_no INTEGER NOT NULL DEFAULT 0 CHECK(attempt_no >= 0),
+  max_attempts INTEGER NOT NULL DEFAULT 3 CHECK(max_attempts >= 1),
+  active_lease_hash TEXT,
+  leased_until TEXT,
+  lease_started_at TEXT,
+  next_retry_at TEXT,
+  last_error_code TEXT,
+  last_error_message TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  completed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS qa_runs (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES qa_jobs(id) ON DELETE RESTRICT,
+  attempt_no INTEGER NOT NULL CHECK(attempt_no >= 1),
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  release_id TEXT REFERENCES app_releases(id) ON DELETE RESTRICT,
+  device_id TEXT NOT NULL REFERENCES registered_devices(device_id) ON DELETE RESTRICT,
+  observed_package TEXT,
+  observed_version_code INTEGER,
+  observed_version_name TEXT,
+  outcome TEXT NOT NULL CHECK(outcome IN ('running', 'passed', 'failed', 'inconclusive')),
+  evidence_status TEXT NOT NULL DEFAULT 'pending' CHECK(evidence_status IN (
+    'pending', 'verified', 'rejected', 'not_measured', 'legacy_unverified'
+  )),
+  rejection_reason TEXT,
+  ram_pss_mb REAL,
+  ram_status TEXT NOT NULL DEFAULT 'not_measured' CHECK(ram_status IN (
+    'measured', 'not_measured', 'parse_error', 'timeout', 'unsupported'
+  )),
+  jank_pct REAL,
+  jank_status TEXT NOT NULL DEFAULT 'not_measured' CHECK(jank_status IN (
+    'measured', 'not_measured', 'parse_error', 'timeout', 'unsupported'
+  )),
+  crash_count INTEGER CHECK(crash_count IS NULL OR crash_count >= 0),
+  crash_status TEXT NOT NULL DEFAULT 'not_measured' CHECK(crash_status IN (
+    'measured', 'not_measured', 'parse_error', 'timeout', 'unsupported'
+  )),
+  anr_count INTEGER CHECK(anr_count IS NULL OR anr_count >= 0),
+  anr_status TEXT NOT NULL DEFAULT 'not_measured' CHECK(anr_status IN (
+    'measured', 'not_measured', 'parse_error', 'timeout', 'unsupported'
+  )),
+  steps_json TEXT,
+  manifest_sha256 TEXT,
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  completed_at TEXT,
+  UNIQUE(job_id, attempt_no)
+);
+
+CREATE TABLE IF NOT EXISTS qa_artifacts (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES qa_runs(id) ON DELETE RESTRICT,
+  kind TEXT NOT NULL,
+  storage_ref TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  byte_size INTEGER NOT NULL CHECK(byte_size >= 0),
+  redacted INTEGER NOT NULL DEFAULT 1 CHECK(redacted IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS human_tester_enrollments (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  participant_ref TEXT NOT NULL,
+  consent_recorded_at TEXT,
+  enrollment_status TEXT NOT NULL DEFAULT 'unknown' CHECK(enrollment_status IN (
+    'assigned', 'opted_in_reported', 'opted_in_verified', 'dropped', 'unknown'
+  )),
+  evidence_ref TEXT,
+  provenance TEXT NOT NULL DEFAULT 'human_attested' CHECK(provenance IN (
+    'human_attested', 'play_console_export', 'legacy_unverified'
+  )),
+  feedback_summary TEXT,
+  recorded_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(campaign_id, participant_ref)
+);
+
+CREATE TABLE IF NOT EXISTS legacy_quarantine (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_table TEXT NOT NULL,
+  source_pk TEXT NOT NULL,
+  anomaly_code TEXT NOT NULL,
+  snapshot_redacted_json TEXT NOT NULL,
+  quarantined_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- ============================================================================
+-- V12-A REVISION 2 DOMAIN CONTRACT TABLES (0003)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS applications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  package_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  allowed_countries_json TEXT NOT NULL DEFAULT '[]',
+  all_countries_required INTEGER NOT NULL DEFAULT 0 CHECK(all_countries_required IN (0, 1)),
+  state TEXT NOT NULL DEFAULT 'active' CHECK(state IN ('active', 'archived', 'suspended')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(user_id, package_id)
+);
+
+CREATE TABLE IF NOT EXISTS plan_snapshots (
+  id TEXT PRIMARY KEY,
+  tier TEXT NOT NULL CHECK(tier IN ('basic', 'standard', 'premium')),
+  amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
+  currency TEXT NOT NULL DEFAULT 'USD',
+  target_testers INTEGER NOT NULL CHECK(target_testers > 0),
+  service_days INTEGER NOT NULL CHECK(service_days > 0),
+  buffer_days INTEGER NOT NULL DEFAULT 0 CHECK(buffer_days >= 0),
+  terms_version TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS testers (
+  id TEXT PRIMARY KEY,
+  pseudonym_alias TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'paused', 'withdrawn')),
+  consent_state TEXT NOT NULL DEFAULT 'consented' CHECK(consent_state IN ('pending', 'consented', 'revoked')),
+  consent_version TEXT NOT NULL,
+  consented_at TEXT,
+  identity_verified INTEGER NOT NULL DEFAULT 0 CHECK(identity_verified IN (0, 1)),
+  identity_fingerprint_hash TEXT,
+  regions_json TEXT NOT NULL DEFAULT '[]',
+  device_class TEXT,
+  capacity_limit INTEGER NOT NULL DEFAULT 3 CHECK(capacity_limit >= 1 AND capacity_limit <= 20),
+  provenance TEXT NOT NULL DEFAULT 'operator_verified' CHECK(provenance IN (
+    'operator_verified', 'tester_self_enrolled', 'synthetic_local_test', 'legacy_unverified'
+  )),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS capacity_reservations (
+  id TEXT PRIMARY KEY,
+  order_id TEXT UNIQUE NOT NULL REFERENCES payment_orders(id) ON DELETE RESTRICT,
+  campaign_id TEXT REFERENCES campaigns(id) ON DELETE RESTRICT,
+  plan_tier TEXT NOT NULL CHECK(plan_tier IN ('basic', 'standard', 'premium')),
+  reserved_humans INTEGER NOT NULL CHECK(reserved_humans > 0),
+  target_regions_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'held' CHECK(status IN (
+    'held', 'committed', 'expired', 'released', 'blocked_shortfall'
+  )),
+  shortfall_count INTEGER NOT NULL DEFAULT 0 CHECK(shortfall_count >= 0),
+  reason TEXT,
+  expires_at TEXT NOT NULL,
+  committed_at TEXT,
+  released_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS service_windows (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  attempt_no INTEGER NOT NULL DEFAULT 1 CHECK(attempt_no >= 1),
+  retest_case_id TEXT,
+  plan_tier TEXT NOT NULL CHECK(plan_tier IN ('basic', 'standard', 'premium')),
+  service_days INTEGER NOT NULL CHECK(service_days > 0),
+  buffer_days INTEGER NOT NULL DEFAULT 0 CHECK(buffer_days >= 0),
+  terms_version TEXT NOT NULL DEFAULT 'v12a-rev2-2026-11-24',
+  status TEXT NOT NULL DEFAULT 'pending_start' CHECK(status IN (
+    'pending_start', 'active', 'review_required', 'ended', 'completed', 'canceled'
+  )),
+  setup_ready_at TEXT,
+  recruitment_started_at TEXT,
+  started_at TEXT,
+  service_end_at TEXT,
+  buffer_end_at TEXT,
+  extensions_json TEXT NOT NULL DEFAULT '[]',
+  started_by TEXT,
+  ended_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(campaign_id, attempt_no),
+  CHECK(started_at IS NULL OR (setup_ready_at IS NOT NULL AND recruitment_started_at IS NOT NULL))
+);
+
+CREATE TABLE IF NOT EXISTS tester_assignments (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  service_window_id TEXT REFERENCES service_windows(id) ON DELETE RESTRICT,
+  attempt_no INTEGER NOT NULL DEFAULT 1 CHECK(attempt_no >= 1),
+  tester_id TEXT NOT NULL REFERENCES testers(id) ON DELETE RESTRICT,
+  pseudonym_alias TEXT NOT NULL,
+  matched_region TEXT,
+  state TEXT NOT NULL DEFAULT 'invited' CHECK(state IN (
+    'invited', 'accepted', 'declined', 'opt_in_reported',
+    'active_observed', 'opted_out_reported', 'withdrawn', 'ended', 'review_required'
+  )),
+  replaced_assignment_id TEXT REFERENCES tester_assignments(id) ON DELETE RESTRICT,
+  assigned_by TEXT,
+  assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
+  ended_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(campaign_id, attempt_no, tester_id)
+);
+
+CREATE TABLE IF NOT EXISTS tester_optin_events (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  assignment_id TEXT NOT NULL REFERENCES tester_assignments(id) ON DELETE RESTRICT,
+  tester_id TEXT NOT NULL REFERENCES testers(id) ON DELETE RESTRICT,
+  release_id TEXT REFERENCES app_releases(id) ON DELETE RESTRICT,
+  event_type TEXT NOT NULL CHECK(event_type IN (
+    'opt_in', 'opt_out', 'participation', 'feedback', 'accepted', 'declined'
+  )),
+  observed_at TEXT NOT NULL,
+  received_at TEXT NOT NULL DEFAULT (datetime('now')),
+  source TEXT NOT NULL CHECK(source IN (
+    'tester_self_report', 'operator_observed', 'play_console_export',
+    'customer_console_report', 'authorized_provider', 'legacy_unverified'
+  )),
+  verification_state TEXT NOT NULL DEFAULT 'reported' CHECK(verification_state IN (
+    'reported', 'reviewed', 'verified_source', 'legacy_unverified', 'invalidated', 'unknown'
+  )),
+  provenance TEXT NOT NULL CHECK(provenance IN (
+    'tester_attested', 'operator_verified', 'play_console_export',
+    'customer_reported', 'synthetic_local_test', 'legacy_unverified'
+  )),
+  actor_id TEXT,
+  evidence_ref TEXT,
+  evidence_digest TEXT,
+  notes TEXT,
+  feedback_json TEXT,
+  supersedes_event_id TEXT REFERENCES tester_optin_events(id) ON DELETE RESTRICT,
+  idempotency_key TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS tester_feedback (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  assignment_id TEXT NOT NULL REFERENCES tester_assignments(id) ON DELETE RESTRICT,
+  tester_id TEXT NOT NULL REFERENCES testers(id) ON DELETE RESTRICT,
+  pseudonym_alias TEXT NOT NULL,
+  release_id TEXT REFERENCES app_releases(id) ON DELETE RESTRICT,
+  optin_event_id TEXT REFERENCES tester_optin_events(id) ON DELETE RESTRICT,
+  task_attempted TEXT,
+  observed_behavior TEXT,
+  severity TEXT CHECK(severity IS NULL OR severity IN ('info', 'low', 'medium', 'high', 'critical')),
+  expected_vs_actual TEXT,
+  reproduction_notes TEXT,
+  suggestion TEXT,
+  content TEXT NOT NULL,
+  issue_status TEXT NOT NULL DEFAULT 'open' CHECK(issue_status IN ('open', 'acknowledged', 'fixed', 'wont_fix')),
+  fix_release_id TEXT REFERENCES app_releases(id) ON DELETE RESTRICT,
+  developer_note TEXT,
+  moderated_by TEXT,
+  moderation_reason TEXT,
+  provenance TEXT NOT NULL DEFAULT 'tester_attested' CHECK(provenance IN (
+    'tester_attested', 'operator_verified', 'synthetic_local_test', 'legacy_unverified'
+  )),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS google_outcomes (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  service_window_id TEXT REFERENCES service_windows(id) ON DELETE RESTRICT,
+  state TEXT NOT NULL CHECK(state IN (
+    'not_reported', 'reported_submitted', 'reported_approved', 'reported_rejected',
+    'verified_approved', 'verified_rejected', 'more_testing_required'
+  )),
+  reported_consecutive_days INTEGER CHECK(reported_consecutive_days IS NULL OR reported_consecutive_days >= 0),
+  source TEXT NOT NULL CHECK(source IN (
+    'customer_reported', 'operator_reviewed', 'play_console_export', 'google_email_attachment'
+  )),
+  provenance TEXT NOT NULL DEFAULT 'customer_reported' CHECK(provenance IN (
+    'customer_reported', 'operator_verified', 'play_console_export', 'synthetic_local_test'
+  )),
+  observed_at TEXT NOT NULL,
+  received_at TEXT NOT NULL DEFAULT (datetime('now')),
+  recorded_by TEXT,
+  evidence_ref TEXT,
+  evidence_digest TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS support_cases (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  campaign_id TEXT REFERENCES campaigns(id) ON DELETE RESTRICT,
+  order_id TEXT REFERENCES payment_orders(id) ON DELETE RESTRICT,
+  category TEXT NOT NULL CHECK(category IN (
+    'setup_help', 'capacity_shortfall', 'evidence_gap', 'google_rejection',
+    'retest_request', 'refund_request', 'billing_discrepancy', 'general'
+  )),
+  subject TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN (
+    'open', 'in_review', 'awaiting_customer', 'awaiting_owner_review', 'resolved', 'closed'
+  )),
+  priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('low', 'normal', 'high', 'urgent')),
+  assigned_operator_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  resolution_summary TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  resolved_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS support_messages (
+  id TEXT PRIMARY KEY,
+  case_id TEXT NOT NULL REFERENCES support_cases(id) ON DELETE RESTRICT,
+  author_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  author_role TEXT NOT NULL CHECK(author_role IN ('customer', 'operator', 'admin', 'system')),
+  body TEXT NOT NULL,
+  internal_only INTEGER NOT NULL DEFAULT 0 CHECK(internal_only IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS refund_retest_cases (
+  id TEXT PRIMARY KEY,
+  support_case_id TEXT REFERENCES support_cases(id) ON DELETE RESTRICT,
+  order_id TEXT NOT NULL REFERENCES payment_orders(id) ON DELETE RESTRICT,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  case_type TEXT NOT NULL CHECK(case_type IN ('refund', 'retest')),
+  status TEXT NOT NULL DEFAULT 'requested' CHECK(status IN (
+    'requested', 'awaiting_owner_review', 'approved', 'denied',
+    'refund_pending', 'refunded', 'partially_refunded',
+    'scheduled', 'ongoing', 'completed', 'canceled'
+  )),
+  terms_version TEXT NOT NULL,
+  requested_amount_minor INTEGER CHECK(requested_amount_minor IS NULL OR requested_amount_minor >= 0),
+  approved_amount_minor INTEGER CHECK(approved_amount_minor IS NULL OR approved_amount_minor >= 0),
+  currency TEXT NOT NULL DEFAULT 'USD',
+  reason TEXT NOT NULL,
+  idempotency_key TEXT UNIQUE,
+  provider_refund_id TEXT,
+  reviewed_by TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  review_decision_note TEXT,
+  reviewed_at TEXT,
+  linked_service_window_id TEXT REFERENCES service_windows(id) ON DELETE RESTRICT,
+  evidence_preserved INTEGER NOT NULL DEFAULT 1 CHECK(evidence_preserved = 1),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS campaign_events (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  service_window_id TEXT REFERENCES service_windows(id) ON DELETE RESTRICT,
+  dimension TEXT NOT NULL CHECK(dimension IN (
+    'order', 'entitlement', 'setup', 'campaign', 'assignment', 'google', 'refund', 'retest', 'capacity'
+  )),
+  from_state TEXT,
+  to_state TEXT NOT NULL,
+  actor_id TEXT,
+  reason TEXT,
+  request_id TEXT,
+  idempotency_key TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS setup_observations (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  source TEXT NOT NULL CHECK(source IN ('customer_attestation', 'http_preflight', 'operator_review')),
+  kind TEXT NOT NULL,
+  http_status INTEGER,
+  reachability_status TEXT NOT NULL DEFAULT 'unknown',
+  eligibility_status TEXT NOT NULL DEFAULT 'unknown',
+  observed_at TEXT NOT NULL,
+  received_at TEXT NOT NULL DEFAULT (datetime('now')),
+  review_state TEXT NOT NULL DEFAULT 'pending' CHECK(review_state IN ('pending', 'reviewed', 'approved', 'rejected')),
+  actor_id TEXT,
+  notes TEXT
+);
+
+CREATE TABLE IF NOT EXISTS report_versions (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  version INTEGER NOT NULL CHECK(version >= 1),
+  as_of TEXT NOT NULL,
+  source_refs_json TEXT NOT NULL,
+  structured_sections_json TEXT NOT NULL,
+  markdown TEXT NOT NULL,
+  generated_by TEXT,
+  generated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(campaign_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS legacy_reconciliation (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_table TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  classification TEXT NOT NULL,
+  target_id TEXT,
+  reason TEXT NOT NULL,
+  reviewed_by TEXT,
+  reviewed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(source_table, source_id)
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_receipts (
+  id TEXT PRIMARY KEY,
+  actor_scope TEXT NOT NULL,
+  operation TEXT NOT NULL,
+  key TEXT NOT NULL,
+  request_digest TEXT NOT NULL,
+  status_code INTEGER NOT NULL,
+  result_ref TEXT,
+  response_json TEXT,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(actor_scope, operation, key)
+);
+
+-- ============================================================================
+-- INDEXES
+-- ============================================================================
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_hash ON sessions(session_hash) WHERE session_hash IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_sessions_user_revoked ON sessions(user_id, revoked_at);
+
+CREATE INDEX IF NOT EXISTS idx_apikeys_user ON api_keys(user_id);
+CREATE INDEX IF NOT EXISTS idx_api_keys_campaign ON api_keys(campaign_id);
+
+CREATE INDEX IF NOT EXISTS idx_orders_user ON payment_orders(user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_campaign ON payment_orders(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_payment_orders_provider_payment ON payment_orders(provider, environment, dodo_payment_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_orders_unique_active_payment
+  ON payment_orders(provider, environment, dodo_payment_id)
+  WHERE dodo_payment_id IS NOT NULL AND lifecycle_state NOT IN ('review_required');
+CREATE INDEX IF NOT EXISTS idx_payment_orders_lifecycle ON payment_orders(lifecycle_state, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_orders_user_request_key
+  ON payment_orders(user_id, request_key) WHERE request_key IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_ledger_user ON credit_ledger(user_id);
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_order ON credit_ledger(order_id);
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_campaign ON credit_ledger(campaign_id);
+
+CREATE INDEX IF NOT EXISTS idx_campaigns_user ON campaigns(user_id);
+CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status);
+CREATE INDEX IF NOT EXISTS idx_campaigns_user_status ON campaigns(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_campaigns_application ON campaigns(application_id);
+CREATE INDEX IF NOT EXISTS idx_campaigns_delivery_state ON campaigns(delivery_state, setup_state);
+
+CREATE INDEX IF NOT EXISTS idx_checkins_campaign ON daily_checkins(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_daily_checkins_provenance ON daily_checkins(campaign_id, provenance);
+
+CREATE INDEX IF NOT EXISTS idx_testers_campaign ON tester_nodes(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_tester_nodes_provenance ON tester_nodes(campaign_id, provenance);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_status_lease ON job_queue(status, device_serial, leased_until);
+
+CREATE INDEX IF NOT EXISTS idx_user_identities_user ON user_identities(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_identities_email ON user_identities(provider_email);
+CREATE INDEX IF NOT EXISTS idx_auth_tokens_user_purpose ON auth_tokens(user_id, purpose, expires_at);
+CREATE INDEX IF NOT EXISTS idx_auth_tokens_expires ON auth_tokens(expires_at);
+CREATE INDEX IF NOT EXISTS idx_oauth_states_expires ON oauth_states(expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_payment_events_order ON payment_events(order_id);
+CREATE INDEX IF NOT EXISTS idx_payment_events_payment ON payment_events(provider, environment, dodo_payment_id);
+CREATE INDEX IF NOT EXISTS idx_payment_events_status ON payment_events(process_status, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_payment_fulfillments_campaign ON payment_fulfillments(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_payment_fulfillments_user ON payment_fulfillments(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_campaign_entitlements_user ON campaign_entitlements(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_campaign_entitlements_order ON campaign_entitlements(order_id);
+
+CREATE INDEX IF NOT EXISTS idx_registered_devices_status ON registered_devices(status, owner_approved, last_heartbeat_at);
+CREATE INDEX IF NOT EXISTS idx_worker_nonces_expires ON worker_nonces(expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_app_releases_campaign_created ON app_releases(campaign_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_app_releases_campaign_idem
+  ON app_releases(campaign_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_qa_jobs_status_lease ON qa_jobs(status, leased_until, next_retry_at);
+CREATE INDEX IF NOT EXISTS idx_qa_jobs_campaign_release ON qa_jobs(campaign_id, release_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_qa_jobs_device_status ON qa_jobs(assigned_device_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_qa_runs_campaign_release_date ON qa_runs(campaign_id, release_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_qa_runs_evidence_outcome ON qa_runs(campaign_id, evidence_status, outcome);
+CREATE INDEX IF NOT EXISTS idx_qa_runs_device ON qa_runs(device_id, started_at);
+
+CREATE INDEX IF NOT EXISTS idx_qa_artifacts_run ON qa_artifacts(run_id, kind);
+CREATE INDEX IF NOT EXISTS idx_human_testers_campaign_status ON human_tester_enrollments(campaign_id, enrollment_status, provenance);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_legacy_quarantine_dedup
+  ON legacy_quarantine(source_table, source_pk, anomaly_code);
+CREATE INDEX IF NOT EXISTS idx_legacy_quarantine_table ON legacy_quarantine(source_table, quarantined_at);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_request ON audit_logs(request_id);
+
+CREATE INDEX IF NOT EXISTS idx_applications_user ON applications(user_id, state);
+CREATE INDEX IF NOT EXISTS idx_applications_package ON applications(package_id);
+CREATE INDEX IF NOT EXISTS idx_plan_snapshots_tier ON plan_snapshots(tier, terms_version);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_testers_identity_fingerprint
+  ON testers(identity_fingerprint_hash) WHERE identity_fingerprint_hash IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_testers_supply
+  ON testers(status, consent_state, identity_verified, provenance);
+CREATE INDEX IF NOT EXISTS idx_capacity_reservations_status_exp
+  ON capacity_reservations(status, expires_at);
+CREATE INDEX IF NOT EXISTS idx_capacity_reservations_campaign
+  ON capacity_reservations(campaign_id, status);
+CREATE INDEX IF NOT EXISTS idx_service_windows_campaign_status
+  ON service_windows(campaign_id, status, attempt_no);
+CREATE INDEX IF NOT EXISTS idx_tester_assignments_campaign_state
+  ON tester_assignments(campaign_id, state, attempt_no);
+CREATE INDEX IF NOT EXISTS idx_tester_assignments_tester_state
+  ON tester_assignments(tester_id, state, ended_at);
+CREATE INDEX IF NOT EXISTS idx_tester_optin_events_continuity
+  ON tester_optin_events(campaign_id, tester_id, observed_at ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_tester_optin_events_assignment
+  ON tester_optin_events(assignment_id, observed_at ASC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tester_optin_events_idem
+  ON tester_optin_events(assignment_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_tester_feedback_campaign_release
+  ON tester_feedback(campaign_id, release_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_google_outcomes_campaign_obs
+  ON google_outcomes(campaign_id, observed_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_support_cases_user_status
+  ON support_cases(user_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_support_cases_campaign
+  ON support_cases(campaign_id, status);
+CREATE INDEX IF NOT EXISTS idx_support_messages_case
+  ON support_messages(case_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_refund_retest_order
+  ON refund_retest_cases(order_id, case_type, status);
+CREATE INDEX IF NOT EXISTS idx_refund_retest_campaign
+  ON refund_retest_cases(campaign_id, case_type, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_refund_retest_provider_refund
+  ON refund_retest_cases(provider_refund_id) WHERE provider_refund_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_campaign_events_campaign_time
+  ON campaign_events(campaign_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_setup_observations_campaign
+  ON setup_observations(campaign_id, observed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_report_versions_campaign
+  ON report_versions(campaign_id, version DESC);
+CREATE INDEX IF NOT EXISTS idx_legacy_reconciliation_class
+  ON legacy_reconciliation(source_table, classification);
+CREATE INDEX IF NOT EXISTS idx_idempotency_receipts_exp
+  ON idempotency_receipts(expires_at);

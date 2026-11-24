@@ -1,0 +1,826 @@
+{
+  "fixture_type": "synthetic_v11_baseline",
+  "generated_at_utc": "2026-11-24T12:05:10.062Z",
+  "first_run": {
+    "started_at": "2026-11-24T12:05:09.972Z",
+    "completed_at": "2026-11-24T12:05:10.043Z",
+    "schema_migrations": [
+      {
+        "version": "0001_v11_baseline_safe",
+        "checksum_sha256": "ca9d1c40335ad6bdc53e4bac5b820a7c05caaf68c57017e298c64c59416df26a",
+        "applied_at": "2026-11-24 12:05:10"
+      },
+      {
+        "version": "0002_v12_security_evidence_expand",
+        "checksum_sha256": "bf279e579b63f6161cbef5ee54df890a78be68b80724dd4f2f6c8d9d51bc4777",
+        "applied_at": "2026-11-24 12:05:10"
+      }
+    ],
+    "migration_steps": [
+      {
+        "version": "0001_v11_baseline_safe",
+        "checksum_sha256": "ca9d1c40335ad6bdc53e4bac5b820a7c05caaf68c57017e298c64c59416df26a",
+        "status": "applied",
+        "statements_executed": 23,
+        "skipped_existing_columns": []
+      },
+      {
+        "version": "0002_v12_security_evidence_expand",
+        "checksum_sha256": "bf279e579b63f6161cbef5ee54df890a78be68b80724dd4f2f6c8d9d51bc4777",
+        "status": "applied",
+        "statements_executed": 77,
+        "skipped_existing_columns": []
+      }
+    ],
+    "backfill_stats": {
+      "campaigns_tagged_legacy": 1,
+      "daily_checkins_tagged_legacy": 1,
+      "tester_nodes_tagged_legacy": 1,
+      "job_queue_tagged_legacy": 0,
+      "payment_orders_backfilled": 3,
+      "duplicate_payment_orders_quarantined": 2,
+      "orphan_rows_quarantined": 2,
+      "legacy_sessions_revoked": 1,
+      "legacy_api_keys_backfilled": 1,
+      "email_identities_backfilled": 1,
+      "legacy_oauth_users_flagged": 1
+    },
+    "before_counts": {
+      "api_keys": 1,
+      "audit_logs": 0,
+      "campaigns": 1,
+      "credit_ledger": 1,
+      "daily_checkins": 1,
+      "device_heartbeats": 0,
+      "job_queue": 0,
+      "payment_orders": 3,
+      "rate_limits": 0,
+      "sessions": 1,
+      "system_settings": 0,
+      "tester_nodes": 1,
+      "users": 2
+    },
+    "after_counts": {
+      "api_keys": 1,
+      "app_releases": 0,
+      "audit_logs": 0,
+      "auth_tokens": 0,
+      "campaign_entitlements": 0,
+      "campaigns": 1,
+      "credit_ledger": 1,
+      "daily_checkins": 1,
+      "device_heartbeats": 0,
+      "human_tester_enrollments": 0,
+      "job_queue": 0,
+      "legacy_quarantine": 6,
+      "oauth_states": 0,
+      "payment_events": 0,
+      "payment_fulfillments": 0,
+      "payment_orders": 3,
+      "qa_artifacts": 0,
+      "qa_jobs": 0,
+      "qa_runs": 0,
+      "rate_limits": 0,
+      "registered_devices": 0,
+      "schema_migrations": 2,
+      "sessions": 1,
+      "system_settings": 0,
+      "tester_nodes": 1,
+      "user_identities": 1,
+      "users": 2,
+      "worker_nonces": 0
+    },
+    "count_reconciliation": {
+      "users": {
+        "before": 2,
+        "after": 2,
+        "delta": 0,
+        "preserved": true
+      },
+      "sessions": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "api_keys": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "rate_limits": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      },
+      "payment_orders": {
+        "before": 3,
+        "after": 3,
+        "delta": 0,
+        "preserved": true
+      },
+      "system_settings": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      },
+      "credit_ledger": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "audit_logs": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      },
+      "campaigns": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "daily_checkins": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "tester_nodes": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "job_queue": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      },
+      "device_heartbeats": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      }
+    },
+    "checksum_reconciliation": {
+      "users": {
+        "before": "26de8c32eb9e75d5e226e99686830d37db758e3ce0e2115fec7a7825c22bf32d",
+        "after": "26de8c32eb9e75d5e226e99686830d37db758e3ce0e2115fec7a7825c22bf32d",
+        "matched": true
+      },
+      "sessions": {
+        "before": "b326da1948d8179cdff2895ca56ac81270a9ff00d50c942eee5b720f6acb1b6f",
+        "after": "b326da1948d8179cdff2895ca56ac81270a9ff00d50c942eee5b720f6acb1b6f",
+        "matched": true
+      },
+      "api_keys": {
+        "before": "74072c1efbbc78dfbedd1b89970e729f49320a4ad79e3decf8c3252d7e05847d",
+        "after": "74072c1efbbc78dfbedd1b89970e729f49320a4ad79e3decf8c3252d7e05847d",
+        "matched": true
+      },
+      "rate_limits": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      },
+      "payment_orders": {
+        "before": "3a92be8206b578fff9aa7cc51a3201c5e0175512cfc8e1f85df7b1da535ec3e6",
+        "after": "3a92be8206b578fff9aa7cc51a3201c5e0175512cfc8e1f85df7b1da535ec3e6",
+        "matched": true
+      },
+      "system_settings": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      },
+      "credit_ledger": {
+        "before": "14e123f309a882f5564fc6b574d71708dd94bfd98d0995d7d428c0fe68b18b39",
+        "after": "14e123f309a882f5564fc6b574d71708dd94bfd98d0995d7d428c0fe68b18b39",
+        "matched": true
+      },
+      "audit_logs": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      },
+      "campaigns": {
+        "before": "2e4185aab371a8e525f419d0bc1e619de931098382b8d97ab9eb584a68fbb4cc",
+        "after": "2e4185aab371a8e525f419d0bc1e619de931098382b8d97ab9eb584a68fbb4cc",
+        "matched": true
+      },
+      "daily_checkins": {
+        "before": "5d7f0b6fcc561bb585c2a5c44388270daa03b6bb93fce1b8fee378792fe56f0d",
+        "after": "5d7f0b6fcc561bb585c2a5c44388270daa03b6bb93fce1b8fee378792fe56f0d",
+        "matched": true
+      },
+      "tester_nodes": {
+        "before": "aebba67a5ef052bd3bca7d8208a2ad624e51a33cb46b8bd1237b74dd07433f4a",
+        "after": "aebba67a5ef052bd3bca7d8208a2ad624e51a33cb46b8bd1237b74dd07433f4a",
+        "matched": true
+      },
+      "job_queue": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      },
+      "device_heartbeats": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      }
+    },
+    "currency_totals": {
+      "before": {
+        "USD": {
+          "total_orders": 3,
+          "paid_orders": 2,
+          "paid_amount_usd": 48,
+          "paid_amount_cents": 4800,
+          "all_amount_usd": 62,
+          "all_amount_cents": 6200,
+          "paid_credits_granted": 2
+        }
+      },
+      "after": {
+        "USD": {
+          "total_orders": 3,
+          "paid_orders": 2,
+          "paid_amount_usd": 48,
+          "paid_amount_cents": 4800,
+          "all_amount_usd": 62,
+          "all_amount_cents": 6200,
+          "paid_credits_granted": 2
+        }
+      },
+      "credit_ledger_before": {
+        "row_count": 1,
+        "net_delta": 1
+      },
+      "credit_ledger_after": {
+        "row_count": 1,
+        "net_delta": 1
+      },
+      "matched": true
+    },
+    "provenance_summary": {
+      "campaigns": {
+        "legacy_unverified": 1
+      },
+      "daily_checkins": {
+        "legacy_unverified": 1
+      },
+      "tester_nodes": {
+        "legacy_unverified": 1
+      },
+      "job_queue": {}
+    },
+    "quarantined_anomalies": {
+      "total": 6,
+      "by_code": {
+        "DUPLICATE_DODO_PAYMENT_ID": 2,
+        "ORPHAN_USER_REF": 1,
+        "ORPHAN_CAMPAIGN_REF": 1,
+        "LEGACY_RAW_SESSION_REVOKED": 1,
+        "LEGACY_OAUTH_MISSING_SUBJECT": 1
+      },
+      "records": [
+        {
+          "id": 1,
+          "source_table": "payment_orders",
+          "source_pk": "ord_leg_1",
+          "anomaly_code": "DUPLICATE_DODO_PAYMENT_ID",
+          "snapshot_redacted": {
+            "order_id": "ord_leg_1",
+            "user_id": "usr_leg_1",
+            "campaign_id": "camp_leg_1",
+            "provider": "dodopayments",
+            "environment": "live",
+            "dodo_payment_id": "pay_dup_001",
+            "amount_cents": 2400,
+            "currency": "USD",
+            "status": "paid",
+            "role_in_conflict": "earliest_retained",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 2,
+          "source_table": "payment_orders",
+          "source_pk": "ord_leg_2",
+          "anomaly_code": "DUPLICATE_DODO_PAYMENT_ID",
+          "snapshot_redacted": {
+            "order_id": "ord_leg_2",
+            "user_id": "usr_leg_1",
+            "campaign_id": "camp_leg_1",
+            "provider": "dodopayments",
+            "environment": "live",
+            "dodo_payment_id": "pay_dup_001",
+            "amount_cents": 2400,
+            "currency": "USD",
+            "status": "paid",
+            "role_in_conflict": "duplicate_quarantined",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 3,
+          "source_table": "payment_orders",
+          "source_pk": "ord_leg_orphan",
+          "anomaly_code": "ORPHAN_USER_REF",
+          "snapshot_redacted": {
+            "pk": "ord_leg_orphan",
+            "user_id": "usr_missing",
+            "campaign_id": "camp_missing",
+            "status": "pending",
+            "amount_cents": 1400,
+            "currency": "USD",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 4,
+          "source_table": "payment_orders",
+          "source_pk": "ord_leg_orphan",
+          "anomaly_code": "ORPHAN_CAMPAIGN_REF",
+          "snapshot_redacted": {
+            "pk": "ord_leg_orphan",
+            "user_id": "usr_missing",
+            "campaign_id": "camp_missing",
+            "status": "pending",
+            "amount_cents": 1400,
+            "currency": "USD",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 5,
+          "source_table": "sessions",
+          "source_pk": "sess_sha256_debf185056fa82e3",
+          "anomaly_code": "LEGACY_RAW_SESSION_REVOKED",
+          "snapshot_redacted": {
+            "user_id": "usr_leg_1",
+            "token_sha256_prefix": "debf185056fa",
+            "expires_at": "2026-12-01 12:05:09",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 6,
+          "source_table": "users",
+          "source_pk": "usr_leg_2",
+          "anomaly_code": "LEGACY_OAUTH_MISSING_SUBJECT",
+          "snapshot_redacted": {
+            "user_id": "usr_leg_2",
+            "auth_provider": "google",
+            "email_verified": 1,
+            "role": "admin",
+            "created_at": "2026-11-24 12:05:09",
+            "action_required": "Re-authenticate via OAuth to bind immutable provider_subject"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        }
+      ]
+    },
+    "foreign_key_violations": [],
+    "reconciliation_ok": true
+  },
+  "rerun_idempotent": {
+    "started_at": "2026-11-24T12:05:10.043Z",
+    "completed_at": "2026-11-24T12:05:10.049Z",
+    "schema_migrations": [
+      {
+        "version": "0001_v11_baseline_safe",
+        "checksum_sha256": "ca9d1c40335ad6bdc53e4bac5b820a7c05caaf68c57017e298c64c59416df26a",
+        "applied_at": "2026-11-24 12:05:10"
+      },
+      {
+        "version": "0002_v12_security_evidence_expand",
+        "checksum_sha256": "bf279e579b63f6161cbef5ee54df890a78be68b80724dd4f2f6c8d9d51bc4777",
+        "applied_at": "2026-11-24 12:05:10"
+      }
+    ],
+    "migration_steps": [
+      {
+        "version": "0001_v11_baseline_safe",
+        "checksum_sha256": "ca9d1c40335ad6bdc53e4bac5b820a7c05caaf68c57017e298c64c59416df26a",
+        "status": "already_applied",
+        "statements_executed": 0,
+        "skipped_existing_columns": []
+      },
+      {
+        "version": "0002_v12_security_evidence_expand",
+        "checksum_sha256": "bf279e579b63f6161cbef5ee54df890a78be68b80724dd4f2f6c8d9d51bc4777",
+        "status": "already_applied",
+        "statements_executed": 0,
+        "skipped_existing_columns": []
+      }
+    ],
+    "backfill_stats": {
+      "campaigns_tagged_legacy": 0,
+      "daily_checkins_tagged_legacy": 0,
+      "tester_nodes_tagged_legacy": 0,
+      "job_queue_tagged_legacy": 0,
+      "payment_orders_backfilled": 0,
+      "duplicate_payment_orders_quarantined": 0,
+      "orphan_rows_quarantined": 0,
+      "legacy_sessions_revoked": 0,
+      "legacy_api_keys_backfilled": 0,
+      "email_identities_backfilled": 0,
+      "legacy_oauth_users_flagged": 0
+    },
+    "before_counts": {
+      "api_keys": 1,
+      "app_releases": 0,
+      "audit_logs": 0,
+      "auth_tokens": 0,
+      "campaign_entitlements": 0,
+      "campaigns": 1,
+      "credit_ledger": 1,
+      "daily_checkins": 1,
+      "device_heartbeats": 0,
+      "human_tester_enrollments": 0,
+      "job_queue": 0,
+      "legacy_quarantine": 6,
+      "oauth_states": 0,
+      "payment_events": 0,
+      "payment_fulfillments": 0,
+      "payment_orders": 3,
+      "qa_artifacts": 0,
+      "qa_jobs": 0,
+      "qa_runs": 0,
+      "rate_limits": 0,
+      "registered_devices": 0,
+      "schema_migrations": 2,
+      "sessions": 1,
+      "system_settings": 0,
+      "tester_nodes": 1,
+      "user_identities": 1,
+      "users": 2,
+      "worker_nonces": 0
+    },
+    "after_counts": {
+      "api_keys": 1,
+      "app_releases": 0,
+      "audit_logs": 0,
+      "auth_tokens": 0,
+      "campaign_entitlements": 0,
+      "campaigns": 1,
+      "credit_ledger": 1,
+      "daily_checkins": 1,
+      "device_heartbeats": 0,
+      "human_tester_enrollments": 0,
+      "job_queue": 0,
+      "legacy_quarantine": 6,
+      "oauth_states": 0,
+      "payment_events": 0,
+      "payment_fulfillments": 0,
+      "payment_orders": 3,
+      "qa_artifacts": 0,
+      "qa_jobs": 0,
+      "qa_runs": 0,
+      "rate_limits": 0,
+      "registered_devices": 0,
+      "schema_migrations": 2,
+      "sessions": 1,
+      "system_settings": 0,
+      "tester_nodes": 1,
+      "user_identities": 1,
+      "users": 2,
+      "worker_nonces": 0
+    },
+    "count_reconciliation": {
+      "users": {
+        "before": 2,
+        "after": 2,
+        "delta": 0,
+        "preserved": true
+      },
+      "sessions": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "api_keys": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "rate_limits": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      },
+      "payment_orders": {
+        "before": 3,
+        "after": 3,
+        "delta": 0,
+        "preserved": true
+      },
+      "system_settings": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      },
+      "credit_ledger": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "audit_logs": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      },
+      "campaigns": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "daily_checkins": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "tester_nodes": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "preserved": true
+      },
+      "job_queue": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      },
+      "device_heartbeats": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "preserved": true
+      }
+    },
+    "checksum_reconciliation": {
+      "users": {
+        "before": "26de8c32eb9e75d5e226e99686830d37db758e3ce0e2115fec7a7825c22bf32d",
+        "after": "26de8c32eb9e75d5e226e99686830d37db758e3ce0e2115fec7a7825c22bf32d",
+        "matched": true
+      },
+      "sessions": {
+        "before": "b326da1948d8179cdff2895ca56ac81270a9ff00d50c942eee5b720f6acb1b6f",
+        "after": "b326da1948d8179cdff2895ca56ac81270a9ff00d50c942eee5b720f6acb1b6f",
+        "matched": true
+      },
+      "api_keys": {
+        "before": "74072c1efbbc78dfbedd1b89970e729f49320a4ad79e3decf8c3252d7e05847d",
+        "after": "74072c1efbbc78dfbedd1b89970e729f49320a4ad79e3decf8c3252d7e05847d",
+        "matched": true
+      },
+      "rate_limits": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      },
+      "payment_orders": {
+        "before": "3a92be8206b578fff9aa7cc51a3201c5e0175512cfc8e1f85df7b1da535ec3e6",
+        "after": "3a92be8206b578fff9aa7cc51a3201c5e0175512cfc8e1f85df7b1da535ec3e6",
+        "matched": true
+      },
+      "system_settings": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      },
+      "credit_ledger": {
+        "before": "14e123f309a882f5564fc6b574d71708dd94bfd98d0995d7d428c0fe68b18b39",
+        "after": "14e123f309a882f5564fc6b574d71708dd94bfd98d0995d7d428c0fe68b18b39",
+        "matched": true
+      },
+      "audit_logs": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      },
+      "campaigns": {
+        "before": "2e4185aab371a8e525f419d0bc1e619de931098382b8d97ab9eb584a68fbb4cc",
+        "after": "2e4185aab371a8e525f419d0bc1e619de931098382b8d97ab9eb584a68fbb4cc",
+        "matched": true
+      },
+      "daily_checkins": {
+        "before": "5d7f0b6fcc561bb585c2a5c44388270daa03b6bb93fce1b8fee378792fe56f0d",
+        "after": "5d7f0b6fcc561bb585c2a5c44388270daa03b6bb93fce1b8fee378792fe56f0d",
+        "matched": true
+      },
+      "tester_nodes": {
+        "before": "aebba67a5ef052bd3bca7d8208a2ad624e51a33cb46b8bd1237b74dd07433f4a",
+        "after": "aebba67a5ef052bd3bca7d8208a2ad624e51a33cb46b8bd1237b74dd07433f4a",
+        "matched": true
+      },
+      "job_queue": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      },
+      "device_heartbeats": {
+        "before": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "after": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "matched": true
+      }
+    },
+    "currency_totals": {
+      "before": {
+        "USD": {
+          "total_orders": 3,
+          "paid_orders": 2,
+          "paid_amount_usd": 48,
+          "paid_amount_cents": 4800,
+          "all_amount_usd": 62,
+          "all_amount_cents": 6200,
+          "paid_credits_granted": 2
+        }
+      },
+      "after": {
+        "USD": {
+          "total_orders": 3,
+          "paid_orders": 2,
+          "paid_amount_usd": 48,
+          "paid_amount_cents": 4800,
+          "all_amount_usd": 62,
+          "all_amount_cents": 6200,
+          "paid_credits_granted": 2
+        }
+      },
+      "credit_ledger_before": {
+        "row_count": 1,
+        "net_delta": 1
+      },
+      "credit_ledger_after": {
+        "row_count": 1,
+        "net_delta": 1
+      },
+      "matched": true
+    },
+    "provenance_summary": {
+      "campaigns": {
+        "legacy_unverified": 1
+      },
+      "daily_checkins": {
+        "legacy_unverified": 1
+      },
+      "tester_nodes": {
+        "legacy_unverified": 1
+      },
+      "job_queue": {}
+    },
+    "quarantined_anomalies": {
+      "total": 6,
+      "by_code": {
+        "DUPLICATE_DODO_PAYMENT_ID": 2,
+        "ORPHAN_USER_REF": 1,
+        "ORPHAN_CAMPAIGN_REF": 1,
+        "LEGACY_RAW_SESSION_REVOKED": 1,
+        "LEGACY_OAUTH_MISSING_SUBJECT": 1
+      },
+      "records": [
+        {
+          "id": 1,
+          "source_table": "payment_orders",
+          "source_pk": "ord_leg_1",
+          "anomaly_code": "DUPLICATE_DODO_PAYMENT_ID",
+          "snapshot_redacted": {
+            "order_id": "ord_leg_1",
+            "user_id": "usr_leg_1",
+            "campaign_id": "camp_leg_1",
+            "provider": "dodopayments",
+            "environment": "live",
+            "dodo_payment_id": "pay_dup_001",
+            "amount_cents": 2400,
+            "currency": "USD",
+            "status": "paid",
+            "role_in_conflict": "earliest_retained",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 2,
+          "source_table": "payment_orders",
+          "source_pk": "ord_leg_2",
+          "anomaly_code": "DUPLICATE_DODO_PAYMENT_ID",
+          "snapshot_redacted": {
+            "order_id": "ord_leg_2",
+            "user_id": "usr_leg_1",
+            "campaign_id": "camp_leg_1",
+            "provider": "dodopayments",
+            "environment": "live",
+            "dodo_payment_id": "pay_dup_001",
+            "amount_cents": 2400,
+            "currency": "USD",
+            "status": "paid",
+            "role_in_conflict": "duplicate_quarantined",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 3,
+          "source_table": "payment_orders",
+          "source_pk": "ord_leg_orphan",
+          "anomaly_code": "ORPHAN_USER_REF",
+          "snapshot_redacted": {
+            "pk": "ord_leg_orphan",
+            "user_id": "usr_missing",
+            "campaign_id": "camp_missing",
+            "status": "pending",
+            "amount_cents": 1400,
+            "currency": "USD",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 4,
+          "source_table": "payment_orders",
+          "source_pk": "ord_leg_orphan",
+          "anomaly_code": "ORPHAN_CAMPAIGN_REF",
+          "snapshot_redacted": {
+            "pk": "ord_leg_orphan",
+            "user_id": "usr_missing",
+            "campaign_id": "camp_missing",
+            "status": "pending",
+            "amount_cents": 1400,
+            "currency": "USD",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 5,
+          "source_table": "sessions",
+          "source_pk": "sess_sha256_debf185056fa82e3",
+          "anomaly_code": "LEGACY_RAW_SESSION_REVOKED",
+          "snapshot_redacted": {
+            "user_id": "usr_leg_1",
+            "token_sha256_prefix": "debf185056fa",
+            "expires_at": "2026-12-01 12:05:09",
+            "created_at": "2026-11-24 12:05:09"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        },
+        {
+          "id": 6,
+          "source_table": "users",
+          "source_pk": "usr_leg_2",
+          "anomaly_code": "LEGACY_OAUTH_MISSING_SUBJECT",
+          "snapshot_redacted": {
+            "user_id": "usr_leg_2",
+            "auth_provider": "google",
+            "email_verified": 1,
+            "role": "admin",
+            "created_at": "2026-11-24 12:05:09",
+            "action_required": "Re-authenticate via OAuth to bind immutable provider_subject"
+          },
+          "quarantined_at": "2026-11-24 12:05:10"
+        }
+      ]
+    },
+    "foreign_key_violations": [],
+    "reconciliation_ok": true
+  },
+  "backup_restore_rehearsal": {
+    "backup": {
+      "backup_path": "<isolated_temp_dir>/restore/backup_isolated.sqlite",
+      "backup_sha256": "5068f49e96baf8d7b3d268d305a1f479e6eb97c65c2ce6369b5016efda00c8d5",
+      "byte_size": 499712,
+      "created_at": "2026-11-24T12:05:10.058Z"
+    },
+    "restore_path": "<isolated_temp_dir>/restore/restored_isolated.sqlite",
+    "integrity_ok": true,
+    "foreign_key_violations": [],
+    "counts_matched": true,
+    "checksums_matched": true,
+    "currency_matched": true,
+    "rehearsal_ok": true
+  }
+}

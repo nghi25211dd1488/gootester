@@ -1,0 +1,43 @@
+{
+  "app_package": "com.example.demoapp",
+  "mode": "physical_device_v2",
+  "mumu_instance_indices": [],
+  "session_duration_seconds": {
+    "min": 60,
+    "max": 120
+  },
+  "action_delay_seconds": {
+    "min": 2,
+    "max": 5
+  },
+  "open_play_store_before_test": false,
+  "auto_update_from_play_store": false,
+  "auto_grant_runtime_permissions": false,
+  "auto_google_oauth_sign_in": false,
+  "login_credentials": {
+    "enabled": false,
+    "username_hint_keywords": ["email", "username"],
+    "password_hint_keywords": ["password"],
+    "submit_text_keywords": ["sign in", "continue"],
+    "default_username": "REPLACE_WITH_SYNTHETIC_TEST_ACCOUNT@example.test",
+    "default_password": "REPLACE_WITH_ISOLATED_TEST_PASSWORD"
+  },
+  "custom_scenarios": [
+    {
+      "name": "home_screen_smoke",
+      "allowed_screens": ["MainActivity", "HomeActivity"],
+      "expected_text_any": ["Home", "Welcome"]
+    }
+  ],
+  "avoid_text_keywords": [
+    "buy",
+    "purchase",
+    "subscribe",
+    "pay",
+    "delete account",
+    "uninstall",
+    "reset",
+    "permissions",
+    "settings"
+  ]
+}
