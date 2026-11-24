@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 280" width="280" height="280" fill="none" role="img" aria-label="Goo, the GOOtester checklist mascot waving beside a checklist card">
+  <!-- Soft cream-lime backdrop -->
+  <circle cx="140" cy="146" r="108" fill="#EBF9CC"/>
+  <ellipse cx="140" cy="244" rx="74" ry="12" fill="#D5D9CE" opacity="0.65"/>
+
+  <!-- Checkmark crest antenna (original G-check motif, not Android bugdroid) -->
+  <path d="M126 52L136 62L158 40" stroke="#151A16" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M140 60V78" stroke="#151A16" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Left waving arm -->
+  <path d="M74 148C56 144 46 130 48 114" stroke="#151A16" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="48" cy="110" r="8" fill="#C1FA45" stroke="#151A16" stroke-width="3.5"/>
+
+  <!-- Right arm holding mini checklist board -->
+  <path d="M206 154C222 158 230 168 228 182" stroke="#151A16" stroke-width="4.5" stroke-linecap="round"/>
+
+  <!-- Rounded capsule-square body shaped with subtle G notch -->
+  <rect x="74" y="78" width="132" height="128" rx="44" fill="#FFFFFF" stroke="#151A16" stroke-width="4"/>
+  <!-- Soft inner cream shade -->
+  <path d="M84 166C84 186 100 198 120 198H160C180 198 196 186 196 166V174C196 192 180 202 160 202H120C100 202 84 192 84 174V166Z" fill="#F0F1E8"/>
+
+  <!-- Electric Lime face visor -->
+  <rect x="92" y="100" width="96" height="58" rx="22" fill="#C1FA45" stroke="#151A16" stroke-width="3.5"/>
+
+  <!-- Two expressive friendly eyes -->
+  <ellipse cx="122" cy="127" rx="7.5" ry="9" fill="#151A16"/>
+  <circle cx="124.5" cy="123.5" r="2.6" fill="#FFFFFF"/>
+  <ellipse cx="158" cy="127" rx="7.5" ry="9" fill="#151A16"/>
+  <circle cx="160.5" cy="123.5" r="2.6" fill="#FFFFFF"/>
+
+  <!-- Warm smile -->
+  <path d="M132 141C135.5 145.5 144.5 145.5 148 141" stroke="#151A16" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Subtle chest G-check emblem -->
+  <rect x="118" y="170" width="44" height="18" rx="9" fill="#F0F1E8" stroke="#D5D9CE" stroke-width="2"/>
+  <path d="M131 179L136 184L147 174" stroke="#237A2A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Rounded feet -->
+  <rect x="102" y="206" width="26" height="22" rx="11" fill="#151A16"/>
+  <rect x="152" y="206" width="26" height="22" rx="11" fill="#151A16"/>
+
+  <!-- Mini checklist tablet in right hand -->
+  <g transform="translate(190 156) rotate(8)">
+    <rect x="0" y="0" width="54" height="64" rx="10" fill="#F7F6EF" stroke="#151A16" stroke-width="3.2"/>
+    <rect x="14" y="-5" width="26" height="10" rx="5" fill="#C1FA45" stroke="#151A16" stroke-width="2.5"/>
+    <circle cx="14" cy="22" r="4" fill="#237A2A"/>
+    <rect x="22" y="19.5" width="20" height="5" rx="2.5" fill="#151A16"/>
+    <circle cx="14" cy="36" r="4" fill="#237A2A"/>
+    <rect x="22" y="33.5" width="22" height="5" rx="2.5" fill="#151A16"/>
+    <circle cx="14" cy="50" r="3.5" stroke="#525D54" stroke-width="2"/>
+    <rect x="22" y="47.5" width="16" height="5" rx="2.5" fill="#B6BDB0"/>
+  </g>
+</svg>

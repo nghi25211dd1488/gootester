@@ -1675,6 +1675,102 @@ export async function completeOAuthCallback(
       };
     }
 
+    // Legacy V11 OAuth-only migration continuity (LEGACY_OAUTH_MISSING_SUBJECT):
+    // Allow first-time subject binding ONLY when all 5 narrow conditions hold:
+    //  1) same OAuth provider, 2) passwordless account, 3) email_verified = 1,
+    //  4) quarantined with LEGACY_OAUTH_MISSING_SUBJECT in legacy_quarantine,
+    //  5) ZERO rows exist in user_identities for (user_id, provider).
+    if (
+      collisionUser.auth_provider === provider &&
+      !collisionUser.password_hash &&
+      Number(collisionUser.email_verified) === 1
+    ) {
+      const legacyQuarantineRow = await env.DB.prepare(`
+        SELECT id
+        FROM legacy_quarantine
+        WHERE source_table = 'users'
+          AND source_pk = ?
+          AND anomaly_code = 'LEGACY_OAUTH_MISSING_SUBJECT'
+        LIMIT 1
+      `).bind(collisionUser.id).first();
+
+      const existingProviderIdentity = legacyQuarantineRow
+        ? await env.DB.prepare(`
+            SELECT id
+            FROM user_identities
+            WHERE user_id = ? AND provider = ?
+            LIMIT 1
+          `).bind(collisionUser.id, provider).first()
+        : null;
+
+      if (legacyQuarantineRow && !existingProviderIdentity) {
+        const identityId = `idn_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+        const [insertRes] = await env.DB.batch([
+          env.DB.prepare(`
+            INSERT INTO user_identities (id, user_id, provider, provider_subject, provider_email, email_verified)
+            SELECT ?, ?, ?, ?, ?, 1
+            WHERE NOT EXISTS (
+              SELECT 1 FROM user_identities WHERE user_id = ? AND provider = ?
+            )
+          `).bind(
+            identityId,
+            collisionUser.id,
+            provider,
+            providerSubject,
+            verifiedEmail,
+            collisionUser.id,
+            provider
+          ),
+          env.DB.prepare(`
+            UPDATE sessions
+            SET revoked_at = datetime('now')
+            WHERE user_id = ?
+              AND revoked_at IS NULL
+              AND EXISTS (SELECT 1 FROM user_identities WHERE id = ?)
+          `).bind(collisionUser.id, identityId),
+          env.DB.prepare(`
+            UPDATE users
+            SET name = ?, last_login_at = datetime('now')
+            WHERE id = ?
+              AND EXISTS (SELECT 1 FROM user_identities WHERE id = ?)
+          `).bind(displayName || collisionUser.name, collisionUser.id, identityId)
+        ]);
+
+        if (Number(insertRes?.meta?.changes || 0) === 1) {
+          const session = await createSessionForUserV12(env, collisionUser.id, request);
+          await writeRedactedAuditLog(env, {
+            userId: collisionUser.id,
+            actorType: "user",
+            eventType: `auth.oauth_${provider}_legacy_subject_bound`,
+            targetId: identityId,
+            ipAddress: reqMeta.ipAddress || getClientIp(request),
+            requestId: reqMeta.requestId,
+            metadata: { provider, legacy_quarantine_id: legacyQuarantineRow.id },
+            outcome: "success"
+          });
+
+          return {
+            ok: true,
+            status: 200,
+            action: "legacy_bound",
+            user: {
+              id: collisionUser.id,
+              email: collisionUser.email,
+              name: displayName || collisionUser.name,
+              avatar_url: collisionUser.avatar_url || null,
+              auth_provider: collisionUser.auth_provider,
+              email_verified: 1,
+              credits: Number(collisionUser.credits || 0),
+              role: collisionUser.role
+            },
+            next_path: consumedState.next_path || "",
+            plan_tier: consumedState.plan_tier || "",
+            setCookieHeaders: [session.setCookieHeader, clearBindCookie]
+          };
+        }
+      }
+    }
+
     // Existing VERIFIED account collision: require explicit fresh auth + link_identity confirmation token
     const { rawToken: linkToken } = await issueAuthToken(env, {
       userId: collisionUser.id,

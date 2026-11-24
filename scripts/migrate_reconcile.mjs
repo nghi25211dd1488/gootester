@@ -34,6 +34,11 @@ export const MIGRATION_FILES = [
     filePath: path.join(MIGRATIONS_DIR, '0003_v12a_rev2_domain_contracts.sql'),
   },
   {
+    version: '0004_v12b_ops_support_feedback',
+    filename: '0004_v12b_ops_support_feedback.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0004_v12b_ops_support_feedback.sql'),
+  },
+  {
     version: '0005_v12c_hardware_qa_engine',
     filename: '0005_v12c_hardware_qa_engine.sql',
     filePath: path.join(MIGRATIONS_DIR, '0005_v12c_hardware_qa_engine.sql'),
@@ -89,6 +94,15 @@ export const V12_TABLES = [
   'report_versions',
   'legacy_reconciliation',
   'idempotency_receipts',
+  'v12b_support_tickets',
+  'v12b_support_messages',
+  'tester_registry',
+  'v12b_tester_feedback',
+  'google_play_decisions',
+  'retest_refund_requests',
+  'campaign_setup_reviews',
+  'ops_alerts',
+  'operating_costs',
   'qa_approved_identities',
   'qa_attempt_identities',
   'qa_case_results',
@@ -895,14 +909,17 @@ export function applyMigrationsAndBackfill(db, options = {}) {
   const m1Meta = MIGRATION_FILES[0];
   const m2Meta = MIGRATION_FILES[1];
   const m3Meta = MIGRATION_FILES[2];
-  const m5Meta = MIGRATION_FILES[3];
+  const m4Meta = MIGRATION_FILES[3];
+  const m5Meta = MIGRATION_FILES[4];
   const m1Sql = fs.readFileSync(m1Meta.filePath, 'utf8');
   const m2Sql = fs.readFileSync(m2Meta.filePath, 'utf8');
   const m3Sql = fs.readFileSync(m3Meta.filePath, 'utf8');
+  const m4Sql = fs.readFileSync(m4Meta.filePath, 'utf8');
   const m5Sql = fs.readFileSync(m5Meta.filePath, 'utf8');
   scanSqlForDestructiveDdl(m1Sql, m1Meta.filename);
   scanSqlForDestructiveDdl(m2Sql, m2Meta.filename);
   scanSqlForDestructiveDdl(m3Sql, m3Meta.filename);
+  scanSqlForDestructiveDdl(m4Sql, m4Meta.filename);
   scanSqlForDestructiveDdl(m5Sql, m5Meta.filename);
 
   const migrationResults = [];
@@ -930,12 +947,27 @@ export function applyMigrationsAndBackfill(db, options = {}) {
   });
   migrationResults.push(r3);
 
-  // 4. Apply 0005 additive V12-C sequential hardware QA engine migration (supports simulated interruption)
+  // 4. Apply 0004 additive V12-B ops, support & human feedback migration
+  const r4 = applyMigrationFile(rawDb, m4Meta.version, m4Sql, {
+    recordInLedger: true,
+    stopAfterStatement: options.stopAfterMigration4Statement ?? null,
+  });
+  migrationResults.push(r4);
+
+  // 5. Apply 0005 additive V12-C sequential hardware QA engine migration (supports simulated interruption)
   const r5 = applyMigrationFile(rawDb, m5Meta.version, m5Sql, {
     recordInLedger: true,
     stopAfterStatement: options.stopAfterMigration5Statement ?? null,
   });
   migrationResults.push(r5);
+
+  // 6. Apply any future additive migrations beyond 0005
+  for (const extraMeta of MIGRATION_FILES.slice(5)) {
+    const extraSql = fs.readFileSync(extraMeta.filePath, 'utf8');
+    scanSqlForDestructiveDdl(extraSql, extraMeta.filename);
+    const rExtra = applyMigrationFile(rawDb, extraMeta.version, extraSql, { recordInLedger: true });
+    migrationResults.push(rExtra);
+  }
 
   const testersCountBeforeBackfill = Number(
     rawDb.prepare('SELECT COUNT(*) AS cnt FROM testers').get().cnt

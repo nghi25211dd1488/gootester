@@ -394,6 +394,245 @@ test("A02: OAuth collision with unverified local identity blocks silent link, pr
   db.close();
 });
 
+test("A02-legacy: Migrated passwordless verified OAuth owner binds immutable subject once while preserving role and blocking hijacks", async () => {
+  const db = createMigratedD1();
+  const env = makeEnv(db);
+
+  // Seed legacy V11 migrated passwordless Google admin quarantined with LEGACY_OAUTH_MISSING_SUBJECT (no user_identities row)
+  await db.batch([
+    db.prepare(`
+      INSERT INTO users (id, email, name, avatar_url, auth_provider, email_verified, password_hash, password_salt, credits, role)
+      VALUES ('usr_legacy_owner_g', 'legacy-owner-g@example.test', 'Legacy Owner G', NULL, 'google', 1, NULL, NULL, 5, 'admin')
+    `),
+    db.prepare(`
+      INSERT INTO legacy_quarantine (source_table, source_pk, anomaly_code, snapshot_redacted_json)
+      VALUES ('users', 'usr_legacy_owner_g', 'LEGACY_OAUTH_MISSING_SUBJECT', '{"auth_provider":"google","email_verified":1}')
+    `)
+  ]);
+  const priorSess = await createSessionForUserV12(
+    env,
+    "usr_legacy_owner_g",
+    makeRequest("/api/auth/login", { method: "POST" })
+  );
+
+  // (a) First same-provider Google login binds provider_subject, revokes prior session, writes audit log, and preserves admin role
+  const startBind = await startOAuthFlow(env, "google", { origin: TEST_ORIGIN, nextPath: "/admin" });
+  assert.equal(startBind.ok, true);
+  const bindRes = await completeOAuthCallback(
+    env,
+    "google",
+    makeRequest("/api/auth/google/callback", { headers: { Cookie: `gootester_oauth_bind=${startBind.browser_nonce}` } }),
+    {
+      code: "code_legacy_bind_1",
+      state: startBind.state,
+      origin: TEST_ORIGIN,
+      fetchFn: async (url) => {
+        if (String(url).includes("oauth2.googleapis.com/token")) {
+          return new Response(JSON.stringify({ access_token: "goog_legacy_tok_1" }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            sub: "google-legacy-immutable-sub-001",
+            email: "legacy-owner-g@example.test",
+            email_verified: true,
+            name: "Legacy Owner G"
+          }),
+          { status: 200 }
+        );
+      }
+    }
+  );
+  assert.equal(bindRes.ok, true);
+  assert.equal(bindRes.status, 200);
+  assert.equal(bindRes.action, "legacy_bound");
+  assert.equal(bindRes.user.id, "usr_legacy_owner_g");
+  assert.equal(bindRes.user.role, "admin");
+  assert.equal(bindRes.user.credits, 5);
+
+  const boundIdentity = await db
+    .prepare("SELECT * FROM user_identities WHERE user_id = 'usr_legacy_owner_g' AND provider = 'google'")
+    .first();
+  assert.equal(boundIdentity?.provider_subject, "google-legacy-immutable-sub-001");
+  assert.equal(boundIdentity?.email_verified, 1);
+
+  // Prior session MUST be revoked and fresh session MUST authenticate as admin
+  assert.equal(
+    await getAuthenticatedUserV12(
+      makeRequest("/api/auth/me", { headers: { Cookie: `gootester_session=${priorSess.rawToken}` } }),
+      env
+    ),
+    null
+  );
+  const freshCookie = cookieValueFromSetCookie(bindRes.setCookieHeaders[0], "gootester_session");
+  const freshAuth = await getAuthenticatedUserV12(
+    makeRequest("/api/auth/me", { headers: { Cookie: `gootester_session=${freshCookie}` } }),
+    env
+  );
+  assert.equal(freshAuth?.id, "usr_legacy_owner_g");
+  assert.equal(freshAuth?.role, "admin");
+
+  const auditRow = await db
+    .prepare("SELECT event_type, outcome FROM audit_logs WHERE user_id = 'usr_legacy_owner_g' AND event_type = 'auth.oauth_google_legacy_subject_bound'")
+    .first();
+  assert.equal(auditRow?.outcome, "success");
+
+  // (b) Subsequent login with a DIFFERENT Google provider_subject MUST fail with 409 LINK_CONFIRMATION_REQUIRED
+  const startDiffSub = await startOAuthFlow(env, "google", { origin: TEST_ORIGIN });
+  const diffSubRes = await completeOAuthCallback(
+    env,
+    "google",
+    makeRequest("/api/auth/google/callback", { headers: { Cookie: `gootester_oauth_bind=${startDiffSub.browser_nonce}` } }),
+    {
+      code: "code_diff_sub",
+      state: startDiffSub.state,
+      origin: TEST_ORIGIN,
+      fetchFn: async (url) => {
+        if (String(url).includes("oauth2.googleapis.com/token")) {
+          return new Response(JSON.stringify({ access_token: "goog_diff_tok" }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            sub: "google-different-sub-999",
+            email: "legacy-owner-g@example.test",
+            email_verified: true
+          }),
+          { status: 200 }
+        );
+      }
+    }
+  );
+  assert.equal(diffSubRes.ok, false);
+  assert.equal(diffSubRes.status, 409);
+  assert.equal(diffSubRes.code, "LINK_CONFIRMATION_REQUIRED");
+
+  // Even if the bound identity is later revoked, auto-bind MUST NOT re-trigger
+  await db.prepare("UPDATE user_identities SET revoked_at = datetime('now') WHERE user_id = 'usr_legacy_owner_g'").run();
+  const startAfterRevoke = await startOAuthFlow(env, "google", { origin: TEST_ORIGIN });
+  const afterRevokeRes = await completeOAuthCallback(
+    env,
+    "google",
+    makeRequest("/api/auth/google/callback", { headers: { Cookie: `gootester_oauth_bind=${startAfterRevoke.browser_nonce}` } }),
+    {
+      code: "code_after_revoke",
+      state: startAfterRevoke.state,
+      origin: TEST_ORIGIN,
+      fetchFn: async (url) => {
+        if (String(url).includes("oauth2.googleapis.com/token")) {
+          return new Response(JSON.stringify({ access_token: "goog_rev_tok" }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            sub: "google-brand-new-sub-888",
+            email: "legacy-owner-g@example.test",
+            email_verified: true
+          }),
+          { status: 200 }
+        );
+      }
+    }
+  );
+  assert.equal(afterRevokeRes.ok, false);
+  assert.equal(afterRevokeRes.status, 409);
+  assert.equal(afterRevokeRes.code, "LINK_CONFIRMATION_REQUIRED");
+
+  // (c1) Cross-provider login (GitHub against quarantined Google-only legacy user) MUST fail with 409 LINK_CONFIRMATION_REQUIRED
+  await db.batch([
+    db.prepare(`
+      INSERT INTO users (id, email, name, auth_provider, email_verified, password_hash, role)
+      VALUES ('usr_legacy_cross', 'legacy-cross@example.test', 'Legacy Cross', 'google', 1, NULL, 'admin')
+    `),
+    db.prepare(`
+      INSERT INTO legacy_quarantine (source_table, source_pk, anomaly_code, snapshot_redacted_json)
+      VALUES ('users', 'usr_legacy_cross', 'LEGACY_OAUTH_MISSING_SUBJECT', '{"auth_provider":"google"}')
+    `)
+  ]);
+  const startCross = await startOAuthFlow(env, "github", { origin: TEST_ORIGIN });
+  const crossRes = await completeOAuthCallback(
+    env,
+    "github",
+    makeRequest("/api/auth/github/callback", { headers: { Cookie: `gootester_oauth_bind=${startCross.browser_nonce}` } }),
+    {
+      code: "gh_cross",
+      state: startCross.state,
+      origin: TEST_ORIGIN,
+      fetchFn: async (url) => {
+        const u = String(url);
+        if (u.includes("access_token")) return new Response(JSON.stringify({ access_token: "gh_tok_c" }), { status: 200 });
+        if (u === "https://api.github.com/user") return new Response(JSON.stringify({ id: 444555, login: "crossdev" }), { status: 200 });
+        return new Response(JSON.stringify([{ email: "legacy-cross@example.test", primary: true, verified: true }]), { status: 200 });
+      }
+    }
+  );
+  assert.equal(crossRes.ok, false);
+  assert.equal(crossRes.status, 409);
+  assert.equal(crossRes.code, "LINK_CONFIRMATION_REQUIRED");
+
+  // (c2) Same-provider account that HAS a password_hash MUST fail with 409 LINK_CONFIRMATION_REQUIRED
+  const pwdHash = await hashPasswordV12("HasPassword123!");
+  await db.batch([
+    db.prepare(`
+      INSERT INTO users (id, email, name, auth_provider, email_verified, password_hash, role)
+      VALUES ('usr_legacy_has_pwd', 'legacy-has-pwd@example.test', 'Legacy Pwd', 'google', 1, ?, 'customer')
+    `).bind(pwdHash),
+    db.prepare(`
+      INSERT INTO legacy_quarantine (source_table, source_pk, anomaly_code, snapshot_redacted_json)
+      VALUES ('users', 'usr_legacy_has_pwd', 'LEGACY_OAUTH_MISSING_SUBJECT', '{"auth_provider":"google"}')
+    `)
+  ]);
+  const startHasPwd = await startOAuthFlow(env, "google", { origin: TEST_ORIGIN });
+  const hasPwdRes = await completeOAuthCallback(
+    env,
+    "google",
+    makeRequest("/api/auth/google/callback", { headers: { Cookie: `gootester_oauth_bind=${startHasPwd.browser_nonce}` } }),
+    {
+      code: "g_has_pwd",
+      state: startHasPwd.state,
+      origin: TEST_ORIGIN,
+      fetchFn: async (url) => {
+        if (String(url).includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "t" }), { status: 200 });
+        return new Response(JSON.stringify({ sub: "g-sub-pwd", email: "legacy-has-pwd@example.test", email_verified: true }), { status: 200 });
+      }
+    }
+  );
+  assert.equal(hasPwdRes.ok, false);
+  assert.equal(hasPwdRes.status, 409);
+  assert.equal(hasPwdRes.code, "LINK_CONFIRMATION_REQUIRED");
+
+  // (d) Quarantined same-provider account with email_verified = 0 MUST still fail with 409 OAUTH_EMAIL_COLLISION_UNVERIFIED
+  await db.batch([
+    db.prepare(`
+      INSERT INTO users (id, email, name, auth_provider, email_verified, password_hash, role)
+      VALUES ('usr_legacy_unver', 'legacy-unver@example.test', 'Legacy Unver', 'github', 0, NULL, 'customer')
+    `),
+    db.prepare(`
+      INSERT INTO legacy_quarantine (source_table, source_pk, anomaly_code, snapshot_redacted_json)
+      VALUES ('users', 'usr_legacy_unver', 'LEGACY_OAUTH_MISSING_SUBJECT', '{"auth_provider":"github","email_verified":0}')
+    `)
+  ]);
+  const startUnver = await startOAuthFlow(env, "github", { origin: TEST_ORIGIN });
+  const unverRes = await completeOAuthCallback(
+    env,
+    "github",
+    makeRequest("/api/auth/github/callback", { headers: { Cookie: `gootester_oauth_bind=${startUnver.browser_nonce}` } }),
+    {
+      code: "gh_unver",
+      state: startUnver.state,
+      origin: TEST_ORIGIN,
+      fetchFn: async (url) => {
+        const u = String(url);
+        if (u.includes("access_token")) return new Response(JSON.stringify({ access_token: "gh_tok_u" }), { status: 200 });
+        if (u === "https://api.github.com/user") return new Response(JSON.stringify({ id: 777888, login: "unverdev" }), { status: 200 });
+        return new Response(JSON.stringify([{ email: "legacy-unver@example.test", primary: true, verified: true }]), { status: 200 });
+      }
+    }
+  );
+  assert.equal(unverRes.ok, false);
+  assert.equal(unverRes.status, 409);
+  assert.equal(unverRes.code, "OAUTH_EMAIL_COLLISION_UNVERIFIED");
+
+  db.close();
+});
+
 // ============================================================================
 // WP2: A03 — OAuth PKCE, One-Time State, Replay Rejection, Immutable Subject
 // ============================================================================

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" fill="none" role="img" aria-label="GOOtester — Google Play closed testing, made simple">
+  <!-- Warm cream canvas -->
+  <rect width="1200" height="630" fill="#F7F6EF"/>
+  <!-- Top Electric Lime bar -->
+  <rect width="1200" height="14" fill="#C1FA45"/>
+  <!-- Soft lime ambient shape on right -->
+  <ellipse cx="970" cy="350" rx="230" ry="210" fill="#EBF9CC"/>
+  <circle cx="1010" cy="410" r="145" fill="#C1FA45" opacity="0.45"/>
+
+  <!-- Brand Lockup -->
+  <rect x="72" y="70" width="52" height="52" rx="14" fill="#C1FA45" stroke="#ACE82E" stroke-width="2"/>
+  <path d="M108.5 94.6H97.8V100H103.5C102.7 103 100.3 104.8 97.2 104.8C92.8 104.8 89.6 101.4 89.6 96.2C89.6 91 92.8 87.6 97.3 87.6C100 87.6 102 88.7 103.3 90.4L107.4 86.7C105 83.9 101.5 82.2 97.2 82.2C89.4 82.2 83.8 88 83.8 96.2C83.8 104.4 89.4 110.2 97.3 110.2C104.8 110.2 109.5 105.2 109.5 97.4C109.5 96.3 109.2 95.3 108.5 94.6Z" fill="#151A16"/>
+  <text x="140" y="106" fill="#151A16" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="32" font-weight="800" letter-spacing="-0.8">GOOtester</text>
+
+  <!-- Main Headline -->
+  <text x="72" y="232" fill="#151A16" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="60" font-weight="800" letter-spacing="-1.6">Google Play closed</text>
+  <rect x="66" y="256" width="590" height="68" rx="14" fill="#C1FA45" opacity="0.6"/>
+  <text x="72" y="308" fill="#151A16" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="60" font-weight="800" letter-spacing="-1.6">testing, made simple.</text>
+
+  <!-- Honest supporting copy -->
+  <text x="72" y="378" fill="#525D54" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="24" font-weight="500">One-time per-app testing coordination, Play Console setup</text>
+  <text x="72" y="412" fill="#525D54" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="24" font-weight="500">guidance, and transparent evidence tracking for indie devs.</text>
+
+  <!-- Value pills (truthful, no approval guarantees or invented social proof) -->
+  <rect x="72" y="468" width="212" height="52" rx="14" fill="#FFFFFF" stroke="#D5D9CE" stroke-width="2"/>
+  <circle cx="100" cy="494" r="10" fill="#E9F5E4"/>
+  <path d="M96 494L99 497L105 491" stroke="#237A2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="120" y="501" fill="#151A16" font-family="Inter, -apple-system, system-ui, sans-serif" font-size="17" font-weight="650">One-time per app</text>
+
+  <rect x="300" y="468" width="200" height="52" rx="14" fill="#FFFFFF" stroke="#D5D9CE" stroke-width="2"/>
+  <circle cx="328" cy="494" r="10" fill="#E9F5E4"/>
+  <path d="M324 494L327 497L333 491" stroke="#237A2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="348" y="501" fill="#151A16" font-family="Inter, -apple-system, system-ui, sans-serif" font-size="17" font-weight="650">Guided setup</text>
+
+  <rect x="516" y="468" width="224" height="52" rx="14" fill="#FFFFFF" stroke="#D5D9CE" stroke-width="2"/>
+  <circle cx="544" cy="494" r="10" fill="#E9F5E4"/>
+  <path d="M540 494L543 497L549 491" stroke="#237A2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="564" y="501" fill="#151A16" font-family="Inter, -apple-system, system-ui, sans-serif" font-size="17" font-weight="650">Evidence tracking</text>
+
+  <!-- Right-side angled phone artwork -->
+  <g transform="translate(790 88) rotate(5 150 220)">
+    <rect x="16" y="16" width="256" height="430" rx="38" fill="#151A16" opacity="0.10" transform="translate(8 10)"/>
+    <rect x="12" y="10" width="256" height="430" rx="36" fill="#151A16"/>
+    <rect x="24" y="22" width="232" height="406" rx="26" fill="#FFFFFF"/>
+    <circle cx="140" cy="39" r="5" fill="#151A16"/>
+    <circle cx="140" cy="116" r="34" fill="#EBF9CC"/>
+    <circle cx="140" cy="116" r="24" fill="#C1FA45"/>
+    <path d="M129 116.5L137 124.5L152 108.5" stroke="#151A16" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="74" y="168" width="132" height="12" rx="6" fill="#151A16"/>
+    <rect x="92" y="190" width="96" height="8" rx="4" fill="#B6BDB0"/>
+    <rect x="44" y="224" width="192" height="38" rx="11" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="1.5"/>
+    <circle cx="66" cy="243" r="10" fill="#E9F5E4"/>
+    <path d="M62 243L65 246L71 240" stroke="#237A2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="86" y="238" width="114" height="9" rx="4.5" fill="#151A16"/>
+    <rect x="44" y="274" width="192" height="38" rx="11" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="1.5"/>
+    <circle cx="66" cy="293" r="10" fill="#E9F5E4"/>
+    <path d="M62 293L65 296L71 290" stroke="#237A2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="86" y="288" width="128" height="9" rx="4.5" fill="#151A16"/>
+    <rect x="44" y="324" width="192" height="38" rx="11" fill="#EBF9CC" stroke="#ACE82E" stroke-width="1.5"/>
+    <circle cx="66" cy="343" r="10" fill="#FFFFFF" stroke="#237A2A" stroke-width="2"/>
+    <circle cx="66" cy="343" r="4" fill="#237A2A"/>
+    <rect x="86" y="338" width="102" height="9" rx="4.5" fill="#151A16"/>
+  </g>
+</svg>

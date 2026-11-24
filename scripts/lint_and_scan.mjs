@@ -25,7 +25,11 @@ function walk(dir, out = []) {
       entry.name === ".wrangler" ||
       entry.name === "node_modules" ||
       entry.name === "__pycache__" ||
-      entry.name === "reports"
+      entry.name === "reports" ||
+      entry.name === "dist" ||
+      entry.name === "playwright-report" ||
+      entry.name === "test-results" ||
+      entry.name === "test-artifacts"
     ) {
       continue;
     }
@@ -128,6 +132,33 @@ for (const file of publicFiles) {
       if (sink.regex.test(content)) {
         errors.push(`Forbidden DOM/CSP/eval sink (${sink.label}) in ${r}`);
       }
+    }
+  }
+}
+
+// 5b. V12-B Frontend source XSS / Storage / Eval scan on frontend/src/
+const v12bSrcFiles = allFiles.filter(
+  (f) => rel(f).startsWith("frontend/src/") && /\.(ts|tsx|js|jsx)$/.test(f) && !rel(f).includes("/tests/")
+);
+for (const file of v12bSrcFiles) {
+  const r = rel(file);
+  const rawContent = fs.readFileSync(file, "utf8");
+  // Strip block and line comments so security-invariant documentation comments don't trigger false positives
+  const content = rawContent.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const v12bForbidden = [
+    { label: "dangerouslySetInnerHTML", regex: /\bdangerouslySetInnerHTML\b/ },
+    { label: "dot innerHTML", regex: /\.\s*innerHTML\b/ },
+    { label: "dot outerHTML", regex: /\.\s*outerHTML\b/ },
+    { label: "dot insertAdjacentHTML", regex: /\.\s*insertAdjacentHTML\b/ },
+    { label: "document.write", regex: /\bdocument\s*\.\s*write\s*\(/ },
+    { label: "eval()", regex: /\beval\s*\(/ },
+    { label: "new Function()", regex: /\bnew\s+Function\s*\(/ },
+    { label: "localStorage", regex: /\blocalStorage\b/ },
+    { label: "sessionStorage", regex: /\bsessionStorage\b/ }
+  ];
+  for (const sink of v12bForbidden) {
+    if (sink.regex.test(content)) {
+      errors.push(`Forbidden V12-B frontend sink (${sink.label}) in ${r}`);
     }
   }
 }

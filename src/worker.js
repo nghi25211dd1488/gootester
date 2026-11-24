@@ -130,6 +130,27 @@ import {
   upsertApprovedIdentities
 } from "./lib/hardware_v12c.js";
 
+import {
+  deriveCampaignDimensions,
+  getAdminAnalyticsV12B,
+  getAdminOrdersV12B,
+  getAdminPipelineV12B,
+  getCampaignDetailInternal,
+  handleAdminActivity,
+  handleAdminAlerts,
+  handleAdminCosts,
+  handleAdminRetestRefund,
+  handleAdminSetupQueue,
+  handleAdminSupport,
+  handleAdminTesters,
+  handleCustomerAccountUpdate,
+  handleCustomerFeedback,
+  handleCustomerProductionStatus,
+  handleCustomerRetestRefund,
+  handleCustomerSupport,
+  recordSetupPreflightState
+} from "./lib/v12b_routes.js";
+
 const VALID_PLAN_PARAMS = new Set(["basic", "standard", "premium"]);
 
 function normalizeEnv(env) {
@@ -239,7 +260,7 @@ async function deliverAuthTokenIfHooked(env, payload) {
   }
 }
 
-async function serveProtectedStaticHtml(env, request, assetPath, { noStore = true } = {}) {
+async function serveProtectedStaticHtml(env, request, assetPath, { noStore = true, noIndex = false, statusOverride = null } = {}) {
   if (!env?.ASSETS || typeof env.ASSETS.fetch !== "function") {
     return new Response("Static assets binding unavailable.", {
       status: 503,
@@ -250,19 +271,54 @@ async function serveProtectedStaticHtml(env, request, assetPath, { noStore = tru
       }
     });
   }
-  const assetReq = new Request(new URL(assetPath, request.url), { method: request.method === "HEAD" ? "HEAD" : "GET" });
-  const assetResp = await env.ASSETS.fetch(assetReq);
+  const reqMethod = request.method === "HEAD" ? "HEAD" : "GET";
+  // Prefer built V12-B SPA shell (/v12b-app.html) when present in dist/, falling back to V12-A HTML in public/
+  let assetResp = await env.ASSETS.fetch(new Request(new URL("/v12b-app.html", request.url), { method: reqMethod }));
+  if (assetResp.status === 404) {
+    assetResp = await env.ASSETS.fetch(new Request(new URL(assetPath, request.url), { method: reqMethod }));
+  }
   const headers = new Headers(assetResp.headers);
   if (noStore) {
     headers.set("Cache-Control", "no-store");
+  }
+  if (noIndex) {
+    headers.set("X-Robots-Tag", "noindex, nofollow");
   }
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     headers.set(k, v);
   }
   return new Response(request.method === "HEAD" ? null : assetResp.body, {
-    status: assetResp.status,
+    status: statusOverride ?? assetResp.status,
     headers
   });
+}
+
+function isPublicSpaRoutePath(normPath) {
+  return (
+    normPath === "/" ||
+    normPath === "/index.html" ||
+    normPath === "/pricing" ||
+    normPath === "/how-it-works" ||
+    normPath === "/faq" ||
+    normPath === "/support" ||
+    normPath.startsWith("/legal/") ||
+    normPath === "/403" ||
+    normPath === "/404" ||
+    normPath === "/error"
+  );
+}
+
+function isAuthOnlySpaRoutePath(normPath) {
+  return normPath === "/verify-email" || normPath === "/forgot-password" || normPath === "/reset-password";
+}
+
+function looksLikeStaticAssetPath(normPath) {
+  return (
+    normPath.startsWith("/assets/") ||
+    normPath.startsWith("/styles/") ||
+    normPath.startsWith("/js/") ||
+    /\.[a-z0-9]{1,8}$/i.test(normPath)
+  );
 }
 
 async function getDefaultGoogleGroup(env) {
@@ -537,7 +593,9 @@ export default {
           }
           const user = await getAuthenticatedUserV12(request, env);
           if (!user) {
-            return buildRedirectResponse(`${url.origin}/login?next=/admin`, 302);
+            const safeNext = normPath === "/admin" || normPath === "/admin.html" ? "/admin" : url.pathname;
+            const encodedNext = safeNext === "/admin" ? "/admin" : encodeURIComponent(safeNext);
+            return buildRedirectResponse(`${url.origin}/login?next=${encodedNext}`, 302);
           }
           if (user.role !== "admin" || Number(user.email_verified) !== 1) {
             await writeRedactedAuditLog(env, {
@@ -554,12 +612,13 @@ export default {
               headers: {
                 "Content-Type": "text/html; charset=utf-8",
                 "Cache-Control": "no-store",
+                "X-Robots-Tag": "noindex, nofollow",
                 "X-Request-Id": requestId,
                 ...SECURITY_HEADERS
               }
             });
           }
-          return serveProtectedStaticHtml(env, request, "/admin.html", { noStore: true });
+          return serveProtectedStaticHtml(env, request, "/admin.html", { noStore: true, noIndex: true });
         }
 
         if (isCustomerRoutePath(normPath)) {
@@ -571,13 +630,20 @@ export default {
             const rawPlan = (url.searchParams.get("plan") || "").toLowerCase();
             const loginDest = VALID_PLAN_PARAMS.has(rawPlan)
               ? `${url.origin}/login?plan=${encodeURIComponent(rawPlan)}`
-              : `${url.origin}/login`;
+              : `${url.origin}/login?next=${encodeURIComponent(`${url.pathname}${url.search}`)}`;
             return buildRedirectResponse(loginDest, 302);
           }
           if (Number(user.email_verified) !== 1) {
             return buildRedirectResponse(`${url.origin}/login?error=EMAIL_VERIFICATION_REQUIRED`, 302);
           }
-          return serveProtectedStaticHtml(env, request, "/app.html", { noStore: true });
+          return serveProtectedStaticHtml(env, request, "/app.html", { noStore: true, noIndex: true });
+        }
+
+        if (isAuthOnlySpaRoutePath(normPath)) {
+          if (method !== "GET" && method !== "HEAD") {
+            return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+          }
+          return serveProtectedStaticHtml(env, request, "/login.html", { noStore: true, noIndex: true });
         }
 
         if (
@@ -594,8 +660,11 @@ export default {
           const user = await getAuthenticatedUserV12(request, env);
           if (user && Number(user.email_verified) === 1 && !wantsStepUp && !hasLinkToken) {
             const next = url.searchParams.get("next");
-            if (next === "/admin" && user.role === "admin") {
-              return buildRedirectResponse(`${url.origin}/admin`, 302);
+            if (next && next.startsWith("/admin") && !next.startsWith("//") && user.role === "admin") {
+              return buildRedirectResponse(`${url.origin}${next}`, 302);
+            }
+            if (next && next.startsWith("/app") && !next.startsWith("//")) {
+              return buildRedirectResponse(`${url.origin}${next}`, 302);
             }
             const rawPlan = (url.searchParams.get("plan") || "").toLowerCase();
             const dest = VALID_PLAN_PARAMS.has(rawPlan)
@@ -603,24 +672,34 @@ export default {
               : `${url.origin}/app`;
             return buildRedirectResponse(dest, 302);
           }
-          return serveProtectedStaticHtml(env, request, "/login.html", { noStore: true });
+          return serveProtectedStaticHtml(env, request, "/login.html", { noStore: true, noIndex: true });
         }
 
-        // Public static assets (landing page, styles, js modules, images)
+        // Public static assets & public SPA routes
         if (method !== "GET" && method !== "HEAD") {
           return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
         }
+        if (isPublicSpaRoutePath(normPath)) {
+          const statusOverride = normPath === "/403" ? 403 : normPath === "/404" ? 404 : null;
+          const isErrorRoute = normPath === "/403" || normPath === "/404" || normPath === "/error";
+          const noStore = normPath === "/support" || isErrorRoute;
+          return serveProtectedStaticHtml(env, request, "/index.html", { noStore, noIndex: isErrorRoute, statusOverride });
+        }
         if (env?.ASSETS && typeof env.ASSETS.fetch === "function") {
-          const assetResp = await env.ASSETS.fetch(request);
-          const headers = new Headers(assetResp.headers);
-          headers.set("X-Request-Id", requestId);
-          for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
-            headers.set(k, v);
+          if (looksLikeStaticAssetPath(normPath)) {
+            const assetResp = await env.ASSETS.fetch(request);
+            const headers = new Headers(assetResp.headers);
+            headers.set("X-Request-Id", requestId);
+            for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+              headers.set(k, v);
+            }
+            return new Response(method === "HEAD" ? null : assetResp.body, {
+              status: assetResp.status,
+              headers
+            });
           }
-          return new Response(method === "HEAD" ? null : assetResp.body, {
-            status: assetResp.status,
-            headers
-          });
+          // Unknown non-API HTML path: preserve truthful HTTP 404 status with SPA 404 shell
+          return serveProtectedStaticHtml(env, request, "/index.html", { noStore: true, noIndex: true, statusOverride: 404 });
         }
         return new Response("GOOtester V12 Edge", {
           status: 200,
@@ -667,18 +746,25 @@ export default {
         ]);
         const dodoEnv = resolveDodoEnvironment(env, settings);
         const asOf = availability?.as_of || new Date().toISOString();
+        const verifiedAvailableTesters = Number(availability?.roster_summary?.available_humans ?? 0);
 
-        // Merge authoritative capacity availability into plans & pricing (INV-05 Capacity Sales Gate)
+        // Merge authoritative Rev 2 capacity availability into plans & pricing (INV-05 Single Source of Truth)
         const plansWithCapacity = {};
         for (const [tierKey, basePlan] of Object.entries(PRICING_PLANS_V12)) {
           const capPlan = availability?.plans?.[tierKey] || {};
+          const purchasable = Boolean(capPlan.purchasable);
           plansWithCapacity[tierKey] = {
             ...basePlan,
             amount_minor: basePlan.amount_cents,
+            buffer_days: Number(
+              capPlan.buffer_days ?? basePlan?.buffer_days ?? (tierKey === "standard" ? 2 : tierKey === "premium" ? 3 : 0)
+            ),
             verified_supply: capPlan.verified_supply ?? 0,
-            purchasable: Boolean(capPlan.purchasable),
-            capacity_status: capPlan.capacity_status || "blocked_insufficient_capacity",
-            block_reason: capPlan.block_reason ?? (capPlan.purchasable ? null : "INSUFFICIENT_VERIFIED_TESTER_CAPACITY")
+            verified_available_testers: verifiedAvailableTesters,
+            available: purchasable,
+            purchasable,
+            capacity_status: capPlan.capacity_status || (purchasable ? "available" : "blocked_insufficient_capacity"),
+            block_reason: capPlan.block_reason ?? (purchasable ? null : "INSUFFICIENT_VERIFIED_TESTER_CAPACITY")
           };
         }
 
@@ -698,9 +784,10 @@ export default {
             },
             observed_approved_devices: Number(inv.active_approved_count || 0),
             total_registered_devices: Number(inv.total_registered_count || 0),
+            verified_available_testers: verifiedAvailableTesters,
             human_capacity: {
               sales_enabled: Boolean(availability?.sales_enabled),
-              available_verified_humans: Number(availability?.roster_summary?.available_humans ?? 0),
+              available_verified_humans: verifiedAvailableTesters,
               verified_active_testers: Number(availability?.roster_summary?.verified_active_testers ?? 0),
               roster_summary: availability?.roster_summary || null
             },
@@ -708,7 +795,18 @@ export default {
               "Managed Google Play closed testing with real consented human testers; automated physical device QA is optional operational QA and never substitutes for human testers. Plans with insufficient verified human capacity are blocked from checkout.",
             as_of: asOf,
             plans: plansWithCapacity,
-            pricing: plansWithCapacity
+            pricing: plansWithCapacity,
+            policy_versions: {
+              terms: "v12-draft-pending-owner-approval",
+              privacy: "v12-draft-pending-owner-approval",
+              refund: "v12-draft-pending-owner-approval",
+              owner_approved: false
+            },
+            support_channel: {
+              enabled: true,
+              email: "support@gootester.com",
+              ticket_portal_enabled: true
+            }
           },
           200,
           requestId,
@@ -725,13 +823,36 @@ export default {
           if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
           const user = await getAuthenticatedUserV12(request, env);
           if (!user) {
+            if (url.searchParams.get("soft") === "1") {
+              return jsonEnvelope(
+                request,
+                { authenticated: false, user: null },
+                200,
+                requestId,
+                { ...corsHeaders, "Cache-Control": "no-store" }
+              );
+            }
             return errorEnvelope(request, 401, "UNAUTHENTICATED", "Authentication required.", requestId, corsHeaders);
           }
-          const stepupVerified =
-            user.role === "admin" ? await hasActiveAdminStepUp(env, user, request, fetchFn) : false;
+          const [stepupVerified, identitiesRes] = await Promise.all([
+            user.role === "admin" ? hasActiveAdminStepUp(env, user, request, fetchFn) : Promise.resolve(false),
+            env.DB.prepare(
+              "SELECT id, provider, provider_email, email_verified, created_at FROM user_identities WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at ASC"
+            )
+              .bind(user.id)
+              .all()
+              .catch(() => ({ results: [] }))
+          ]);
+          const identities = (identitiesRes?.results || []).map((idRow) => ({
+            id: idRow.id,
+            provider: idRow.provider,
+            provider_email: idRow.provider_email || null,
+            email_verified: Number(idRow.email_verified) === 1,
+            created_at: idRow.created_at
+          }));
           return jsonEnvelope(
             request,
-            { authenticated: true, user: { ...user, stepup_verified: stepupVerified } },
+            { authenticated: true, user: { ...user, stepup_verified: stepupVerified, identities } },
             200,
             requestId,
             corsHeaders
@@ -1110,16 +1231,13 @@ export default {
             getPlanAvailability(env).catch(() => null)
           ]);
           if (!dash.ok) return mapResultToResponse(request, dash, requestId, corsHeaders);
-
           const asOf = new Date().toISOString();
-          let humanSummary = null;
-          let serviceClockDto = null;
-          let campaignSummary = null;
-          let campaignDetail = null;
-          let supportCases = [];
-          let refundRetestCases = [];
-
-          const [supRes, rrRes] = await Promise.all([
+          const campIds = (dash.campaigns || []).map((c) => c.id);
+          const [entRes, setupRes, humanRes, decRes, supRes, rrRes] = await Promise.all([
+            env.DB.prepare("SELECT * FROM campaign_entitlements WHERE user_id = ?").bind(user.id).all().catch(() => ({ results: [] })),
+            env.DB.prepare("SELECT * FROM campaign_setup_reviews").all().catch(() => ({ results: [] })),
+            env.DB.prepare("SELECT * FROM human_tester_enrollments").all().catch(() => ({ results: [] })),
+            env.DB.prepare("SELECT * FROM google_play_decisions ORDER BY recorded_at DESC").all().catch(() => ({ results: [] })),
             env.DB.prepare(
               `SELECT id, campaign_id, order_id, category, subject, status, priority, resolution_summary, created_at, updated_at, resolved_at
                FROM support_cases WHERE user_id = ? ORDER BY created_at DESC LIMIT 25`
@@ -1137,10 +1255,72 @@ export default {
               .all()
               .catch(() => ({ results: [] }))
           ]);
-          supportCases = supRes.results || [];
-          refundRetestCases = rrRes.results || [];
 
-          const orderDetails = (dash.orders || []).map(buildOrderDetailDTO);
+          const entByCamp = new Map((entRes.results || []).map((e) => [e.campaign_id, e]));
+          const setupByCamp = new Map((setupRes.results || []).map((s) => [s.campaign_id, s]));
+          const humanByCamp = new Map();
+          for (const h of humanRes.results || []) {
+            if (!campIds.includes(h.campaign_id)) continue;
+            if (!humanByCamp.has(h.campaign_id)) humanByCamp.set(h.campaign_id, []);
+            humanByCamp.get(h.campaign_id).push(h);
+          }
+          const decByCamp = new Map();
+          for (const d of decRes.results || []) {
+            if (!decByCamp.has(d.campaign_id)) decByCamp.set(d.campaign_id, d);
+          }
+          const rawOrders = dash.orders || dash.payment_orders || [];
+          const orderByCamp = new Map();
+          for (const o of rawOrders) {
+            if (o.campaign_id && !orderByCamp.has(o.campaign_id)) orderByCamp.set(o.campaign_id, o);
+          }
+          const enrichedCampaigns = (dash.campaigns || []).map((c) => ({
+            ...c,
+            ...deriveCampaignDimensions(
+              { ...c, google_group: defaultGroup },
+              {
+                entitlement: entByCamp.get(c.id),
+                latestOrder: orderByCamp.get(c.id),
+                setupReview: setupByCamp.get(c.id),
+                humanEnrollments: humanByCamp.get(c.id) || [],
+                latestDecision: decByCamp.get(c.id) || null
+              }
+            )
+          }));
+          const ordersFormatted = rawOrders.map((o) => {
+            const ent = entByCamp.get(o.campaign_id);
+            const providerState = String(o.lifecycle_state || o.status || "created");
+            let reconciliationState = "pending";
+            if (providerState === "paid") reconciliationState = ent ? "matched" : "mismatch";
+            else if (providerState === "review_required") reconciliationState = "review_required";
+            else if (providerState === "refunded" || providerState === "partially_refunded") reconciliationState = "refunded";
+            else if (providerState === "disputed") reconciliationState = "disputed";
+            return {
+              ...o,
+              id: o.id,
+              campaign_id: o.campaign_id || "",
+              tier: String(o.plan_tier || "standard").toLowerCase(),
+              amount_minor: o.amount_cents != null ? Number(o.amount_cents) : Math.round(Number(o.amount_usd || 0) * 100),
+              currency: String(o.currency || "USD").toUpperCase(),
+              environment: o.environment === "test" ? "test" : "live",
+              provider: o.provider || "dodopayments",
+              provider_state: providerState,
+              entitlement_state: ent?.status || (providerState === "paid" ? "missing" : "none"),
+              reconciliation_state: reconciliationState,
+              review_reason: o.review_reason || null,
+              dodo_session_id: o.dodo_session_id || null,
+              dodo_payment_id: o.dodo_payment_id || null,
+              created_at: o.created_at,
+              paid_at: o.paid_at || null
+            };
+          });
+
+          let humanSummary = null;
+          let serviceClockDto = null;
+          let campaignSummary = null;
+          let campaignDetail = null;
+          const supportCases = supRes.results || [];
+          const refundRetestCases = rrRes.results || [];
+          const orderDetails = rawOrders.map(buildOrderDetailDTO);
 
           if (dash.active_campaign) {
             const [hSum, scDto, swRes, evRes, fbCountRow] = await Promise.all([
@@ -1171,7 +1351,7 @@ export default {
 
             humanSummary = hSum?.ok ? hSum : null;
             serviceClockDto = scDto?.ok ? scDto : null;
-            const latestOrder = (dash.orders || []).find((o) => o.campaign_id === dash.active_campaign.id) || null;
+            const latestOrder = rawOrders.find((o) => o.campaign_id === dash.active_campaign.id) || null;
             campaignSummary = buildCampaignSummaryDTO({
               camp: dash.active_campaign,
               entitlement: dash.entitlement,
@@ -1222,6 +1402,8 @@ export default {
             request,
             {
               ...dash,
+              campaigns: enrichedCampaigns,
+              orders: ordersFormatted,
               campaign_summary: campaignSummary,
               campaign_detail: campaignDetail,
               human_summary: humanSummary ? { ...humanSummary, service_clock: serviceClockDto?.service_clock || null } : null,
@@ -1312,7 +1494,7 @@ export default {
               }
               const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 20));
               const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
-              const [fbRes, countRow] = await Promise.all([
+              const [fbRes, countRow, v12bFb] = await Promise.all([
                 env.DB.prepare(
                   `SELECT tf.id, tf.campaign_id, tf.assignment_id, tf.pseudonym_alias, tf.release_id,
                           tf.task_attempted, tf.observed_behavior, tf.severity, tf.expected_vs_actual,
@@ -1333,7 +1515,8 @@ export default {
                   `SELECT COUNT(*) AS cnt FROM tester_feedback WHERE campaign_id = ? AND provenance <> 'legacy_unverified'`
                 )
                   .bind(campId)
-                  .first()
+                  .first(),
+                handleCustomerFeedback(env, user, campId, "GET", null, { clientIp, requestId }).catch(() => ({ ok: true, items: [] }))
               ]);
               const feedback = (fbRes.results || []).map((f) => ({
                 id: f.id,
@@ -1357,11 +1540,37 @@ export default {
                 developer_note: f.developer_note || null,
                 provenance: f.provenance
               }));
+              const mappedRev2Items = feedback.map((f) => ({
+                id: f.id,
+                campaign_id: f.campaign_id,
+                release_id: f.release?.id || null,
+                version_label: f.release ? `${f.release.version_name} (${f.release.version_code})` : null,
+                participant_alias: f.tester_alias,
+                severity: f.severity === "high" || f.severity === "critical" ? "blocker" : f.severity || "info",
+                category: "usability",
+                body: f.content,
+                provenance: f.provenance === "synthetic_local_test" ? "tester_reported" : "ops_verified",
+                status: f.issue_status === "fixed" ? "resolved" : f.issue_status === "acknowledged" ? "acknowledged" : "open",
+                customer_note: f.developer_note || null,
+                attachment_ref: null,
+                observed_at: f.recorded_at,
+                created_at: f.recorded_at
+              }));
+              const seenIds = new Set(mappedRev2Items.map((i) => i.id));
+              const combinedItems = [
+                ...mappedRev2Items,
+                ...((v12bFb?.items || []).filter((i) => !seenIds.has(i.id)))
+              ];
               const total = Number(countRow?.cnt || 0);
               const nextCursor = offset + feedback.length < total ? String(offset + feedback.length) : null;
               return jsonEnvelope(
                 request,
-                { campaign_id: campId, feedback, pagination: { limit, offset, total, next_cursor: nextCursor } },
+                {
+                  campaign_id: campId,
+                  feedback,
+                  items: combinedItems,
+                  pagination: { limit, offset, total, next_cursor: nextCursor }
+                },
                 200,
                 requestId,
                 corsHeaders,
@@ -1373,15 +1582,33 @@ export default {
               if (!parsedBody.ok) {
                 return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
               }
-              const feedbackId = String(parsedBody.data?.feedback_id || "").trim();
+              const d = parsedBody.data || {};
+              const feedbackId = String(d.feedback_id || "").trim();
               if (!feedbackId) {
                 return errorEnvelope(request, 400, "FEEDBACK_ID_REQUIRED", "feedback_id is required.", requestId, corsHeaders);
               }
-              const res = await acknowledgeOrResolveFeedback(env, user, feedbackId, parsedBody.data, {
-                clientIp,
-                requestId
-              });
-              return mapResultToResponse(request, res, requestId, corsHeaders);
+              if (d.issue_status || d.fix_release_id) {
+                const res = await acknowledgeOrResolveFeedback(env, user, feedbackId, d, {
+                  clientIp,
+                  requestId
+                });
+                return mapResultToResponse(request, res, requestId, corsHeaders);
+              }
+              const v12bRes = await handleCustomerFeedback(env, user, campId, "POST", d, { clientIp, requestId });
+              if (!v12bRes.ok && v12bRes.code === "FEEDBACK_NOT_FOUND" && (d.status === "acknowledged" || d.status === "resolved")) {
+                const mappedRes = await acknowledgeOrResolveFeedback(
+                  env,
+                  user,
+                  feedbackId,
+                  {
+                    issue_status: d.status === "resolved" ? "fixed" : "acknowledged",
+                    developer_note: d.customer_note || undefined
+                  },
+                  { clientIp, requestId }
+                );
+                return mapResultToResponse(request, mappedRes, requestId, corsHeaders);
+              }
+              return mapResultToResponse(request, v12bRes, requestId, corsHeaders);
             }
             return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
           }
@@ -1521,7 +1748,7 @@ export default {
           if (method === "GET") {
             const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 20));
             const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
-            const [casesRes, rrRes] = await Promise.all([
+            const [casesRes, rrRes, v12bSup] = await Promise.all([
               env.DB.prepare(
                 `SELECT id, user_id, campaign_id, order_id, category, subject, status, priority,
                         resolution_summary, created_at, updated_at, resolved_at
@@ -1542,13 +1769,20 @@ export default {
                  LIMIT ? OFFSET ?`
               )
                 .bind(user.id, limit, offset)
-                .all()
+                .all(),
+              handleCustomerSupport(env, user, "GET", null, { clientIp, requestId }).catch(() => ({
+                ok: true,
+                items: [],
+                support_email: "support@gootester.com"
+              }))
             ]);
             return jsonEnvelope(
               request,
               {
                 support_cases: casesRes.results || [],
                 refund_retest_cases: rrRes.results || [],
+                items: v12bSup?.items || [],
+                support_email: v12bSup?.support_email || "support@gootester.com",
                 pagination: { limit, offset }
               },
               200,
@@ -1563,13 +1797,6 @@ export default {
             }
             const d = parsedBody.data || {};
             const action = String(d.action || "").trim().toLowerCase();
-            if (action === "reply") {
-              const res = await replySupportCase(env, user, String(d.case_id || "").trim(), d, {
-                clientIp,
-                requestId
-              });
-              return mapResultToResponse(request, res, requestId, corsHeaders);
-            }
             if (d.case_type === "refund" || d.case_type === "retest") {
               const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
               const res = await requestRetestOrRefund(
@@ -1578,6 +1805,17 @@ export default {
                 { ...d, idempotency_key: headerIdem || d.idempotency_key },
                 { clientIp, requestId }
               );
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            if (action === "create" || (action === "reply" && d.ticket_id)) {
+              const res = await handleCustomerSupport(env, user, "POST", d, { clientIp, requestId });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            if (action === "reply") {
+              const res = await replySupportCase(env, user, String(d.case_id || "").trim(), d, {
+                clientIp,
+                requestId
+              });
               return mapResultToResponse(request, res, requestId, corsHeaders);
             }
             const normalizedCategory =
@@ -1649,6 +1887,12 @@ export default {
             return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
           }
           const res = await runPreflightCheck(env, user, parsedBody.data, fetchFn);
+          if (res?.ok && parsedBody.data?.campaign_id) {
+            await recordSetupPreflightState(env, String(parsedBody.data.campaign_id).trim(), {
+              preflightHttpStatus: res.play_store_http_status ?? null,
+              preflightNote: res.readiness_status || res.public_reachability || null
+            }).catch(() => {});
+          }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -1659,6 +1903,69 @@ export default {
             return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
           }
           const res = await launchCampaignV12(env, user, parsedBody.data, { clientIp, requestId });
+          if (res?.ok && parsedBody.data?.campaign_id) {
+            await recordSetupPreflightState(env, String(parsedBody.data.campaign_id).trim(), {
+              groupSavedAttested: Boolean(parsedBody.data?.group_saved_attested ?? true),
+              countriesSavedAttested: Boolean(parsedBody.data?.countries_saved_attested ?? false)
+            }).catch(() => {});
+          }
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // V12-B Customer Campaign Sub-Routes (/api/app/campaigns/:id/{detail,production-status,retest-refund})
+        const custCampMatch = /^\/api\/app\/campaigns\/([^/]+)\/(detail|production-status|retest-refund)$/.exec(
+          url.pathname
+        );
+        if (custCampMatch) {
+          const campaignId = decodeURIComponent(custCampMatch[1]);
+          const sub = custCampMatch[2];
+          if (sub === "detail") {
+            if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+            const defaultGroup = await getDefaultGoogleGroup(env);
+            const res = await getCampaignDetailInternal(env, campaignId, {
+              requestingUser: user,
+              requireOwnership: true,
+              defaultGoogleGroup: defaultGroup
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (sub === "production-status") {
+            if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await handleCustomerProductionStatus(env, user, campaignId, parsedBody.data, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (sub === "retest-refund") {
+            if (method !== "GET" && method !== "POST") {
+              return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+            }
+            let bodyData = null;
+            if (method === "POST") {
+              const parsedBody = await readValidatedJson(request, 8192);
+              if (!parsedBody.ok) {
+                return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+              }
+              bodyData = parsedBody.data;
+            }
+            const res = await handleCustomerRetestRefund(env, user, campaignId, method, bodyData, {
+              idempotencyKey: (request.headers.get("Idempotency-Key") || "").trim(),
+              clientIp,
+              requestId
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+        }
+
+        if (url.pathname === "/api/app/account") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 4096);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await handleCustomerAccountUpdate(env, user, parsedBody.data, { clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -1808,7 +2115,10 @@ export default {
                  (SELECT COUNT(*) FROM campaigns WHERE setup_state = 'attested') AS setup_review_pending_count,
                  (SELECT COUNT(*) FROM qa_jobs WHERE status = 'dead_letter') AS dead_letter_jobs_count,
                  (SELECT COUNT(*) FROM support_cases WHERE status IN ('open', 'in_review', 'awaiting_owner_review')) AS open_support_cases_count,
-                 (SELECT COUNT(*) FROM refund_retest_cases WHERE status IN ('requested', 'awaiting_owner_review', 'refund_pending')) AS pending_refund_retest_count`
+                 (SELECT COUNT(*) FROM refund_retest_cases WHERE status IN ('requested', 'awaiting_owner_review', 'refund_pending')) AS pending_refund_retest_count,
+                 (SELECT COUNT(*) FROM v12b_support_tickets WHERE state IN ('open', 'waiting_ops')) AS open_support_tickets_count,
+                 (SELECT COUNT(*) FROM campaign_setup_reviews WHERE admin_review_state = 'pending') AS pending_setup_reviews_count,
+                 (SELECT COUNT(*) FROM retest_refund_requests WHERE state IN ('requested', 'reviewing')) AS pending_retest_refunds_count`
             ).first(),
             getPlanAvailability(env).catch(() => null),
             env.DB.prepare(
@@ -1865,7 +2175,10 @@ export default {
                 review_required_orders_count: discrepancyReport.review_required_count,
                 dead_letter_jobs_count: Number(countsRow?.dead_letter_jobs_count || 0),
                 open_support_cases_count: Number(countsRow?.open_support_cases_count || 0),
-                pending_refund_retest_count: Number(countsRow?.pending_refund_retest_count || 0)
+                pending_refund_retest_count: Number(countsRow?.pending_refund_retest_count || 0),
+                open_support_tickets_count: Number(countsRow?.open_support_tickets_count || 0),
+                pending_setup_reviews_count: Number(countsRow?.pending_setup_reviews_count || 0),
+                pending_retest_refunds_count: Number(countsRow?.pending_retest_refunds_count || 0)
               },
               operator_queues: {
                 setup_review_pending: Number(countsRow?.setup_review_pending_count || 0),
@@ -2162,6 +2475,7 @@ export default {
           if (stmts.length > 0) {
             await env.DB.batch(stmts);
           }
+          const auditReason = typeof parsedBody.data?.reason === "string" ? parsedBody.data.reason.trim().slice(0, 240) : "";
           await writeRedactedAuditLog(env, {
             userId: user.id,
             actorType: "admin",
@@ -2169,7 +2483,7 @@ export default {
             targetId: "system_settings",
             ipAddress: clientIp,
             requestId,
-            metadata: { updated_keys: updatedKeys },
+            metadata: { updated_keys: updatedKeys, reason: auditReason || undefined },
             outcome: "success"
           });
           return jsonEnvelope(request, { updated_keys: updatedKeys }, 200, requestId, corsHeaders);
@@ -2269,19 +2583,115 @@ export default {
           );
         }
 
-        // V12-A Rev 2 Admin Human Tester Roster (/api/admin/testers)
+        // V12-B Admin Operations Endpoints
+        if (url.pathname === "/api/admin/pipeline") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getAdminPipelineV12B(env, {
+            stage: url.searchParams.get("stage") || "",
+            q: url.searchParams.get("q") || "",
+            limit: url.searchParams.get("limit") || 25,
+            offset: url.searchParams.get("offset") || 0
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/orders") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getAdminOrdersV12B(env, {
+            status: url.searchParams.get("status") || "",
+            q: url.searchParams.get("q") || "",
+            limit: url.searchParams.get("limit") || 25,
+            offset: url.searchParams.get("offset") || 0
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const adminCampMatch = /^\/api\/admin\/campaigns\/([^/]+)$/.exec(url.pathname);
+        if (adminCampMatch && adminCampMatch[1] !== "action") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const defaultGroup = await getDefaultGoogleGroup(env);
+          const res = await getCampaignDetailInternal(env, decodeURIComponent(adminCampMatch[1]), {
+            requestingUser: user,
+            requireOwnership: false,
+            defaultGoogleGroup: defaultGroup
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/setup-queue") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminSetupQueue(env, user, request, method, bodyData, { fetchFn, clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // Unified V12-A Rev 2 + V12-B Admin Human Tester Roster (/api/admin/testers)
         if (url.pathname === "/api/admin/testers") {
           if (method === "GET") {
-            const [listRes, avail] = await Promise.all([
+            const [listRes, avail, v12bRes] = await Promise.all([
               listConsentedTesters(env, {
                 limit: url.searchParams.get("limit") || undefined,
                 offset: url.searchParams.get("offset") || url.searchParams.get("cursor") || undefined
               }),
-              getPlanAvailability(env)
+              getPlanAvailability(env),
+              handleAdminTesters(env, user, request, "GET", null, { fetchFn, clientIp, requestId }).catch(() => ({
+                ok: true,
+                items: [],
+                capacity_summary: { total_registered: 0, consented_available: 0, at_capacity: 0, withdrawn_consent: 0 }
+              }))
             ]);
+            const rev2Items = (listRes.testers || []).map((t) => ({
+              id: t.id,
+              participant_ref: t.id,
+              display_alias: t.pseudonym_alias || t.id,
+              consent_status: t.consent_state === "consented" ? "consented" : t.consent_state === "revoked" ? "withdrawn" : "pending",
+              consent_recorded_at: t.consented_at || null,
+              availability_status: t.status === "active" ? "available" : t.status === "paused" ? "paused" : "inactive",
+              active_assignments_count: Number(t.active_assignments_count || 0),
+              max_concurrent_assignments: Number(t.capacity_limit || 3),
+              android_version_observed: t.android_version || null,
+              device_class_label:
+                t.device_class === "android_phone"
+                  ? "Android phone"
+                  : t.device_class === "android_tablet"
+                    ? "Android tablet"
+                    : t.device_class || "Android phone",
+              created_at: t.created_at
+            }));
+            const seenRefs = new Set(rev2Items.map((i) => i.participant_ref));
+            const mergedItems = [
+              ...rev2Items,
+              ...((v12bRes?.items || []).filter((i) => !seenRefs.has(i.participant_ref)))
+            ];
+            const consentedCount = mergedItems.filter((i) => i.consent_status === "consented").length;
+            const availableCount = Number(avail?.roster_summary?.available_humans ?? 0);
+            const withdrawnCount = mergedItems.filter(
+              (i) => i.consent_status === "withdrawn" || i.availability_status === "paused" || i.availability_status === "inactive"
+            ).length;
+            const capacitySummary = {
+              total: mergedItems.length,
+              total_registered: mergedItems.length,
+              consented: consentedCount,
+              available: availableCount,
+              consented_available: availableCount,
+              at_capacity: mergedItems.filter((i) => i.active_assignments_count >= i.max_concurrent_assignments).length,
+              withdrawn: withdrawnCount,
+              withdrawn_consent: mergedItems.filter((i) => i.consent_status === "withdrawn").length
+            };
             return jsonEnvelope(
               request,
-              { ...listRes, availability: avail },
+              {
+                ...listRes,
+                availability: avail,
+                items: mergedItems,
+                capacity_summary: capacitySummary,
+                as_of: avail?.as_of || new Date().toISOString()
+              },
               200,
               requestId,
               corsHeaders,
@@ -2294,6 +2704,10 @@ export default {
               return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
             }
             const action = String(parsedBody.data?.action || "").trim().toLowerCase();
+            if (action === "upsert_profile" || action === "assign_to_campaign" || action === "record_enrollment_status") {
+              const res = await handleAdminTesters(env, user, request, "POST", parsedBody.data, { fetchFn, clientIp, requestId });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
             if (action === "update") {
               const testerId = String(parsedBody.data?.tester_id || parsedBody.data?.id || "").trim();
               const res = await updateTesterStatus(env, user, testerId, parsedBody.data, { clientIp, requestId });
@@ -2303,6 +2717,72 @@ export default {
             return mapResultToResponse(request, res, requestId, corsHeaders);
           }
           return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/activity") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 16384);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminActivity(env, user, request, method, bodyData, {
+            campaignId: url.searchParams.get("campaign_id") || "",
+            limit: url.searchParams.get("limit") || 30,
+            offset: url.searchParams.get("offset") || 0,
+            fetchFn,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/alerts") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminAlerts(env, user, request, method, bodyData, {
+            stateFilter: url.searchParams.get("state") || "",
+            fetchFn,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/retest-refund") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminRetestRefund(env, user, request, method, bodyData, { fetchFn, clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/costs") {
+          if (method !== "GET" && method !== "POST") return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+          let bodyData = null;
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            bodyData = parsedBody.data;
+          }
+          const res = await handleAdminCosts(env, user, request, method, bodyData, { fetchFn, clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/analytics") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getAdminAnalyticsV12B(env, { days: url.searchParams.get("days") || 30 });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
         // V12-A Rev 2 Admin Tester Assignments & Service Windows (/api/admin/assignments)
@@ -2659,21 +3139,33 @@ export default {
           return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
         }
 
-        // V12-A Rev 2 Admin Support Case Management (/api/admin/support)
+        // Unified V12-A Rev 2 + V12-B Admin Support Management (/api/admin/support)
         if (url.pathname === "/api/admin/support") {
           if (method === "GET") {
             const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 25));
             const offset = Math.max(0, Number(url.searchParams.get("offset") || url.searchParams.get("cursor")) || 0);
-            const res = await env.DB.prepare(
-              `SELECT id, user_id, campaign_id, order_id, category, subject, status, priority,
-                      assigned_operator_id, resolution_summary, created_at, updated_at, resolved_at
-               FROM support_cases ORDER BY created_at DESC LIMIT ? OFFSET ?`
-            )
-              .bind(limit, offset)
-              .all();
+            const [res, v12bSup] = await Promise.all([
+              env.DB.prepare(
+                `SELECT id, user_id, campaign_id, order_id, category, subject, status, priority,
+                        assigned_operator_id, resolution_summary, created_at, updated_at, resolved_at
+                 FROM support_cases ORDER BY created_at DESC LIMIT ? OFFSET ?`
+              )
+                .bind(limit, offset)
+                .all(),
+              handleAdminSupport(env, user, "GET", null, {
+                stateFilter: url.searchParams.get("state") || "",
+                clientIp,
+                requestId
+              }).catch(() => ({ ok: true, items: [], as_of: new Date().toISOString() }))
+            ]);
             return jsonEnvelope(
               request,
-              { support_cases: res.results || [], pagination: { limit, offset } },
+              {
+                support_cases: res.results || [],
+                items: v12bSup?.items || [],
+                as_of: v12bSup?.as_of || new Date().toISOString(),
+                pagination: { limit, offset }
+              },
               200,
               requestId,
               corsHeaders
@@ -2685,6 +3177,15 @@ export default {
               return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
             }
             const d = parsedBody.data || {};
+            const action = String(d.action || "").trim().toLowerCase();
+            if (d.ticket_id || action === "reply_customer" || action === "internal_note" || action === "set_state") {
+              const res = await handleAdminSupport(env, user, "POST", d, {
+                stateFilter: url.searchParams.get("state") || "",
+                clientIp,
+                requestId
+              });
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
             const res = await replySupportCase(env, user, String(d.case_id || "").trim(), d, {
               clientIp,
               requestId

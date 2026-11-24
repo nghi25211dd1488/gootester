@@ -1,0 +1,694 @@
+import { extractSafeApiError } from "./schemas";
+import {
+  AdminAnalyticsResponse,
+  AdminOverviewResponse,
+  AlertItem,
+  ApiClientError,
+  ApiKeyItem,
+  CampaignDetailResponse,
+  CampaignSummary,
+  CostRecord,
+  CustomerDashboardResponse,
+  Order,
+  Page,
+  PlanTier,
+  PublicSummaryResponse,
+  RetestRefundRequest,
+  SupportTicket,
+  TesterFeedbackItem,
+  TesterRegistryProfile,
+  UserProfile
+} from "./types";
+
+// Ephemeral in-memory only Admin Step-Up token (never persisted to browser storage)
+let inMemoryStepUpToken: string | null = null;
+
+export function setAdminStepUpToken(token: string | null): void {
+  inMemoryStepUpToken = token ? token.trim() : null;
+}
+
+export function getAdminStepUpToken(): string | null {
+  return inMemoryStepUpToken;
+}
+
+export function clearAdminStepUpToken(): void {
+  inMemoryStepUpToken = null;
+}
+
+export interface RequestOptions {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  signal?: AbortSignal;
+  idempotencyKey?: string;
+  includeStepUp?: boolean;
+  timeoutMs?: number;
+}
+
+async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const {
+    method = "GET",
+    body,
+    signal,
+    idempotencyKey,
+    includeStepUp = false,
+    timeoutMs = 20000
+  } = options;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      clearTimeout(timeout);
+      throw new ApiClientError({
+        status: 0,
+        code: "REQUEST_ABORTED",
+        message: "Request was canceled.",
+        requestId: "req_aborted"
+      });
+    }
+    signal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+
+  const headers: Record<string, string> = {
+    Accept: "application/json"
+  };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (idempotencyKey) {
+    headers["Idempotency-Key"] = idempotencyKey;
+  }
+  const sentStepUp = Boolean(includeStepUp && inMemoryStepUpToken);
+  if (sentStepUp && inMemoryStepUpToken) {
+    headers["X-Admin-StepUp-Token"] = inMemoryStepUpToken;
+  }
+
+  try {
+    const resp = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal
+    });
+
+    const headerRequestId = resp.headers.get("X-Request-Id");
+    const retryAfter = resp.headers.get("Retry-After");
+
+    if (resp.status === 204) {
+      if (sentStepUp) clearAdminStepUpToken();
+      return { ok: true } as T;
+    }
+
+    const rawText = await resp.text();
+    let parsed: unknown = null;
+    if (rawText) {
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        parsed = null;
+      }
+    }
+
+    if (!resp.ok) {
+      const errInfo = extractSafeApiError(resp.status, parsed, headerRequestId, retryAfter);
+      if (sentStepUp || errInfo.code.toUpperCase().includes("STEPUP")) {
+        clearAdminStepUpToken();
+      }
+      throw new ApiClientError({
+        status: resp.status,
+        code: errInfo.code,
+        message: errInfo.message,
+        requestId: errInfo.requestId,
+        fieldErrors: errInfo.fieldErrors,
+        retryAfterSec: errInfo.retryAfterSec
+      });
+    }
+
+    // Server consumes single-use step-up tokens on mutation; clear in-memory token after successful use
+    if (sentStepUp) {
+      clearAdminStepUpToken();
+    }
+
+    if (parsed === null) {
+      throw new ApiClientError({
+        status: resp.status,
+        code: "INVALID_RESPONSE",
+        message: "Server returned a non-JSON response.",
+        requestId: headerRequestId || "req_invalid"
+      });
+    }
+
+    return parsed as T;
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      throw err;
+    }
+    const isAbort = err instanceof DOMException && err.name === "AbortError";
+    throw new ApiClientError({
+      status: 0,
+      code: isAbort ? "REQUEST_TIMEOUT" : "NETWORK_OFFLINE",
+      message: isAbort
+        ? "We couldn't confirm the result in time. Check status before trying again."
+        : "Unable to reach the server. Check your network connection and retry.",
+      requestId: "req_network"
+    });
+  } finally {
+    clearTimeout(timeout);
+    if (signal) {
+      signal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
+export const apiClient = {
+  // ---------------- PUBLIC ----------------
+  getPublicSummary(signal?: AbortSignal) {
+    return apiFetch<PublicSummaryResponse>("/api/public/summary", { signal });
+  },
+
+  // ---------------- AUTH ----------------
+  getMe(signal?: AbortSignal) {
+    return apiFetch<{ ok: true; authenticated: boolean; user: UserProfile | null }>("/api/auth/me?soft=1", { signal });
+  },
+
+  login(payload: { email: string; password: string }) {
+    return apiFetch<{ ok: true; user: UserProfile }>("/api/auth/login", { method: "POST", body: payload });
+  },
+
+  register(payload: { name: string; email: string; password: string }) {
+    return apiFetch<{ ok: true; verification_required?: boolean; message?: string }>("/api/auth/register", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  verifyEmail(payload: { token: string }) {
+    return apiFetch<{ ok: true; verified: boolean; message?: string }>("/api/auth/verify-email", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  resendVerification(payload: { email: string }) {
+    return apiFetch<{ ok: true; message?: string }>("/api/auth/resend-verification", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  requestPasswordReset(payload: { email: string }) {
+    return apiFetch<{ ok: true; message?: string }>("/api/auth/password-reset/request", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  confirmPasswordReset(payload: { token: string; new_password: string }) {
+    return apiFetch<{ ok: true; message?: string }>("/api/auth/password-reset/confirm", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  confirmOAuthLink(payload: { token: string; email?: string; password?: string }) {
+    return apiFetch<{ ok: true; user?: UserProfile; linked?: boolean }>("/api/auth/link/confirm", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  unlinkIdentity(payload: { identity_id: string }) {
+    return apiFetch<{ ok: true }>("/api/auth/identities/unlink", { method: "POST", body: payload });
+  },
+
+  logout() {
+    clearAdminStepUpToken();
+    return apiFetch<{ ok: true }>("/api/auth/logout", { method: "POST" });
+  },
+
+  logoutAll() {
+    clearAdminStepUpToken();
+    return apiFetch<{ ok: true }>("/api/auth/logout-all", { method: "POST" });
+  },
+
+  // ---------------- CUSTOMER CONSOLE ----------------
+  getCustomerDashboard(params?: { campaign_id?: string; limit?: number; offset?: number }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.campaign_id) qs.set("campaign_id", params.campaign_id);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return apiFetch<CustomerDashboardResponse & Record<string, unknown>>(`/api/app/dashboard${q ? `?${q}` : ""}`, {
+      signal
+    });
+  },
+
+  getCustomerCampaignDetail(campaignId: string, signal?: AbortSignal) {
+    return apiFetch<CampaignDetailResponse>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/detail`, {
+      signal
+    });
+  },
+
+  parseConfig(payload: { raw_input: string; app_name?: string }) {
+    return apiFetch<{
+      ok: true;
+      parsed: {
+        is_valid: boolean;
+        app_package: string;
+        app_name: string;
+        version_name?: string;
+        version_code?: number;
+        source_hint?: string;
+      };
+    }>("/api/app/parse-config", { method: "POST", body: payload });
+  },
+
+  createOrUpdateCampaign(
+    payload: {
+      id?: string;
+      app_package: string;
+      app_name: string;
+      version_name?: string;
+      version_code?: number;
+      plan_tier?: PlanTier;
+      play_optin_url?: string;
+    },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<{ ok: true; campaign_id: string; id?: string; campaign?: Record<string, unknown> }>("/api/app/campaigns", {
+      method: "POST",
+      body: payload,
+      idempotencyKey
+    });
+  },
+
+  startDodoCheckout(payload: { campaign_id: string; plan_tier?: PlanTier }, idempotencyKey?: string) {
+    return apiFetch<{
+      ok: true;
+      order_id: string;
+      checkout_url: string;
+      amount_cents: number;
+      currency: string;
+      status: string;
+    }>("/api/app/checkout/dodo", {
+      method: "POST",
+      body: payload,
+      idempotencyKey
+    });
+  },
+
+  verifyDodoCheckout(payload: { order_id?: string; session_id?: string; payment_id?: string }) {
+    return apiFetch<{
+      ok: true;
+      order_id?: string;
+      status: string;
+      lifecycle_state: string;
+      review_reason?: string | null;
+      campaign_id?: string;
+    }>("/api/app/checkout/verify", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  runPreflight(payload: { campaign_id: string; play_optin_url: string }) {
+    return apiFetch<{
+      ok: true;
+      play_store_http_status: number | null;
+      public_reachability: string;
+      readiness_status: string;
+      package_matches: boolean;
+      note?: string;
+    }>("/api/app/preflight", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  launchCampaign(
+    payload: {
+      campaign_id: string;
+      play_optin_url: string;
+      group_saved_attested: boolean;
+      countries_saved_attested?: boolean;
+    },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<{ ok: true; campaign_id: string; status: string; job_id?: string }>("/api/app/launch", {
+      method: "POST",
+      body: payload,
+      idempotencyKey
+    });
+  },
+
+  getCampaignFeedback(campaignId: string, signal?: AbortSignal) {
+    return apiFetch<{ ok: true; items: TesterFeedbackItem[]; campaign_id: string }>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/feedback`,
+      { signal }
+    );
+  },
+
+  updateFeedbackStatus(campaignId: string, payload: { feedback_id: string; status: "acknowledged" | "resolved"; customer_note?: string }) {
+    return apiFetch<{ ok: true; feedback: TesterFeedbackItem }>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/feedback`,
+      { method: "POST", body: payload }
+    );
+  },
+
+  reportGoogleDecision(
+    campaignId: string,
+    payload: {
+      decision_state: "not_reported" | "reported_submitted" | "reported_approved" | "reported_rejected";
+      google_reported_consecutive_days?: number | null;
+      notes?: string;
+      evidence_ref?: string;
+    }
+  ) {
+    return apiFetch<{ ok: true; decision: Record<string, unknown> }>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/production-status`,
+      { method: "POST", body: payload }
+    );
+  },
+
+  getRetestRefundRequests(campaignId: string, signal?: AbortSignal) {
+    return apiFetch<{
+      ok: true;
+      items: RetestRefundRequest[];
+      policy_version: string;
+      owner_approved_policy: boolean;
+      eligibility_summary: string;
+    }>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/retest-refund`, { signal });
+  },
+
+  submitRetestRefundRequest(
+    campaignId: string,
+    payload: { request_type: "retest" | "refund"; reason: string; google_rejection_reason?: string },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<{ ok: true; request: RetestRefundRequest }>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/retest-refund`,
+      { method: "POST", body: payload, idempotencyKey }
+    );
+  },
+
+  getCustomerSupportTickets(signal?: AbortSignal) {
+    return apiFetch<{ ok: true; items: SupportTicket[]; support_email: string }>("/api/app/support", { signal });
+  },
+
+  createSupportTicket(payload: {
+    campaign_id?: string | null;
+    category: string;
+    subject: string;
+    message: string;
+  }) {
+    return apiFetch<{ ok: true; ticket: SupportTicket }>("/api/app/support", {
+      method: "POST",
+      body: { action: "create", ...payload }
+    });
+  },
+
+  replySupportTicket(payload: { ticket_id: string; message: string }) {
+    return apiFetch<{ ok: true; ticket: SupportTicket }>("/api/app/support", {
+      method: "POST",
+      body: { action: "reply", ...payload }
+    });
+  },
+
+  updateAccountProfile(payload: { name: string }) {
+    return apiFetch<{ ok: true; user: UserProfile }>("/api/app/account", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  createApiKey(payload: { label: string; scopes: string[]; campaign_id?: string | null; expires_in_days?: number }) {
+    return apiFetch<{ ok: true; api_key: ApiKeyItem; raw_key: string }>("/api/app/api-keys", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  revokeApiKey(keyId: string) {
+    return apiFetch<{ ok: true }>(`/api/app/api-keys?id=${encodeURIComponent(keyId)}`, { method: "DELETE" });
+  },
+
+  rotateApiKey(keyId: string, expiresInDays = 90) {
+    return apiFetch<{ ok: true; api_key: ApiKeyItem; raw_key: string }>("/api/app/api-keys/rotate", {
+      method: "POST",
+      body: { id: keyId, expires_in_days: expiresInDays }
+    });
+  },
+
+  // ---------------- ADMIN OPERATIONS PORTAL ----------------
+  requestAdminStepUp(payload: { password: string }) {
+    return apiFetch<{ ok: true; stepup_token: string; expires_at: string }>("/api/admin/stepup", {
+      method: "POST",
+      body: payload
+    }).then((res) => {
+      if (res.stepup_token) {
+        setAdminStepUpToken(res.stepup_token);
+      }
+      return res;
+    });
+  },
+
+  getAdminOverview(params?: { limit?: number; offset?: number }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return apiFetch<AdminOverviewResponse>(`/api/admin/overview${q ? `?${q}` : ""}`, { signal });
+  },
+
+  getAdminPipeline(params?: { stage?: string; q?: string; limit?: number; offset?: number }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.stage) qs.set("stage", params.stage);
+    if (params?.q) qs.set("q", params.q);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return apiFetch<{
+      ok: true;
+      stage_counts: Record<string, number>;
+      page: Page<CampaignSummary>;
+      as_of: string;
+    }>(`/api/admin/pipeline${q ? `?${q}` : ""}`, { signal });
+  },
+
+  getAdminCampaignDetail(campaignId: string, signal?: AbortSignal) {
+    return apiFetch<CampaignDetailResponse & { owner_email: string; admin_notes?: string | null }>(
+      `/api/admin/campaigns/${encodeURIComponent(campaignId)}`,
+      { signal }
+    );
+  },
+
+  runAdminCampaignAction(payload: Record<string, unknown>, requireStepUp = false) {
+    return apiFetch<{ ok: true; [k: string]: unknown }>("/api/admin/campaigns/action", {
+      method: "POST",
+      body: payload,
+      includeStepUp: requireStepUp
+    });
+  },
+
+  getAdminSetupQueue(signal?: AbortSignal) {
+    return apiFetch<{ ok: true; items: Array<Record<string, unknown>>; as_of: string }>("/api/admin/setup-queue", {
+      signal
+    });
+  },
+
+  reviewAdminSetup(payload: {
+    campaign_id: string;
+    decision: "accepted" | "changes_requested" | "pending";
+    note: string;
+  }) {
+    return apiFetch<{ ok: true }>("/api/admin/setup-queue", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  getAdminTesters(signal?: AbortSignal) {
+    return apiFetch<{ ok: true; items: TesterRegistryProfile[]; capacity_summary: Record<string, number>; as_of: string }>(
+      "/api/admin/testers",
+      { signal }
+    );
+  },
+
+  adminTesterAction(payload: Record<string, unknown>) {
+    return apiFetch<{ ok: true; [k: string]: unknown }>("/api/admin/testers", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  getAdminActivity(params?: { campaign_id?: string; limit?: number; offset?: number }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.campaign_id) qs.set("campaign_id", params.campaign_id);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return apiFetch<{
+      ok: true;
+      qa_runs: CampaignDetailResponse["qa_runs"];
+      human_enrollments: CampaignDetailResponse["human_enrollments"];
+      feedback: TesterFeedbackItem[];
+      audit_logs: AdminOverviewResponse["audit_logs"];
+      legacy_quarantine: AdminOverviewResponse["legacy_quarantine"];
+      pagination: { limit: number; offset: number };
+      as_of: string;
+    }>(`/api/admin/activity${q ? `?${q}` : ""}`, { signal });
+  },
+
+  postAdminFeedbackOrEvidenceAction(payload: Record<string, unknown>) {
+    return apiFetch<{ ok: true; [k: string]: unknown }>("/api/admin/activity", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  adminDeviceAction(payload: Record<string, unknown>) {
+    return apiFetch<{ ok: true; [k: string]: unknown }>("/api/admin/devices", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  adminJobAction(payload: Record<string, unknown>) {
+    return apiFetch<{ ok: true; [k: string]: unknown }>("/api/admin/jobs/action", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  getAdminAlerts(params?: { state?: string }, signal?: AbortSignal) {
+    const qs = params?.state ? `?state=${encodeURIComponent(params.state)}` : "";
+    return apiFetch<{ ok: true; items: AlertItem[]; as_of: string }>(`/api/admin/alerts${qs}`, { signal });
+  },
+
+  adminAlertAction(payload: { alert_id: string; action: "acknowledge" | "resolve"; reason?: string }) {
+    return apiFetch<{ ok: true; alert: AlertItem }>("/api/admin/alerts", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  getAdminRetestRefundQueue(signal?: AbortSignal) {
+    return apiFetch<{ ok: true; items: RetestRefundRequest[]; policy_version: string; as_of: string }>(
+      "/api/admin/retest-refund",
+      { signal }
+    );
+  },
+
+  adminRetestRefundAction(payload: {
+    request_id: string;
+    decision: "accepted" | "denied" | "scheduled" | "processing" | "resolved";
+    reason: string;
+  }) {
+    return apiFetch<{ ok: true; request: RetestRefundRequest }>("/api/admin/retest-refund", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  getAdminSupportTickets(params?: { state?: string }, signal?: AbortSignal) {
+    const qs = params?.state ? `?state=${encodeURIComponent(params.state)}` : "";
+    return apiFetch<{ ok: true; items: SupportTicket[]; as_of: string }>(`/api/admin/support${qs}`, { signal });
+  },
+
+  adminSupportAction(payload: {
+    ticket_id: string;
+    action: "reply_customer" | "internal_note" | "set_state";
+    message?: string;
+    state?: string;
+  }) {
+    return apiFetch<{ ok: true; ticket: SupportTicket }>("/api/admin/support", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  getAdminCosts(signal?: AbortSignal) {
+    return apiFetch<{
+      ok: true;
+      items: CostRecord[];
+      totals_by_currency: Array<{ currency: string; amount_minor: number }>;
+      external_billing_feed_configured: boolean;
+      note: string;
+      as_of: string;
+    }>("/api/admin/costs", { signal });
+  },
+
+  adminAddCost(payload: {
+    category: CostRecord["category"];
+    description: string;
+    amount_minor: number;
+    currency: string;
+    incurred_date: string;
+  }) {
+    return apiFetch<{ ok: true; item: CostRecord }>("/api/admin/costs", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  getAdminAnalytics(params?: { days?: number }, signal?: AbortSignal) {
+    const qs = params?.days ? `?days=${encodeURIComponent(String(params.days))}` : "";
+    return apiFetch<AdminAnalyticsResponse>(`/api/admin/analytics${qs}`, { signal });
+  },
+
+  updateAdminUserRole(payload: { user_id: string; role: "customer" | "admin"; reason: string }) {
+    return apiFetch<{ ok: true }>("/api/admin/users/role", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  updateAdminSettings(payload: {
+    dodo_mode?: "test" | "live";
+    dodo_product_basic?: string;
+    dodo_product_standard?: string;
+    dodo_product_premium?: string;
+    default_google_group?: string;
+    reason?: string;
+  }) {
+    return apiFetch<{ ok: true; updated_keys: string[] }>("/api/admin/settings", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  syncDodoProducts() {
+    return apiFetch<{ ok: true; environment: string; products_found: number; synced_products: Record<string, string> }>(
+      "/api/admin/dodo/sync",
+      {
+        method: "POST",
+        body: {},
+        includeStepUp: true
+      }
+    );
+  },
+
+  getAdminOrders(params?: { status?: string; q?: string; limit?: number; offset?: number }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.q) qs.set("q", params.q);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return apiFetch<{ ok: true; page: Page<Order>; as_of: string }>(`/api/admin/orders${q ? `?${q}` : ""}`, {
+      signal
+    });
+  }
+};

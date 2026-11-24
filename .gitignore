@@ -14,3 +14,7 @@ reports/
 node_modules/
 coverage/
 test-artifacts/
+dist/
+frontend/dist/
+playwright-report/
+test-results/

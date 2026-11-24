@@ -266,7 +266,7 @@ test('Rev2-T01: 0003 migration, preflight_legacy.sql anomalies, multi-tenant app
     assert.equal(report.reconciliation_ok, true, JSON.stringify(report, null, 2));
     assert.equal(report.phantom_roster_inflated, false);
     assert.deepEqual(report.foreign_key_violations, []);
-    assert.ok(report.schema_migrations.length >= 3);
+    assert.equal(report.schema_migrations.length, MIGRATION_FILES.length);
 
     // 3. Verify owner-scoped applications created independently for u1 & u2 with same package_id (no forced all-countries)
     const apps = db.prepare('SELECT id, user_id, package_id, all_countries_required FROM applications ORDER BY user_id ASC').all();
