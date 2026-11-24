@@ -1465,7 +1465,20 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
 
   it("Wave5: AdminPaymentsPage syncs $6/$12/$20 Dodo products, issues copy-once 100% promo codes, revokes codes with step-up, and passes axe-core", async () => {
     const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
-    vi.spyOn(apiClient, "getAdminOverview").mockResolvedValue(makeMockOverview());
+    const overviewSpy = vi
+      .spyOn(apiClient, "getAdminOverview")
+      .mockResolvedValueOnce(makeMockOverview())
+      .mockResolvedValue(
+        makeMockOverview({
+          settings: {
+            dodo_mode: "live",
+            dodo_product_basic: "pdt_live_6",
+            dodo_product_standard: "pdt_live_12",
+            dodo_product_premium: "pdt_live_20",
+            default_google_group: "testers@gootester.com"
+          }
+        })
+      );
     vi.spyOn(apiClient, "getAdminOrders").mockResolvedValue({
       ok: true,
       page: { items: [makeMockOrder()], next_cursor: null, total: 1 },
@@ -1581,6 +1594,8 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
     await waitFor(() => {
       expect(syncSpy).toHaveBeenCalledTimes(1);
       expect(screen.getByText(/Synced 3 tier mapping\(s\) \(1 created/i)).toBeInTheDocument();
+      expect(overviewSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText("pdt_live_6")).toBeInTheDocument();
     });
 
     // Create 100% Promo Code (copy-once display, zero web storage)

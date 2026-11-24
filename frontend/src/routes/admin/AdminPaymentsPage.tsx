@@ -646,7 +646,8 @@ export const AdminPaymentsPage: React.FC = () => {
               tone: "success",
               message: `Synced ${syncedCount} tier mapping(s) (${createdCount} created, ${res.products_found} catalog product(s) scanned) in Dodo ${res.environment.toUpperCase()}.`
             });
-            void queryClient.invalidateQueries({ queryKey: ["admin", user?.id, "overview"] });
+            await queryClient.invalidateQueries({ queryKey: ["admin", user?.id, "overview"] });
+            await overviewQuery.refetch();
           }}
         />
 

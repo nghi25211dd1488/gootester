@@ -170,12 +170,13 @@ export const StatusChip: React.FC<StatusChipProps> = ({
   const finalTone = tone ?? resolved.tone;
   const Icon = resolved.icon;
   const finalLabel = label ?? resolved.label;
+  const formattedProvenance = provenance ? formatProvenanceLabel(provenance).label : null;
 
   return (
     <span className={cx("gt-chip", `gt-chip--${finalTone}`)} data-status={status}>
       <Icon size={14} className="gt-chip__icon" aria-hidden={true} />
       <span>{finalLabel}</span>
-      {provenance ? <span className="gt-chip__provenance">{provenance}</span> : null}
+      {formattedProvenance ? <span className="gt-chip__provenance">{formattedProvenance}</span> : null}
     </span>
   );
 };
@@ -191,6 +192,7 @@ export interface ProvenanceBadgeProps {
 const PROVENANCE_LABELS: Record<string, { label: string; style: "legacy" | "verified" | "illustrative" | "default" }> = {
   legacy_unverified: { label: "Legacy · Unverified", style: "legacy" },
   legacy: { label: "Legacy · Unverified", style: "legacy" },
+  v12_verified: { label: "V12 verified", style: "verified" },
   server_verified: { label: "Server verified", style: "verified" },
   dodo_verified: { label: "Provider verified", style: "verified" },
   ops_verified: { label: "Ops verified", style: "verified" },
@@ -203,11 +205,20 @@ const PROVENANCE_LABELS: Record<string, { label: string; style: "legacy" | "veri
   illustrative: { label: "Illustrative workflow preview", style: "illustrative" }
 };
 
-export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({ provenance, label, className }) => {
+export function formatProvenanceLabel(provenance: string): {
+  label: string;
+  style: "legacy" | "verified" | "illustrative" | "default";
+} {
   const key = (provenance || "unknown").trim().toLowerCase().replace(/[\s-]+/g, "_");
   const entry = PROVENANCE_LABELS[key];
-  const displayLabel = label ?? entry?.label ?? provenance;
-  const styleMod = entry?.style ?? "default";
+  if (entry) return entry;
+  return { label: provenance, style: "default" };
+}
+
+export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({ provenance, label, className }) => {
+  const formatted = formatProvenanceLabel(provenance);
+  const displayLabel = label ?? formatted.label;
+  const styleMod = formatted.style;
 
   return (
     <span

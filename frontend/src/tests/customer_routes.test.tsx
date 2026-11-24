@@ -1236,4 +1236,41 @@ describe("Wave 5 Open Sales ($6/$12/$20), 100% Promo Checkout & Calm 4-Step Rede
     });
     expect(results.violations).toEqual([]);
   });
+
+  it("navigates directly to /app/campaigns/<campaign_id>/plan when AddApp saves draft returning campaign_id", async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(apiClient, "createOrUpdateCampaign").mockResolvedValue({
+      ok: true,
+      campaign_id: "cmp_new_step2_789"
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/app/new" element={<CustomerAddAppPage />} />
+        <Route path="/app/campaigns/:id/plan" element={<div>PlanStepReached:cmp_new_step2_789</div>} />
+      </Routes>,
+      ["/app/new"]
+    );
+
+    await user.type(screen.getByLabelText(/App display name/i), "Clean Step App");
+    await user.type(screen.getByLabelText(/Android Package ID/i), "com.indie.cleanstep");
+    await user.click(screen.getByRole("button", { name: /Save draft & choose plan/i }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("PlanStepReached:cmp_new_step2_789")).toBeInTheDocument();
+    });
+  });
+
+  it("displays Step 3 of 4 subtitle on CustomerSetupPage aligned with the 4-step journey", async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/app/campaigns/:id/setup" element={<CustomerSetupPage />} />
+      </Routes>,
+      ["/app/campaigns/cmp_demo_001/setup"]
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Step 3 of 4 — Connect your Google Play Closed testing track/i)).toBeInTheDocument();
+    });
+  });
 });
