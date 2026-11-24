@@ -29,10 +29,24 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
-from agent.adb_core import RunnerFn, SleepFn, get_device_telemetry, redact_log_text
+from agent.account_contract import ApprovedIdentity, DEFAULT_MAX_IDENTITIES
+from agent.adb_core import (
+    RunnerFn,
+    SleepFn,
+    collect_device_preflight,
+    get_device_telemetry,
+    redact_log_text,
+)
 from agent.app_runner import ALLOWED_OPERATION_TYPES, run_app_qa_session
+from agent.runner_v12c import (
+    IdentityCheckpointStore,
+    LocalDeviceLeaseLock,
+    SessionVerifierFn,
+    TestCaseSpec,
+    run_v12c_qa_job,
+)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WORKER_PROTOCOL_VERSION = "v2"
@@ -272,7 +286,7 @@ def _unseal_token(sealed: str, secret: str) -> Optional[str]:
         return None
 
 
-PRESERVED_INTEGRITY_HASH_KEYS = frozenset({"manifest_sha256", "sha256"})
+PRESERVED_INTEGRITY_HASH_KEYS = frozenset({"manifest_sha256", "sha256", "expected_sha256"})
 
 
 def _redact_structure(obj: Any, *, key_name: Optional[str] = None) -> Any:
@@ -727,10 +741,514 @@ def run_single_cycle(
     }
 
 
+# ---------------------------------------------------------------------------
+# V12-C Bounded Transient Retry vs Immediate Permanent Auth Halt (C-020, C-021)
+# ---------------------------------------------------------------------------
+
+TRANSIENT_HTTP_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
+PERMANENT_AUTH_HTTP_STATUSES = frozenset({401, 403, 426})
+
+
+def signed_worker_v2_call_with_retry(
+    config: DaemonConfig,
+    method: str,
+    path_with_query: str,
+    payload: Optional[dict[str, Any]] = None,
+    *,
+    max_retries: int = 3,
+    base_backoff_sec: float = 0.5,
+    max_backoff_sec: float = 15.0,
+    http_fn: Optional[HttpFn] = None,
+    sleep_fn: Optional[SleepFn] = None,
+    clock_sec_fn: Optional[Callable[[], int]] = None,
+    nonce_fn: Optional[Callable[[], str]] = None,
+    timeout_sec: int = 25,
+) -> dict[str, Any]:
+    """
+    C-020 & C-021 — Bounded retry on transient network/HTTP errors vs immediate halt on 401/403/426.
+    - Transient network exceptions (`ConnectionError`, `TimeoutError`, `URLError`, `OSError`) and
+      HTTP 408/429/5xx retry up to `max_retries` times with bounded exponential backoff.
+    - Permanent auth errors (HTTP 401/403/426) NEVER retry (`attempts == 1`, `permanent_auth_error=True`).
+    - Non-retryable 4xx (400, 404, 409, 422) NEVER retry (`attempts == 1`).
+    """
+    _sleep = sleep_fn or time.sleep
+    bounded_retries = max(0, min(5, int(max_retries)))
+    attempts = 0
+    backoff_delays: list[float] = []
+    last_status: Optional[int] = None
+    last_data: dict[str, Any] = {}
+    last_error: Optional[str] = None
+
+    for attempt_idx in range(bounded_retries + 1):
+        attempts += 1
+        try:
+            status_code, data = signed_worker_v2_call(
+                config,
+                method,
+                path_with_query,
+                payload,
+                http_fn=http_fn,
+                clock_sec_fn=clock_sec_fn,
+                nonce_fn=nonce_fn,
+                timeout_sec=timeout_sec,
+            )
+            last_status = status_code
+            last_data = data
+            last_error = None
+        except (ConnectionError, TimeoutError, urllib.error.URLError, OSError) as exc:
+            last_status = None
+            last_data = {}
+            last_error = redact_log_text(str(exc), serials=[config.adb_serial])
+            if attempt_idx < bounded_retries:
+                delay = min(base_backoff_sec * (2 ** attempt_idx), max_backoff_sec)
+                backoff_delays.append(round(delay, 3))
+                _sleep(delay)
+                continue
+            return {
+                "ok": False,
+                "status_code": None,
+                "data": {},
+                "attempts": attempts,
+                "retried": attempts > 1,
+                "backoff_delays": backoff_delays,
+                "permanent_auth_error": False,
+                "transient_exhausted": True,
+                "error": last_error,
+            }
+
+        if 200 <= status_code < 300:
+            return {
+                "ok": True,
+                "status_code": status_code,
+                "data": data,
+                "attempts": attempts,
+                "retried": attempts > 1,
+                "backoff_delays": backoff_delays,
+                "permanent_auth_error": False,
+                "transient_exhausted": False,
+                "error": None,
+            }
+
+        # C-021: Permanent authentication / authorization failure -> HALT IMMEDIATELY, ZERO RETRY!
+        if status_code in PERMANENT_AUTH_HTTP_STATUSES:
+            return {
+                "ok": False,
+                "status_code": status_code,
+                "data": data,
+                "attempts": attempts,
+                "retried": False,
+                "backoff_delays": backoff_delays,
+                "permanent_auth_error": True,
+                "transient_exhausted": False,
+                "error": f"Permanent auth error HTTP {status_code}",
+            }
+
+        # C-020: Transient HTTP error -> bounded exponential retry
+        if status_code in TRANSIENT_HTTP_STATUSES and attempt_idx < bounded_retries:
+            delay = min(base_backoff_sec * (2 ** attempt_idx), max_backoff_sec)
+            backoff_delays.append(round(delay, 3))
+            _sleep(delay)
+            continue
+
+        return {
+            "ok": False,
+            "status_code": status_code,
+            "data": data,
+            "attempts": attempts,
+            "retried": attempts > 1,
+            "backoff_delays": backoff_delays,
+            "permanent_auth_error": False,
+            "transient_exhausted": status_code in TRANSIENT_HTTP_STATUSES,
+            "error": f"HTTP {status_code}",
+        }
+
+    return {
+        "ok": False,
+        "status_code": last_status,
+        "data": last_data,
+        "attempts": attempts,
+        "retried": attempts > 1,
+        "backoff_delays": backoff_delays,
+        "permanent_auth_error": False,
+        "transient_exhausted": True,
+        "error": last_error or f"HTTP {last_status}",
+    }
+
+
+def run_v12c_daemon_cycle(
+    config: DaemonConfig,
+    *,
+    inventory: Optional[Sequence[ApprovedIdentity]] = None,
+    test_cases: Optional[Sequence[TestCaseSpec]] = None,
+    runner_fn: Optional[RunnerFn] = None,
+    http_fn: Optional[HttpFn] = None,
+    sleep_fn: Optional[SleepFn] = None,
+    clock_sec_fn: Optional[Callable[[], int]] = None,
+    nonce_fn: Optional[Callable[[], str]] = None,
+    session_verifier_fn: Optional[SessionVerifierFn] = None,
+    identity_switch_fn: Optional[Callable[[str, str, ApprovedIdentity], tuple[bool, str]]] = None,
+    cancel_check_fn: Optional[Callable[[], bool]] = None,
+    lease_lock: Optional[LocalDeviceLeaseLock] = None,
+    max_retries: int = 3,
+    extra_secrets_to_redact: Optional[Iterable[str]] = None,
+) -> dict[str, Any]:
+    """
+    Execute one V12-C hardware daemon cycle aligned with `/api/worker/v2/*`:
+    - Flushes durable pending completions first.
+    - Runs hardware preflight (`collect_device_preflight`) and reports `health` in `/api/worker/v2/heartbeat`.
+    - Halts immediately without retry loops on HTTP 401/403/426 (`C-021`).
+    - Retries transient HTTP/network failures with bounded backoff (`C-020`).
+    - Handles `v12c_engine_disabled` cleanly from `/api/worker/v2/poll` (`C-030`).
+    - Propagates `fencing_token` across `/renew`, `/checkpoint`, and `/complete`, persisting local
+      durable per-identity checkpoints (`IdentityCheckpointStore`, `C-019`) so interrupted runs resume
+      only uncompleted identities without duplicating completed work.
+    """
+    pending_store = PendingCompletionStore(config.state_dir, config.device_secret)
+    ckpt_store = IdentityCheckpointStore(config.state_dir)
+
+    flush_summary = flush_pending_completions(
+        config,
+        pending_store,
+        http_fn=http_fn,
+        clock_sec_fn=clock_sec_fn,
+        nonce_fn=nonce_fn,
+    )
+    if flush_summary["retained"] > 0:
+        return {
+            "ok": False,
+            "stage": "flush_pending",
+            "flush": flush_summary,
+            "job_executed": None,
+            "pending_retry": True,
+        }
+
+    preflight = collect_device_preflight(config.adb_serial, runner_fn=runner_fn)
+    hb_payload = {
+        "device_id": config.device_id,
+        "model": preflight["model"],
+        "android_ver": preflight["os_version"],
+        "capabilities": {
+            "adb_state": preflight["connection_state"],
+            "sdk_int": preflight["sdk_int"],
+            "battery_pct": preflight["battery_pct"],
+            "thermal_c": preflight["thermal_c"],
+            "free_storage_mb": preflight["free_storage_mb"],
+            "connectivity": preflight["connectivity"],
+            "v12c_capable": True,
+        },
+        "health": preflight["health"],
+    }
+    hb_res = signed_worker_v2_call_with_retry(
+        config,
+        "POST",
+        "/api/worker/v2/heartbeat",
+        hb_payload,
+        max_retries=max_retries,
+        http_fn=http_fn,
+        sleep_fn=sleep_fn,
+        clock_sec_fn=clock_sec_fn,
+        nonce_fn=nonce_fn,
+    )
+    if not hb_res["ok"]:
+        return {
+            "ok": False,
+            "stage": "heartbeat",
+            "http_status": hb_res["status_code"],
+            "attempts": hb_res["attempts"],
+            "permanent_auth_error": hb_res["permanent_auth_error"],
+            "transient_exhausted": hb_res["transient_exhausted"],
+            "error": hb_res["data"] or hb_res["error"],
+            "flush": flush_summary,
+        }
+
+    if not preflight["ready"] or not preflight["safe_to_run"]:
+        return {
+            "ok": False,
+            "stage": "device_not_safe_or_offline",
+            "connection_state": preflight["connection_state"],
+            "unsafe_halt_reason": preflight["unsafe_halt_reason"],
+            "heartbeat": hb_res["data"],
+            "flush": flush_summary,
+            "job_executed": None,
+        }
+
+    poll_res = signed_worker_v2_call_with_retry(
+        config,
+        "POST",
+        "/api/worker/v2/poll",
+        {"device_id": config.device_id, "supported_operations": sorted(ALLOWED_OPERATION_TYPES)},
+        max_retries=max_retries,
+        http_fn=http_fn,
+        sleep_fn=sleep_fn,
+        clock_sec_fn=clock_sec_fn,
+        nonce_fn=nonce_fn,
+    )
+    if not poll_res["ok"]:
+        return {
+            "ok": False,
+            "stage": "poll",
+            "http_status": poll_res["status_code"],
+            "attempts": poll_res["attempts"],
+            "permanent_auth_error": poll_res["permanent_auth_error"],
+            "transient_exhausted": poll_res["transient_exhausted"],
+            "error": poll_res["data"] or poll_res["error"],
+            "flush": flush_summary,
+        }
+
+    poll_data = poll_res["data"]
+    job = poll_data.get("job")
+    if not job:
+        return {
+            "ok": True,
+            "stage": "idle",
+            "reason": poll_data.get("reason"),
+            "heartbeat": hb_res["data"],
+            "flush": flush_summary,
+            "job_executed": None,
+        }
+
+    valid_job, contract_err = validate_leased_job_contract(job)
+    if not valid_job:
+        return {
+            "ok": False,
+            "stage": "job_contract_invalid",
+            "error": contract_err,
+            "flush": flush_summary,
+            "job_executed": None,
+        }
+
+    job_id = job["job_id"]
+    campaign_id = job["campaign_id"]
+    release_id = job["release_id"]
+    app_package = job["app_package"]
+    attempt_no = job["attempt_no"]
+    lease_token = job["lease_token"]
+    fencing_token = int(job.get("fencing_token") or 1)
+
+    renew_res = signed_worker_v2_call_with_retry(
+        config,
+        "POST",
+        "/api/worker/v2/renew",
+        {
+            "job_id": job_id,
+            "attempt_no": attempt_no,
+            "lease_token": lease_token,
+            "fencing_token": fencing_token,
+            "status": "running",
+        },
+        max_retries=max_retries,
+        http_fn=http_fn,
+        sleep_fn=sleep_fn,
+        clock_sec_fn=clock_sec_fn,
+        nonce_fn=nonce_fn,
+    )
+    if not renew_res["ok"]:
+        return {
+            "ok": False,
+            "stage": "renew",
+            "job_id": job_id,
+            "http_status": renew_res["status_code"],
+            "permanent_auth_error": renew_res["permanent_auth_error"],
+            "error": renew_res["data"] or renew_res["error"],
+            "flush": flush_summary,
+        }
+
+    # Build effective identity inventory from caller inventory or job requested_identities
+    req_identities = job.get("requested_identities")
+    if inventory is not None:
+        effective_inventory = list(inventory)
+    elif isinstance(req_identities, list):
+        effective_inventory = [ApprovedIdentity(id=str(oid), enabled=True) for oid in req_identities]
+    else:
+        effective_inventory = []
+
+    selection_mode = str(job.get("selection_mode") or ("explicit_list" if isinstance(req_identities, list) else "all_approved"))
+    max_limit = int(job.get("max_identities_limit") or DEFAULT_MAX_IDENTITIES)
+    already_done = job.get("already_completed_identities") or []
+    allow_anon = bool(job.get("allow_anonymous_smoke", False))
+
+    checkpoint_halted_status: list[int] = []
+
+    def _send_remote_checkpoint(ckpt_payload: dict[str, Any]) -> bool:
+        outgoing_ckpt = dict(ckpt_payload)
+        outgoing_ckpt["lease_token"] = lease_token
+        res = signed_worker_v2_call_with_retry(
+            config,
+            "POST",
+            "/api/worker/v2/checkpoint",
+            outgoing_ckpt,
+            max_retries=max_retries,
+            http_fn=http_fn,
+            sleep_fn=sleep_fn,
+            clock_sec_fn=clock_sec_fn,
+            nonce_fn=nonce_fn,
+        )
+        if not res["ok"]:
+            if res["status_code"] in (401, 403, 409, 426):
+                checkpoint_halted_status.append(int(res["status_code"]))
+                return False
+        return True
+
+    run_res = run_v12c_qa_job(
+        job_id=job_id,
+        serial=config.adb_serial,
+        package_name=app_package,
+        inventory=effective_inventory,
+        selection_mode=selection_mode,
+        requested_ids=req_identities if selection_mode in ("explicit_list", "single_identity", "legacy_compat") else None,
+        allow_legacy_all_8_adapter=(selection_mode == "legacy_compat"),
+        max_identities=min(max_limit, 8) if selection_mode == "legacy_compat" else max_limit,
+        attempt_no=attempt_no,
+        fencing_token=fencing_token,
+        expected_version_code=job.get("expected_version_code"),
+        expected_version_name=job.get("expected_version_name"),
+        authorized_packages=config.authorized_packages,
+        test_cases=test_cases,
+        allow_anonymous_smoke=allow_anon,
+        runner_fn=runner_fn,
+        sleep_fn=sleep_fn,
+        session_verifier_fn=session_verifier_fn,
+        identity_switch_fn=identity_switch_fn,
+        cancel_check_fn=cancel_check_fn,
+        checkpoint_store=ckpt_store,
+        already_completed_identities=already_done,
+        on_checkpoint_fn=_send_remote_checkpoint,
+        lease_lock=lease_lock,
+        extra_secrets_to_redact=extra_secrets_to_redact,
+    )
+
+    # Derive top-level honest V12-A metrics & steps summary for `evaluateRunEvidence` compatibility
+    first_vitals = None
+    flat_steps: list[dict[str, Any]] = []
+    for ir in run_res.get("identity_results") or []:
+        for cr in ir.get("case_results") or []:
+            if first_vitals is None and isinstance(cr.get("metrics"), dict):
+                first_vitals = cr["metrics"]
+            flat_steps.append(
+                {
+                    "case_id": f"{ir.get('opaque_id')}:{cr.get('case_id')}",
+                    "action": "v12c_case",
+                    "expected": cr.get("expected_summary") or "",
+                    "actual": cr.get("actual_summary") or cr.get("outcome") or "",
+                    "passed": cr.get("outcome") == "passed",
+                }
+            )
+        if not (ir.get("case_results") or []):
+            flat_steps.append(
+                {
+                    "case_id": f"{ir.get('opaque_id')}:identity_lifecycle",
+                    "action": "verify_identity_session",
+                    "expected": "verified_and_completed",
+                    "actual": f"{ir.get('lifecycle_state')}:{ir.get('reason_code') or 'none'}",
+                    "passed": ir.get("lifecycle_state") == "completed" and bool(ir.get("session_verified")),
+                }
+            )
+
+    summary_metrics = first_vitals or {
+        "ram_pss_mb": None,
+        "ram_status": "not_measured",
+        "jank_pct": None,
+        "jank_status": "not_measured",
+        "crash_count": None,
+        "crash_status": "not_measured",
+        "anr_count": None,
+        "anr_status": "not_measured",
+    }
+
+    completion_without_token = {
+        "job_id": job_id,
+        "device_id": config.device_id,
+        "campaign_id": campaign_id,
+        "release_id": release_id,
+        "attempt_no": attempt_no,
+        "fencing_token": fencing_token,
+        "outcome": run_res["outcome"],
+        "aggregate_outcome": run_res["aggregate_outcome"],
+        "reason_code": run_res["reason_code"],
+        "error_message": run_res["error_message"],
+        "observed_package": run_res["observed_package"],
+        "observed_version_code": run_res["observed_version_code"],
+        "observed_version_name": run_res["observed_version_name"],
+        "metrics": summary_metrics,
+        "steps": flat_steps,
+        "counts": run_res["counts"],
+        "identity_results": run_res["identity_results"],
+        "artifacts": run_res["artifacts"],
+        "device_health": (run_res.get("device_preflight") or {}).get("health"),
+        "updates_human_tester_count": False,
+        "manifest_sha256": run_res["manifest_sha256"],
+        "started_at": run_res["started_at"],
+        "completed_at": run_res["completed_at"],
+    }
+
+    pending_store.save(completion_without_token, lease_token)
+    outgoing_complete = dict(completion_without_token)
+    outgoing_complete["lease_token"] = lease_token
+
+    comp_res = signed_worker_v2_call_with_retry(
+        config,
+        "POST",
+        "/api/worker/v2/complete",
+        outgoing_complete,
+        max_retries=max_retries,
+        http_fn=http_fn,
+        sleep_fn=sleep_fn,
+        clock_sec_fn=clock_sec_fn,
+        nonce_fn=nonce_fn,
+    )
+
+    if comp_res["ok"]:
+        pending_store.remove(job_id, attempt_no)
+        ckpt_store.clear_attempt(job_id, attempt_no)
+        return {
+            "ok": True,
+            "stage": "completed",
+            "job_executed": job_id,
+            "attempt_no": attempt_no,
+            "fencing_token": fencing_token,
+            "aggregate_outcome": run_res["aggregate_outcome"],
+            "outcome": run_res["outcome"],
+            "counts": run_res["counts"],
+            "manifest_sha256": run_res["manifest_sha256"],
+            "complete": comp_res["data"],
+            "flush": flush_summary,
+        }
+
+    if comp_res["permanent_auth_error"] or comp_res["status_code"] in (400, 404, 409, 422):
+        pending_store.remove(job_id, attempt_no)
+        return {
+            "ok": False,
+            "stage": "complete_rejected",
+            "job_executed": job_id,
+            "attempt_no": attempt_no,
+            "http_status": comp_res["status_code"],
+            "permanent_auth_error": comp_res["permanent_auth_error"],
+            "checkpoint_halted_status": checkpoint_halted_status or None,
+            "error": comp_res["data"] or comp_res["error"],
+            "flush": flush_summary,
+        }
+
+    return {
+        "ok": False,
+        "stage": "complete_deferred",
+        "job_id": job_id,
+        "attempt_no": attempt_no,
+        "http_status": comp_res["status_code"],
+        "transient_exhausted": comp_res["transient_exhausted"],
+        "pending_retry": True,
+        "flush": flush_summary,
+    }
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="GOOtester V12 Hardware Cloud Daemon (Protocol v2)")
     parser.add_argument("--once", action="store_true", help="Run one heartbeat + poll cycle and exit")
     parser.add_argument("--interval", type=int, default=25, help="Poll interval in seconds (min 10)")
+    parser.add_argument(
+        "--v12c",
+        action="store_true",
+        help="Run V12-C sequential multi-identity QA engine cycle (also enabled via GOOTESTER_V12C_ENGINE=1)",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -739,8 +1257,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"CONFIG ERROR: {exc}", file=sys.stderr)
         return 2
 
+    use_v12c = bool(args.v12c) or (os.environ.get("GOOTESTER_V12C_ENGINE") or "").strip() == "1"
+    cycle_fn = run_v12c_daemon_cycle if use_v12c else run_single_cycle
+
     if args.once:
-        res = run_single_cycle(config)
+        res = cycle_fn(config)
         print(json.dumps(res, indent=2))
         return 0 if res.get("ok") else 1
 
@@ -753,27 +1274,28 @@ def main(argv: Optional[list[str]] = None) -> int:
     signal.signal(signal.SIGTERM, _handle_stop)
     signal.signal(signal.SIGINT, _handle_stop)
 
+    engine_tag = "v12c" if use_v12c else "v12"
     print(
-        f"[agent-v12] Started device={config.device_id} target={config.cloud_url} protocol=v2",
+        f"[agent-{engine_tag}] Started device={config.device_id} target={config.cloud_url} protocol=v2",
         flush=True,
     )
     interval = max(10, int(args.interval))
     while not stop_requested:
         try:
-            res = run_single_cycle(config)
+            res = cycle_fn(config)
             if res.get("job_executed"):
                 print(
-                    f"[agent-v12] Job {res['job_executed']} attempt={res.get('attempt_no')} outcome={res.get('outcome')}",
+                    f"[agent-{engine_tag}] Job {res['job_executed']} attempt={res.get('attempt_no')} outcome={res.get('outcome')}",
                     flush=True,
                 )
         except Exception as exc:
-            print(f"[agent-v12] Cycle error: {redact_log_text(str(exc))}", file=sys.stderr, flush=True)
+            print(f"[agent-{engine_tag}] Cycle error: {redact_log_text(str(exc))}", file=sys.stderr, flush=True)
         for _ in range(interval):
             if stop_requested:
                 break
             time.sleep(1)
 
-    print("[agent-v12] Graceful shutdown complete.", flush=True)
+    print(f"[agent-{engine_tag}] Graceful shutdown complete.", flush=True)
     return 0
 
 

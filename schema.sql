@@ -415,7 +415,25 @@ CREATE TABLE IF NOT EXISTS qa_jobs (
   last_error_message TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  completed_at TEXT
+  completed_at TEXT,
+  selection_mode TEXT CHECK(selection_mode IS NULL OR selection_mode IN (
+    'explicit_list', 'all_approved', 'single_identity', 'legacy_compat'
+  )),
+  requested_identities_json TEXT,
+  max_identities_limit INTEGER DEFAULT 20 CHECK(
+    max_identities_limit IS NULL OR (max_identities_limit >= 1 AND max_identities_limit <= 20)
+  ),
+  test_suite_version TEXT DEFAULT 'v12c.1',
+  deadline_at TEXT,
+  fencing_token INTEGER NOT NULL DEFAULT 0 CHECK(fencing_token >= 0),
+  aggregate_outcome TEXT CHECK(aggregate_outcome IS NULL OR aggregate_outcome IN (
+    'complete', 'partial', 'failed', 'blocked', 'cancelled'
+  )),
+  paused_at TEXT,
+  paused_reason TEXT,
+  allow_anonymous_smoke INTEGER NOT NULL DEFAULT 0 CHECK(allow_anonymous_smoke IN (0, 1)),
+  identity_counts_json TEXT,
+  excluded_identities_count INTEGER NOT NULL DEFAULT 0 CHECK(excluded_identities_count >= 0)
 );
 
 CREATE TABLE IF NOT EXISTS qa_runs (
@@ -464,7 +482,15 @@ CREATE TABLE IF NOT EXISTS qa_artifacts (
   sha256 TEXT NOT NULL,
   byte_size INTEGER NOT NULL CHECK(byte_size >= 0),
   redacted INTEGER NOT NULL DEFAULT 1 CHECK(redacted IN (0, 1)),
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  artifact_status TEXT NOT NULL DEFAULT 'present' CHECK(
+    artifact_status IN ('present', 'missing', 'hash_mismatch', 'redacted_excluded')
+  ),
+  expected_sha256 TEXT,
+  case_id TEXT,
+  opaque_id TEXT,
+  retention_days INTEGER DEFAULT 30 CHECK(retention_days IS NULL OR retention_days > 0),
+  source TEXT DEFAULT 'device_runner'
 );
 
 CREATE TABLE IF NOT EXISTS human_tester_enrollments (
@@ -819,6 +845,218 @@ CREATE TABLE IF NOT EXISTS idempotency_receipts (
 );
 
 -- ============================================================================
+-- V12-B OPERATIONS, SUPPORT DESK, HUMAN FEEDBACK & COST LEDGER TABLES (0004)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS v12b_support_tickets (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  campaign_id TEXT REFERENCES campaigns(id) ON DELETE RESTRICT,
+  category TEXT NOT NULL DEFAULT 'other' CHECK(category IN ('setup', 'testing', 'billing', 'retest', 'technical', 'other')),
+  priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('low', 'normal', 'high', 'urgent')),
+  subject TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open', 'waiting_customer', 'waiting_ops', 'resolved', 'closed')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS v12b_support_messages (
+  id TEXT PRIMARY KEY,
+  ticket_id TEXT NOT NULL REFERENCES v12b_support_tickets(id) ON DELETE RESTRICT,
+  author_user_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  author_role TEXT NOT NULL CHECK(author_role IN ('customer', 'admin', 'system')),
+  author_alias TEXT NOT NULL,
+  visibility TEXT NOT NULL DEFAULT 'customer_visible' CHECK(visibility IN ('customer_visible', 'internal_only')),
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS tester_registry (
+  id TEXT PRIMARY KEY,
+  participant_ref TEXT UNIQUE NOT NULL,
+  display_alias TEXT NOT NULL,
+  consent_status TEXT NOT NULL DEFAULT 'pending' CHECK(consent_status IN ('consented', 'pending', 'withdrawn')),
+  consent_recorded_at TEXT,
+  availability_status TEXT NOT NULL DEFAULT 'available' CHECK(availability_status IN ('available', 'at_capacity', 'paused', 'inactive')),
+  max_concurrent_assignments INTEGER NOT NULL DEFAULT 3 CHECK(max_concurrent_assignments >= 1),
+  android_version_observed TEXT,
+  device_class_label TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS v12b_tester_feedback (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  release_id TEXT REFERENCES app_releases(id) ON DELETE RESTRICT,
+  participant_alias TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'info' CHECK(severity IN ('info', 'minor', 'major', 'blocker')),
+  category TEXT NOT NULL DEFAULT 'general' CHECK(category IN ('usability', 'bug', 'performance', 'crash', 'general')),
+  body TEXT NOT NULL,
+  provenance TEXT NOT NULL DEFAULT 'human_attested' CHECK(provenance IN ('human_attested', 'play_console_export', 'ops_verified')),
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'acknowledged', 'resolved', 'redacted')),
+  customer_note TEXT,
+  attachment_ref TEXT,
+  observed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS google_play_decisions (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  decision_state TEXT NOT NULL CHECK(decision_state IN (
+    'not_reported', 'reported_submitted', 'reported_approved', 'reported_rejected', 'verified_outcome'
+  )),
+  google_reported_consecutive_days INTEGER CHECK(google_reported_consecutive_days IS NULL OR google_reported_consecutive_days >= 0),
+  source TEXT NOT NULL DEFAULT 'customer_reported' CHECK(source IN (
+    'customer_reported', 'admin_reviewed', 'play_console_screenshot_attested'
+  )),
+  notes TEXT,
+  evidence_ref TEXT,
+  reported_by_user_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  reported_by_role TEXT NOT NULL CHECK(reported_by_role IN ('customer', 'admin')),
+  recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS retest_refund_requests (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  order_id TEXT REFERENCES payment_orders(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  request_type TEXT NOT NULL CHECK(request_type IN ('retest', 'refund')),
+  state TEXT NOT NULL DEFAULT 'requested' CHECK(state IN (
+    'requested', 'reviewing', 'accepted', 'denied', 'scheduled', 'processing', 'resolved'
+  )),
+  reason TEXT NOT NULL,
+  google_rejection_reason TEXT,
+  policy_version TEXT NOT NULL DEFAULT 'v12-draft-pending-owner-approval',
+  eligibility_note TEXT,
+  decision_reason TEXT,
+  decided_by_user_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  provider_refund_status TEXT,
+  idempotency_key TEXT UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS campaign_setup_reviews (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT UNIQUE NOT NULL REFERENCES campaigns(id) ON DELETE RESTRICT,
+  group_saved_attested INTEGER NOT NULL DEFAULT 0 CHECK(group_saved_attested IN (0, 1)),
+  countries_saved_attested INTEGER NOT NULL DEFAULT 0 CHECK(countries_saved_attested IN (0, 1)),
+  preflight_http_status INTEGER,
+  preflight_checked_at TEXT,
+  preflight_note TEXT,
+  admin_review_state TEXT NOT NULL DEFAULT 'pending' CHECK(admin_review_state IN ('pending', 'accepted', 'changes_requested')),
+  admin_review_note TEXT,
+  reviewed_by_user_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  reviewed_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS ops_alerts (
+  id TEXT PRIMARY KEY,
+  dedup_key TEXT UNIQUE,
+  severity TEXT NOT NULL DEFAULT 'warning' CHECK(severity IN ('info', 'warning', 'critical')),
+  category TEXT NOT NULL CHECK(category IN (
+    'stale_lease', 'device_offline', 'payment_discrepancy', 'setup_blocker', 'dead_letter_job', 'evidence_gap', 'manual'
+  )),
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  related_entity_type TEXT NOT NULL DEFAULT 'system',
+  related_entity_id TEXT,
+  href TEXT NOT NULL DEFAULT '/admin',
+  state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open', 'acknowledged', 'resolved')),
+  acknowledged_by TEXT,
+  resolution_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS operating_costs (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL CHECK(category IN (
+    'tester_incentives', 'device_hardware', 'cloud_infra', 'payment_fees', 'tooling', 'other'
+  )),
+  description TEXT NOT NULL,
+  amount_minor INTEGER NOT NULL CHECK(amount_minor >= 0),
+  currency TEXT NOT NULL DEFAULT 'USD',
+  incurred_date TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'manual_authorized' CHECK(source IN ('manual_authorized', 'accounting_import')),
+  recorded_by TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- ============================================================================
+-- V12-C SEQUENTIAL HARDWARE QA ENGINE TABLES (0005)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS qa_approved_identities (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL REFERENCES registered_devices(device_id) ON DELETE RESTRICT,
+  opaque_id TEXT NOT NULL CHECK(length(trim(opaque_id)) >= 2 AND instr(opaque_id, '@') = 0),
+  display_label TEXT NOT NULL CHECK(length(trim(display_label)) >= 1 AND instr(display_label, '@') = 0),
+  status TEXT NOT NULL DEFAULT 'enabled' CHECK(status IN ('enabled', 'disabled', 'revoked')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(device_id, opaque_id)
+);
+
+CREATE TABLE IF NOT EXISTS qa_attempt_identities (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES qa_jobs(id) ON DELETE RESTRICT,
+  attempt_no INTEGER NOT NULL CHECK(attempt_no >= 1),
+  opaque_id TEXT NOT NULL CHECK(length(trim(opaque_id)) >= 2 AND instr(opaque_id, '@') = 0),
+  sequence_no INTEGER NOT NULL CHECK(sequence_no >= 1),
+  lifecycle_state TEXT NOT NULL DEFAULT 'planned' CHECK(lifecycle_state IN (
+    'planned', 'awaiting_identity', 'verified', 'running',
+    'completed', 'failed', 'skipped', 'blocked', 'cancelled'
+  )),
+  session_verified INTEGER NOT NULL DEFAULT 0 CHECK(session_verified IN (0, 1)),
+  anonymous_smoke INTEGER NOT NULL DEFAULT 0 CHECK(anonymous_smoke IN (0, 1)),
+  block_or_fail_reason TEXT,
+  started_at TEXT,
+  completed_at TEXT,
+  checkpoint_at TEXT,
+  UNIQUE(job_id, attempt_no, opaque_id)
+);
+
+CREATE TABLE IF NOT EXISTS qa_case_results (
+  id TEXT PRIMARY KEY,
+  attempt_identity_id TEXT NOT NULL REFERENCES qa_attempt_identities(id) ON DELETE RESTRICT,
+  job_id TEXT NOT NULL REFERENCES qa_jobs(id) ON DELETE RESTRICT,
+  attempt_no INTEGER NOT NULL CHECK(attempt_no >= 1),
+  case_id TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'medium',
+  outcome TEXT NOT NULL CHECK(outcome IN (
+    'passed', 'assertion_failed', 'app_crash', 'anr',
+    'infra_failure', 'timeout', 'blocked', 'skipped'
+  )),
+  expected_summary TEXT,
+  actual_summary TEXT,
+  duration_ms INTEGER CHECK(duration_ms IS NULL OR duration_ms >= 0),
+  metrics_json TEXT,
+  evidence_artifact_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(attempt_identity_id, case_id)
+);
+
+CREATE TABLE IF NOT EXISTS device_health_events (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL REFERENCES registered_devices(device_id) ON DELETE RESTRICT,
+  connection_state TEXT NOT NULL CHECK(connection_state IN ('ready', 'offline', 'unauthorized', 'disconnected')),
+  os_version TEXT,
+  model TEXT,
+  battery_pct INTEGER CHECK(battery_pct IS NULL OR (battery_pct >= 0 AND battery_pct <= 100)),
+  thermal_c REAL,
+  free_storage_mb INTEGER CHECK(free_storage_mb IS NULL OR free_storage_mb >= 0),
+  connectivity TEXT,
+  unsafe_halt_reason TEXT,
+  observed_at TEXT NOT NULL
+);
+
+-- ============================================================================
 -- INDEXES
 -- ============================================================================
 
@@ -947,3 +1185,41 @@ CREATE INDEX IF NOT EXISTS idx_legacy_reconciliation_class
   ON legacy_reconciliation(source_table, classification);
 CREATE INDEX IF NOT EXISTS idx_idempotency_receipts_exp
   ON idempotency_receipts(expires_at);
+CREATE INDEX IF NOT EXISTS idx_v12b_support_tickets_user
+  ON v12b_support_tickets(user_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_v12b_support_tickets_state
+  ON v12b_support_tickets(state, updated_at);
+CREATE INDEX IF NOT EXISTS idx_v12b_support_messages_ticket_vis
+  ON v12b_support_messages(ticket_id, visibility, created_at);
+CREATE INDEX IF NOT EXISTS idx_tester_registry_status
+  ON tester_registry(consent_status, availability_status);
+CREATE INDEX IF NOT EXISTS idx_v12b_tester_feedback_campaign
+  ON v12b_tester_feedback(campaign_id, observed_at);
+CREATE INDEX IF NOT EXISTS idx_google_decisions_campaign
+  ON google_play_decisions(campaign_id, recorded_at);
+CREATE INDEX IF NOT EXISTS idx_retest_refund_campaign
+  ON retest_refund_requests(campaign_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_retest_refund_state
+  ON retest_refund_requests(state, updated_at);
+CREATE INDEX IF NOT EXISTS idx_setup_reviews_state
+  ON campaign_setup_reviews(admin_review_state, updated_at);
+CREATE INDEX IF NOT EXISTS idx_ops_alerts_state
+  ON ops_alerts(state, severity, updated_at);
+CREATE INDEX IF NOT EXISTS idx_operating_costs_date
+  ON operating_costs(incurred_date, category);
+CREATE INDEX IF NOT EXISTS idx_qa_approved_identities_device_status
+  ON qa_approved_identities(device_id, status, opaque_id);
+CREATE INDEX IF NOT EXISTS idx_qa_attempt_identities_job_attempt
+  ON qa_attempt_identities(job_id, attempt_no, sequence_no);
+CREATE INDEX IF NOT EXISTS idx_qa_attempt_identities_job_opaque_state
+  ON qa_attempt_identities(job_id, opaque_id, lifecycle_state, session_verified);
+CREATE INDEX IF NOT EXISTS idx_qa_case_results_attempt_identity
+  ON qa_case_results(attempt_identity_id, outcome);
+CREATE INDEX IF NOT EXISTS idx_qa_case_results_job_attempt
+  ON qa_case_results(job_id, attempt_no, case_id);
+CREATE INDEX IF NOT EXISTS idx_device_health_events_device_time
+  ON device_health_events(device_id, observed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_qa_jobs_v12c_dispatch
+  ON qa_jobs(status, paused_at, fencing_token);
+CREATE INDEX IF NOT EXISTS idx_qa_artifacts_status_case
+  ON qa_artifacts(run_id, artifact_status, case_id);

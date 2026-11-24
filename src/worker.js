@@ -120,6 +120,17 @@ import {
 } from "./lib/hardware_queue.js";
 
 import {
+  createV12cQaJob,
+  getAdminV12cHardwareOverview,
+  getOwnerQaJobDetail,
+  handleAdminV12cJobAction,
+  listOwnerQaJobs,
+  toggleV12cEngine,
+  updateV12cConfig,
+  upsertApprovedIdentities
+} from "./lib/hardware_v12c.js";
+
+import {
   deriveCampaignDimensions,
   getAdminAnalyticsV12B,
   getAdminOrdersV12B,
@@ -1695,6 +1706,43 @@ export default {
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
+        // V12-C Owner-Scoped Hardware QA Jobs (/api/app/qa-jobs & /api/app/qa-jobs/:id — C-001..C-005, C-027)
+        if (url.pathname === "/api/app/qa-jobs") {
+          if (method === "GET") {
+            const res = await listOwnerQaJobs(env, user, {
+              campaign_id: url.searchParams.get("campaign_id") || "",
+              limit: url.searchParams.get("limit") || undefined,
+              offset: url.searchParams.get("offset") || undefined
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 32768);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+            const res = await createV12cQaJob(
+              env,
+              user,
+              {
+                ...parsedBody.data,
+                idempotency_key: headerIdem || parsedBody.data?.idempotency_key
+              },
+              { clientIp, requestId }
+            );
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        const qaJobDetailMatch = url.pathname.match(/^\/api\/app\/qa-jobs\/([A-Za-z0-9_-]{3,80})$/);
+        if (qaJobDetailMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getOwnerQaJobDetail(env, user, qaJobDetailMatch[1]);
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
         // Customer Support, Retest & Refund Intake (/api/app/support)
         if (url.pathname === "/api/app/support") {
           if (method === "GET") {
@@ -2033,7 +2081,8 @@ export default {
             countsRow,
             availability,
             supportCasesRes,
-            refundCasesRes
+            refundCasesRes,
+            v12cHardware
           ] = await Promise.all([
             getAdminOverviewV12(env, { limit, offset }),
             getPaymentDiscrepancyReport(env),
@@ -2086,7 +2135,8 @@ export default {
             )
               .bind(limit, offset)
               .all()
-              .catch(() => ({ results: [] }))
+              .catch(() => ({ results: [] })),
+            getAdminV12cHardwareOverview(env, { limit }).catch(() => null)
           ]);
 
           const discrepancyReport = buildEnrichedDiscrepancyReport(rawDisc);
@@ -2164,6 +2214,7 @@ export default {
               admin_audit: adminAuditDtos,
               legacy_quarantine: adminCore.legacy_quarantine,
               settings: fullSettings,
+              v12c_hardware: v12cHardware,
               webhook_endpoint: `${url.origin}/api/webhooks/dodopayments`,
               pagination: { limit, offset }
             },
@@ -3142,6 +3193,87 @@ export default {
             return mapResultToResponse(request, res, requestId, corsHeaders);
           }
           return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        // V12-C Hardware QA Engine Admin Monitoring & Controls (/api/admin/hardware-v12c/*)
+        if (url.pathname === "/api/admin/hardware-v12c/overview") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getAdminV12cHardwareOverview(env, {
+            limit: url.searchParams.get("limit") || undefined
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/hardware-v12c/identities") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 32768);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const stepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+          if (!stepUp.ok) return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+          const res = await upsertApprovedIdentities(env, user, parsedBody.data, { clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/hardware-v12c/config") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const stepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+          if (!stepUp.ok) return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+          const res = await updateV12cConfig(env, user, parsedBody.data, { clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/hardware-v12c/engine-toggle") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const stepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+          if (!stepUp.ok) return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+          const res = await toggleV12cEngine(env, user, parsedBody.data, { clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/hardware-v12c/jobs") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 32768);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const stepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+          if (!stepUp.ok) return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await createV12cQaJob(
+            env,
+            user,
+            { ...parsedBody.data, idempotency_key: headerIdem || parsedBody.data?.idempotency_key },
+            { clientIp, requestId }
+          );
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const v12cJobActionMatch = url.pathname.match(
+          /^\/api\/admin\/hardware-v12c\/jobs\/([A-Za-z0-9_-]{3,80})\/action$/
+        );
+        if (v12cJobActionMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const stepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+          if (!stepUp.ok) return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+          const res = await handleAdminV12cJobAction(env, user, v12cJobActionMatch[1], parsedBody.data, {
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
         return errorEnvelope(request, 404, "API_ROUTE_NOT_FOUND", "Unknown administrator endpoint.", requestId, corsHeaders);

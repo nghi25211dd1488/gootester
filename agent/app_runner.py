@@ -103,6 +103,8 @@ ALLOWED_OPERATION_TYPES = frozenset(
         "daily_patrol",
         "closed_loop_tour",
         "smoke_qa",
+        "sequential_identity_qa",
+        "v12c_sequential_qa",
     }
 )
 

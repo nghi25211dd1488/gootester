@@ -10,11 +10,12 @@ agent/adb_core.py — Standardized ADB Execution, Version Parser & Honest Androi
 
 from __future__ import annotations
 
+import hashlib
 import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional, Sequence
 
 RunnerFn = Callable[[list[str], int], tuple[int, str, str]]
 SleepFn = Callable[[float], None]
@@ -36,9 +37,22 @@ REDACT_PATTERNS = (
 )
 
 
-def redact_log_text(text: str) -> str:
-    """Redact emails, tokens, and secret-like strings from log snippets."""
+def redact_log_text(
+    text: str,
+    *,
+    extra_secrets: Optional[Iterable[str]] = None,
+    serials: Optional[Iterable[str]] = None,
+) -> str:
+    """Redact emails, tokens, hardware serials, and secret-like strings from log snippets."""
     redacted = text or ""
+    if serials:
+        for ser in serials:
+            if ser and isinstance(ser, str) and len(ser) >= 4:
+                redacted = redacted.replace(ser, "[REDACTED_SERIAL]")
+    if extra_secrets:
+        for sec in extra_secrets:
+            if sec and isinstance(sec, str) and len(sec) >= 4:
+                redacted = redacted.replace(sec, "[REDACTED_SECRET]")
     for pattern, replacement in REDACT_PATTERNS:
         redacted = pattern.sub(replacement, redacted)
     return redacted
@@ -511,4 +525,715 @@ def collect_app_vitals(
         "anr_count": anr_count,
         "anr_status": anr_status,
         "redacted_crash_excerpt": redacted_crash_excerpt,
+    }
+
+
+# ---------------------------------------------------------------------------
+# V12-C Hardware Runner Primitives (C-009, C-012, C-015, C-016, C-022)
+# ---------------------------------------------------------------------------
+
+DEFAULT_MIN_BATTERY_PCT = 15
+DEFAULT_MAX_THERMAL_C = 43.0
+DEFAULT_MIN_FREE_STORAGE_MB = 256
+
+SENSITIVE_SCREEN_PACKAGES = frozenset(
+    {
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.google.android.gsf.login",
+        "com.android.vending",
+        "com.android.settings",
+        "com.android.systemui",
+        "com.google.android.apps.authenticator2",
+    }
+)
+
+SENSITIVE_SCREEN_KEYWORDS = (
+    "choose an account",
+    "google account",
+    "add another account",
+    "sign in to google",
+    "enter your password",
+    "re-enter your password",
+    "verify it's you",
+    "verify your identity",
+    "2-step verification",
+    "two-step verification",
+    "captcha",
+    "i'm not a robot",
+    "recovery code",
+    "credit card",
+    "payment method",
+)
+
+SHELL_METACHAR_RE = re.compile(r"(?:;|&&|\|\||\||`|\$\(|>|<|\n|\r)")
+
+FORBIDDEN_COMMAND_PATTERNS = (
+    (re.compile(r"\brm\s+-[a-z]*r", re.IGNORECASE), "destructive_rm_recursive"),
+    (re.compile(r"\b(?:mkfs|wipe|master_clear|factory_reset|recovery\s+--wipe)\b", re.IGNORECASE), "destructive_wipe_or_format"),
+    (re.compile(r"\bdd\s+if=", re.IGNORECASE), "destructive_dd_write"),
+    (re.compile(r"\b(?:reboot|shutdown)\b", re.IGNORECASE), "forbidden_device_power_control"),
+    (re.compile(r"\bsvc\s+power\s+shutdown\b", re.IGNORECASE), "forbidden_device_power_control"),
+    (re.compile(r"\bpm\s+(?:uninstall|disable(?:-user)?|hide)\b", re.IGNORECASE), "forbidden_package_mutation"),
+    (re.compile(r"\blogcat\s+[^\n]*-c\b", re.IGNORECASE), "forbidden_global_logcat_clear"),
+    (re.compile(r"\bdumpsys\s+account\b", re.IGNORECASE), "forbidden_account_scrape"),
+    (re.compile(r"\b(?:locksettings|sqlite3|accounts\.db|/data/system)\b", re.IGNORECASE), "forbidden_credential_or_system_access"),
+    (re.compile(r"(?:market://|com\.android\.vending|inappbilling|AddAccount|AccountSync)", re.IGNORECASE), "forbidden_play_or_account_automation"),
+    (re.compile(r"\b(?:billing|checkout|purchase)\b", re.IGNORECASE), "forbidden_billing_intent"),
+)
+
+
+class ForbiddenAdbCommandError(ValueError):
+    """Raised when an unauthorized, destructive, or credential-scraping ADB command is attempted (C-016)."""
+
+    def __init__(self, reason_code: str, message: str):
+        super().__init__(message)
+        self.reason_code = reason_code
+
+
+def validate_adb_command_safety(
+    args: Sequence[str],
+    *,
+    allow_app_data_isolation: bool = False,
+    authorized_packages: Optional[Iterable[str]] = None,
+) -> tuple[bool, Optional[str]]:
+    """
+    C-016 — Validate ADB argv tokens before execution.
+    Rejects destructive wipes, account/credential commands, Play Store automation, billing intents,
+    global logcat clears, device reboots, shell metacharacters, and unauthorized `pm clear`.
+    """
+    if not args:
+        return False, "empty_adb_command"
+
+    arg_list = [str(a) for a in args]
+    for tok in arg_list:
+        if SHELL_METACHAR_RE.search(tok):
+            return False, "forbidden_shell_metacharacter"
+
+    joined = " ".join(arg_list)
+
+    # Direct top-level ADB destructive subcommands
+    first_sub = arg_list[0].strip().lower()
+    if first_sub in ("reboot", "root", "remount", "sideload", "uninstall", "disable-verity"):
+        return False, f"forbidden_adb_subcommand:{first_sub}"
+
+    # Check `pm clear <pkg>` carefully: forbidden by default unless explicitly authorized for owned package
+    m_clear = re.search(r"\bpm\s+clear\s+([^\s]+)", joined, re.IGNORECASE)
+    if m_clear:
+        target_pkg = m_clear.group(1).strip()
+        auth_set = set(authorized_packages or [])
+        if not allow_app_data_isolation or target_pkg not in auth_set:
+            return False, "forbidden_unauthorized_pm_clear"
+
+    for pattern, reason in FORBIDDEN_COMMAND_PATTERNS:
+        if pattern.search(joined):
+            return False, reason
+
+    return True, None
+
+
+def safe_adb_exec(
+    serial: str,
+    *args: str,
+    timeout: int = 15,
+    runner_fn: Optional[RunnerFn] = None,
+    allow_app_data_isolation: bool = False,
+    authorized_packages: Optional[Iterable[str]] = None,
+) -> tuple[int, str, str]:
+    """Execute an ADB command ONLY after passing `validate_adb_command_safety` (C-016)."""
+    safe, reason = validate_adb_command_safety(
+        args,
+        allow_app_data_isolation=allow_app_data_isolation,
+        authorized_packages=authorized_packages,
+    )
+    if not safe:
+        raise ForbiddenAdbCommandError(
+            reason or "forbidden_command",
+            f"Blocked unauthorized/destructive ADB command ({reason}).",
+        )
+    return adb_exec(serial, *args, timeout=timeout, runner_fn=runner_fn)
+
+
+def discover_device_state(
+    serial: str,
+    *,
+    runner_fn: Optional[RunnerFn] = None,
+) -> dict[str, Any]:
+    """
+    C-009 — Discover physical ADB device state explicitly distinguishing:
+    `ready`, `offline`, `unauthorized`, and `disconnected`.
+    Never exposes raw serials in returned metadata.
+    """
+    if not serial or not isinstance(serial, str):
+        return {
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "connection_state": "disconnected",
+            "ready": False,
+            "reason": "missing_serial",
+            "transport_detail": None,
+        }
+
+    exec_fn = runner_fn or _default_subprocess_runner
+    try:
+        rc_list, list_out, list_err = exec_fn(["adb", "devices", "-l"], 6)
+    except subprocess.TimeoutExpired:
+        return {
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "connection_state": "disconnected",
+            "ready": False,
+            "reason": "adb_timeout",
+            "transport_detail": None,
+        }
+    except FileNotFoundError:
+        return {
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "connection_state": "disconnected",
+            "ready": False,
+            "reason": "adb_missing",
+            "transport_detail": None,
+        }
+    except Exception as exc:
+        return {
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "connection_state": "disconnected",
+            "ready": False,
+            "reason": f"adb_error:{redact_log_text(str(exc), serials=[serial])[:80]}",
+            "transport_detail": None,
+        }
+
+    combined_list = f"{list_out} {list_err}".lower()
+    if rc_list == 127 or ("not found" in combined_list and "adb" in combined_list):
+        return {
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "connection_state": "disconnected",
+            "ready": False,
+            "reason": "adb_missing",
+            "transport_detail": None,
+        }
+    if rc_list == 124 or "timeout" in combined_list:
+        return {
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "connection_state": "disconnected",
+            "ready": False,
+            "reason": "adb_timeout",
+            "transport_detail": None,
+        }
+
+    if rc_list == 0 and "list of devices attached" in list_out.lower():
+        for raw_line in list_out.splitlines()[1:]:
+            line = raw_line.strip()
+            if not line:
+                continue
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == serial:
+                adb_tok = parts[1].lower()
+                detail_tokens = [tok for tok in parts[2:] if not tok.startswith("usb:")]
+                detail = redact_log_text(" ".join(detail_tokens), serials=[serial]) or None
+                if adb_tok == "device":
+                    return {
+                        "serial_redacted": "[REDACTED_SERIAL]",
+                        "connection_state": "ready",
+                        "ready": True,
+                        "reason": "device",
+                        "transport_detail": detail,
+                    }
+                if adb_tok == "offline":
+                    return {
+                        "serial_redacted": "[REDACTED_SERIAL]",
+                        "connection_state": "offline",
+                        "ready": False,
+                        "reason": "device_offline",
+                        "transport_detail": detail,
+                    }
+                if adb_tok == "unauthorized":
+                    return {
+                        "serial_redacted": "[REDACTED_SERIAL]",
+                        "connection_state": "unauthorized",
+                        "ready": False,
+                        "reason": "device_unauthorized",
+                        "transport_detail": detail,
+                    }
+                return {
+                    "serial_redacted": "[REDACTED_SERIAL]",
+                    "connection_state": "disconnected",
+                    "ready": False,
+                    "reason": f"device_{adb_tok}",
+                    "transport_detail": detail,
+                }
+        return {
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "connection_state": "disconnected",
+            "ready": False,
+            "reason": "device_not_found",
+            "transport_detail": None,
+        }
+
+    # Fallback to `get-state` (e.g. test doubles mocking `get-state` directly)
+    online, reason = is_device_online(serial, runner_fn=runner_fn)
+    if online:
+        conn_state = "ready"
+    elif reason == "device_offline":
+        conn_state = "offline"
+    elif reason == "device_unauthorized":
+        conn_state = "unauthorized"
+    else:
+        conn_state = "disconnected"
+    return {
+        "serial_redacted": "[REDACTED_SERIAL]",
+        "connection_state": conn_state,
+        "ready": online,
+        "reason": reason,
+        "transport_detail": None,
+    }
+
+
+def _parse_thermal_celsius_from_sysfs(raw_out: str) -> Optional[float]:
+    clean = (raw_out or "").strip()
+    if not clean:
+        return None
+    m = re.search(r"(-?\d+(?:\.\d+)?)", clean)
+    if not m:
+        return None
+    val = float(m.group(1))
+    if val >= 1000.0:
+        val = val / 1000.0
+    elif val >= 150.0:
+        val = val / 10.0
+    if -20.0 <= val <= 110.0:
+        return round(val, 1)
+    return None
+
+
+def _parse_df_avail_mb(df_out: str) -> Optional[int]:
+    if not df_out or not isinstance(df_out, str):
+        return None
+    lines = [ln.strip() for ln in df_out.splitlines() if ln.strip()]
+    for ln in reversed(lines):
+        if ln.lower().startswith("filesystem"):
+            continue
+        parts = ln.split()
+        # Standard `df -k /data`: Filesystem 1K-blocks Used Available Use% Mounted
+        if len(parts) >= 4 and parts[3].isdigit():
+            avail_kb = int(parts[3])
+            return avail_kb // 1024
+        # Wrapped line where filesystem is on previous line: Blocks Used Avail Use% Mounted
+        if len(parts) >= 3 and parts[2].isdigit() and parts[0].isdigit():
+            avail_kb = int(parts[2])
+            return avail_kb // 1024
+    return None
+
+
+def collect_device_preflight(
+    serial: str,
+    *,
+    runner_fn: Optional[RunnerFn] = None,
+    min_battery_pct: int = DEFAULT_MIN_BATTERY_PCT,
+    max_thermal_c: float = DEFAULT_MAX_THERMAL_C,
+    min_free_storage_mb: int = DEFAULT_MIN_FREE_STORAGE_MB,
+    observed_at: Optional[str] = None,
+) -> dict[str, Any]:
+    """
+    C-009, C-012, C-015 — Collect device hardware preflight telemetry & enforce safety thresholds.
+    - Captures OS version, model, battery %, thermal °C (if supported), free `/data` storage MB,
+      and connectivity state with explicit source, unit, status, and unavailable_reason.
+    - Unmeasured / unsupported metrics stay `None` (NEVER `0`!).
+    - Stops safely (`safe_to_run=False`, `unsafe_halt_reason='blocked_unsafe_device_condition:...'`)
+      when battery < `min_battery_pct`, thermal >= `max_thermal_c`, or free storage < `min_free_storage_mb`.
+    - NEVER scrapes Google account emails.
+    """
+    from datetime import datetime, timezone
+
+    obs_iso = observed_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    disc = discover_device_state(serial, runner_fn=runner_fn)
+    conn_state = disc["connection_state"]
+
+    if not disc["ready"]:
+        unmeasured_reason = disc["reason"]
+        return {
+            "connection_state": conn_state,
+            "ready": False,
+            "safe_to_run": False,
+            "unsafe_halt_reason": f"device_{conn_state}:{unmeasured_reason}",
+            "model": None,
+            "os_version": None,
+            "sdk_int": None,
+            "battery_pct": None,
+            "thermal_c": None,
+            "free_storage_mb": None,
+            "connectivity": None,
+            "observed_at": obs_iso,
+            "health": {
+                "connection_state": conn_state,
+                "battery_pct": None,
+                "thermal_c": None,
+                "free_storage_mb": None,
+                "connectivity": None,
+                "unsafe_halt_reason": f"device_{conn_state}:{unmeasured_reason}",
+                "observed_at": obs_iso,
+            },
+            "metric_sources": {
+                "battery_pct": {"source": "dumpsys battery", "unit": "percent", "status": "not_measured", "unavailable_reason": unmeasured_reason},
+                "thermal_c": {"source": "dumpsys battery/thermal", "unit": "celsius", "status": "not_measured", "unavailable_reason": unmeasured_reason},
+                "free_storage_mb": {"source": "df -k /data", "unit": "MB", "status": "not_measured", "unavailable_reason": unmeasured_reason},
+                "connectivity": {"source": "dumpsys connectivity", "unit": "state", "status": "not_measured", "unavailable_reason": unmeasured_reason},
+            },
+        }
+
+    rc_model, model_out, _ = safe_adb_exec(serial, "shell", "getprop", "ro.product.model", timeout=6, runner_fn=runner_fn)
+    rc_ver, ver_out, _ = safe_adb_exec(serial, "shell", "getprop", "ro.build.version.release", timeout=6, runner_fn=runner_fn)
+    rc_sdk, sdk_out, _ = safe_adb_exec(serial, "shell", "getprop", "ro.build.version.sdk", timeout=6, runner_fn=runner_fn)
+    rc_batt, batt_out, _ = safe_adb_exec(serial, "shell", "dumpsys", "battery", timeout=8, runner_fn=runner_fn)
+    rc_df, df_out, _ = safe_adb_exec(serial, "shell", "df", "-k", "/data", timeout=8, runner_fn=runner_fn)
+    rc_conn, conn_out, _ = safe_adb_exec(serial, "shell", "dumpsys", "connectivity", timeout=8, runner_fn=runner_fn)
+
+    model = model_out if (rc_model == 0 and model_out) else None
+    os_version = f"Android {ver_out}" if (rc_ver == 0 and ver_out) else None
+    sdk_int: Optional[int] = int(sdk_out) if (rc_sdk == 0 and sdk_out.isdigit()) else None
+
+    # Battery % & Battery thermal °C
+    battery_pct: Optional[int] = None
+    battery_status = "unsupported"
+    battery_reason: Optional[str] = "battery_probe_unavailable"
+
+    thermal_c: Optional[float] = None
+    thermal_status = "unsupported"
+    thermal_source = "dumpsys battery"
+    thermal_reason: Optional[str] = "thermal_sensor_not_reported"
+
+    if rc_batt == 124:
+        battery_status = "timeout"
+        battery_reason = "adb_timeout"
+        thermal_status = "timeout"
+        thermal_reason = "adb_timeout"
+    elif rc_batt == 0 and batt_out:
+        m_level = re.search(r"level:\s*(\d+)", batt_out)
+        if m_level:
+            val = int(m_level.group(1))
+            if 0 <= val <= 100:
+                battery_pct = val
+                battery_status = "measured"
+                battery_reason = None
+            else:
+                battery_status = "parse_error"
+                battery_reason = "battery_level_out_of_range"
+        else:
+            battery_status = "unsupported"
+            battery_reason = "battery_level_field_missing"
+
+        m_temp = re.search(r"temperature:\s*(-?\d+)", batt_out)
+        if m_temp:
+            tenths = int(m_temp.group(1))
+            c_val = round(tenths / 10.0, 1)
+            if -20.0 <= c_val <= 110.0:
+                thermal_c = c_val
+                thermal_status = "measured"
+                thermal_reason = None
+            else:
+                thermal_status = "parse_error"
+                thermal_reason = "thermal_out_of_range"
+
+    # Secondary read-only thermal probe only if battery dumpsys didn't expose temperature
+    if thermal_c is None and thermal_status != "timeout":
+        rc_th, th_out, _ = safe_adb_exec(
+            serial, "shell", "cat", "/sys/class/thermal/thermal_zone0/temp", timeout=5, runner_fn=runner_fn
+        )
+        if rc_th == 124:
+            thermal_status = "timeout"
+            thermal_reason = "adb_timeout"
+            thermal_source = "/sys/class/thermal/thermal_zone0/temp"
+        elif rc_th == 0 and th_out:
+            parsed_c = _parse_thermal_celsius_from_sysfs(th_out)
+            if parsed_c is not None:
+                thermal_c = parsed_c
+                thermal_status = "measured"
+                thermal_reason = None
+                thermal_source = "/sys/class/thermal/thermal_zone0/temp"
+            else:
+                thermal_status = "unsupported"
+                thermal_reason = "thermal_sensor_unparseable"
+        else:
+            thermal_status = "unsupported"
+            thermal_reason = "thermal_sensor_unsupported_on_device"
+
+    # Free storage MB on `/data`
+    free_storage_mb: Optional[int] = None
+    storage_status = "unsupported"
+    storage_reason: Optional[str] = "storage_probe_unavailable"
+    if rc_df == 124:
+        storage_status = "timeout"
+        storage_reason = "adb_timeout"
+    elif rc_df == 0 and df_out:
+        parsed_mb = _parse_df_avail_mb(df_out)
+        if parsed_mb is not None and parsed_mb >= 0:
+            free_storage_mb = parsed_mb
+            storage_status = "measured"
+            storage_reason = None
+        else:
+            storage_status = "parse_error"
+            storage_reason = "df_output_unparseable"
+
+    # Connectivity state
+    connectivity: Optional[str] = None
+    conn_status = "unsupported"
+    conn_reason: Optional[str] = "connectivity_probe_unavailable"
+    if rc_conn == 124:
+        conn_status = "timeout"
+        conn_reason = "adb_timeout"
+    elif rc_conn == 0 and conn_out:
+        low_c = conn_out.lower()
+        if "wifi" in low_c and ("connected" in low_c or "validated" in low_c):
+            connectivity = "connected_wifi"
+            conn_status = "measured"
+            conn_reason = None
+        elif ("mobile" in low_c or "cellular" in low_c) and ("connected" in low_c or "validated" in low_c):
+            connectivity = "connected_mobile"
+            conn_status = "measured"
+            conn_reason = None
+        elif "validated" in low_c or "state: connected" in low_c or "connected/connected" in low_c:
+            connectivity = "connected"
+            conn_status = "measured"
+            conn_reason = None
+        elif "disconnected" in low_c or "no active network" in low_c:
+            connectivity = "disconnected"
+            conn_status = "measured"
+            conn_reason = None
+        else:
+            connectivity = None
+            conn_status = "unknown"
+            conn_reason = "connectivity_state_unrecognized"
+
+    # Evaluate safe hardware threshold guards (C-012)
+    unsafe_reasons: list[str] = []
+    if battery_pct is not None and battery_pct < min_battery_pct:
+        unsafe_reasons.append(f"low_battery({battery_pct}%<{min_battery_pct}%)")
+    if thermal_c is not None and thermal_c >= max_thermal_c:
+        unsafe_reasons.append(f"high_thermal({thermal_c}C>={max_thermal_c}C)")
+    if free_storage_mb is not None and free_storage_mb < min_free_storage_mb:
+        unsafe_reasons.append(f"low_storage({free_storage_mb}MB<{min_free_storage_mb}MB)")
+
+    unsafe_halt_reason = (
+        f"blocked_unsafe_device_condition:{','.join(unsafe_reasons)}" if unsafe_reasons else None
+    )
+    safe_to_run = unsafe_halt_reason is None
+
+    return {
+        "connection_state": "ready",
+        "ready": True,
+        "safe_to_run": safe_to_run,
+        "unsafe_halt_reason": unsafe_halt_reason,
+        "model": model,
+        "os_version": os_version,
+        "sdk_int": sdk_int,
+        "battery_pct": battery_pct,
+        "thermal_c": thermal_c,
+        "free_storage_mb": free_storage_mb,
+        "connectivity": connectivity,
+        "observed_at": obs_iso,
+        "health": {
+            "connection_state": "ready",
+            "battery_pct": battery_pct,
+            "thermal_c": thermal_c,
+            "free_storage_mb": free_storage_mb,
+            "connectivity": connectivity,
+            "unsafe_halt_reason": unsafe_halt_reason,
+            "observed_at": obs_iso,
+        },
+        "metric_sources": {
+            "battery_pct": {
+                "source": "dumpsys battery",
+                "unit": "percent",
+                "status": battery_status,
+                "unavailable_reason": battery_reason,
+            },
+            "thermal_c": {
+                "source": thermal_source,
+                "unit": "celsius",
+                "status": thermal_status,
+                "unavailable_reason": thermal_reason,
+            },
+            "free_storage_mb": {
+                "source": "df -k /data",
+                "unit": "MB",
+                "status": storage_status,
+                "unavailable_reason": storage_reason,
+            },
+            "connectivity": {
+                "source": "dumpsys connectivity",
+                "unit": "state",
+                "status": conn_status,
+                "unavailable_reason": conn_reason,
+            },
+        },
+    }
+
+
+def get_app_pid(
+    serial: str,
+    package_name: str,
+    *,
+    runner_fn: Optional[RunnerFn] = None,
+) -> tuple[Optional[int], str]:
+    """Read active PID of `package_name` for app-restart session invalidation checks (C-008)."""
+    if not is_valid_android_package(package_name):
+        return None, "invalid_package"
+    rc, out, _ = safe_adb_exec(serial, "shell", "pidof", "-s", package_name, timeout=6, runner_fn=runner_fn)
+    if rc == 124:
+        return None, "adb_timeout"
+    if rc == 127:
+        return None, "adb_missing"
+    if rc == 0 and out:
+        first_tok = out.strip().split()[0]
+        if first_tok.isdigit():
+            return int(first_tok), "ok"
+    return None, "not_running"
+
+
+def capture_scoped_logcat(
+    serial: str,
+    package_name: str,
+    *,
+    pid: Optional[int] = None,
+    lines: int = 200,
+    runner_fn: Optional[RunnerFn] = None,
+    extra_secrets: Optional[Iterable[str]] = None,
+    serials: Optional[Iterable[str]] = None,
+) -> dict[str, Any]:
+    """
+    C-022 — Capture read-only scoped logcat (NEVER runs `logcat -c`) and redact PII, tokens, and serials.
+    """
+    args = ["shell", "logcat", "-d", "-t", str(max(10, min(1000, int(lines))))]
+    if pid is not None and pid > 0:
+        args.append(f"--pid={int(pid)}")
+    rc, out, err = safe_adb_exec(serial, *args, timeout=10, runner_fn=runner_fn)
+    if rc == 124:
+        return {"ok": False, "status": "timeout", "content": None, "sha256": None, "byte_size": 0, "redacted": True}
+    if rc != 0:
+        return {
+            "ok": False,
+            "status": "unavailable",
+            "error": redact_log_text(err, extra_secrets=extra_secrets, serials=list(serials or []) + [serial])[:160],
+            "content": None,
+            "sha256": None,
+            "byte_size": 0,
+            "redacted": True,
+        }
+
+    scoped_lines = [
+        ln
+        for ln in (out or "").splitlines()
+        if (pid is not None)
+        or (package_name in ln)
+        or ("FATAL EXCEPTION" in ln)
+        or ("ANR in" in ln)
+        or ("AndroidRuntime" in ln)
+    ]
+    if scoped_lines:
+        joined = "\n".join(scoped_lines[:lines])
+    else:
+        # AUD-V12C-02: Emit deterministic redacted header on clean rc == 0 capture with 0 matching lines
+        # so server artifact verification distinguishes clean empty capture (byte_size > 0) from missing.
+        pid_label = str(int(pid)) if (pid is not None and pid > 0) else "any"
+        joined = f"# scoped_logcat package={package_name} pid={pid_label} matched_lines=0 rc=0\n"
+    all_serials = list(serials or []) + [serial]
+    redacted_text = redact_log_text(joined, extra_secrets=extra_secrets, serials=all_serials)
+    raw_bytes = redacted_text.encode("utf-8")
+    digest = hashlib.sha256(raw_bytes).hexdigest()
+    return {
+        "ok": True,
+        "status": "present",
+        "content": redacted_text,
+        "sha256": digest,
+        "byte_size": len(raw_bytes),
+        "redacted": True,
+    }
+
+
+def is_sensitive_screen(
+    foreground_package: Optional[str],
+    target_package: str,
+    ui_nodes: Optional[Sequence[Mapping[str, Any]]] = None,
+) -> tuple[bool, Optional[str]]:
+    """Detect whether the current screen is sensitive (Google account picker, auth, settings, billing, external)."""
+    fg = (foreground_package or "").strip()
+    if fg in SENSITIVE_SCREEN_PACKAGES:
+        return True, f"sensitive_package:{fg}"
+    if fg and fg != target_package:
+        return True, f"outside_target_package:{fg}"
+    for node in ui_nodes or []:
+        node_pkg = str(node.get("pkg") or "").strip()
+        if node_pkg in SENSITIVE_SCREEN_PACKAGES:
+            return True, f"sensitive_node_package:{node_pkg}"
+        combined = f"{node.get('text') or ''} {node.get('desc') or ''} {node.get('res_id') or ''}".lower()
+        if "@" in combined and re.search(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}", combined):
+            return True, "sensitive_email_visible"
+        for kw in SENSITIVE_SCREEN_KEYWORDS:
+            if kw in combined:
+                return True, f"sensitive_keyword:{kw}"
+    return False, None
+
+
+def capture_authorized_screenshot(
+    serial: str,
+    target_package: str,
+    *,
+    authorized: bool = False,
+    foreground_package: Optional[str] = None,
+    ui_nodes: Optional[Sequence[Mapping[str, Any]]] = None,
+    capture_bytes_fn: Optional[Callable[[str], Optional[bytes]]] = None,
+) -> dict[str, Any]:
+    """
+    C-022 — Capture a screenshot ONLY when explicitly authorized AND NOT on a sensitive/account screen.
+    """
+    if not authorized:
+        return {
+            "captured": False,
+            "status": "redacted_excluded",
+            "reason": "screenshot_not_authorized",
+            "sha256": None,
+            "byte_size": 0,
+            "redacted": True,
+        }
+
+    sensitive, sens_reason = is_sensitive_screen(foreground_package, target_package, ui_nodes)
+    if sensitive:
+        return {
+            "captured": False,
+            "status": "redacted_excluded",
+            "reason": f"excluded_sensitive_screen:{sens_reason}",
+            "sha256": None,
+            "byte_size": 0,
+            "redacted": True,
+        }
+
+    if capture_bytes_fn is not None:
+        png_bytes = capture_bytes_fn(serial)
+    else:
+        try:
+            proc = subprocess.run(
+                ["adb", "-s", serial, "exec-out", "screencap", "-p"],
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
+            png_bytes = proc.stdout if proc.returncode == 0 and proc.stdout else None
+        except Exception:
+            png_bytes = None
+
+    if not png_bytes:
+        return {
+            "captured": False,
+            "status": "missing",
+            "reason": "screencap_unavailable",
+            "sha256": None,
+            "byte_size": 0,
+            "redacted": True,
+        }
+
+    return {
+        "captured": True,
+        "status": "present",
+        "reason": "ok",
+        "sha256": hashlib.sha256(png_bytes).hexdigest(),
+        "byte_size": len(png_bytes),
+        "redacted": True,
     }
