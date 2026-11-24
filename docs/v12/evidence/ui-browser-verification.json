@@ -1,0 +1,271 @@
+{
+  "generated_at_utc": "2026-11-24T12:09:05.367Z",
+  "browser": "Google Chrome Headless + CDP Emulation",
+  "fixture_type": "synthetic",
+  "csp_violations_count": 0,
+  "csp_violations": [],
+  "runtime_errors_count": 0,
+  "admin_checks": {
+    "xss_escaped_text_present": true,
+    "no_injected_x_img": true,
+    "no_plus_1_day": true
+  },
+  "console_checks": {
+    "legacy_banner_visible": true,
+    "not_measured_displayed": true,
+    "measured_ram_displayed": true
+  },
+  "all_viewports_zero_overflow": true,
+  "responsive_matrix": [
+    {
+      "route": "/",
+      "width": 320,
+      "inner_width": 320,
+      "scroll_width": 320,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/",
+      "width": 390,
+      "inner_width": 390,
+      "scroll_width": 390,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/",
+      "width": 768,
+      "inner_width": 768,
+      "scroll_width": 753,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/",
+      "width": 920,
+      "inner_width": 920,
+      "scroll_width": 905,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/",
+      "width": 1280,
+      "inner_width": 1280,
+      "scroll_width": 1265,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/login",
+      "width": 320,
+      "inner_width": 320,
+      "scroll_width": 320,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/login",
+      "width": 390,
+      "inner_width": 390,
+      "scroll_width": 390,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/login",
+      "width": 768,
+      "inner_width": 768,
+      "scroll_width": 753,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/login",
+      "width": 920,
+      "inner_width": 920,
+      "scroll_width": 905,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/login",
+      "width": 1280,
+      "inner_width": 1280,
+      "scroll_width": 1280,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/app",
+      "width": 320,
+      "inner_width": 320,
+      "scroll_width": 320,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/app",
+      "width": 390,
+      "inner_width": 390,
+      "scroll_width": 390,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/app",
+      "width": 768,
+      "inner_width": 768,
+      "scroll_width": 753,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/app",
+      "width": 920,
+      "inner_width": 920,
+      "scroll_width": 905,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/app",
+      "width": 1280,
+      "inner_width": 1280,
+      "scroll_width": 1265,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/admin",
+      "width": 320,
+      "inner_width": 320,
+      "scroll_width": 320,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/admin",
+      "width": 390,
+      "inner_width": 390,
+      "scroll_width": 390,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/admin",
+      "width": 768,
+      "inner_width": 768,
+      "scroll_width": 753,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/admin",
+      "width": 920,
+      "inner_width": 920,
+      "scroll_width": 920,
+      "overflow_px": 0,
+      "pass": true
+    },
+    {
+      "route": "/admin",
+      "width": 1280,
+      "inner_width": 1280,
+      "scroll_width": 1280,
+      "overflow_px": 0,
+      "pass": true
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "landing_desktop_1280",
+      "route": "/",
+      "role": "anon",
+      "viewport": "1280x900",
+      "horizontal_overflow_px": 0,
+      "path": "docs/v12/screenshots/landing_desktop_1280.png",
+      "byte_size": 221667,
+      "sha256": "566d7ef3ed36c62e9ce3358937307f329289c77e100aa4d08aac31c0813e961a",
+      "fixture_type": "synthetic"
+    },
+    {
+      "name": "landing_mobile_390",
+      "route": "/",
+      "role": "anon",
+      "viewport": "390x844",
+      "horizontal_overflow_px": 0,
+      "path": "docs/v12/screenshots/landing_mobile_390.png",
+      "byte_size": 219361,
+      "sha256": "0fe00540c142301507df1e8c5d788909419e8d2110a4d2029972b5829a7d2ade",
+      "fixture_type": "synthetic"
+    },
+    {
+      "name": "login_verify_desktop_1280",
+      "route": "/login?verify_token=syn_demo_token",
+      "role": "anon",
+      "viewport": "1280x900",
+      "horizontal_overflow_px": 0,
+      "path": "docs/v12/screenshots/login_verify_desktop_1280.png",
+      "byte_size": 112398,
+      "sha256": "53c53cdd609fc719cd66bac7c5e33d4e5148de883215b42fcb46c679ac628187",
+      "fixture_type": "synthetic"
+    },
+    {
+      "name": "login_collision_mobile_390",
+      "route": "/login?error=LINK_CONFIRMATION_REQUIRED&provider=google",
+      "role": "anon",
+      "viewport": "390x844",
+      "horizontal_overflow_px": 0,
+      "path": "docs/v12/screenshots/login_collision_mobile_390.png",
+      "byte_size": 204137,
+      "sha256": "223ec1904d7eca383ef472e8ad75719e4c8284b026fd4aecf5c145cf36685508",
+      "fixture_type": "synthetic"
+    },
+    {
+      "name": "console_evidence_desktop_1280",
+      "route": "/app",
+      "role": "dev",
+      "viewport": "1280x960",
+      "horizontal_overflow_px": 0,
+      "path": "docs/v12/screenshots/console_evidence_desktop_1280.png",
+      "byte_size": 173659,
+      "sha256": "6a90e04955eb81e66ee8e2871a28e7c5369758091d2ee3fecd7274228ecbe921",
+      "fixture_type": "synthetic"
+    },
+    {
+      "name": "console_evidence_mobile_390",
+      "route": "/app",
+      "role": "dev",
+      "viewport": "390x844",
+      "horizontal_overflow_px": 0,
+      "path": "docs/v12/screenshots/console_evidence_mobile_390.png",
+      "byte_size": 187931,
+      "sha256": "d4b70cfdf255d3d829bfdeac438c781ac3077215026534ff6ef53285a41ef241",
+      "fixture_type": "synthetic"
+    },
+    {
+      "name": "admin_portal_desktop_1280",
+      "route": "/admin",
+      "role": "admin",
+      "viewport": "1280x960",
+      "horizontal_overflow_px": 0,
+      "path": "docs/v12/screenshots/admin_portal_desktop_1280.png",
+      "byte_size": 119230,
+      "sha256": "5ee660afe76fcad39d4f72b7b02fb23b7bde40c2ea054017f0330991c56a35c3",
+      "fixture_type": "synthetic"
+    },
+    {
+      "name": "admin_portal_mobile_390",
+      "route": "/admin",
+      "role": "admin",
+      "viewport": "390x844",
+      "horizontal_overflow_px": 0,
+      "path": "docs/v12/screenshots/admin_portal_mobile_390.png",
+      "byte_size": 101301,
+      "sha256": "73e477ef63dfce2dd90a822c8ab49d61f18afc5e6abfc7f65a86349c257de79d",
+      "fixture_type": "synthetic"
+    }
+  ]
+}
