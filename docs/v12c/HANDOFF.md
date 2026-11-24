@@ -6,14 +6,17 @@
 
 - **Repository**: `hello-tako/gootester`
 - **Branch**: `feat/v12c-hardware-qa-engine`
+- **Pull Request**: `https://github.com/hello-tako/gootester/pull/3` (open against `fix/v12-security-data-integrity`; **DO NOT MERGE**)
 - **Production `main` / `origin/main` (100% Untouched)**: `1ad9e911dbf014e109465f1928dd8d62cb9b1467`
 - **V12-A Rev 2 Base Ancestor**: `e0c501e7903f1c5aeaac394b0b827732feb79336` (`fix/v12-security-data-integrity`)
-- **Tested Code Candidate SHA**: `65f63e74b9e0d43aeb7a98f47c8fc192337c86db`
+- **Tested Code Candidate SHA**: `3224f40d7b30de43072c1f56eccd7f5e3dc6a65e`
 - **Logical Commits**:
   1. `0c4a230e2349435acfa552ce4bd87bdc7b8676ad` — `feat(v12c): add non-destructive migration 0005 for sequential hardware QA engine`
   2. `191db87abd32fac90dfc2032e6d0ad1b5644747e` — `feat(v12c): add Worker/D1 scope contract, lease fencing, checkpoints, rollback toggle & Admin hardware monitoring UI`
   3. `65f63e74b9e0d43aeb7a98f47c8fc192337c86db` — `feat(v12c): implement Python sequential hardware QA runner, account contract & fake-ADB matrix suite`
-  4. *(Docs/Evidence commit immediately following `65f63e7`)* — `docs(v12c): add 30-case matrix results, P780 pilot report, migration mapping, rollback runbook & handoff`
+  4. `b549cfb` — `docs(v12c): add 30-case matrix results, P780 pilot report, migration mapping, rollback runbook & handoff`
+  5. `3224f40d7b30de43072c1f56eccd7f5e3dc6a65e` — `fix(v12c): resolve audit pass 1 cross-layer parity (AUD-V12C-01..04)`
+  6. *(Docs sync commit immediately following `3224f40`)* — `docs(v12c): sync HANDOFF and P780 pilot report with audit pass 1 fixes & PR #3`
 - **Production / Staging Deployed**: `false` (no production deploy, no remote D1 command, no PR merge performed).
 
 ### Changed & Added Files (`e0c501e...HEAD`)
@@ -48,7 +51,7 @@ See `docs/v12c/ARCHITECTURE_AND_MIGRATION.md` for full entity/table mapping:
 
 ## 4. Actual Test Commands, Exit Codes & Pass Counts
 
-All automated verification commands executed locally in `/Users/tunbee27/Projects/gootester-v12c-hardware` at tested code SHA `65f63e74b9e0d43aeb7a98f47c8fc192337c86db`:
+All automated verification commands executed locally in `/Users/tunbee27/Projects/gootester-v12c-hardware` at tested code SHA `3224f40d7b30de43072c1f56eccd7f5e3dc6a65e`:
 
 | Command | Exit Code | Result | Breakdown |
 |---|---:|---|---|
@@ -60,8 +63,8 @@ All automated verification commands executed locally in `/Users/tunbee27/Project
 | `npm run test:integration` (`wp7`) | `0` | **4 / 4 PASS** | Full HTTP E2E + local asset server |
 | `npm run test:r2` (`wp_v12a_r2_*`) | `0` | **17 / 17 PASS** | V12-A Rev 2 human testers, Gale-Ryser capacity gate, continuity & deep matrix |
 | `npm run test:v12c` (`wp_v12c_cloud_matrix`) | `0` | **13 / 13 PASS** | **All 30 scenarios `C-001`..`C-030`** against real `worker.fetch` + `LocalD1` + Admin DOM |
-| `npm run test:py` (`unittest discover -s tests_py -v`) | `0` | **39 / 39 PASS** | `17 / 17` V12-A `test_agent_v12.py` + `22 / 22` V12-C `test_v12c_matrix.py` (`0.156s`) |
-| **`npm run test:all`** | **`0`** | **135 / 135 PASS** | **`100` V12-A preserved + `35` new V12-C tests (`0` fail, `0` skip)** |
+| `npm run test:py` (`unittest discover -s tests_py -v`) | `0` | **42 / 42 PASS** | `17 / 17` V12-A `test_agent_v12.py` + `25 / 25` V12-C `test_v12c_matrix.py` (`0.182s`) |
+| **`npm run test:all`** | **`0`** | **138 / 138 PASS** | **`100` V12-A preserved + `38` new V12-C tests (`0` fail, `0` skip)** |
 
 ---
 

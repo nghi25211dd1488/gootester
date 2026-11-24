@@ -18,7 +18,7 @@ Per `00_MASTER.md` and `05_HANDOFF.md`, mocked ADB tests and physical hardware r
 
 | Verification Track | Environment | Scope | Achieved Result | Verified Identity-Specific Completions |
 |---|---|---|---|---|
-| **Mocked Python Unit & V12-C Matrix Suite** (`tests_py/test_agent_v12.py` + `tests_py/test_v12c_matrix.py`) | Offline fake ADB transport + synthetic serial (`sim_p780_unit_01`) + synthetic test-fixture identity markers (`qa_acct_01`..`qa_acct_21`) | `H01`–`H06`, `Q04`, `C03`, Gate 2 contrast, `C-001`–`C-016`, `C-019`–`C-026`, `C-030` daemon | **39 / 39 PASS** (`0.169s`, exit `0`) | **20 / 20** verified in mock fixture (`test_c001`) |
+| **Mocked Python Unit & V12-C Matrix Suite** (`tests_py/test_agent_v12.py` + `tests_py/test_v12c_matrix.py`) | Offline fake ADB transport + synthetic serial (`sim_p780_unit_01`) + synthetic test-fixture identity markers (`qa_acct_01`..`qa_acct_21`) | `H01`–`H06`, `Q04`, `C03`, Gate 2 contrast, `C-001`–`C-016`, `C-019`–`C-026`, `C-030` daemon, `AUD-V12C-01..04` | **42 / 42 PASS** (`0.198s`, exit `0`) | **20 / 20** verified in mock fixture (`test_c001`) |
 | **Physical `TINNO P780` Staged Pilot** (this report) | Live USB ADB to physical `TINNO P780` (`Android 11`, SDK `30`) + live local signed Protocol v2 Worker + `LocalD1` (`0001..0005`) | Staged `1`, `1b (anonymous smoke)`, `2`, `5`, `20` approved opaque IDs + negative `21 > limit` on `com.takolingo.app` v12 (`0.6.0`) | **All 5 stages + negative check executed cleanly (`exit 0`); zero false `PASS`; zero `[:2]` truncation** | **0 / 20 verified** (explicitly `blocked: identity_unverified` — see Section 4 blocker) + **1 / 1 separately labeled `anonymous_smoke` PASS** |
 
 ---
@@ -49,7 +49,7 @@ Every stage ran end-to-end through signed `POST /api/worker/v2/heartbeat` -> `/p
 | Stage | Job ID | Mode / Policy | Elapsed | Requested | Eligible | Attempted | Verified | Completed (Identity) | Anonymous Smoke | Blocked | Failed | Aggregate Outcome | Artifacts (`present / missing / mismatch`) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
 | **Stage 1 (`1` identity)** | `job_68d53c8f4cb5a0a5255e` | `explicit_list` (strict verified-only) | `6.74s` | `1` | `1` | `1` | `0` | `0` | `0` | `1` | `0` | `blocked` | `1 / 0 / 0` |
-| **Stage 1b (`1` identity)** | `job_3a53c587bf5d84d98cb3` | `explicit_list` (`allow_anonymous_smoke=true`) | `9.06s` | `1` | `1` | `1` | `0` | `0` | `1` | `0` | `0` | `blocked` (server) / `partial` (runner anon) | `3 / 0 / 0` (`1` manifest + `2` scoped logcat) |
+| **Stage 1b (`1` identity)** | `job_3a53c587bf5d84d98cb3` | `explicit_list` (`allow_anonymous_smoke=true`) | `9.06s` | `1` | `1` | `1` | `0` | `0` | `1` | `0` | `0` | `blocked` (`anonymous_smoke=1`, aligned across runner & server) | `3 / 0 / 0` (`1` manifest + `2` scoped logcat) |
 | **Stage 2 (`2` identities)** | `job_8abd374604c0640543fe` | `explicit_list` (strict verified-only) | `10.17s` | `2` | `2` | `2` | `0` | `0` | `0` | `2` | `0` | `blocked` | `1 / 0 / 0` |
 | **Stage 3 (`5` identities)** | `job_2622491257c573609298` | `explicit_list` (strict verified-only) | `23.02s` | `5` | `5` | `5` | `0` | `0` | `0` | `5` | `0` | `blocked` | `1 / 0 / 0` |
 | **Stage 4 (`20` identities)** | `job_cbea2badf80b5d75aaba` | `explicit_list` (`qa_acct_01..20`, strict) | `87.86s` | `20` | `20` | `20` | `0` | `0` | `0` | `20` | `0` | `blocked` | `1 / 0 / 0` |
@@ -96,7 +96,7 @@ Verified directly against `LocalD1` after all 5 physical hardware stages (`29` t
 ## 6. Reproducible Verification Commands (Local Hardware & Unit Suites)
 
 ```bash
-# 1. Offline Python V12-A + V12-C unit/matrix suite (39 tests, zero live ADB/network)
+# 1. Offline Python V12-A + V12-C unit/matrix suite (42 tests, zero live ADB/network)
 cd /Users/tunbee27/Projects/gootester-v12c-hardware
 python3 -m unittest discover -s tests_py -v
 
@@ -104,5 +104,5 @@ python3 -m unittest discover -s tests_py -v
 npm run lint
 ```
 
-- **Observed Python Exit Code:** `0` (`Ran 39 tests in 0.169s — OK`)
+- **Observed Python Exit Code:** `0` (`Ran 42 tests in 0.198s — OK`)
 - **Observed Physical Pilot Exit Code:** `0` (`PILOT_EXIT=0`, all 5 stages + negative `21 > limit` verified against local isolated SQLite Worker)
