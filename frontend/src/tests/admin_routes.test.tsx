@@ -1319,7 +1319,19 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
           paused_at: null,
           paused_reason: null,
           allow_anonymous_smoke: true,
-          identity_counts: { planned: 20, completed: 1, failed: 0, blocked: 0, skipped: 0, cancelled: 0, excluded: 0 },
+          identity_counts: {
+            requested: 20,
+            eligible: 20,
+            excluded: 0,
+            attempted: 2,
+            verified: 1,
+            completed: 1,
+            anonymous_smoke: 1,
+            skipped: 0,
+            failed: 0,
+            blocked: 0,
+            cancelled: 0
+          },
           last_error_code: null,
           last_error_message: null,
           leased_until: null,
@@ -1413,6 +1425,7 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
     expect(screen.getByText("Not measured")).toBeInTheDocument(); // null thermal_c
     expect(screen.getAllByText("qa_acct_01").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("qajob_v12c_01")).toBeInTheDocument();
+    expect(screen.getByText(/1\/20 verified · 0 blocked · 0 failed · 1 anon smoke/i)).toBeInTheDocument();
     expect(screen.getByText(/RAM: 118.4 MB · Crashes: 0 · ANRs: 0/i)).toBeInTheDocument();
     expect(screen.getByText("SHA-256 Verified")).toBeInTheDocument();
 

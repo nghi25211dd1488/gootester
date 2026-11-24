@@ -770,13 +770,18 @@ export interface V12cDeviceHealth {
 }
 
 export interface V12cIdentityCounts {
-  planned: number;
+  requested: number;
+  eligible?: number;
+  excluded: number;
+  attempted?: number;
+  verified?: number;
   completed: number;
+  anonymous_smoke?: number;
+  skipped: number;
   failed: number;
   blocked: number;
-  skipped: number;
   cancelled: number;
-  excluded: number;
+  planned?: number;
 }
 
 export interface V12cDeviceOverviewItem {
