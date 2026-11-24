@@ -120,14 +120,19 @@ export const PricingPage: React.FC = () => {
 
                     <div className="gt-stack-xs">
                       {plan.available ? (
-                        <Link
-                          to={nextHref}
-                          className={`gt-cta-link gt-cta-full ${
-                            plan.tier === "standard" ? "gt-cta-primary" : "gt-cta-secondary"
-                          }`}
-                        >
-                          Choose {plan.name}
-                        </Link>
+                        <div className="gt-stack-xs">
+                          <Link
+                            to={nextHref}
+                            className={`gt-cta-link gt-cta-full ${
+                              plan.tier === "standard" ? "gt-cta-primary" : "gt-cta-secondary"
+                            }`}
+                          >
+                            Choose {plan.name}
+                          </Link>
+                          {plan.availability_note ? (
+                            <p className="gt-availability-helper">{plan.availability_note}</p>
+                          ) : null}
+                        </div>
                       ) : (
                         <div className="gt-stack-xs">
                           <Button variant="secondary" disabled fullWidth>

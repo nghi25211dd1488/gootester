@@ -2,7 +2,12 @@ import { extractSafeApiError } from "./schemas";
 import {
   AdminAnalyticsResponse,
   AdminOverviewResponse,
+  AdminPromoCreateResponse,
+  AdminPromoItem,
+  AdminPromosListResponse,
   AdminV12cHardwareOverviewResponse,
+  PromoPreviewResponse,
+  PromoRedeemResponse,
   AlertItem,
   ApiClientError,
   ApiKeyItem,
@@ -665,6 +670,11 @@ export const apiClient = {
     dodo_product_standard?: string;
     dodo_product_premium?: string;
     default_google_group?: string;
+    sales_capacity_enabled?: string | boolean;
+    sales_recruitment_mode?: "strict_pre_enrolled" | "managed_on_demand";
+    policy_terms_version?: string;
+    policy_privacy_version?: string;
+    policy_refund_version?: string;
     reason?: string;
   }) {
     return apiFetch<{ ok: true; updated_keys: string[] }>("/api/admin/settings", {
@@ -675,7 +685,13 @@ export const apiClient = {
   },
 
   syncDodoProducts() {
-    return apiFetch<{ ok: true; environment: string; products_found: number; synced_products: Record<string, string> }>(
+    return apiFetch<{
+      ok: true;
+      environment: string;
+      products_found: number;
+      created_products?: Array<{ tier: string; product_id: string; name: string; amount_cents: number; currency: string }>;
+      synced_products: Record<string, string>;
+    }>(
       "/api/admin/dodo/sync",
       {
         method: "POST",
@@ -683,6 +699,52 @@ export const apiClient = {
         includeStepUp: true
       }
     );
+  },
+
+  previewPromo(payload: { campaign_id: string; plan_tier?: PlanTier; promo_code: string }) {
+    return apiFetch<PromoPreviewResponse>("/api/app/promo/preview", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  redeemPromo(
+    payload: { campaign_id: string; plan_tier?: PlanTier; promo_code: string; idempotency_key?: string },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<PromoRedeemResponse>("/api/app/promo/redeem", {
+      method: "POST",
+      body: payload,
+      idempotencyKey
+    });
+  },
+
+  getAdminPromos(signal?: AbortSignal) {
+    return apiFetch<AdminPromosListResponse>("/api/admin/promos", { signal });
+  },
+
+  createAdminPromo(payload: {
+    code?: string;
+    discount_pct?: number;
+    allowed_tiers?: PlanTier[];
+    max_redemptions?: number;
+    expires_at?: string;
+    note?: string;
+    reason?: string;
+  }) {
+    return apiFetch<AdminPromoCreateResponse>("/api/admin/promos", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  actionAdminPromo(promoId: string, payload: { action: "pause" | "activate" | "revoke"; reason: string }) {
+    return apiFetch<{ ok: true; promo: AdminPromoItem }>(`/api/admin/promos/${encodeURIComponent(promoId)}/action`, {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
   },
 
   getAdminOrders(params?: { status?: string; q?: string; limit?: number; offset?: number }, signal?: AbortSignal) {

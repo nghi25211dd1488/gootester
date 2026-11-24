@@ -28,15 +28,15 @@ export const ALLOWED_METRIC_STATUSES = new Set([
 
 export const ALLOWED_RUN_OUTCOMES = new Set(["passed", "failed", "inconclusive"]);
 
-export const TERMS_VERSION = "v12a-rev2-2026-11-24";
+export const TERMS_VERSION = "v12-2026-11-25";
 
 export const PLAN_CATALOG_V12 = Object.freeze({
   basic: Object.freeze({
     tier: "basic",
     name: "Basic",
-    amount_cents: 1400,
-    price_cents: 1400,
-    price_usd: 14,
+    amount_cents: 600,
+    price_cents: 600,
+    price_usd: 6,
     currency: "USD",
     testers_target: 12,
     target_testers: 12,
@@ -48,9 +48,9 @@ export const PLAN_CATALOG_V12 = Object.freeze({
   standard: Object.freeze({
     tier: "standard",
     name: "Standard",
-    amount_cents: 2400,
-    price_cents: 2400,
-    price_usd: 24,
+    amount_cents: 1200,
+    price_cents: 1200,
+    price_usd: 12,
     currency: "USD",
     testers_target: 15,
     target_testers: 15,
@@ -62,9 +62,9 @@ export const PLAN_CATALOG_V12 = Object.freeze({
   premium: Object.freeze({
     tier: "premium",
     name: "Premium",
-    amount_cents: 4900,
-    price_cents: 4900,
-    price_usd: 49,
+    amount_cents: 2000,
+    price_cents: 2000,
+    price_usd: 20,
     currency: "USD",
     testers_target: 25,
     target_testers: 25,

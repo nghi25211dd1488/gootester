@@ -8,13 +8,13 @@ import {
   Card,
   CustomerShell,
   Skeleton,
-  StatusChip,
-  StepTracker
+  StatusChip
 } from "../../components";
 import { apiClient } from "../../api/client";
 import { ApiClientError, type PlanTier } from "../../api/types";
 import { TIER_DESCRIPTIONS } from "../../content/copy";
 import { formatMoneyMinor } from "../../design/tokens";
+import { JourneyStepper } from "../../features/customer/JourneyStepper";
 import {
   extractPricingTiers,
   isPaymentVerified,
@@ -84,14 +84,10 @@ export const CustomerPlanSelectPage: React.FC = () => {
       ]}
     >
       <div className="gt-stack-lg">
-        <StepTracker
-          ariaLabel="Campaign onboarding steps"
-          steps={[
-            { id: "details", label: "1. App details", status: "complete" },
-            { id: "plan", label: "2. Select plan", status: alreadyPaid ? "complete" : "current" },
-            { id: "checkout", label: "3. Payment", status: alreadyPaid ? "complete" : "pending" },
-            { id: "setup", label: "4. Play Console setup", status: alreadyPaid ? "current" : "pending" }
-          ]}
+        <JourneyStepper
+          currentStep={alreadyPaid ? 3 : 2}
+          completedUpTo={alreadyPaid ? 2 : 1}
+          campaignId={campaign?.id}
         />
 
         {detailQuery.isLoading || summaryQuery.isLoading ? (
@@ -209,8 +205,8 @@ export const CustomerPlanSelectPage: React.FC = () => {
                               ? `Selected: ${plan.name}`
                               : `Choose ${plan.name}`}
                         </Button>
-                        {!plan.available && plan.availability_note ? (
-                          <p className="gt-small gt-muted">{plan.availability_note}</p>
+                        {plan.availability_note ? (
+                          <p className="gt-availability-helper">{plan.availability_note}</p>
                         ) : null}
                       </div>
                     </article>
@@ -249,7 +245,7 @@ export const CustomerPlanSelectPage: React.FC = () => {
                   )}
 
                   <p className="gt-small gt-muted gt-m-0">
-                    Price is authoritative from the server. Applicable taxes are computed at Dodo Payments checkout.{" "}
+                    Price is authoritative from the server. Have a 100% promo code? Apply it on the next step for $0.00 activation.{" "}
                     <Link to="/legal/terms">Terms</Link> · <Link to="/legal/refunds">Retest &amp; Refund Policy</Link>.
                   </p>
 

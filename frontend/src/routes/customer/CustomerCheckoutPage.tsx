@@ -1,32 +1,37 @@
 import React, { useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { CheckCircle2, CreditCard, ExternalLink, ShieldCheck } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, CreditCard, ExternalLink, ShieldCheck, Tag } from "lucide-react";
 import {
   AlertBanner,
   Button,
   Card,
   CustomerShell,
   Skeleton,
-  StatusChip,
-  StepTracker
+  StatusChip
 } from "../../components";
 import { apiClient } from "../../api/client";
-import { ApiClientError } from "../../api/types";
+import { ApiClientError, type PromoPreviewResponse } from "../../api/types";
 import {
   APPROVED_CHECKOUT_HOSTS,
   formatMoneyMinor,
-  safeExternalHref
+  safeExternalHref,
+  safeLocalNextPath
 } from "../../design/tokens";
+import { JourneyStepper } from "../../features/customer/JourneyStepper";
 import {
   extractPricingTiers,
   isPaymentVerified,
   useCampaignDetail,
   usePublicSummary
 } from "../../features/customer/hooks";
+import { getHumanStatus } from "../../lib/statusLabels";
 import "../../features/customer/customer.css";
 
 export const CustomerCheckoutPage: React.FC = () => {
   const { id: campaignId } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const detailQuery = useCampaignDetail(campaignId);
   const summaryQuery = usePublicSummary();
 
@@ -47,6 +52,14 @@ export const CustomerCheckoutPage: React.FC = () => {
   const [checkoutError, setCheckoutError] = useState<{ message: string; requestId?: string } | null>(null);
   const [createdCheckoutUrl, setCreatedCheckoutUrl] = useState<string | null>(null);
   const idempotencyKeyRef = useRef<string>(`chk_${campaignId || "c"}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+
+  // 100% Promo Code redemption state
+  const [promoCode, setPromoCode] = useState("");
+  const [promoPreview, setPromoPreview] = useState<PromoPreviewResponse | null>(null);
+  const [promoPreviewing, setPromoPreviewing] = useState(false);
+  const [promoRedeeming, setPromoRedeeming] = useState(false);
+  const [promoError, setPromoError] = useState<{ message: string; requestId?: string } | null>(null);
+  const promoIdempotencyKeyRef = useRef<string>(`prm_${campaignId || "c"}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
   const handleStartCheckout = async () => {
     if (!campaign || submitting || alreadyPaid || !planInfo || !planInfo.available || livePolicyBlocked) return;
@@ -87,10 +100,75 @@ export const CustomerCheckoutPage: React.FC = () => {
     }
   };
 
+  const handleApplyPromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!campaign || promoPreviewing || promoRedeeming) return;
+    const trimmed = promoCode.trim();
+    if (!trimmed) {
+      setPromoError({ message: "Enter a promo code before applying." });
+      setPromoPreview(null);
+      return;
+    }
+    setPromoError(null);
+    setPromoPreviewing(true);
+    try {
+      const res = await apiClient.previewPromo({
+        campaign_id: campaign.id,
+        plan_tier: campaign.tier,
+        promo_code: trimmed
+      });
+      if (!res.valid) {
+        setPromoPreview(null);
+        setPromoError({ message: "Promo code is not valid for this plan." });
+      } else {
+        setPromoPreview(res);
+      }
+    } catch (err) {
+      setPromoPreview(null);
+      if (err instanceof ApiClientError) {
+        setPromoError({ message: err.message, requestId: err.requestId });
+      } else {
+        setPromoError({ message: "Could not verify promo code right now. Please retry." });
+      }
+    } finally {
+      setPromoPreviewing(false);
+    }
+  };
+
+  const handleRedeemPromo = async () => {
+    if (!campaign || !promoPreview?.valid || promoRedeeming) return;
+    setPromoError(null);
+    setPromoRedeeming(true);
+    try {
+      const res = await apiClient.redeemPromo(
+        {
+          campaign_id: campaign.id,
+          plan_tier: campaign.tier,
+          promo_code: promoCode.trim(),
+          idempotency_key: promoIdempotencyKeyRef.current
+        },
+        promoIdempotencyKeyRef.current
+      );
+      await queryClient.invalidateQueries({ queryKey: ["customer"] });
+      const setupHref = safeLocalNextPath(
+        res.next_url,
+        `/app/campaigns/${encodeURIComponent(campaign.id)}/setup`
+      );
+      navigate(setupHref, { replace: true });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setPromoError({ message: err.message, requestId: err.requestId });
+      } else {
+        setPromoError({ message: "We couldn't confirm promo redemption. Check My Apps before retrying." });
+      }
+      setPromoRedeeming(false);
+    }
+  };
+
   return (
     <CustomerShell
       title="Complete your order"
-      subtitle="Step 3 of 4 — One-time payment processed securely by Dodo Payments."
+      subtitle="Step 2 of 4 — Pay once securely with Dodo Payments or redeem an authorized 100% promo code."
       breadcrumbs={[
         { label: "My Apps", href: "/app" },
         { label: campaign?.app_name || "Campaign", href: campaignId ? `/app/campaigns/${encodeURIComponent(campaignId)}` : "/app" },
@@ -98,14 +176,10 @@ export const CustomerCheckoutPage: React.FC = () => {
       ]}
     >
       <div className="gt-stack-lg">
-        <StepTracker
-          ariaLabel="Campaign onboarding steps"
-          steps={[
-            { id: "details", label: "1. App details", status: "complete" },
-            { id: "plan", label: "2. Select plan", status: "complete" },
-            { id: "checkout", label: "3. Payment", status: alreadyPaid ? "complete" : "current" },
-            { id: "setup", label: "4. Play Console setup", status: alreadyPaid ? "current" : "pending" }
-          ]}
+        <JourneyStepper
+          currentStep={alreadyPaid ? 3 : 2}
+          completedUpTo={alreadyPaid ? 2 : 1}
+          campaignId={campaign?.id}
         />
 
         {detailQuery.isLoading || summaryQuery.isLoading ? (
@@ -143,7 +217,7 @@ export const CustomerCheckoutPage: React.FC = () => {
               <AlertBanner
                 tone="warning"
                 title="Existing order awaiting verification"
-                message={`Order ${pendingOrder.id} is currently "${pendingOrder.reconciliation_state.replace(/_/g, " ")}". Check its status before starting another payment to avoid duplicate charges.`}
+                message={`Order ${pendingOrder.id} is currently "${getHumanStatus(pendingOrder.reconciliation_state).label}". Check its status before starting another payment to avoid duplicate charges.`}
                 action={
                   <Link
                     to={`/app/checkout/return?order_id=${encodeURIComponent(pendingOrder.id)}`}
@@ -246,6 +320,10 @@ export const CustomerCheckoutPage: React.FC = () => {
                     </li>
                   </ul>
 
+                  {planInfo.availability_note ? (
+                    <p className="gt-availability-helper">{planInfo.availability_note}</p>
+                  ) : null}
+
                   <div className="gt-row-between gt-card-actions-bar">
                     <strong>Total (before provider taxes)</strong>
                     <strong>
@@ -258,7 +336,7 @@ export const CustomerCheckoutPage: React.FC = () => {
                     size="lg"
                     fullWidth
                     loading={submitting}
-                    disabled={submitting || livePolicyBlocked}
+                    disabled={submitting || promoRedeeming || livePolicyBlocked}
                     onClick={() => void handleStartCheckout()}
                   >
                     <CreditCard size={18} aria-hidden="true" />
@@ -279,6 +357,81 @@ export const CustomerCheckoutPage: React.FC = () => {
                       <ExternalLink size={15} aria-hidden="true" />
                     </a>
                   ) : null}
+
+                  <div className="gt-divider-or">or redeem a 100% promo code</div>
+
+                  {/* 100% PROMO CODE REDEMPTION */}
+                  <div className="gt-promo-box">
+                    <div className="gt-row">
+                      <Tag size={16} aria-hidden="true" />
+                      <strong className="gt-small">Have a 100% promo code?</strong>
+                    </div>
+                    <form onSubmit={handleApplyPromo} noValidate className="gt-stack-sm">
+                      <label htmlFor="checkout-promo-code" className="gt-sr-only">
+                        Promo code
+                      </label>
+                      <div className="gt-promo-row">
+                        <input
+                          id="checkout-promo-code"
+                          type="text"
+                          className="gt-input gt-mono"
+                          placeholder="Enter promo code (e.g. LAUNCH-XXXX-YYYY)"
+                          value={promoCode}
+                          onChange={(e) => {
+                            setPromoCode(e.target.value);
+                            if (promoPreview) setPromoPreview(null);
+                            if (promoError) setPromoError(null);
+                          }}
+                          autoComplete="off"
+                          disabled={promoPreviewing || promoRedeeming}
+                        />
+                        <Button
+                          type="submit"
+                          variant="secondary"
+                          loading={promoPreviewing}
+                          disabled={promoPreviewing || promoRedeeming || !promoCode.trim()}
+                        >
+                          Apply
+                        </Button>
+                      </div>
+                    </form>
+
+                    {promoError ? (
+                      <AlertBanner tone="error" message={promoError.message} requestId={promoError.requestId} />
+                    ) : null}
+
+                    {promoPreview?.valid ? (
+                      <div className="gt-promo-breakdown">
+                        <div className="gt-row-between">
+                          <span className="gt-small">
+                            Promo <strong>{promoPreview.code_hint}</strong> ({promoPreview.discount_pct ?? 100}% off)
+                          </span>
+                          <StatusChip status="promo_100" label="100% Promo" tone="success" />
+                        </div>
+                        <div className="gt-row-between gt-small">
+                          <span>Original {planInfo.name} plan</span>
+                          <span>{formatMoneyMinor(promoPreview.original_amount_cents ?? planInfo.amount_cents, planInfo.currency)}</span>
+                        </div>
+                        <div className="gt-row-between gt-small">
+                          <span>Promo discount</span>
+                          <span>-{formatMoneyMinor(promoPreview.discount_cents ?? planInfo.amount_cents, planInfo.currency)}</span>
+                        </div>
+                        <div className="gt-row-between">
+                          <strong>Due today</strong>
+                          <strong>$0.00 {planInfo.currency}</strong>
+                        </div>
+                        <Button
+                          variant="primary"
+                          fullWidth
+                          loading={promoRedeeming}
+                          disabled={promoRedeeming || submitting}
+                          onClick={() => void handleRedeemPromo()}
+                        >
+                          Activate Now ($0.00)
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
 
                   <div className="gt-row">
                     <ShieldCheck size={16} className="gt-pill-icon" aria-hidden="true" />

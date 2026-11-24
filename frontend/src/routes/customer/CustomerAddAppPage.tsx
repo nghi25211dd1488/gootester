@@ -9,8 +9,7 @@ import {
   CustomerShell,
   FormField,
   InlineErrorSummary,
-  Modal,
-  StepTracker
+  Modal
 } from "../../components";
 import { apiClient } from "../../api/client";
 import { campaignDraftSchema, playOptInUrlSchema } from "../../api/schemas";
@@ -21,7 +20,9 @@ import {
   scrubPossibleSecrets,
   type LocalParsedConfig
 } from "../../features/customer/configParser";
+import { JourneyStepper } from "../../features/customer/JourneyStepper";
 import { useCustomerDashboard } from "../../features/customer/hooks";
+import { getHumanStatus } from "../../lib/statusLabels";
 import "../../features/customer/customer.css";
 
 const VALID_PLANS = new Set<PlanTier>(["basic", "standard", "premium"]);
@@ -228,15 +229,7 @@ export const CustomerAddAppPage: React.FC = () => {
       ]}
     >
       <div className="gt-stack-lg">
-        <StepTracker
-          ariaLabel="Campaign onboarding steps"
-          steps={[
-            { id: "details", label: "1. App details", status: "current" },
-            { id: "plan", label: "2. Select plan", status: "pending" },
-            { id: "checkout", label: "3. Payment", status: "pending" },
-            { id: "setup", label: "4. Play Console setup", status: "pending" }
-          ]}
-        />
+        <JourneyStepper currentStep={1} />
 
         <div className="gt-split-layout">
           <div className="gt-stack-lg">
@@ -336,7 +329,7 @@ export const CustomerAddAppPage: React.FC = () => {
                   <AlertBanner
                     tone="warning"
                     title="You already have a campaign for this package ID"
-                    message={`Existing campaign "${existingDuplicate.app_name}" (${existingDuplicate.app_package}) is currently in state "${existingDuplicate.service_state.replace(/_/g, " ")}". You can resume it instead of creating a duplicate draft.`}
+                    message={`Existing campaign "${existingDuplicate.app_name}" (${existingDuplicate.app_package}) is currently "${getHumanStatus(existingDuplicate.service_state).label}". You can resume it instead of creating a duplicate draft.`}
                     action={
                       <Link
                         to={`/app/campaigns/${encodeURIComponent(existingDuplicate.id)}`}

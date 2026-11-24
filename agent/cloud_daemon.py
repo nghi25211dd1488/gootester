@@ -45,6 +45,7 @@ from agent.runner_v12c import (
     LocalDeviceLeaseLock,
     SessionVerifierFn,
     TestCaseSpec,
+    default_qa_intent_identity_switcher,
     run_v12c_qa_job,
 )
 
@@ -887,6 +888,7 @@ def run_v12c_daemon_cycle(
     nonce_fn: Optional[Callable[[], str]] = None,
     session_verifier_fn: Optional[SessionVerifierFn] = None,
     identity_switch_fn: Optional[Callable[[str, str, ApprovedIdentity], tuple[bool, str]]] = None,
+    qa_intent_switch: bool = False,
     cancel_check_fn: Optional[Callable[[], bool]] = None,
     lease_lock: Optional[LocalDeviceLeaseLock] = None,
     max_retries: int = 3,
@@ -1089,6 +1091,10 @@ def run_v12c_daemon_cycle(
                 return False
         return True
 
+    effective_identity_switch_fn = identity_switch_fn
+    if effective_identity_switch_fn is None and qa_intent_switch:
+        effective_identity_switch_fn = default_qa_intent_identity_switcher
+
     run_res = run_v12c_qa_job(
         job_id=job_id,
         serial=config.adb_serial,
@@ -1108,7 +1114,7 @@ def run_v12c_daemon_cycle(
         runner_fn=runner_fn,
         sleep_fn=sleep_fn,
         session_verifier_fn=session_verifier_fn,
-        identity_switch_fn=identity_switch_fn,
+        identity_switch_fn=effective_identity_switch_fn,
         cancel_check_fn=cancel_check_fn,
         checkpoint_store=ckpt_store,
         already_completed_identities=already_done,
@@ -1249,6 +1255,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         action="store_true",
         help="Run V12-C sequential multi-identity QA engine cycle (also enabled via GOOTESTER_V12C_ENGINE=1)",
     )
+    parser.add_argument(
+        "--qa-intent-switch",
+        action="store_true",
+        help="Enable non-destructive QA fixture intent identity switcher (also enabled via GOOTESTER_QA_INTENT_SWITCH=1)",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -1258,7 +1269,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
 
     use_v12c = bool(args.v12c) or (os.environ.get("GOOTESTER_V12C_ENGINE") or "").strip() == "1"
-    cycle_fn = run_v12c_daemon_cycle if use_v12c else run_single_cycle
+    use_qa_intent_switch = (
+        bool(args.qa_intent_switch) or (os.environ.get("GOOTESTER_QA_INTENT_SWITCH") or "").strip() == "1"
+    )
+    if use_v12c:
+        cycle_fn = lambda cfg: run_v12c_daemon_cycle(cfg, qa_intent_switch=use_qa_intent_switch)
+    else:
+        cycle_fn = run_single_cycle
 
     if args.once:
         res = cycle_fn(config)

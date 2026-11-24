@@ -150,6 +150,8 @@ export interface PricingTierInfo {
   duration_days: number;
   buffer_days: number;
   available: boolean;
+  capacity_status?: string;
+  fulfillment_mode?: string;
   availability_note?: string;
 }
 
@@ -183,6 +185,8 @@ export interface PublicSummaryResponse {
     buffer_days?: number;
     available?: boolean;
     purchasable?: boolean;
+    capacity_status?: string;
+    fulfillment_mode?: string;
     block_reason?: string | null;
     verified_available_testers?: number;
   }>;
@@ -735,6 +739,11 @@ export interface AdminOverviewResponse {
     dodo_product_standard?: string;
     dodo_product_premium?: string;
     default_google_group?: string;
+    sales_capacity_enabled?: string;
+    sales_recruitment_mode?: string;
+    policy_terms_version?: string;
+    policy_privacy_version?: string;
+    policy_refund_version?: string;
   };
   webhook_endpoint: string;
   pagination: { limit: number; offset: number };
@@ -919,4 +928,95 @@ export interface AdminV12cHardwareOverviewResponse {
   evidence_artifacts: V12cEvidenceArtifact[];
   qa_category: string;
   counts_toward_human_testers: false;
+}
+
+export interface PromoPreviewResponse {
+  ok: true;
+  valid: true;
+  promo_code_id: string;
+  code_hint: string;
+  plan_tier: PlanTier;
+  currency: string;
+  original_amount_cents: number;
+  discount_pct: number;
+  discount_cents: number;
+  final_amount_cents: number;
+  grants_instant_activation: boolean;
+  remaining_redemptions: number;
+  expires_at: string | null;
+}
+
+export interface PromoRedeemResponse {
+  ok: true;
+  idempotent_replay: boolean;
+  redemption_id: string;
+  promo_code_id: string;
+  code_hint: string | null;
+  order_id: string;
+  campaign_id: string;
+  plan_tier: PlanTier;
+  plan_snapshot_id?: string | null;
+  original_amount_cents: number;
+  discount_pct: number;
+  discount_cents: number;
+  final_amount_cents: number;
+  currency: string;
+  entitlement_source: string;
+  campaign_status: string;
+  capacity_status?: string;
+  redeemed_at?: string;
+  next_url: string;
+}
+
+export interface AdminPromoItem {
+  id: string;
+  code_hint: string;
+  discount_pct: number;
+  allowed_tiers: PlanTier[];
+  max_redemptions: number;
+  redeemed_count: number;
+  remaining_redemptions: number;
+  status: "active" | "paused" | "revoked" | "exhausted";
+  expires_at: string | null;
+  note: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminPromoRedemptionItem {
+  id: string;
+  promo_code_id: string;
+  code_hint: string;
+  user_id: string;
+  user_email_masked: string;
+  campaign_id: string;
+  app_name: string | null;
+  app_package: string | null;
+  order_id: string;
+  plan_tier: PlanTier;
+  original_amount_cents: number;
+  discount_pct: number;
+  discount_cents: number;
+  final_amount_cents: number;
+  redeemed_at: string;
+}
+
+export interface AdminPromosListResponse {
+  ok: true;
+  promos: AdminPromoItem[];
+  recent_redemptions: AdminPromoRedemptionItem[];
+  summary: {
+    total_codes: number;
+    active_count: number;
+    exhausted_count: number;
+    total_redemptions: number;
+  };
+  as_of: string;
+}
+
+export interface AdminPromoCreateResponse {
+  ok: true;
+  promo: AdminPromoItem;
+  issued_code: string;
 }

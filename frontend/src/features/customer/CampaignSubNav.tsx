@@ -8,6 +8,7 @@ import {
 } from "../../components";
 import type { CampaignDetailResponse } from "../../api/types";
 import { formatTimestampUtc } from "../../design/tokens";
+import { getHumanStatus } from "../../lib/statusLabels";
 
 export type CampaignTabId =
   | "overview"
@@ -30,24 +31,27 @@ export const CampaignSubNav: React.FC<CampaignSubNavProps> = ({ detail, activeTa
   const basePath = `/app/campaigns/${encodeURIComponent(campaign.id)}`;
   const isLegacy = campaign.provenance === "legacy_unverified" || legacy_records.length > 0;
 
+  const serviceMeta = getHumanStatus(campaign.service_state);
+  const paymentMeta = getHumanStatus(campaign.payment_state);
+
   const tabs = [
     { id: "overview", label: "Overview", href: basePath },
-    { id: "setup", label: "Setup", href: `${basePath}/setup` },
+    { id: "setup", label: "1. Setup", href: `${basePath}/setup` },
     {
       id: "testers",
-      label: "Testers",
+      label: "2. Testers",
       href: `${basePath}/testers`,
       badge: human_enrollments.length > 0 ? human_enrollments.length : undefined
     },
     { id: "activity", label: "Activity", href: `${basePath}/activity` },
     {
       id: "feedback",
-      label: "Feedback",
+      label: "3. Feedback",
       href: `${basePath}/feedback`,
       badge: feedback.length > 0 ? feedback.length : undefined
     },
     { id: "report", label: "Report", href: `${basePath}/report` },
-    { id: "production", label: "Production Access", href: `${basePath}/production` },
+    { id: "production", label: "4. Production", href: `${basePath}/production` },
     { id: "retest", label: "Retest / Refund", href: `${basePath}/retest` }
   ];
 
@@ -68,8 +72,8 @@ export const CampaignSubNav: React.FC<CampaignSubNavProps> = ({ detail, activeTa
           <div>
             <div className="gt-row">
               <strong className="gt-card-title">{campaign.app_name}</strong>
-              <StatusChip status={campaign.service_state} />
-              <StatusChip status={campaign.payment_state} label={`Payment: ${campaign.payment_state.replace(/_/g, " ")}`} />
+              <StatusChip status={campaign.service_state} label={serviceMeta.label} tone={serviceMeta.tone} />
+              <StatusChip status={campaign.payment_state} label={paymentMeta.label} tone={paymentMeta.tone} />
               {campaign.provenance ? <ProvenanceBadge provenance={campaign.provenance} /> : null}
             </div>
             <p className="gt-small gt-muted">

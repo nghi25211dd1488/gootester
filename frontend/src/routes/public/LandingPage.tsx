@@ -276,14 +276,19 @@ export const LandingPage: React.FC = () => {
 
                     <div className="gt-stack-xs">
                       {plan.available ? (
-                        <Link
-                          to={ctaTarget}
-                          className={`gt-cta-link gt-cta-full ${
-                            plan.tier === "standard" ? "gt-cta-primary" : "gt-cta-secondary"
-                          }`}
-                        >
-                          Select {plan.name}
-                        </Link>
+                        <div className="gt-stack-xs">
+                          <Link
+                            to={ctaTarget}
+                            className={`gt-cta-link gt-cta-full ${
+                              plan.tier === "standard" ? "gt-cta-primary" : "gt-cta-secondary"
+                            }`}
+                          >
+                            Select {plan.name}
+                          </Link>
+                          {plan.availability_note ? (
+                            <p className="gt-availability-helper">{plan.availability_note}</p>
+                          ) : null}
+                        </div>
                       ) : (
                         <div className="gt-stack-xs">
                           <Link to="/support" className="gt-cta-link gt-cta-secondary gt-cta-full">

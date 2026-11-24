@@ -590,7 +590,77 @@
   font-size: 14px;
 }
 
+/* Calm 4-Step Daily Operations Queue */
+.ops-daily-queue {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gt-space-4);
+}
+
+.ops-daily-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--gt-space-3);
+  padding: var(--gt-space-4);
+  background: var(--gt-color-surface);
+  border: 1px solid var(--gt-color-border);
+  border-radius: var(--gt-radius-lg);
+  text-decoration: none;
+  color: var(--gt-color-ink);
+  min-width: 0;
+}
+
+.ops-daily-card:hover {
+  border-color: var(--gt-color-ink);
+  background: var(--gt-color-surface-muted);
+  text-decoration: none;
+}
+
+.ops-daily-card--attention {
+  border-color: var(--gt-color-warning);
+  background: var(--gt-color-warning-bg);
+}
+
+.ops-daily-step {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--gt-radius-pill);
+  background: var(--gt-color-surface-muted);
+  border: 1px solid var(--gt-color-border);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gt-color-muted);
+  width: fit-content;
+}
+
+.ops-daily-num {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--gt-color-ink);
+}
+
+.ops-promo-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gt-space-4);
+  align-items: center;
+}
+
+.ops-promo-issued {
+  padding: var(--gt-space-4);
+  border-radius: var(--gt-radius-md);
+  background: var(--gt-color-success-bg);
+  border: 1px solid var(--gt-color-success);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gt-space-3);
+}
+
 @media (max-width: 1280px) {
+  .ops-daily-queue,
   .ops-kanban-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -615,6 +685,7 @@
 }
 
 @media (max-width: 768px) {
+  .ops-daily-queue,
   .ops-kanban-grid,
   .ops-vault-grid {
     grid-template-columns: minmax(0, 1fr);

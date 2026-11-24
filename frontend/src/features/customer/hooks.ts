@@ -37,19 +37,25 @@ export function extractPricingTiers(summary: PublicSummaryResponse | undefined):
 
     const extended = raw as typeof raw & {
       purchasable?: boolean;
+      capacity_status?: string;
+      fulfillment_mode?: string;
       availability_note?: string;
       block_reason?: string;
       capacity_reason?: string;
     };
     const isAvailable = raw.available !== false && extended.purchasable !== false;
     const rawReason = extended.block_reason || extended.capacity_reason;
+    const capacityStatus = extended.capacity_status;
+    const fulfillmentMode = extended.fulfillment_mode;
     const note =
       extended.availability_note ||
-      (rawReason === "INSUFFICIENT_VERIFIED_TESTER_CAPACITY"
-        ? "Insufficient verified human tester capacity right now (INSUFFICIENT_VERIFIED_TESTER_CAPACITY)."
-        : rawReason === "SALES_CAPACITY_PAUSED"
-          ? "New campaign sales are temporarily paused for capacity maintenance (SALES_CAPACITY_PAUSED)."
-          : rawReason);
+      (isAvailable && capacityStatus === "managed_recruitment_open"
+        ? "Managed human tester recruitment starts after Play Console setup is confirmed."
+        : rawReason === "INSUFFICIENT_VERIFIED_TESTER_CAPACITY"
+          ? "Insufficient verified human tester capacity right now (INSUFFICIENT_VERIFIED_TESTER_CAPACITY)."
+          : rawReason === "SALES_CAPACITY_PAUSED"
+            ? "New campaign sales are temporarily paused for capacity maintenance (SALES_CAPACITY_PAUSED)."
+            : rawReason || undefined);
 
     result.push({
       tier,
@@ -61,6 +67,8 @@ export function extractPricingTiers(summary: PublicSummaryResponse | undefined):
       duration_days: raw.duration_days ?? raw.days ?? (tier === "premium" ? 21 : 14),
       buffer_days: raw.buffer_days ?? (tier === "basic" ? 0 : tier === "standard" ? 2 : 3),
       available: isAvailable,
+      capacity_status: capacityStatus,
+      fulfillment_mode: fulfillmentMode,
       availability_note: note
     });
   }

@@ -47,6 +47,7 @@ from agent.runner_v12c import (
     SessionVerificationResult,
     TestCaseSpec,
     build_default_smoke_cases,
+    default_qa_intent_identity_switcher,
     run_v12c_qa_job,
     verify_evidence_manifest,
 )
@@ -1394,6 +1395,138 @@ class TestAuditPass1CrossLayerFixes(unittest.TestCase):
             self.assertEqual(rc, 0)
             m_v12a.assert_called_once()
             m_v12c.assert_not_called()
+
+
+        # 4. --v12c --once --qa-intent-switch and GOOTESTER_QA_INTENT_SWITCH=1 forward qa_intent_switch=True
+        with mock.patch.dict("os.environ", base_env, clear=True), \
+             mock.patch("agent.cloud_daemon.run_v12c_daemon_cycle", return_value={"ok": True, "stage": "idle"}) as m_v12c, \
+             mock.patch("builtins.print"):
+            rc = daemon_main(["--v12c", "--once", "--qa-intent-switch"])
+            self.assertEqual(rc, 0)
+            m_v12c.assert_called_once()
+            self.assertTrue(m_v12c.call_args.kwargs.get("qa_intent_switch"))
+
+        env_qa_sw = dict(base_env, GOOTESTER_V12C_ENGINE="1", GOOTESTER_QA_INTENT_SWITCH="1")
+        with mock.patch.dict("os.environ", env_qa_sw, clear=True), \
+             mock.patch("agent.cloud_daemon.run_v12c_daemon_cycle", return_value={"ok": True, "stage": "idle"}) as m_v12c, \
+             mock.patch("builtins.print"):
+            rc = daemon_main(["--once"])
+            self.assertEqual(rc, 0)
+            m_v12c.assert_called_once()
+            self.assertTrue(m_v12c.call_args.kwargs.get("qa_intent_switch"))
+
+    def test_wave5_qa_intent_identity_switcher_validation_and_launch(self) -> None:
+        calls: list[list[str]] = []
+        ident = ApprovedIdentity(id="qa_acct_07", enabled=True, display_label="QA 07")
+
+        # 1. Resolves activity from `cmd package resolve-activity --brief` and invokes `am start -W -f 0x24000000`
+        adb_ok = make_v12c_fake_adb(
+            calls_log=calls,
+            extra_overrides={
+                "cmd package resolve-activity --brief": (
+                    0,
+                    f"priority=0 preferredOrder=0 match=0x108000\n{SIM_PKG}/.LauncherActivity\n",
+                    "",
+                ),
+                "am start -W": (0, f"Starting: Intent {{ cmp={SIM_PKG}/.LauncherActivity }}\nStatus: ok\n", ""),
+            },
+        )
+        ok, reason = default_qa_intent_identity_switcher(SIM_SERIAL, SIM_PKG, ident, runner_fn=adb_ok)
+        self.assertTrue(ok)
+        self.assertEqual(reason, "qa_intent_switched")
+        am_cmds = [c for c in calls if "am" in c and "start" in c]
+        self.assertEqual(len(am_cmds), 1)
+        self.assertIn(f"{SIM_PKG}/.LauncherActivity", am_cmds[0])
+        self.assertIn("0x24000000", am_cmds[0])
+        self.assertIn("gootester_qa_identity", am_cmds[0])
+        self.assertIn("qa_acct_07", am_cmds[0])
+
+        # 2. Falls back to `<pkg>/.MainActivity` when resolve-activity returns no component line
+        calls_fb: list[list[str]] = []
+        adb_fb = make_v12c_fake_adb(
+            calls_log=calls_fb,
+            extra_overrides={
+                "cmd package resolve-activity --brief": (1, "", "not found"),
+                "am start -W": (0, "Status: ok\n", ""),
+            },
+        )
+        ok_fb, reason_fb = default_qa_intent_identity_switcher(SIM_SERIAL, SIM_PKG, ident, runner_fn=adb_fb)
+        self.assertTrue(ok_fb)
+        self.assertEqual(reason_fb, "qa_intent_switched")
+        am_fb = [c for c in calls_fb if "am" in c and "start" in c]
+        self.assertIn(f"{SIM_PKG}/.MainActivity", am_fb[0])
+
+        # 3. Rejects invalid package names, email-like IDs (`@`), and shell metacharacters without calling ADB
+        calls_bad: list[list[str]] = []
+        adb_bad = make_v12c_fake_adb(calls_log=calls_bad)
+        ok_pkg, reason_pkg = default_qa_intent_identity_switcher(SIM_SERIAL, "badpkg", ident, runner_fn=adb_bad)
+        self.assertFalse(ok_pkg)
+        self.assertEqual(reason_pkg, "invalid_package_name")
+
+        from types import SimpleNamespace
+
+        for bad_id in ("user@example.test", "qa_acct;rm -rf /", "-leading-dash", "a"):
+            bad_ident = SimpleNamespace(id=bad_id)
+            ok_id, reason_id = default_qa_intent_identity_switcher(SIM_SERIAL, SIM_PKG, bad_ident, runner_fn=adb_bad)
+            self.assertFalse(ok_id)
+            self.assertEqual(reason_id, "invalid_qa_identity_id")
+        self.assertEqual(calls_bad, [])
+
+        # 4. Fails closed when `am start` reports Error: or non-zero rc
+        adb_err = make_v12c_fake_adb(
+            extra_overrides={
+                "am start -W": (0, "Error: Activity class does not exist.\n", ""),
+            }
+        )
+        ok_err, reason_err = default_qa_intent_identity_switcher(SIM_SERIAL, SIM_PKG, ident, runner_fn=adb_err)
+        self.assertFalse(ok_err)
+        self.assertTrue(reason_err.startswith("qa_intent_switch_failed"))
+
+    def test_wave5_qa_intent_switcher_skips_redundant_monkey_and_verifies_identities(self) -> None:
+        calls: list[list[str]] = []
+        active = {"id": "none"}
+
+        base_adb = make_v12c_fake_adb(
+            calls_log=calls,
+            fg_fn=lambda: SIM_PKG if active["id"] != "none" else "com.android.launcher",
+            ui_xml_fn=lambda: f'<hierarchy><node package="{SIM_PKG}" content-desc="qa_identity:{active["id"]}" bounds="[0,0][200,100]" /></hierarchy>',
+        )
+
+        def stateful_adb(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+            if "am" in cmd and "start" in cmd and "--es" in cmd:
+                idx = cmd.index("--es")
+                if idx + 2 < len(cmd) and cmd[idx + 1] == "gootester_qa_identity":
+                    active["id"] = cmd[idx + 2]
+                calls.append(list(cmd))
+                return 0, f"Starting: Intent {{ cmp={SIM_PKG}/.MainActivity }}\nStatus: ok\n", ""
+            if "resolve-activity" in cmd:
+                calls.append(list(cmd))
+                return 0, f"{SIM_PKG}/.MainActivity\n", ""
+            return base_adb(cmd, timeout)
+
+        inv = make_inventory(3)
+        res = run_v12c_qa_job(
+            job_id="job_wave5_qa_sw",
+            serial=SIM_SERIAL,
+            package_name=SIM_PKG,
+            inventory=inv,
+            selection_mode="all_approved",
+            expected_version_code=42,
+            runner_fn=stateful_adb,
+            sleep_fn=NO_SLEEP,
+            clock_fn=FakeClock(),
+            identity_switch_fn=default_qa_intent_identity_switcher,
+            lease_lock=LocalDeviceLeaseLock(),
+        )
+        self.assertEqual(res["aggregate_outcome"], "complete")
+        self.assertEqual(res["counts"]["completed_count"], 3)
+        self.assertEqual(res["counts"]["verified_count"], 3)
+        self.assertEqual(res["counts"]["blocked_count"], 0)
+        # Redundant `monkey` launch MUST be skipped since `am start` already foregrounded SIM_PKG!
+        monkey_calls = [c for c in calls if "monkey" in c]
+        self.assertEqual(monkey_calls, [])
+        am_calls = [c for c in calls if "am" in c and "start" in c]
+        self.assertEqual(len(am_calls), 3)
 
 
 if __name__ == "__main__":

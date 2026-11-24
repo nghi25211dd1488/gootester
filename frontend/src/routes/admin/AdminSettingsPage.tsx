@@ -115,7 +115,7 @@ export const AdminSettingsPage: React.FC = () => {
         <AlertBanner
           tone="info"
           title="Pricing & secret governance"
-          message="Plan prices ($14 Basic · 12 testers / 14d, $24 Standard · 15 testers / 14d + 2d buffer, $49 Premium · 25 testers / 21d + 3d buffer) are server-immutable constants and cannot be altered from the UI without owner approval. Raw secrets are never revealed."
+          message="Plan prices ($6 Basic · 12 testers / 14d, $12 Standard · 15 testers / 14d + 2d buffer, $20 Premium · 25 testers / 21d + 3d buffer) are server-immutable constants and cannot be altered from the UI without owner approval. Raw secrets are never revealed."
         />
 
         {/* Read-only boolean secret presence */}
@@ -146,7 +146,7 @@ export const AdminSettingsPage: React.FC = () => {
           subtitle="Changes require password step-up confirmation and append an audit log record"
           actions={
             <Button variant="secondary" size="sm" onClick={() => setSyncConfirmOpen(true)}>
-              Sync Dodo Product IDs
+              Sync $6 / $12 / $20 Dodo Products
             </Button>
           }
         >
@@ -202,7 +202,7 @@ export const AdminSettingsPage: React.FC = () => {
             ) : null}
 
             <div className="gt-grid-3">
-              <FormField id="settings-prod-basic" label="Basic Plan ($14) Dodo Product ID">
+              <FormField id="settings-prod-basic" label="Basic Plan ($6) Dodo Product ID">
                 <input
                   id="settings-prod-basic"
                   type="text"
@@ -212,7 +212,7 @@ export const AdminSettingsPage: React.FC = () => {
                   placeholder="pdt_..."
                 />
               </FormField>
-              <FormField id="settings-prod-standard" label="Standard Plan ($24) Dodo Product ID">
+              <FormField id="settings-prod-standard" label="Standard Plan ($12) Dodo Product ID">
                 <input
                   id="settings-prod-standard"
                   type="text"
@@ -222,7 +222,7 @@ export const AdminSettingsPage: React.FC = () => {
                   placeholder="pdt_..."
                 />
               </FormField>
-              <FormField id="settings-prod-premium" label="Premium Plan ($49) Dodo Product ID">
+              <FormField id="settings-prod-premium" label="Premium Plan ($20) Dodo Product ID">
                 <input
                   id="settings-prod-premium"
                   type="text"
@@ -278,16 +278,17 @@ export const AdminSettingsPage: React.FC = () => {
 
         <StepUpActionModal
           open={syncConfirmOpen}
-          title="Sync Dodo Payments Product Mappings"
-          description="Queries Dodo Payments for the active environment and updates product IDs for Basic, Standard, and Premium plans."
+          title="Sync $6 / $12 / $20 Dodo Products"
+          description="Queries Dodo Payments for the active environment, creates missing $6 / $12 / $20 products if needed, and updates product IDs for Basic, Standard, and Premium plans."
           confirmLabel="Run Product Sync"
           requireReason={false}
           onClose={() => setSyncConfirmOpen(false)}
           onConfirm={async () => {
             const res = await apiClient.syncDodoProducts();
+            const createdCount = Array.isArray(res.created_products) ? res.created_products.length : 0;
             setBanner({
               tone: "success",
-              message: `Synced ${res.products_found} products from Dodo (${res.environment.toUpperCase()}).`
+              message: `Synced ${Object.keys(res.synced_products || {}).length} tiers (${createdCount} created, ${res.products_found} found) from Dodo (${res.environment.toUpperCase()}).`
             });
             void queryClient.invalidateQueries({ queryKey: ["admin", user?.id, "overview"] });
           }}

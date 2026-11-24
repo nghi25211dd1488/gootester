@@ -548,7 +548,7 @@ test("DM-PAY-OPS: Checkout idempotency/override, digest mismatch, 20-way webhook
     });
     assert.equal(c1.status, 201);
     const orderId = c1.json.order_id;
-    assert.equal(c1.json.amount_cents, 2400);
+    assert.equal(c1.json.amount_cents, 1200);
     assert.equal(c1.json.plan_snapshot.terms_version, TERMS_VERSION_CURRENT);
     assert.ok(c1.json.plan_snapshot.id);
 
@@ -576,7 +576,7 @@ test("DM-PAY-OPS: Checkout idempotency/override, digest mismatch, 20-way webhook
       data: {
         payment_id: "pay_r2_1",
         status: "succeeded",
-        total_amount: 2400,
+        total_amount: 1200,
         currency: "USD",
         product_cart: [{ product_id: "pdt_test_standard_r2", quantity: 1 }],
         metadata: { order_id: orderId, user_id: dev.user.id, campaign_id: campId, environment: "test" }
@@ -668,7 +668,7 @@ test("DM-PAY-OPS: Checkout idempotency/override, digest mismatch, 20-way webhook
         case_type: "refund",
         campaign_id: campId,
         order_id: orderId,
-        requested_amount_minor: 2400,
+        requested_amount_minor: 1200,
         reason: "Customer requested policy refund prior to delivery"
       }
     });
@@ -688,7 +688,7 @@ test("DM-PAY-OPS: Checkout idempotency/override, digest mismatch, 20-way webhook
     // Missing step-up on refund approve -> 403
     const noStepApprove = await httpReq(env, "POST", "/api/admin/refunds", {
       cookie: admin.cookie,
-      body: { case_id: refundCaseId, action: "approve", approved_amount_minor: 2400 }
+      body: { case_id: refundCaseId, action: "approve", approved_amount_minor: 1200 }
     });
     assert.equal(noStepApprove.status, 403);
 
@@ -697,7 +697,7 @@ test("DM-PAY-OPS: Checkout idempotency/override, digest mismatch, 20-way webhook
     const approveRes = await httpReq(env, "POST", "/api/admin/refunds", {
       cookie: admin.cookie,
       headers: { "X-Admin-StepUp-Token": suApprove },
-      body: { case_id: refundCaseId, action: "approve", approved_amount_minor: 2400, decision_note: "Approved per terms" }
+      body: { case_id: refundCaseId, action: "approve", approved_amount_minor: 1200, decision_note: "Approved per terms" }
     });
     assert.equal(approveRes.status, 200);
     assert.equal(approveRes.json.case.status, "approved");
@@ -1187,7 +1187,7 @@ test("DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey f
     assert.equal(pubSeeded.json.pricing.standard.purchasable, true);
     assert.equal(pubSeeded.json.pricing.premium.purchasable, false, "16 testers cannot unlock 25-tester Premium plan");
 
-    // 4. Dodo sandbox fixture purchase for Standard ($24 / 15 humans / 14d + 2d buffer)
+    // 4. Dodo sandbox fixture purchase for Standard ($12 / 15 humans / 14d + 2d buffer)
     const chk = await httpReq(env, "POST", "/api/app/checkout/dodo", {
       cookie: dev.cookie,
       headers: { "Idempotency-Key": "journey_checkout_std_1" },
@@ -1195,7 +1195,7 @@ test("DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey f
     });
     assert.equal(chk.status, 201);
     const orderId = chk.json.order_id;
-    assert.equal(chk.json.amount_cents, 2400);
+    assert.equal(chk.json.amount_cents, 1200);
     assert.equal(chk.json.plan_snapshot.target_testers, 15);
     assert.equal(chk.json.plan_snapshot.service_days, 14);
     assert.equal(chk.json.plan_snapshot.buffer_days, 2);
@@ -1207,7 +1207,7 @@ test("DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey f
         data: {
           payment_id: "pay_journey_std_001",
           status: "succeeded",
-          total_amount: 2400,
+          total_amount: 1200,
           currency: "USD",
           product_cart: [{ product_id: "pdt_test_standard_r2", quantity: 1 }],
           metadata: lastOrderMeta
