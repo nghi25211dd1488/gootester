@@ -90,8 +90,8 @@
       </a>
       <span class="badge badge-forest">Super-Admin RBAC</span>
     </div>
-    <div style="display:flex; align-items:center; gap:10px;">
-      <span id="adminEmailLabel" class="mono" style="font-size:12.5px; color:var(--muted);"></span>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <span id="adminEmailLabel" class="mono" style="font-size:12px; color:var(--muted);"></span>
       <a href="/app" class="btn-secondary btn-sm">Customer Console</a>
       <button type="button" class="btn-secondary btn-sm" onclick="loadAdminOverview()">Refresh</button>
     </div>
@@ -151,7 +151,7 @@
 
   <!-- TAB 2: HARDWARE & QUEUE -->
   <section id="panelHardware" style="display:none;">
-    <div style="display:grid; grid-template-columns: 0.95fr 1.05fr; gap:22px; align-items:start;">
+    <div class="grid-2-equal">
       <div class="card-white">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
           <h3 style="font-size:18px;">Connected Physical Devices (HMAC Signed)</h3>
@@ -185,7 +185,7 @@
 
   <!-- TAB 3: DODO LIVE & ENCRYPTED SECRETS VAULT -->
   <section id="panelPayments" style="display:none;">
-    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:22px; margin-bottom:24px; align-items:start;">
+    <div class="grid-2-equal" style="margin-bottom:24px;">
       <div class="card-white">
         <h3 style="font-size:18px; margin-bottom:6px;">Cloudflare Encrypted Secrets Vault</h3>
         <p style="font-size:13px; color:var(--muted); margin-bottom:16px;">

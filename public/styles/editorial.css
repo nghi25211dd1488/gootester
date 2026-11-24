@@ -78,7 +78,32 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.grid-2-editorial {
+  display: grid;
+  grid-template-columns: 1.18fr 0.82fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.grid-2-equal {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+@media (max-width: 920px) {
+  .site-header {
+    padding: 13px 18px;
+  }
+  .grid-2-editorial,
+  .grid-2-equal {
+    grid-template-columns: 1fr;
+  }
 }
 
 .brand {

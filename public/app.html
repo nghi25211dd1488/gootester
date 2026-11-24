@@ -197,9 +197,9 @@
       <span class="badge badge-muted">Developer Console</span>
     </div>
 
-    <div style="display:flex; align-items:center; gap:12px;">
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
       <a href="/admin" id="adminPortalBtn" class="btn-secondary btn-sm" style="display:none;">Admin Portal</a>
-      <span id="headerUserEmail" class="mono" style="font-size:12.5px; color:var(--muted);"></span>
+      <span id="headerUserEmail" class="mono" style="font-size:12px; color:var(--muted);"></span>
       <button type="button" class="btn-secondary btn-sm" onclick="logoutUser()">Sign out</button>
     </div>
   </div>
@@ -271,7 +271,7 @@
   <!-- VIEW STEP 1: REGISTER APP OR IMPORT FROM GOOGLE AI STUDIO / CONFIG    -->
   <!-- ===================================================================== -->
   <section id="viewStep1" style="display:none;">
-    <div style="display:grid; grid-template-columns: 1.25fr 0.75fr; gap:24px; align-items:start;">
+    <div class="grid-2-editorial">
       <div class="card-white">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:18px; flex-wrap:wrap;">
           <div>
@@ -392,7 +392,7 @@
   <!-- VIEW STEP 2: CAMPAIGN-LOCKED DODO PAYMENTS LIVE CHECKOUT              -->
   <!-- ===================================================================== -->
   <section id="viewStep2" style="display:none;">
-    <div style="display:grid; grid-template-columns: 1.15fr 0.85fr; gap:24px; align-items:start;">
+    <div class="grid-2-editorial">
       <div class="card-white">
         <span class="badge badge-amber" style="margin-bottom:10px;">Step 02 of 04 · Awaiting Payment</span>
         <h2 style="font-size:26px; letter-spacing:-0.03em; margin-bottom:6px;">Unlock your tester fleet</h2>
@@ -462,7 +462,7 @@
   <!-- VIEW STEP 3: GOOGLE GROUP SETUP & OPT-IN PREFLIGHT VERIFICATION       -->
   <!-- ===================================================================== -->
   <section id="viewStep3" style="display:none;">
-    <div style="display:grid; grid-template-columns: 1.2fr 0.8fr; gap:24px; align-items:start;">
+    <div class="grid-2-editorial">
       <div class="card-white">
         <span class="badge badge-lime" style="margin-bottom:10px;">Step 03 of 04 · Plan Unlocked</span>
         <h2 style="font-size:26px; letter-spacing:-0.03em; margin-bottom:6px;">Add our Google Group &amp; verify opt-in</h2>
@@ -659,7 +659,7 @@
 
     <!-- SUB-PANEL 3: AI STUDIO / ANTIGRAVITY / CI AUTO-RELEASE BRIDGE -->
     <div id="subPanelCi" style="display:none;">
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:22px; align-items:start;">
+      <div class="grid-2-equal">
         <div class="card-white">
           <h3 style="font-size:19px; margin-bottom:6px;">Developer API Keys (<code class="mono">gt_live_</code>)</h3>
           <p style="font-size:13.5px; color:var(--muted); margin-bottom:16px;">
