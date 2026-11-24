@@ -1063,8 +1063,10 @@ export default {
           }
 
           let targetDest = `${url.origin}/app`;
-          if (cbRes.next_path === "/admin" && cbRes.user?.role === "admin") {
-            targetDest = `${url.origin}/admin`;
+          if (cbRes.next_path && cbRes.next_path.startsWith("/admin") && cbRes.user?.role === "admin") {
+            targetDest = `${url.origin}${cbRes.next_path}`;
+          } else if (cbRes.next_path && cbRes.next_path.startsWith("/app")) {
+            targetDest = `${url.origin}${cbRes.next_path}`;
           } else if (VALID_PLAN_PARAMS.has(cbRes.plan_tier)) {
             targetDest = `${url.origin}/app?plan=${encodeURIComponent(cbRes.plan_tier)}`;
           }
@@ -2057,6 +2059,8 @@ export default {
             user,
             {
               password: parsedBody.data?.password,
+              oauthFreshSession: Boolean(parsedBody.data?.oauth_fresh_session),
+              request,
               cfAccessJwt: cfJwt || undefined,
               fetchFn
             },
@@ -2161,6 +2165,8 @@ export default {
                 name: user.name,
                 role: user.role,
                 email_verified: user.email_verified,
+                has_password: Boolean(user.has_password),
+                fresh_idp_stepup_available: Boolean(user.fresh_idp_stepup_available),
                 stepup_verified: stepupVerified
               },
               stepup_verified: stepupVerified,

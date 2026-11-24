@@ -2,6 +2,7 @@ import { extractSafeApiError } from "./schemas";
 import {
   AdminAnalyticsResponse,
   AdminOverviewResponse,
+  AdminV12cHardwareOverviewResponse,
   AlertItem,
   ApiClientError,
   ApiKeyItem,
@@ -17,7 +18,8 @@ import {
   SupportTicket,
   TesterFeedbackItem,
   TesterRegistryProfile,
-  UserProfile
+  UserProfile,
+  V12cQaJob
 } from "./types";
 
 // Ephemeral in-memory only Admin Step-Up token (never persisted to browser storage)
@@ -442,11 +444,14 @@ export const apiClient = {
   },
 
   // ---------------- ADMIN OPERATIONS PORTAL ----------------
-  requestAdminStepUp(payload: { password: string }) {
-    return apiFetch<{ ok: true; stepup_token: string; expires_at: string }>("/api/admin/stepup", {
-      method: "POST",
-      body: payload
-    }).then((res) => {
+  requestAdminStepUp(payload: { password?: string; oauth_fresh_session?: boolean }) {
+    return apiFetch<{ ok: true; stepup_token: string; expires_at?: string; expires_in_seconds?: number; method?: string }>(
+      "/api/admin/stepup",
+      {
+        method: "POST",
+        body: payload
+      }
+    ).then((res) => {
       if (res.stepup_token) {
         setAdminStepUpToken(res.stepup_token);
       }
@@ -690,5 +695,79 @@ export const apiClient = {
     return apiFetch<{ ok: true; page: Page<Order>; as_of: string }>(`/api/admin/orders${q ? `?${q}` : ""}`, {
       signal
     });
+  },
+
+  // ---------------- V12-C SEQUENTIAL HARDWARE QA ENGINE ----------------
+  getAdminV12cHardwareOverview(params?: { limit?: number }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const q = qs.toString();
+    return apiFetch<AdminV12cHardwareOverviewResponse>(
+      `/api/admin/hardware-v12c/overview${q ? `?${q}` : ""}`,
+      { signal }
+    );
+  },
+
+  toggleV12cEngine(payload: { enabled: boolean; reason: string; drain_mode?: "cancel_active" | "drain_only" }) {
+    return apiFetch<{
+      ok: true;
+      enabled: boolean;
+      previous_enabled: boolean;
+      drain_mode: string;
+      drained_or_cancelled_jobs: number;
+      cancelled_pending_identities: number;
+    }>("/api/admin/hardware-v12c/engine-toggle", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  updateV12cConfig(payload: { qa_max_identities_limit: number; reason: string }) {
+    return apiFetch<{
+      ok: true;
+      qa_max_identities_limit: number;
+      previous_limit: number;
+      qa_v12c_engine_enabled: boolean;
+    }>("/api/admin/hardware-v12c/config", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  createV12cQaJob(
+    payload: {
+      campaign_id: string;
+      release_id?: string;
+      device_id?: string;
+      selection_mode: "explicit_list" | "all_approved" | "single_identity";
+      requested_identities?: string[];
+      max_identities_limit?: number;
+      allow_anonymous_smoke?: boolean;
+      operation_type?: string;
+    },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<{ ok: true; job: V12cQaJob; blocked?: boolean }>("/api/admin/hardware-v12c/jobs", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true,
+      idempotencyKey
+    });
+  },
+
+  actionV12cQaJob(
+    jobId: string,
+    payload: { action: "pause" | "resume" | "cancel" | "retry_eligible"; reason: string }
+  ) {
+    return apiFetch<{ ok: true; action: string; job: V12cQaJob }>(
+      `/api/admin/hardware-v12c/jobs/${encodeURIComponent(jobId)}/action`,
+      {
+        method: "POST",
+        body: payload,
+        includeStepUp: true
+      }
+    );
   }
 };

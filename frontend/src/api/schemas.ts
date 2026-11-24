@@ -43,7 +43,7 @@ export const registerFormSchema = z.object({
     .min(8, "Password must be at least 8 characters.")
     .max(128, "Password must be 128 characters or fewer."),
   acceptedTerms: z.literal(true, {
-    errorMap: () => ({ message: "Confirm that you have reviewed the service terms before creating an account." })
+    error: "Confirm that you have reviewed the service terms before creating an account."
   })
 });
 
@@ -81,7 +81,7 @@ export const apiErrorEnvelopeSchema = z.object({
     code: z.string(),
     message: z.string(),
     request_id: z.string().optional(),
-    field_errors: z.record(z.string()).optional()
+    field_errors: z.record(z.string(), z.string()).optional()
   })
 });
 

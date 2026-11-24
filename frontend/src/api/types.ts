@@ -215,6 +215,8 @@ export interface UserProfile {
   role: "customer" | "admin";
   email_verified: number | boolean;
   auth_provider?: string;
+  has_password?: boolean;
+  fresh_idp_stepup_available?: boolean;
   stepup_verified?: boolean;
   created_at?: string;
   last_login_at?: string | null;
@@ -736,4 +738,180 @@ export interface AdminOverviewResponse {
   };
   webhook_endpoint: string;
   pagination: { limit: number; offset: number };
+}
+
+export interface V12cConfig {
+  qa_max_identities_limit: number;
+  qa_v12c_engine_enabled: boolean;
+  hard_max_limit: number;
+  min_limit: number;
+}
+
+export interface V12cQueueSummary {
+  queued_count: number;
+  paused_count: number;
+  active_leased_count: number;
+  completed_count: number;
+  partial_count: number;
+  blocked_count: number;
+  failed_count: number;
+  dead_letter_count: number;
+  cancelled_count: number;
+}
+
+export interface V12cDeviceHealth {
+  connection_state: string;
+  battery_pct: number | null;
+  thermal_c: number | null;
+  free_storage_mb: number | null;
+  connectivity: string | null;
+  unsafe_halt_reason: string | null;
+  observed_at: string | null;
+}
+
+export interface V12cIdentityCounts {
+  planned: number;
+  completed: number;
+  failed: number;
+  blocked: number;
+  skipped: number;
+  cancelled: number;
+  excluded: number;
+}
+
+export interface V12cDeviceOverviewItem {
+  device_id: string;
+  label: string | null;
+  status: string;
+  owner_approved: boolean;
+  observed_model: string | null;
+  observed_android_ver: string | null;
+  last_heartbeat_at: string | null;
+  capabilities: Record<string, unknown>;
+  health: V12cDeviceHealth;
+  identity_inventory: {
+    enabled: number;
+    disabled: number;
+    revoked: number;
+  };
+  current_job: {
+    job_id: string;
+    app_package: string;
+    status: string;
+    attempt_no: number;
+    fencing_token: number;
+    identity_counts: V12cIdentityCounts;
+  } | null;
+}
+
+export interface V12cApprovedIdentity {
+  id: string;
+  device_id: string;
+  opaque_id: string;
+  display_label: string;
+  status: "enabled" | "disabled" | "revoked";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface V12cQaJob {
+  id: string;
+  job_id: string;
+  campaign_id: string;
+  release_id: string | null;
+  app_package: string;
+  operation_type: string;
+  status: string;
+  aggregate_outcome: "complete" | "partial" | "failed" | "blocked" | "cancelled" | null;
+  assigned_device_id: string | null;
+  attempt_no: number;
+  max_attempts: number;
+  fencing_token: number;
+  selection_mode: "explicit_list" | "all_approved" | "single_identity" | "legacy_compat" | null;
+  requested_identities: string[];
+  max_identities_limit: number;
+  excluded_identities_count: number;
+  test_suite_version: string;
+  deadline_at: string | null;
+  paused_at: string | null;
+  paused_reason: string | null;
+  allow_anonymous_smoke: boolean;
+  identity_counts: V12cIdentityCounts;
+  last_error_code: string | null;
+  last_error_message: string | null;
+  leased_until: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  qa_category: string;
+  counts_toward_human_testers: false;
+  counts_toward_google_play_eligibility: false;
+}
+
+export interface V12cAttemptIdentity {
+  id: string;
+  job_id: string;
+  attempt_no: number;
+  opaque_id: string;
+  sequence_no: number;
+  lifecycle_state: string;
+  session_verified: boolean;
+  anonymous_smoke: boolean;
+  block_or_fail_reason: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  checkpoint_at: string | null;
+}
+
+export interface V12cCaseResult {
+  id: string;
+  attempt_identity_id: string;
+  opaque_id: string;
+  job_id: string;
+  attempt_no: number;
+  case_id: string;
+  severity: string;
+  outcome: string;
+  expected_summary: string | null;
+  actual_summary: string | null;
+  duration_ms: number | null;
+  metrics: Record<string, unknown> | null;
+  evidence_artifact_id: string | null;
+  created_at: string;
+}
+
+export interface V12cEvidenceArtifact {
+  id: string;
+  run_id: string;
+  job_id: string;
+  campaign_id: string;
+  kind: string;
+  storage_ref: string;
+  sha256: string;
+  expected_sha256: string | null;
+  byte_size: number | null;
+  redacted: boolean;
+  artifact_status: string;
+  case_id: string | null;
+  opaque_id: string | null;
+  retention_days: number | null;
+  source: string | null;
+  run_outcome: string | null;
+  evidence_status: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+}
+
+export interface AdminV12cHardwareOverviewResponse {
+  ok: true;
+  config: V12cConfig;
+  queue_summary: V12cQueueSummary;
+  devices: V12cDeviceOverviewItem[];
+  approved_identities: V12cApprovedIdentity[];
+  jobs: V12cQaJob[];
+  attempt_identities: V12cAttemptIdentity[];
+  case_results: V12cCaseResult[];
+  evidence_artifacts: V12cEvidenceArtifact[];
+  qa_category: string;
+  counts_toward_human_testers: false;
 }

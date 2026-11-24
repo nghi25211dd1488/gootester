@@ -45,13 +45,22 @@ export const OpsErrorState: React.FC<{
 };
 
 export const OpsStepUpBar: React.FC<{ serverStepUpVerified?: boolean }> = ({ serverStepUpVerified }) => {
-  const { hasStepUp, markStepUpVerified } = useAuth();
+  const { user, hasStepUp, markStepUpVerified, refreshAuth } = useAuth();
   const [modalOpen, setModalOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
+
+  const isPasswordlessOAuth = user?.has_password === false;
+  const freshIdpAvailable = Boolean(user?.fresh_idp_stepup_available);
+
+  const buildReauthHref = (provider: "google" | "github") => {
+    const currentLoc =
+      typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/admin";
+    return `/api/auth/${provider}/start?next=${encodeURIComponent(currentLoc)}`;
+  };
 
   const handleCloseModal = useCallback(() => {
     if (!pendingRef.current) {
@@ -66,6 +75,29 @@ export const OpsStepUpBar: React.FC<{ serverStepUpVerified?: boolean }> = ({ ser
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pending) return;
+
+    if (isPasswordlessOAuth) {
+      if (!freshIdpAvailable) {
+        setErrors(["Re-authenticate via Google or GitHub to obtain a fresh OAuth step-up window."]);
+        return;
+      }
+      setPending(true);
+      setErrors([]);
+      try {
+        await apiClient.requestAdminStepUp({ oauth_fresh_session: true });
+        markStepUpVerified();
+        await refreshAuth();
+        setModalOpen(false);
+      } catch (err) {
+        const info = extractErrorDetails(err);
+        await refreshAuth();
+        setErrors([`${info.message}${info.requestId ? ` (Ref: ${info.requestId})` : ""}`]);
+      } finally {
+        setPending(false);
+      }
+      return;
+    }
+
     if (!password.trim()) {
       setErrors(["Enter your administrator password to verify step-up privileges."]);
       return;
@@ -93,7 +125,11 @@ export const OpsStepUpBar: React.FC<{ serverStepUpVerified?: boolean }> = ({ ser
           <span>
             {verified
               ? "Step-up verification active in memory (single-use tokens refresh automatically per sensitive action)."
-              : "Sensitive admin mutations require password step-up verification and an explicit audit reason."}
+              : isPasswordlessOAuth
+                ? freshIdpAvailable
+                  ? "Recent OAuth sign-in is eligible for one-time admin step-up verification."
+                  : "Sensitive admin mutations require fresh Google or GitHub OAuth re-authentication and an explicit audit reason."
+                : "Sensitive admin mutations require password step-up verification and an explicit audit reason."}
           </span>
         </div>
         <Button variant="secondary" size="sm" onClick={() => setModalOpen(true)}>
@@ -104,7 +140,11 @@ export const OpsStepUpBar: React.FC<{ serverStepUpVerified?: boolean }> = ({ ser
       <Modal
         open={modalOpen}
         title="Verify administrator step-up"
-        description="Re-enter your password to authorize sensitive operational changes. Your step-up token is kept in memory only and never saved to browser storage."
+        description={
+          isPasswordlessOAuth
+            ? "Authorize sensitive operational changes via fresh OAuth identity re-authentication. Step-up tokens stay in memory only and are never written to browser storage."
+            : "Re-enter your password to authorize sensitive operational changes. Your step-up token is kept in memory only and never saved to browser storage."
+        }
         onClose={handleCloseModal}
         footer={
           <div className="gt-row">
@@ -119,31 +159,57 @@ export const OpsStepUpBar: React.FC<{ serverStepUpVerified?: boolean }> = ({ ser
             >
               Cancel
             </Button>
-            <Button variant="primary" type="submit" form="ops-stepup-verify-form" loading={pending}>
-              Verify identity
-            </Button>
+            {!isPasswordlessOAuth || freshIdpAvailable ? (
+              <Button variant="primary" type="submit" form="ops-stepup-verify-form" loading={pending}>
+                {isPasswordlessOAuth ? "Use recent OAuth sign-in" : "Verify identity"}
+              </Button>
+            ) : null}
           </div>
         }
       >
         <form id="ops-stepup-verify-form" onSubmit={handleSubmit} className="gt-stack-md">
           <InlineErrorSummary errors={errors} />
-          <FormField
-            id="ops-stepup-password"
-            label="Administrator password"
-            hint="Used strictly to mint a short-lived server step-up token."
-            required
-          >
-            <input
+          {isPasswordlessOAuth ? (
+            freshIdpAvailable ? (
+              <p className="gt-small">
+                Your active Google/GitHub sign-in is within the 5-minute freshness window. Exchange it now to mint a
+                single-use administrator step-up token in memory.
+              </p>
+            ) : (
+              <div className="gt-stack-sm">
+                <p className="gt-small">
+                  Re-authenticate with your identity provider to confirm administrator identity before performing
+                  sensitive actions:
+                </p>
+                <div className="gt-row">
+                  <a href={buildReauthHref("google")} className="gt-cta-link gt-cta-secondary">
+                    Re-authenticate via Google
+                  </a>
+                  <a href={buildReauthHref("github")} className="gt-cta-link gt-cta-secondary">
+                    Re-authenticate via GitHub
+                  </a>
+                </div>
+              </div>
+            )
+          ) : (
+            <FormField
               id="ops-stepup-password"
-              type="password"
-              className="ops-input"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={pending}
+              label="Administrator password"
+              hint="Used strictly to mint a short-lived server step-up token."
               required
-            />
-          </FormField>
+            >
+              <input
+                id="ops-stepup-password"
+                type="password"
+                className="ops-input"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={pending}
+                required
+              />
+            </FormField>
+          )}
         </form>
       </Modal>
     </>

@@ -44,11 +44,11 @@ export const StepUpActionModal: React.FC<StepUpActionModalProps> = ({
   const formId = useId();
   const reasonId = useId();
   const passwordId = useId();
-  const { markStepUpVerified } = useAuth();
+  const { user, markStepUpVerified, refreshAuth } = useAuth();
 
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
-  const [forcePasswordPrompt, setForcePasswordPrompt] = useState(false);
+  const [forceStepUpPrompt, setForceStepUpPrompt] = useState(false);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
 
@@ -66,7 +66,7 @@ export const StepUpActionModal: React.FC<StepUpActionModalProps> = ({
   useEffect(() => {
     if (open) {
       setErrors([]);
-      setForcePasswordPrompt(!getAdminStepUpToken());
+      setForceStepUpPrompt(!getAdminStepUpToken());
     } else {
       setReason("");
       setPassword("");
@@ -75,7 +75,17 @@ export const StepUpActionModal: React.FC<StepUpActionModalProps> = ({
     }
   }, [open]);
 
-  const needsPassword = requireStepUp && (forcePasswordPrompt || !getAdminStepUpToken());
+  const isPasswordlessOAuth = user?.has_password === false;
+  const freshIdpAvailable = Boolean(user?.fresh_idp_stepup_available);
+  const needsStepUpExchange = requireStepUp && (forceStepUpPrompt || !getAdminStepUpToken());
+  const needsPassword = needsStepUpExchange && !isPasswordlessOAuth;
+  const needsOAuthReauthRedirect = needsStepUpExchange && isPasswordlessOAuth && !freshIdpAvailable;
+
+  const buildReauthHref = (provider: "google" | "github") => {
+    const currentLoc =
+      typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/admin";
+    return `/api/auth/${provider}/start?next=${encodeURIComponent(currentLoc)}`;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,6 +99,9 @@ export const StepUpActionModal: React.FC<StepUpActionModalProps> = ({
     if (needsPassword && !password.trim()) {
       validationErrors.push("Enter your administrator password to complete step-up verification.");
     }
+    if (needsOAuthReauthRedirect) {
+      validationErrors.push("Re-authenticate via Google or GitHub to mint a fresh step-up session before confirming.");
+    }
     if (validationErrors.length > 0) {
       setErrors(validationErrors);
       return;
@@ -98,7 +111,11 @@ export const StepUpActionModal: React.FC<StepUpActionModalProps> = ({
     setErrors([]);
 
     try {
-      if (requireStepUp && password.trim()) {
+      if (requireStepUp && isPasswordlessOAuth && needsStepUpExchange && freshIdpAvailable) {
+        await apiClient.requestAdminStepUp({ oauth_fresh_session: true });
+        markStepUpVerified();
+        await refreshAuth();
+      } else if (requireStepUp && !isPasswordlessOAuth && password.trim()) {
         await apiClient.requestAdminStepUp({ password });
         markStepUpVerified();
         setPassword("");
@@ -108,10 +125,17 @@ export const StepUpActionModal: React.FC<StepUpActionModalProps> = ({
     } catch (err) {
       const info = extractErrorDetails(err);
       if (requireStepUp && isStepUpErrorCode(info.code)) {
-        setForcePasswordPrompt(true);
-        setErrors([
-          "Step-up verification is required or expired. Enter your administrator password below and confirm again."
-        ]);
+        setForceStepUpPrompt(true);
+        if (isPasswordlessOAuth) {
+          await refreshAuth();
+          setErrors([
+            "OAuth step-up verification is required or expired. Re-authenticate via Google or GitHub below and confirm again."
+          ]);
+        } else {
+          setErrors([
+            "Step-up verification is required or expired. Enter your administrator password below and confirm again."
+          ]);
+        }
       } else {
         setErrors([`${info.message}${info.requestId ? ` (Request ID: ${info.requestId})` : ""}`]);
       }
@@ -137,7 +161,7 @@ export const StepUpActionModal: React.FC<StepUpActionModalProps> = ({
             type="submit"
             form={formId}
             loading={pending}
-            disabled={pending}
+            disabled={pending || needsOAuthReauthRedirect}
           >
             {confirmLabel}
           </Button>
@@ -166,27 +190,57 @@ export const StepUpActionModal: React.FC<StepUpActionModalProps> = ({
           </FormField>
         ) : null}
         {requireStepUp ? (
-          <FormField
-            id={passwordId}
-            label="Administrator step-up password"
-            hint={
-              needsPassword
-                ? "Required to authorize this sensitive operation."
-                : "Optional — leave blank to use your active in-memory step-up session, or re-enter to refresh."
-            }
-            required={needsPassword}
-          >
-            <input
+          isPasswordlessOAuth ? (
+            <div className="gt-stack-sm" role="region" aria-label="OAuth administrator step-up verification">
+              {!needsStepUpExchange ? (
+                <p className="gt-small gt-muted">
+                  Active in-memory step-up token detected; it will be consumed automatically for this operation.
+                </p>
+              ) : freshIdpAvailable ? (
+                <p className="gt-small">
+                  Fresh OAuth sign-in verified within the last 5 minutes. Confirming will atomically exchange your
+                  recent Google/GitHub sign-in for a single-use admin step-up token.
+                </p>
+              ) : (
+                <div className="gt-stack-xs">
+                  <p className="gt-small">
+                    Your administrator account uses passwordless OAuth sign-in. Re-authenticate via Google or GitHub to
+                    authorize this sensitive operation:
+                  </p>
+                  <div className="gt-row">
+                    <a href={buildReauthHref("google")} className="gt-cta-link gt-cta-secondary">
+                      Re-authenticate via Google
+                    </a>
+                    <a href={buildReauthHref("github")} className="gt-cta-link gt-cta-secondary">
+                      Re-authenticate via GitHub
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <FormField
               id={passwordId}
-              type="password"
-              className="ops-input"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={pending}
+              label="Administrator step-up password"
+              hint={
+                needsPassword
+                  ? "Required to authorize this sensitive operation."
+                  : "Optional — leave blank to use your active in-memory step-up session, or re-enter to refresh."
+              }
               required={needsPassword}
-            />
-          </FormField>
+            >
+              <input
+                id={passwordId}
+                type="password"
+                className="ops-input"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={pending}
+                required={needsPassword}
+              />
+            </FormField>
+          )
         ) : null}
       </form>
     </Modal>
