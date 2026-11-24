@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.wrangler/
+.DS_Store
+accounts.json
+reports/live_screen.png
+reports/screenshots/

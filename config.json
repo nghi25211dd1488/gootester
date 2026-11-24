@@ -1,0 +1,106 @@
+{
+  "app_package": "com.takolingo.app",
+  "mode": "account_rotation",
+  "mumu_instance_indices": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "session_duration_seconds": {
+    "min": 30,
+    "max": 40
+  },
+  "action_delay_seconds": {
+    "min": 2.2,
+    "max": 4.8
+  },
+  "open_play_store_before_test": true,
+  "auto_update_from_play_store": true,
+  "auto_grant_runtime_permissions": true,
+  "auto_google_oauth_sign_in": true,
+  "login_credentials": {
+    "enabled": false,
+    "username_hint_keywords": [
+      "email",
+      "user",
+      "phone",
+      "tài khoản",
+      "đăng nhập"
+    ],
+    "password_hint_keywords": [
+      "password",
+      "pass",
+      "mật khẩu"
+    ],
+    "submit_text_keywords": [
+      "login",
+      "sign in",
+      "đăng nhập",
+      "tiếp tục",
+      "continue"
+    ],
+    "default_username": "",
+    "default_password": ""
+  },
+  "custom_scenarios": [
+    {
+      "action": "tap_ratio",
+      "text": "",
+      "resource_id": "",
+      "x_ratio": 0.5092,
+      "y_ratio": 0.7119,
+      "wait_after": 2.2
+    },
+    {
+      "action": "tap_ratio",
+      "text": "",
+      "resource_id": "",
+      "x_ratio": 0.5129,
+      "y_ratio": 0.9793,
+      "wait_after": 2.2
+    },
+    {
+      "action": "tap_ratio",
+      "text": "",
+      "resource_id": "",
+      "x_ratio": 0.4871,
+      "y_ratio": 0.9793,
+      "wait_after": 2.2
+    },
+    {
+      "action": "tap_ratio",
+      "text": "",
+      "resource_id": "",
+      "x_ratio": 0.5129,
+      "y_ratio": 0.9793,
+      "wait_after": 2.2
+    },
+    {
+      "action": "tap_ratio",
+      "text": "",
+      "resource_id": "",
+      "x_ratio": 0.5129,
+      "y_ratio": 0.9793,
+      "wait_after": 2.2
+    }
+  ],
+  "avoid_text_keywords": [
+    "logout",
+    "log out",
+    "sign out",
+    "đăng xuất",
+    "delete account",
+    "xóa tài khoản",
+    "uninstall",
+    "cancel subscription"
+  ]
+}

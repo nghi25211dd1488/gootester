@@ -1,0 +1,27 @@
+[
+  {
+    "device": "P780-Slot#01",
+    "device_model": "TINNO P780 (Rakuten Hand 5G)",
+    "serial": "cdaa0854",
+    "email": "tungbipdz@gmail.com",
+    "app_package": "com.takolingo.app",
+    "installed": true,
+    "version_code": 12,
+    "version_name": "0.6.0",
+    "play_opted_in": false,
+    "play_store_action": "NOT_OPTED_IN",
+    "auth_method": "GOOGLE_OAUTH",
+    "verified_on_profile": true,
+    "status": "PASS",
+    "duration_sec": 58,
+    "actions_performed": 7,
+    "unique_screens_visited": 5,
+    "unique_activities_visited": 1,
+    "memory_pss_mb": 85.56,
+    "total_frames": 150,
+    "jank_percent": 20.0,
+    "crashes_detected": 0,
+    "screenshot": "/Users/tunbee27/Projects/android-12tester-automation/reports/2026-11-24/proof_01_tungbipdz_at_gmail_com.png",
+    "timestamp": "2026-11-24T15:15:56.972680"
+  }
+]

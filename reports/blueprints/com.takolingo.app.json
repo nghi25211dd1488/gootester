@@ -1,0 +1,35 @@
+{
+  "app_package": "com.takolingo.app",
+  "version_code": 12,
+  "discovered_nodes": [
+    {
+      "label": "Hôm nay",
+      "cx": 136,
+      "cy": 640,
+      "w": 272,
+      "h": 160
+    },
+    {
+      "label": "Học",
+      "cx": 424,
+      "cy": 640,
+      "w": 272,
+      "h": 160
+    },
+    {
+      "label": "Ôn luyện",
+      "cx": 712,
+      "cy": 640,
+      "w": 272,
+      "h": 160
+    },
+    {
+      "label": "Luyện thi",
+      "cx": 1000,
+      "cy": 640,
+      "w": 272,
+      "h": 160
+    }
+  ],
+  "updated_at": "2026-11-24T15:10:39.592757"
+}
