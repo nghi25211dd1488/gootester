@@ -142,6 +142,7 @@
     background: #FFFFFF;
     color: var(--ink-primary);
     cursor: pointer;
+    text-decoration: none;
     transition: all 0.15s ease;
   }
   .btn-oauth:hover {
@@ -224,42 +225,6 @@
     margin-bottom: 14px;
     display: none;
   }
-
-  /* OAuth Account Selector Modal */
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(14, 34, 43, 0.45);
-    backdrop-filter: blur(4px);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    z-index: 200;
-    padding: 20px;
-  }
-  .modal-card {
-    background: #FFFFFF;
-    border-radius: 24px;
-    width: 100%;
-    max-width: 400px;
-    padding: 26px;
-    box-shadow: 0 24px 60px rgba(14, 34, 43, 0.25);
-  }
-  .oauth-acc-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 11px 14px;
-    border: 1px solid var(--border-soft);
-    border-radius: 14px;
-    margin-bottom: 8px;
-    cursor: pointer;
-    transition: background 0.15s ease;
-  }
-  .oauth-acc-row:hover {
-    background: var(--pastel-mint);
-    border-color: var(--ink-primary);
-  }
 </style>
 </head>
 <body>
@@ -300,9 +265,9 @@
       <button id="tabRegister" class="auth-tab-btn" onclick="setAuthMode('register')">Create account</button>
     </div>
 
-    <!-- Social OAuth Buttons (Google & GitHub) -->
+    <!-- Real OAuth 2.0 Authorization Code Redirect Buttons -->
     <div class="oauth-stack">
-      <button type="button" class="btn-oauth" onclick="openOAuthPicker('google')">
+      <a id="btnGoogleOAuth" href="/api/auth/google/start" class="btn-oauth">
         <svg width="18" height="18" viewBox="0 0 24 24">
           <path fill="#4285F4" d="M23.745 12.27c0-.74-.06-1.47-.19-2.18H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.06Z"/>
           <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.5 1.18-4.22 1.18-3.25 0-6-2.2-6.98-5.15H1.01v3.14C3.02 21.16 7.19 24 12 24Z"/>
@@ -310,14 +275,14 @@
           <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.5-3.5C18.07 1.14 15.3 0 12 0 7.19 0 3.02 2.84 1.01 6.84l4.01 3.14c.98-2.95 3.73-5.23 6.98-5.23Z"/>
         </svg>
         <span>Continue with Google</span>
-      </button>
+      </a>
 
-      <button type="button" class="btn-oauth" onclick="openOAuthPicker('github')">
+      <a id="btnGithubOAuth" href="/api/auth/github/start" class="btn-oauth">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
           <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12Z"/>
         </svg>
         <span>Continue with GitHub</span>
-      </button>
+      </a>
     </div>
 
     <div class="divider">OR CONTINUE WITH EMAIL</div>
@@ -336,8 +301,8 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">Password</label>
-        <input id="inputPassword" type="password" class="form-input" placeholder="••••••••" required minlength="6">
+        <label class="form-label">Password (min 8 chars)</label>
+        <input id="inputPassword" type="password" class="form-input" placeholder="••••••••" required minlength="8">
       </div>
 
       <button type="submit" id="btnAuthSubmit" class="btn-submit">
@@ -347,37 +312,25 @@
   </div>
 </main>
 
-<!-- Social OAuth Identity Picker Modal -->
-<div class="modal-backdrop" id="oauthModal">
-  <div class="modal-card">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-      <div style="font-size:17px; font-weight:800;" id="oauthModalTitle">Choose an account</div>
-      <button onclick="closeOAuthModal()" style="border:none; background:transparent; font-size:18px; cursor:pointer;">✕</button>
-    </div>
-    <p style="font-size:13px; color:var(--ink-muted); margin-bottom:14px;" id="oauthModalDesc">
-      to continue to <strong>GOOtester Console</strong>
-    </p>
-
-    <div id="oauthAccountsList"></div>
-
-    <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-soft);">
-      <div style="font-size:12px; font-weight:700; color:var(--ink-secondary); margin-bottom:6px;">Or enter another account:</div>
-      <div style="display:flex; gap:6px;">
-        <input id="customOAuthEmail" type="email" class="form-input" style="padding:9px 12px; font-size:13px;" placeholder="your.email@gmail.com">
-        <button type="button" class="btn-submit" style="width:auto; margin:0; padding:9px 16px; font-size:13px;" onclick="submitCustomOAuth()">Continue</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <script>
   let authMode = 'login';
-  let activeProvider = 'google';
   const params = new URLSearchParams(window.location.search);
   const selectedPlan = params.get('plan') || '';
+  const oauthError = params.get('error') || '';
+
+  if (selectedPlan) {
+    document.getElementById('btnGoogleOAuth').href = `/api/auth/google/start?plan=${encodeURIComponent(selectedPlan)}`;
+    document.getElementById('btnGithubOAuth').href = `/api/auth/github/start?plan=${encodeURIComponent(selectedPlan)}`;
+  }
 
   if (params.get('mode') === 'register' || selectedPlan) {
     setAuthMode('register');
+  }
+
+  if (oauthError) {
+    const errBox = document.getElementById('authErrorBox');
+    errBox.textContent = 'OAuth authentication error: ' + oauthError.replace(/_/g, ' ');
+    errBox.style.display = 'block';
   }
 
   function setAuthMode(mode) {
@@ -388,7 +341,9 @@
     const heading = document.getElementById('authHeading');
     const sub = document.getElementById('authSubheading');
     const btn = document.getElementById('btnAuthSubmit');
-    document.getElementById('authErrorBox').style.display = 'none';
+    if (!oauthError) {
+      document.getElementById('authErrorBox').style.display = 'none';
+    }
 
     if (mode === 'register') {
       tLogin.classList.remove('active');
@@ -404,73 +359,6 @@
       heading.textContent = 'Welcome back';
       sub.textContent = 'Sign in to manage your 14-day closed testing campaigns.';
       btn.textContent = 'Sign in to Console →';
-    }
-  }
-
-  function openOAuthPicker(provider) {
-    activeProvider = provider;
-    const modal = document.getElementById('oauthModal');
-    const title = document.getElementById('oauthModalTitle');
-    const list = document.getElementById('oauthAccountsList');
-    modal.style.display = 'flex';
-
-    if (provider === 'google') {
-      title.textContent = 'Sign in with Google';
-      list.innerHTML = `
-        <div class="oauth-acc-row" onclick="completeOAuth('google', 'tungbipdz@gmail.com', 'Tung Nguyen')">
-          <div>
-            <div style="font-size:13.5px; font-weight:700;">Tung Nguyen</div>
-            <div class="mono" style="font-size:11.5px; color:var(--ink-muted);">tungbipdz@gmail.com</div>
-          </div>
-          <span class="mono" style="font-size:11px; color:var(--goo-cobalt); font-weight:700;">Continue →</span>
-        </div>
-        <div class="oauth-acc-row" onclick="completeOAuth('google', 'founder@takolingo.app', 'Tako JLPT Team')">
-          <div>
-            <div style="font-size:13.5px; font-weight:700;">Tako JLPT Team</div>
-            <div class="mono" style="font-size:11.5px; color:var(--ink-muted);">founder@takolingo.app</div>
-          </div>
-          <span class="mono" style="font-size:11px; color:var(--goo-cobalt); font-weight:700;">Continue →</span>
-        </div>
-      `;
-    } else {
-      title.textContent = 'Sign in with GitHub';
-      list.innerHTML = `
-        <div class="oauth-acc-row" onclick="completeOAuth('github', 'hello-tako@users.noreply.github.com', 'hello-tako')">
-          <div>
-            <div style="font-size:13.5px; font-weight:700;">@hello-tako</div>
-            <div class="mono" style="font-size:11.5px; color:var(--ink-muted);">GitHub Developer Account</div>
-          </div>
-          <span class="mono" style="font-size:11px; color:var(--goo-cobalt); font-weight:700;">Authorize →</span>
-        </div>
-      `;
-    }
-  }
-
-  function closeOAuthModal() {
-    document.getElementById('oauthModal').style.display = 'none';
-  }
-
-  async function submitCustomOAuth() {
-    const email = document.getElementById('customOAuthEmail').value.trim();
-    if (!email || !email.includes('@')) return;
-    const name = email.split('@')[0];
-    await completeOAuth(activeProvider, email, name);
-  }
-
-  async function completeOAuth(provider, email, name) {
-    try {
-      const res = await fetch('/api/auth/oauth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, email, name })
-      });
-      const out = await res.json();
-      if (out.ok && out.token) {
-        localStorage.setItem('gootester_token', out.token);
-        window.location.href = selectedPlan ? `/app?plan=${encodeURIComponent(selectedPlan)}&new=1` : '/app';
-      }
-    } catch (e) {
-      console.error(e);
     }
   }
 

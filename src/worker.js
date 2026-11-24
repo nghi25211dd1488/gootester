@@ -470,54 +470,220 @@ export default {
         );
       }
 
-      if (url.pathname === "/api/auth/oauth" && request.method === "POST") {
-        const rl = await checkRateLimit(env, `auth_oauth:${clientIp}`, 15, 5);
-        if (!rl.allowed) {
-          return jsonResponse({ ok: false, error: "Rate limit exceeded. Try again shortly." }, 429);
+      // =====================================================================
+      // REAL GOOGLE OAUTH 2.0 AUTHORIZATION CODE FLOW (/api/auth/google/*)
+      // =====================================================================
+      if (url.pathname === "/api/auth/google/start" && request.method === "GET") {
+        const plan = (url.searchParams.get("plan") || "").replace(/[^a-z]/gi, "");
+        const state = randomToken("st_", 16);
+        const redirectUri = `${url.origin}/api/auth/google/callback`;
+        const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+        authUrl.searchParams.set("client_id", env.GOOGLE_CLIENT_ID);
+        authUrl.searchParams.set("redirect_uri", redirectUri);
+        authUrl.searchParams.set("response_type", "code");
+        authUrl.searchParams.set("scope", "openid email profile");
+        authUrl.searchParams.set("state", state);
+        authUrl.searchParams.set("prompt", "select_account");
+
+        return new Response(null, {
+          status: 302,
+          headers: {
+            "Location": authUrl.toString(),
+            "Set-Cookie": `gootester_oauth_state=${state}:${plan}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
+            ...SECURITY_HEADERS
+          }
+        });
+      }
+
+      if (url.pathname === "/api/auth/google/callback" && request.method === "GET") {
+        const code = url.searchParams.get("code") || "";
+        const state = url.searchParams.get("state") || "";
+        const errParam = url.searchParams.get("error") || "";
+        if (errParam || !code) {
+          return Response.redirect(`${url.origin}/login?error=${encodeURIComponent(errParam || "google_oauth_cancelled")}`, 302);
         }
 
-        const body = await request.json().catch(() => ({}));
-        const provider = body.provider === "github" ? "github" : "google";
-        const email = (body.email || (provider === "google" ? "tungbipdz@gmail.com" : "hello-tako@users.noreply.github.com")).trim().toLowerCase();
-        const name = (body.name || (provider === "google" ? "Tung Nguyen" : "hello-tako")).trim();
+        const cookieHeader = request.headers.get("Cookie") || "";
+        const stMatch = cookieHeader.match(/gootester_oauth_state=([^;]+)/);
+        const [expectedState, savedPlan] = stMatch ? stMatch[1].trim().split(":") : ["", ""];
+        if (!expectedState || state !== expectedState) {
+          return Response.redirect(`${url.origin}/login?error=invalid_oauth_state`, 302);
+        }
+
+        const redirectUri = `${url.origin}/api/auth/google/callback`;
+        const tokenResp = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code,
+            client_id: env.GOOGLE_CLIENT_ID,
+            client_secret: env.GOOGLE_CLIENT_SECRET,
+            redirect_uri: redirectUri,
+            grant_type: "authorization_code"
+          }).toString()
+        });
+        const tokenData = await tokenResp.json().catch(() => ({}));
+        if (!tokenResp.ok || !tokenData.access_token) {
+          return Response.redirect(`${url.origin}/login?error=google_token_exchange_failed`, 302);
+        }
+
+        const userResp = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+          headers: { "Authorization": `Bearer ${tokenData.access_token}` }
+        });
+        const profile = await userResp.json().catch(() => ({}));
+        if (!profile || !profile.email) {
+          return Response.redirect(`${url.origin}/login?error=google_userinfo_failed`, 302);
+        }
+
+        const email = profile.email.trim().toLowerCase();
+        const name = (profile.name || email.split("@")[0]).trim();
+        const avatar = profile.picture || `https://api.dicebear.com/7.x/shapes/svg?seed=${encodeURIComponent(email)}`;
 
         let user = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
         if (!user) {
           const userId = "usr_" + Date.now().toString(36) + "_" + randomToken("", 4);
-          const avatar = `https://api.dicebear.com/7.x/shapes/svg?seed=${encodeURIComponent(email)}`;
           await env.DB.batch([
             env.DB.prepare(`
               INSERT INTO users (id, email, name, avatar_url, auth_provider, credits, role)
-              VALUES (?, ?, ?, ?, ?, 1, 'customer')
-            `).bind(userId, email, name, avatar, provider),
+              VALUES (?, ?, ?, ?, 'google', 1, 'customer')
+            `).bind(userId, email, name, avatar),
             env.DB.prepare(`
               INSERT INTO credit_ledger (user_id, delta, balance_after, reason)
-              VALUES (?, 1, 1, 'OAuth welcome app credit')
+              VALUES (?, 1, 1, 'Google OAuth welcome app credit')
             `).bind(userId)
           ]);
           user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
         } else {
-          await env.DB.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").bind(user.id).run();
+          await env.DB.prepare(`
+            UPDATE users SET name = ?, avatar_url = ?, last_login_at = datetime('now') WHERE id = ?
+          `).bind(name, avatar, user.id).run();
         }
 
-        await writeAuditLog(env, user.id, "user", `auth.oauth_${provider}`, user.id, clientIp, {});
-        const token = await createSessionForUser(env, user.id, request);
-        return jsonResponse(
-          {
-            ok: true,
-            token,
-            user: {
-              id: user.id,
-              email: user.email,
-              name: user.name,
-              avatar_url: user.avatar_url,
-              auth_provider: provider,
-              credits: user.credits
-            }
+        await writeAuditLog(env, user.id, "user", "auth.oauth_google_verified", user.id, clientIp, { sub: profile.sub });
+        const sessionToken = await createSessionForUser(env, user.id, request);
+        const targetDest = savedPlan ? `${url.origin}/app?plan=${encodeURIComponent(savedPlan)}&new=1` : `${url.origin}/app`;
+
+        const headers = new Headers(SECURITY_HEADERS);
+        headers.set("Location", targetDest);
+        headers.append("Set-Cookie", `gootester_session=${sessionToken}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`);
+        headers.append("Set-Cookie", "gootester_oauth_state=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+        return new Response(null, { status: 302, headers });
+      }
+
+      // =====================================================================
+      // REAL GITHUB OAUTH 2.0 AUTHORIZATION CODE FLOW (/api/auth/github/*)
+      // =====================================================================
+      if (url.pathname === "/api/auth/github/start" && request.method === "GET") {
+        const plan = (url.searchParams.get("plan") || "").replace(/[^a-z]/gi, "");
+        const state = randomToken("st_", 16);
+        const redirectUri = "https://totentung.tech/api/auth/github/callback";
+        const authUrl = new URL("https://github.com/login/oauth/authorize");
+        authUrl.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
+        authUrl.searchParams.set("redirect_uri", redirectUri);
+        authUrl.searchParams.set("scope", "read:user user:email");
+        authUrl.searchParams.set("state", state);
+
+        return new Response(null, {
+          status: 302,
+          headers: {
+            "Location": authUrl.toString(),
+            "Set-Cookie": `gootester_oauth_state=${state}:${plan}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
+            ...SECURITY_HEADERS
+          }
+        });
+      }
+
+      if (url.pathname === "/api/auth/github/callback" && request.method === "GET") {
+        const code = url.searchParams.get("code") || "";
+        const state = url.searchParams.get("state") || "";
+        const errParam = url.searchParams.get("error") || "";
+        if (errParam || !code) {
+          return Response.redirect(`${url.origin}/login?error=${encodeURIComponent(errParam || "github_oauth_cancelled")}`, 302);
+        }
+
+        const cookieHeader = request.headers.get("Cookie") || "";
+        const stMatch = cookieHeader.match(/gootester_oauth_state=([^;]+)/);
+        const [expectedState, savedPlan] = stMatch ? stMatch[1].trim().split(":") : ["", ""];
+        if (!expectedState || state !== expectedState) {
+          return Response.redirect(`${url.origin}/login?error=invalid_oauth_state`, 302);
+        }
+
+        const tokenResp = await fetch("https://github.com/login/oauth/access_token", {
+          method: "POST",
+          headers: {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "GOOtester-Cloudflare-Worker"
           },
-          200,
-          { "Set-Cookie": `gootester_session=${token}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax` }
-        );
+          body: JSON.stringify({
+            client_id: env.GITHUB_CLIENT_ID,
+            client_secret: env.GITHUB_CLIENT_SECRET,
+            code,
+            redirect_uri: "https://totentung.tech/api/auth/github/callback"
+          })
+        });
+        const tokenData = await tokenResp.json().catch(() => ({}));
+        if (!tokenResp.ok || !tokenData.access_token) {
+          return Response.redirect(`${url.origin}/login?error=github_token_exchange_failed`, 302);
+        }
+
+        const ghHeaders = {
+          "Authorization": `Bearer ${tokenData.access_token}`,
+          "Accept": "application/vnd.github+json",
+          "User-Agent": "GOOtester-Cloudflare-Worker"
+        };
+        const [userResp, emailsResp] = await Promise.all([
+          fetch("https://api.github.com/user", { headers: ghHeaders }),
+          fetch("https://api.github.com/user/emails", { headers: ghHeaders })
+        ]);
+        const ghUser = await userResp.json().catch(() => ({}));
+        const ghEmails = await emailsResp.json().catch(() => []);
+
+        let primaryEmail = ghUser.email || "";
+        if (Array.isArray(ghEmails) && ghEmails.length > 0) {
+          const foundPrimary = ghEmails.find((e) => e.primary && e.verified) || ghEmails.find((e) => e.verified) || ghEmails[0];
+          if (foundPrimary && foundPrimary.email) primaryEmail = foundPrimary.email;
+        }
+        if (!primaryEmail && ghUser.login) {
+          primaryEmail = `${ghUser.login}@users.noreply.github.com`;
+        }
+        if (!primaryEmail) {
+          return Response.redirect(`${url.origin}/login?error=github_email_unavailable`, 302);
+        }
+
+        const email = primaryEmail.trim().toLowerCase();
+        const name = (ghUser.name || ghUser.login || email.split("@")[0]).trim();
+        const avatar = ghUser.avatar_url || `https://api.dicebear.com/7.x/shapes/svg?seed=${encodeURIComponent(email)}`;
+
+        let user = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
+        if (!user) {
+          const userId = "usr_" + Date.now().toString(36) + "_" + randomToken("", 4);
+          await env.DB.batch([
+            env.DB.prepare(`
+              INSERT INTO users (id, email, name, avatar_url, auth_provider, credits, role)
+              VALUES (?, ?, ?, ?, 'github', 1, 'customer')
+            `).bind(userId, email, name, avatar),
+            env.DB.prepare(`
+              INSERT INTO credit_ledger (user_id, delta, balance_after, reason)
+              VALUES (?, 1, 1, 'GitHub OAuth welcome app credit')
+            `).bind(userId)
+          ]);
+          user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
+        } else {
+          await env.DB.prepare(`
+            UPDATE users SET name = ?, avatar_url = ?, last_login_at = datetime('now') WHERE id = ?
+          `).bind(name, avatar, user.id).run();
+        }
+
+        await writeAuditLog(env, user.id, "user", "auth.oauth_github_verified", user.id, clientIp, { github_id: ghUser.id, login: ghUser.login });
+        const sessionToken = await createSessionForUser(env, user.id, request);
+        const targetDest = savedPlan ? `${url.origin}/app?plan=${encodeURIComponent(savedPlan)}&new=1` : `${url.origin}/app`;
+
+        const headers = new Headers(SECURITY_HEADERS);
+        headers.set("Location", targetDest);
+        headers.append("Set-Cookie", `gootester_session=${sessionToken}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`);
+        headers.append("Set-Cookie", "gootester_oauth_state=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+        return new Response(null, { status: 302, headers });
       }
 
       if (url.pathname === "/api/auth/logout" && request.method === "POST") {

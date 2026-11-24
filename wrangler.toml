@@ -21,3 +21,8 @@ database_id = "383a8b8c-09d5-4e50-8f3b-592055a9dcb0"
 [triggers]
 crons = ["0 */6 * * *"]
 
+[vars]
+GOOGLE_CLIENT_ID = "841795616058-dlr5mlodcto371unrasbhb5iim1stnmb.apps.googleusercontent.com"
+GITHUB_CLIENT_ID = "Ov23lib7Irx7AzXjM7sK"
+
+
