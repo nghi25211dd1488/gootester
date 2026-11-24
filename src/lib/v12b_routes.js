@@ -1265,12 +1265,21 @@ export async function handleAdminTesters(env, adminUser, request, method, body, 
       created_at: p.created_at
     }));
 
+    const consentedCount = items.filter((i) => i.consent_status === "consented").length;
+    const availableCount = items.filter(
+      (i) => i.consent_status === "consented" && i.availability_status === "available" && i.active_assignments_count < i.max_concurrent_assignments
+    ).length;
+    const withdrawnCount = items.filter(
+      (i) => i.consent_status === "withdrawn" || i.availability_status === "paused" || i.availability_status === "inactive"
+    ).length;
     const capacitySummary = {
+      total: items.length,
       total_registered: items.length,
-      consented_available: items.filter(
-        (i) => i.consent_status === "consented" && i.availability_status === "available" && i.active_assignments_count < i.max_concurrent_assignments
-      ).length,
+      consented: consentedCount,
+      available: availableCount,
+      consented_available: availableCount,
       at_capacity: items.filter((i) => i.active_assignments_count >= i.max_concurrent_assignments).length,
+      withdrawn: withdrawnCount,
       withdrawn_consent: items.filter((i) => i.consent_status === "withdrawn").length
     };
 

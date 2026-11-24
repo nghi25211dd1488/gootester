@@ -378,7 +378,7 @@ async function seedSyntheticFixtures(db, env) {
   await db
     .prepare(
       `INSERT INTO v12b_support_tickets (id, user_id, campaign_id, category, priority, subject, state)
-       VALUES ('tkt_demo_01', ?, 'cmp_active_01', 'setup', 'normal', 'Confirming Play Console closed testing group', 'waiting_customer')`
+       VALUES ('tkt_demo_01', ?, 'cmp_active_01', 'setup', 'normal', 'Confirming Play Console closed testing group', 'open')`
     )
     .bind(devA.id)
     .run();

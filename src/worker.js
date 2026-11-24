@@ -2604,7 +2604,12 @@ export default {
               active_assignments_count: Number(t.active_assignments_count || 0),
               max_concurrent_assignments: Number(t.capacity_limit || 3),
               android_version_observed: t.android_version || null,
-              device_class_label: t.device_class || "android_phone",
+              device_class_label:
+                t.device_class === "android_phone"
+                  ? "Android phone"
+                  : t.device_class === "android_tablet"
+                    ? "Android tablet"
+                    : t.device_class || "Android phone",
               created_at: t.created_at
             }));
             const seenRefs = new Set(rev2Items.map((i) => i.participant_ref));
@@ -2612,10 +2617,19 @@ export default {
               ...rev2Items,
               ...((v12bRes?.items || []).filter((i) => !seenRefs.has(i.participant_ref)))
             ];
+            const consentedCount = mergedItems.filter((i) => i.consent_status === "consented").length;
+            const availableCount = Number(avail?.roster_summary?.available_humans ?? 0);
+            const withdrawnCount = mergedItems.filter(
+              (i) => i.consent_status === "withdrawn" || i.availability_status === "paused" || i.availability_status === "inactive"
+            ).length;
             const capacitySummary = {
+              total: mergedItems.length,
               total_registered: mergedItems.length,
-              consented_available: Number(avail?.roster_summary?.available_humans ?? 0),
+              consented: consentedCount,
+              available: availableCount,
+              consented_available: availableCount,
               at_capacity: mergedItems.filter((i) => i.active_assignments_count >= i.max_concurrent_assignments).length,
+              withdrawn: withdrawnCount,
               withdrawn_consent: mergedItems.filter((i) => i.consent_status === "withdrawn").length
             };
             return jsonEnvelope(

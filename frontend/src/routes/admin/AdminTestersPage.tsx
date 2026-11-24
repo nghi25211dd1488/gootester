@@ -116,10 +116,10 @@ export const AdminTestersPage: React.FC = () => {
         ) : null}
 
         <div className="gt-grid-4">
-          <StatCard label="Total Profiles" value={summary["total"] ?? testersQuery.data.items.length} />
-          <StatCard label="Consented Active" value={summary["consented"] ?? 0} tone="success" />
-          <StatCard label="Available Capacity" value={summary["available"] ?? 0} tone="info" />
-          <StatCard label="Withdrawn / Paused" value={summary["withdrawn"] ?? 0} tone="warning" />
+          <StatCard label="Total Profiles" value={summary["total"] ?? summary["total_registered"] ?? testersQuery.data.items.length} />
+          <StatCard label="Consented Active" value={summary["consented"] ?? summary["consented_available"] ?? 0} tone="success" />
+          <StatCard label="Available Capacity" value={summary["available"] ?? summary["consented_available"] ?? 0} tone="info" />
+          <StatCard label="Withdrawn / Paused" value={summary["withdrawn"] ?? summary["withdrawn_consent"] ?? 0} tone="warning" />
         </div>
 
         <div className="ops-toolbar">
@@ -228,7 +228,10 @@ export const AdminTestersPage: React.FC = () => {
                 header: "Observed Environment",
                 render: (t) => (
                   <span>
-                    {t.device_class_label || "—"} {t.android_version_observed ? `(Android ${t.android_version_observed})` : ""}
+                    {t.device_class_label || "—"}
+                    {t.android_version_observed
+                      ? ` (${/^android/i.test(t.android_version_observed) ? t.android_version_observed : `Android ${t.android_version_observed}`})`
+                      : ""}
                   </span>
                 )
               },
