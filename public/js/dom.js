@@ -353,7 +353,24 @@ const PROVENANCE_BADGE_MAP = {
   reported_submitted: { label: '[i] Reported Submitted', cls: 'badge badge-info' },
   reported_approved: { label: '[✓] Reported Approved', cls: 'badge badge-lime' },
   reported_rejected: { label: '[!] Reported Rejected', cls: 'badge badge-danger' },
-  refund_pending: { label: '[…] Refund Pending Provider', cls: 'badge badge-amber' }
+  refund_pending: { label: '[…] Refund Pending Provider', cls: 'badge badge-amber' },
+  complete: { label: '[✓] Complete', cls: 'badge badge-lime' },
+  partial: { label: '[!] Partial', cls: 'badge badge-amber' },
+  blocked: { label: '[!] Blocked', cls: 'badge badge-danger' },
+  cancelled: { label: '[—] Cancelled', cls: 'badge badge-muted' },
+  paused: { label: '[‖] Paused', cls: 'badge badge-amber' },
+  ready: { label: '[✓] Ready', cls: 'badge badge-lime' },
+  unauthorized: { label: '[✕] Unauthorized', cls: 'badge badge-danger' },
+  disconnected: { label: '[—] Disconnected', cls: 'badge badge-muted' },
+  assertion_failed: { label: '[✕] Assertion Failed', cls: 'badge badge-danger' },
+  app_crash: { label: '[✕] App Crash', cls: 'badge badge-danger' },
+  anr: { label: '[✕] ANR', cls: 'badge badge-danger' },
+  infra_failure: { label: '[!] Infra Failure', cls: 'badge badge-amber' },
+  timeout: { label: '[!] Timeout', cls: 'badge badge-amber' },
+  present: { label: '[✓] Present', cls: 'badge badge-lime' },
+  missing: { label: '[!] Missing', cls: 'badge badge-danger' },
+  hash_mismatch: { label: '[✕] Hash Mismatch', cls: 'badge badge-danger' },
+  redacted_excluded: { label: '[i] Redacted Excluded', cls: 'badge badge-info' }
 };
 
 /**

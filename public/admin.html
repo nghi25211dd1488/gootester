@@ -100,7 +100,50 @@
   </section>
 
   <!-- PANEL 2: REGISTERED DEVICES & QUEUE -->
-  <section id="panelHardware" role="tabpanel" aria-labelledby="tabBtnHardware" class="is-hidden">
+  <section id="panelHardware" role="tabpanel" aria-labelledby="tabBtnHardware" class="stack-lg is-hidden">
+    <!-- V12-C Engine Controls, Queue Depth & Configured Identity Limit -->
+    <div class="card-sage stack-md">
+      <div class="row-between">
+        <div>
+          <h2 class="heading-card">V12-C Sequential Hardware QA Engine</h2>
+          <p class="text-xs text-muted">Automated physical-device QA only (strictly isolated from human tester counts and Google Play eligibility). Unmeasured telemetry renders as — / Unknown, never 0.</p>
+        </div>
+        <div class="row-inline">
+          <span id="v12cEngineStatusBadge" class="badge badge-lime">[✓] Engine Enabled</span>
+          <button type="button" id="btnV12cEngineToggle" class="btn-danger-soft">Disable Engine (Safe Drain)</button>
+        </div>
+      </div>
+
+      <div class="kpi-4">
+        <div class="info-tile">
+          <div class="text-xs text-muted fw-600">Queue Depth (Queued / Paused)</div>
+          <div class="mono fw-700 mt-xs" id="v12cKpiQueueDepth">0 / 0</div>
+        </div>
+        <div class="info-tile">
+          <div class="text-xs text-muted fw-600">Active Leased Jobs</div>
+          <div class="mono fw-700 mt-xs" id="v12cKpiActiveJobs">0</div>
+        </div>
+        <div class="info-tile">
+          <div class="text-xs text-muted fw-600">Complete / Partial / Blocked</div>
+          <div class="mono fw-700 mt-xs" id="v12cKpiOutcomes">0 / 0 / 0</div>
+        </div>
+        <div class="info-tile">
+          <div class="text-xs text-muted fw-600">Configured QA Identity Limit</div>
+          <div class="mono fw-700 mt-xs" id="v12cKpiLimit">20 (max 20)</div>
+        </div>
+      </div>
+
+      <form id="v12cConfigForm" class="row-between">
+        <div class="field-group">
+          <label class="field-label" for="v12cMaxIdentitiesInput">Max QA Identities per Run (1–20)</label>
+          <input id="v12cMaxIdentitiesInput" class="input-editorial mono" type="number" min="1" max="20" value="20" required>
+        </div>
+        <div class="row-end">
+          <button type="submit" id="btnSaveV12cLimit" class="btn-forest btn-sm">Update QA Identity Limit</button>
+        </div>
+      </form>
+    </div>
+
     <div class="grid-2-equal">
       <div class="card-white stack-md">
         <div class="row-between">
@@ -116,25 +159,115 @@
       <div class="card-white stack-md">
         <div class="row-between">
           <div>
-            <h2 class="heading-card">QA Jobs &amp; Dead-Letter Queue</h2>
-            <p class="text-xs text-muted">Atomic single-claim leases, retry backoff attempts, and explicit dead-letter recovery.</p>
+            <h2 class="heading-card">Physical Device Health &amp; Active Lease</h2>
+            <p class="text-xs text-muted">Connection state, battery, thermal, free storage, approved opaque identity count, and active leased job.</p>
           </div>
-          <button type="button" id="btnRunWatchdog" class="btn-secondary btn-sm">Run Watchdog &amp; Scheduler</button>
+          <span class="badge badge-info">Preflight Telemetry</span>
         </div>
+        <div id="v12cDeviceHealthContainer" class="stack-sm"></div>
+      </div>
+    </div>
 
-        <div class="table-wrap" role="region" aria-label="QA jobs and dead letter queue table" tabindex="0">
+    <!-- V12-C Sequential QA Jobs & Identity Counters -->
+    <div class="card-white stack-md">
+      <div class="row-between">
+        <div>
+          <h2 class="heading-card">V12-C Sequential QA Jobs &amp; Identity Progress</h2>
+          <p class="text-xs text-muted">Monotonic fencing tokens, selected / verified / completed / blocked / failed identity counters, and audited operator controls (pause, resume, cancel, retry eligible).</p>
+        </div>
+        <button type="button" id="btnRunWatchdog" class="btn-secondary btn-sm">Run Watchdog &amp; Scheduler</button>
+      </div>
+
+      <div class="table-wrap" role="region" aria-label="V12-C sequential QA jobs and identity counters table" tabindex="0">
+        <table class="table-editorial">
+          <thead>
+            <tr>
+              <th>Job / Fence</th>
+              <th>Package / Mode</th>
+              <th>Outcome</th>
+              <th>Selected / Verified / Completed / Blocked / Failed</th>
+              <th>Operator Controls</th>
+            </tr>
+          </thead>
+          <tbody id="v12cJobsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Legacy / Protocol v2 Dead-Letter Queue Table -->
+    <div class="card-white stack-md">
+      <div class="row-between">
+        <div>
+          <h2 class="heading-card">QA Jobs &amp; Dead-Letter Queue</h2>
+          <p class="text-xs text-muted">Atomic single-claim leases, retry backoff attempts, and explicit dead-letter recovery.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap" role="region" aria-label="QA jobs and dead letter queue table" tabindex="0">
+        <table class="table-editorial">
+          <thead>
+            <tr>
+              <th>Job ID</th>
+              <th>Package / Release</th>
+              <th>Operation</th>
+              <th>Status</th>
+              <th>Attempts</th>
+              <th>Error / Control</th>
+            </tr>
+          </thead>
+          <tbody id="adminJobsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Per-Case Outcomes & Evidence Integrity Viewer -->
+    <div class="grid-2-equal">
+      <div class="card-white stack-md">
+        <div class="row-between">
+          <div>
+            <h2 class="heading-card">Per-Case QA Outcomes</h2>
+            <p class="text-xs text-muted">Distinct deterministic case results (passed, assertion_failed, app_crash, anr, infra_failure, timeout, blocked).</p>
+          </div>
+          <span class="badge badge-muted">Case Contract</span>
+        </div>
+        <div class="table-wrap" role="region" aria-label="V12-C per-case QA outcomes table" tabindex="0">
           <table class="table-editorial">
             <thead>
               <tr>
-                <th>Job ID</th>
-                <th>Package / Release</th>
-                <th>Operation</th>
-                <th>Status</th>
-                <th>Attempts</th>
-                <th>Error / Control</th>
+                <th>Job / Identity</th>
+                <th>Case ID</th>
+                <th>Severity</th>
+                <th>Outcome</th>
+                <th>Expected vs Actual</th>
+                <th>Duration</th>
               </tr>
             </thead>
-            <tbody id="adminJobsBody"></tbody>
+            <tbody id="v12cCaseResultsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card-white stack-md">
+        <div class="row-between">
+          <div>
+            <h2 class="heading-card">Evidence &amp; Artifact Integrity Viewer</h2>
+            <p class="text-xs text-muted">SHA-256 verification, missing artifact tracking, hash mismatch rejections, and redaction flags.</p>
+          </div>
+          <span class="badge badge-lime">Redacted · SHA-256</span>
+        </div>
+        <div class="table-wrap" role="region" aria-label="V12-C QA evidence artifact viewer table" tabindex="0">
+          <table class="table-editorial">
+            <thead>
+              <tr>
+                <th>Artifact / Run</th>
+                <th>Case / Identity</th>
+                <th>Kind</th>
+                <th>Status</th>
+                <th>SHA-256 / Size</th>
+                <th>Redacted</th>
+              </tr>
+            </thead>
+            <tbody id="v12cArtifactsBody"></tbody>
           </table>
         </div>
       </div>

@@ -16,8 +16,9 @@
     "test:ui": "node --test test/wp6_xss_csp_ui.test.mjs",
     "test:integration": "node --test test/wp7_full_integration_e2e.test.mjs",
     "test:r2": "node --test test/wp_v12a_r2_human_migration.test.mjs test/wp_v12a_r2_deep_matrix.test.mjs",
+    "test:v12c": "node --test test/wp_v12c_cloud_matrix.test.mjs",
     "test:py": "python3 -m unittest discover -s tests_py -v",
-    "test:all": "npm run lint && npm run test:baseline && npm run test:migrations && npm run test:unit && npm run test:ui && npm run test:integration && npm run test:r2 && npm run test:py"
+    "test:all": "npm run lint && npm run test:baseline && npm run test:migrations && npm run test:unit && npm run test:ui && npm run test:integration && npm run test:r2 && npm run test:v12c && npm run test:py"
   },
   "dependencies": {},
   "devDependencies": {}

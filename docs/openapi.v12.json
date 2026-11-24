@@ -408,6 +408,56 @@
           "missing_prerequisites": { "type": "array", "items": { "type": "string" } },
           "requires_developer_review": { "type": "boolean", "const": true }
         }
+      },
+      "V12cIdentityCounts": {
+        "type": "object",
+        "required": ["requested", "eligible", "excluded", "attempted", "verified", "completed", "anonymous_smoke", "skipped", "failed", "blocked", "cancelled"],
+        "properties": {
+          "requested": { "type": "integer", "minimum": 0 },
+          "eligible": { "type": "integer", "minimum": 0 },
+          "excluded": { "type": "integer", "minimum": 0 },
+          "attempted": { "type": "integer", "minimum": 0 },
+          "verified": { "type": "integer", "minimum": 0 },
+          "completed": { "type": "integer", "minimum": 0 },
+          "anonymous_smoke": { "type": "integer", "minimum": 0 },
+          "skipped": { "type": "integer", "minimum": 0 },
+          "failed": { "type": "integer", "minimum": 0 },
+          "blocked": { "type": "integer", "minimum": 0 },
+          "cancelled": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "V12cDeviceHealth": {
+        "type": "object",
+        "required": ["connection_state"],
+        "properties": {
+          "connection_state": { "type": "string", "enum": ["ready", "offline", "unauthorized", "disconnected", "unknown"] },
+          "battery_pct": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+          "thermal_c": { "type": ["number", "null"] },
+          "free_storage_mb": { "type": ["integer", "null"], "minimum": 0 },
+          "connectivity": { "type": ["string", "null"] },
+          "unsafe_halt_reason": { "type": ["string", "null"] },
+          "observed_at": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "V12cQaJobSummary": {
+        "type": "object",
+        "required": ["job_id", "campaign_id", "app_package", "status", "fencing_token", "qa_category", "counts_toward_human_testers"],
+        "properties": {
+          "job_id": { "type": "string" },
+          "campaign_id": { "type": "string" },
+          "release_id": { "type": ["string", "null"] },
+          "app_package": { "type": "string" },
+          "operation_type": { "type": "string" },
+          "status": { "type": "string" },
+          "aggregate_outcome": { "type": ["string", "null"], "enum": ["complete", "partial", "failed", "blocked", "cancelled", null] },
+          "selection_mode": { "type": ["string", "null"], "enum": ["explicit_list", "all_approved", "single_identity", "legacy_compat", null] },
+          "max_identities_limit": { "type": "integer", "minimum": 1, "maximum": 20 },
+          "fencing_token": { "type": "integer", "minimum": 0 },
+          "identity_counts": { "$ref": "#/components/schemas/V12cIdentityCounts" },
+          "qa_category": { "type": "string", "const": "automated_device_qa" },
+          "counts_toward_human_testers": { "type": "boolean", "const": false },
+          "counts_toward_google_play_eligibility": { "type": "boolean", "const": false }
+        }
       }
     }
   },
@@ -714,6 +764,35 @@
         }
       }
     },
+    "/api/app/qa-jobs": {
+      "get": {
+        "summary": "List tenant-owned V12-C automated device QA jobs (strictly labeled automated_device_qa; never counts as human testers)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Owner QA jobs list" } }
+      },
+      "post": {
+        "summary": "Create a V12-C sequential hardware QA job with server-side opaque identity scope validation (1..20, no silent truncation, ALL_8_ACCOUNTS migration guard)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": {
+          "201": { "description": "QA job queued" },
+          "200": { "description": "Empty inventory blocked job (completed=0) or idempotent replay" },
+          "422": { "description": "IDENTITY_LIMIT_EXCEEDED, DUPLICATE_IDENTITY_IDS, INVALID_OR_DISABLED_IDENTITIES, or LEGACY_SCOPE_REQUIRES_MIGRATION" },
+          "503": { "description": "V12C_ENGINE_DISABLED" }
+        }
+      }
+    },
+    "/api/app/qa-jobs/{jobId}": {
+      "get": {
+        "summary": "Tenant-isolated V12-C QA job detail including per-identity checkpoints, case results, and artifact integrity statuses",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [{ "name": "jobId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Owner QA job detail" },
+          "403": { "description": "Cross-tenant access denied" },
+          "404": { "description": "Job not found" }
+        }
+      }
+    },
     "/api/app/api-keys": {
       "post": {
         "summary": "Mint scoped developer API key (raw value shown once, hashed in D1)",
@@ -867,6 +946,49 @@
         "responses": { "200": { "description": "Product IDs synced" }, "400": { "description": "Missing key or provider error" }, "403": { "description": "Admin step-up required" } }
       }
     },
+    "/api/admin/hardware-v12c/overview": {
+      "get": {
+        "summary": "V12-C hardware monitoring overview: device health telemetry, queue depth, approved opaque identities, jobs, per-case outcomes, artifacts, and engine config",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "V12-C hardware monitoring overview" }, "403": { "description": "Admin role required" } }
+      }
+    },
+    "/api/admin/hardware-v12c/identities": {
+      "post": {
+        "summary": "Upsert or enable/disable/revoke operator-approved opaque QA identities (zero emails/credentials; step-up + audit required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Opaque identities updated" }, "422": { "description": "Disallowed PII or invalid opaque ID" } }
+      }
+    },
+    "/api/admin/hardware-v12c/config": {
+      "post": {
+        "summary": "Update validated qa_max_identities_limit (1..20) with audit logging (step-up required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Limit updated" }, "422": { "description": "Limit outside 1..20" } }
+      }
+    },
+    "/api/admin/hardware-v12c/engine-toggle": {
+      "post": {
+        "summary": "Toggle V12-C engine dispatch feature flag; disabling safely drains/cancels active jobs without deleting results or legacy data (step-up required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Engine flag updated and active jobs drained/cancelled safely" } }
+      }
+    },
+    "/api/admin/hardware-v12c/jobs": {
+      "post": {
+        "summary": "Create/enqueue a V12-C sequential hardware QA job as operator (step-up required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "201": { "description": "QA job queued" }, "422": { "description": "Scope validation failed" } }
+      }
+    },
+    "/api/admin/hardware-v12c/jobs/{jobId}/action": {
+      "post": {
+        "summary": "Execute audited operator control on a V12-C QA job: pause, resume, cancel, or retry_eligible (blocks auto-retry of security challenges/assertions; step-up required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "parameters": [{ "name": "jobId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Job action applied" }, "409": { "description": "Job not eligible for requested transition" } }
+      }
+    },
     "/api/worker/poll": {
       "get": {
         "deprecated": true,
@@ -904,16 +1026,27 @@
     },
     "/api/worker/v2/renew": {
       "post": {
-        "summary": "Signed Protocol v2 bounded lease renewal for active attempt owner",
+        "summary": "Signed Protocol v2 bounded lease renewal for active attempt owner with optional monotonic fencing_token verification",
         "security": [{ "WorkerHmacV2": [] }],
-        "responses": { "200": { "description": "Lease extended within max runtime cap" }, "409": { "description": "Stale lease or max runtime exceeded" } }
+        "responses": { "200": { "description": "Lease extended within max runtime cap" }, "409": { "description": "STALE_FENCING_TOKEN, stale lease, or max runtime exceeded" } }
+      }
+    },
+    "/api/worker/v2/checkpoint": {
+      "post": {
+        "summary": "Signed Protocol v2 per-identity durable checkpoint (persists qa_attempt_identities + qa_case_results with strict fencing_token validation for crash recovery)",
+        "security": [{ "WorkerHmacV2": [] }],
+        "responses": {
+          "200": { "description": "Identity checkpoint persisted" },
+          "409": { "description": "STALE_FENCING_TOKEN (expired, paused, cancelled, or superseded lease)" },
+          "422": { "description": "UNVERIFIED_IDENTITY_COMPLETION or invalid scope/case payload" }
+        }
       }
     },
     "/api/worker/v2/complete": {
       "post": {
-        "summary": "Signed Protocol v2 bound completion (validates job/device/campaign/release/attempt/lease_token and artifact digests/sizes; idempotent on exact manifest_sha256, 409 on conflict/stale)",
+        "summary": "Signed Protocol v2 bound completion (validates job/device/campaign/release/attempt/lease_token/fencing_token and artifact digests/missing statuses; computes V12-C aggregate_outcome without touching human tester counts)",
         "security": [{ "WorkerHmacV2": [] }],
-        "responses": { "200": { "description": "Evidence recorded and validated" }, "409": { "description": "Stale lease or conflicting completion" } }
+        "responses": { "200": { "description": "Evidence recorded and validated" }, "409": { "description": "STALE_FENCING_TOKEN or STALE_OR_CONFLICTING_COMPLETION" } }
       }
     }
   }

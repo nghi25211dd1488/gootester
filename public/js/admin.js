@@ -36,6 +36,7 @@ export function createAdminState() {
     campaigns: [],
     devices: [],
     jobs: [],
+    v12cHardware: null,
     secretStatus: {},
     settings: {},
     webhookEndpoint: '',
@@ -660,8 +661,285 @@ export function renderAdminOverview(state, doc = globalThis.document) {
 
   renderCampaignsTable(state, doc);
   renderDevicesAndQueue(state, doc);
+  renderV12cHardwareMonitoring(state, doc);
   renderPaymentReconciliation(state, doc);
   renderAuditAndQuarantine(state, doc);
+}
+
+function formatHealthVal(val, suffix = '') {
+  if (val === null || val === undefined || val === '' || !Number.isFinite(Number(val))) {
+    return '— / Unknown';
+  }
+  return `${val}${suffix}`;
+}
+
+export function renderV12cHardwareMonitoring(state, doc = globalThis.document) {
+  const hw = state.v12cHardware;
+  const cfg = hw?.config || { qa_max_identities_limit: 20, qa_v12c_engine_enabled: true, hard_max_limit: 20 };
+  const qs = hw?.queue_summary || {};
+  const enabled = cfg.qa_v12c_engine_enabled !== false;
+
+  const badgeEl = doc.getElementById('v12cEngineStatusBadge');
+  if (badgeEl) {
+    badgeEl.className = enabled ? 'badge badge-lime' : 'badge badge-danger';
+    badgeEl.textContent = enabled ? '[✓] Engine Enabled' : '[!] Engine Disabled (Drained)';
+  }
+  const toggleBtn = doc.getElementById('btnV12cEngineToggle');
+  if (toggleBtn) {
+    toggleBtn.className = enabled ? 'btn-danger-soft' : 'btn-forest btn-sm';
+    toggleBtn.textContent = enabled ? 'Disable Engine (Safe Drain)' : 'Enable Engine';
+    toggleBtn.setAttribute('data-next-enabled', enabled ? 'false' : 'true');
+  }
+
+  setText('v12cKpiQueueDepth', `${qs.queued_count ?? 0} / ${qs.paused_count ?? 0}`, doc);
+  setText('v12cKpiActiveJobs', String(qs.active_leased_count ?? 0), doc);
+  setText('v12cKpiOutcomes', `${qs.completed_count ?? 0} / ${qs.partial_count ?? 0} / ${qs.blocked_count ?? 0}`, doc);
+  setText('v12cKpiLimit', `${cfg.qa_max_identities_limit ?? 20} (max ${cfg.hard_max_limit ?? 20})`, doc);
+
+  const limitInput = doc.getElementById('v12cMaxIdentitiesInput');
+  if (limitInput && cfg.qa_max_identities_limit !== undefined) {
+    limitInput.value = String(cfg.qa_max_identities_limit);
+  }
+
+  // Device health telemetry cards (explicit — / Unknown when unmeasured)
+  const healthBox = doc.getElementById('v12cDeviceHealthContainer');
+  if (healthBox) {
+    clear(healthBox);
+    const hwDevices = Array.isArray(hw?.devices) ? hw.devices : [];
+    if (!hwDevices.length) {
+      healthBox.appendChild(
+        el('div', { className: 'text-sm text-muted' }, ['No physical device health telemetry recorded yet.'], doc)
+      );
+    } else {
+      for (const d of hwDevices) {
+        const h = d.health || {};
+        const inv = d.identity_inventory || { enabled: 0, disabled: 0, revoked: 0 };
+        const curJob = d.current_job;
+        healthBox.appendChild(
+          el(
+            'div',
+            { className: 'card-sage card-compact stack-xs' },
+            [
+              el('div', { className: 'row-between' }, [
+                el('div', {}, [
+                  el('strong', {}, [String(d.observed_model || d.label || d.device_id)], doc),
+                  el('span', { className: 'mono text-xs text-muted' }, [` (${d.device_id})`], doc)
+                ], doc),
+                renderProvenanceBadge(h.connection_state || 'unknown', doc)
+              ], doc),
+              el(
+                'div',
+                { className: 'mono text-xs text-muted' },
+                [
+                  `Battery: ${formatHealthVal(h.battery_pct, '%')} · ` +
+                    `Thermal: ${formatHealthVal(h.thermal_c, '°C')} · ` +
+                    `Free Storage: ${formatHealthVal(h.free_storage_mb, ' MB')} · ` +
+                    `Net: ${h.connectivity || '— / Unknown'}`
+                ],
+                doc
+              ),
+              el(
+                'div',
+                { className: 'mono text-xs text-muted' },
+                [
+                  `Approved Opaque IDs: ${inv.enabled} enabled / ${inv.disabled} disabled / ${inv.revoked} revoked · ` +
+                    `Current Job: ${curJob ? `${curJob.job_id} (${curJob.status}, fence #${curJob.fencing_token})` : 'Idle'}`
+                ],
+                doc
+              ),
+              h.unsafe_halt_reason
+                ? el('div', { className: 'mono text-xs text-danger' }, [`Unsafe Halt: ${String(h.unsafe_halt_reason)}`], doc)
+                : null
+            ],
+            doc
+          )
+        );
+      }
+    }
+  }
+
+  // V12-C sequential jobs & identity counters table
+  const v12cJobsBody = doc.getElementById('v12cJobsBody');
+  if (v12cJobsBody) {
+    clear(v12cJobsBody);
+    const jobs = Array.isArray(hw?.jobs) ? hw.jobs : [];
+    if (!jobs.length) {
+      v12cJobsBody.appendChild(
+        el('tr', {}, [el('td', { colSpan: 5, className: 'text-center text-muted' }, ['No V12-C hardware QA jobs recorded yet.'], doc)], doc)
+      );
+    } else {
+      for (const j of jobs) {
+        const ic = j.identity_counts || {};
+        const isPaused = Boolean(j.paused_at);
+        const isActive = j.status === 'queued' || j.status === 'leased' || j.status === 'running';
+        const isRetryEligible = ['failed', 'dead_letter', 'inconclusive', 'canceled'].includes(j.status);
+        const btnGroup = [];
+
+        if (isActive && !isPaused) {
+          btnGroup.push(
+            el(
+              'button',
+              {
+                type: 'button',
+                className: 'btn-secondary btn-sm',
+                dataset: { adminAction: 'v12c_job_action', jobId: String(j.job_id), v12cAction: 'pause' }
+              },
+              ['Pause'],
+              doc
+            )
+          );
+        }
+        if (isPaused && j.status === 'queued') {
+          btnGroup.push(
+            el(
+              'button',
+              {
+                type: 'button',
+                className: 'btn-secondary btn-sm',
+                dataset: { adminAction: 'v12c_job_action', jobId: String(j.job_id), v12cAction: 'resume' }
+              },
+              ['Resume'],
+              doc
+            )
+          );
+        }
+        if (isActive) {
+          btnGroup.push(
+            el(
+              'button',
+              {
+                type: 'button',
+                className: 'btn-danger-soft',
+                dataset: { adminAction: 'v12c_job_action', jobId: String(j.job_id), v12cAction: 'cancel' }
+              },
+              ['Cancel'],
+              doc
+            )
+          );
+        }
+        if (isRetryEligible) {
+          btnGroup.push(
+            el(
+              'button',
+              {
+                type: 'button',
+                className: 'btn-secondary btn-sm',
+                dataset: { adminAction: 'v12c_job_action', jobId: String(j.job_id), v12cAction: 'retry_eligible' }
+              },
+              ['Retry Eligible'],
+              doc
+            )
+          );
+        }
+
+        const outcomeStatus = isPaused ? 'paused' : (j.aggregate_outcome || j.status || 'queued');
+        v12cJobsBody.appendChild(
+          el(
+            'tr',
+            {},
+            [
+              el('td', { className: 'mono text-xs' }, [
+                el('div', {}, [String(j.job_id || '—')], doc),
+                el('div', { className: 'text-muted' }, [`attempt ${j.attempt_no ?? 0} · fence #${j.fencing_token ?? 0}`], doc)
+              ], doc),
+              el('td', { className: 'mono text-xs' }, [
+                el('div', {}, [String(j.app_package || '—')], doc),
+                el('div', { className: 'text-muted' }, [`${j.selection_mode || 'legacy'} · limit ${j.max_identities_limit ?? 20}`], doc)
+              ], doc),
+              el('td', {}, [renderProvenanceBadge(outcomeStatus, doc)], doc),
+              el(
+                'td',
+                { className: 'mono text-xs' },
+                [
+                  `sel:${ic.requested ?? 0} · ver:${ic.verified ?? 0} · done:${ic.completed ?? 0} · blk:${ic.blocked ?? 0} · fail:${ic.failed ?? 0}` +
+                    (ic.anonymous_smoke ? ` · anon:${ic.anonymous_smoke}` : '')
+                ],
+                doc
+              ),
+              el('td', {}, [el('div', { className: 'row-inline' }, btnGroup.length ? btnGroup : [el('span', { className: 'text-xs text-muted' }, ['Terminal'], doc)], doc)], doc)
+            ],
+            doc
+          )
+        );
+      }
+    }
+  }
+
+  // Per-case QA outcomes table
+  const casesBody = doc.getElementById('v12cCaseResultsBody');
+  if (casesBody) {
+    clear(casesBody);
+    const cases = Array.isArray(hw?.case_results) ? hw.case_results : [];
+    if (!cases.length) {
+      casesBody.appendChild(
+        el('tr', {}, [el('td', { colSpan: 6, className: 'text-center text-muted' }, ['No per-case QA outcomes recorded yet.'], doc)], doc)
+      );
+    } else {
+      for (const c of cases) {
+        casesBody.appendChild(
+          el(
+            'tr',
+            {},
+            [
+              el('td', { className: 'mono text-xs' }, [
+                el('div', {}, [String(c.job_id || '—')], doc),
+                el('div', { className: 'text-muted' }, [String(c.opaque_id || '—')], doc)
+              ], doc),
+              el('td', { className: 'mono text-xs fw-600' }, [String(c.case_id || '—')], doc),
+              el('td', { className: 'mono text-xs' }, [String(c.severity || 'medium')], doc),
+              el('td', {}, [renderProvenanceBadge(c.outcome || 'unknown', doc)], doc),
+              el('td', { className: 'text-xs text-muted cell-truncate' }, [
+                `${c.expected_summary || '—'} → ${c.actual_summary || '—'}`
+              ], doc),
+              el('td', { className: 'mono text-xs' }, [formatHealthVal(c.duration_ms, ' ms')], doc)
+            ],
+            doc
+          )
+        );
+      }
+    }
+  }
+
+  // Evidence & artifact integrity viewer
+  const artBody = doc.getElementById('v12cArtifactsBody');
+  if (artBody) {
+    clear(artBody);
+    const arts = Array.isArray(hw?.evidence_artifacts) ? hw.evidence_artifacts : [];
+    if (!arts.length) {
+      artBody.appendChild(
+        el('tr', {}, [el('td', { colSpan: 6, className: 'text-center text-muted' }, ['No QA evidence artifacts recorded yet.'], doc)], doc)
+      );
+    } else {
+      for (const a of arts) {
+        const shortHash = a.sha256 && a.sha256.length > 16 ? `${a.sha256.slice(0, 12)}…` : String(a.sha256 || '—');
+        artBody.appendChild(
+          el(
+            'tr',
+            {},
+            [
+              el('td', { className: 'mono text-xs' }, [
+                el('div', {}, [String(a.id || '—')], doc),
+                el('div', { className: 'text-muted' }, [String(a.run_id || '—')], doc)
+              ], doc),
+              el('td', { className: 'mono text-xs' }, [`${a.case_id || '—'} / ${a.opaque_id || '—'}`], doc),
+              el('td', { className: 'mono text-xs' }, [String(a.kind || 'manifest')], doc),
+              el('td', {}, [renderProvenanceBadge(a.artifact_status || 'present', doc)], doc),
+              el('td', { className: 'mono text-xs text-muted' }, [`${shortHash} (${a.byte_size ?? 0} B)`], doc),
+              el('td', {}, [
+                el(
+                  'span',
+                  { className: a.redacted ? 'badge badge-lime' : 'badge badge-amber' },
+                  [a.redacted ? '[✓] Redacted' : '[!] Unredacted'],
+                  doc
+                )
+              ], doc)
+            ],
+            doc
+          )
+        );
+      }
+    }
+  }
 }
 
 export async function loadAdminOverview(state, doc = globalThis.document, fetchImpl = globalThis.fetch) {
@@ -710,6 +988,7 @@ export async function loadAdminOverview(state, doc = globalThis.document, fetchI
   state.campaigns = d.campaigns || [];
   state.devices = d.registered_devices || d.devices || [];
   state.jobs = d.qa_jobs || d.jobs || [];
+  state.v12cHardware = d.v12c_hardware || null;
   state.secretStatus = d.secret_status || {};
   state.settings = d.settings || {};
   state.webhookEndpoint = d.webhook_endpoint || '';
@@ -855,6 +1134,27 @@ export async function initAdminPortal(doc = globalThis.document, fetchImpl = glo
         body: { user_id: pending.userId, role: targetRole, reason },
         fetchImpl
       });
+    } else if (pending.type === 'v12c_config') {
+      res = await apiFetch('/api/admin/hardware-v12c/config', {
+        method: 'POST',
+        headers: stepupHeaders(),
+        body: { qa_max_identities_limit: pending.limit, reason },
+        fetchImpl
+      });
+    } else if (pending.type === 'v12c_engine_toggle') {
+      res = await apiFetch('/api/admin/hardware-v12c/engine-toggle', {
+        method: 'POST',
+        headers: stepupHeaders(),
+        body: { enabled: pending.nextEnabled, drain_mode: 'cancel_active', reason },
+        fetchImpl
+      });
+    } else if (pending.type === 'v12c_job_action') {
+      res = await apiFetch(`/api/admin/hardware-v12c/jobs/${encodeURIComponent(pending.jobId)}/action`, {
+        method: 'POST',
+        headers: stepupHeaders(),
+        body: { action: pending.v12cAction, reason },
+        fetchImpl
+      });
     }
 
     if (btn) btn.disabled = false;
@@ -952,6 +1252,48 @@ export async function initAdminPortal(doc = globalThis.document, fetchImpl = glo
       currentRole,
       title: 'Change User Role',
       description: `Change role for "${userEmail}". All existing sessions for this user will be immediately revoked.`
+    });
+  });
+
+  // V12-C Audited Hardware Controls (Config Limit, Engine Feature-Flag Toggle, Job Pause/Resume/Cancel/Retry)
+  doc.getElementById('v12cConfigForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const rawLimit = Number(doc.getElementById('v12cMaxIdentitiesInput')?.value);
+    if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 20) {
+      renderAlertBanner('adminAlertBox', { tone: 'warning', message: 'QA identity limit must be an integer between 1 and 20.' }, doc);
+      return;
+    }
+    launchSensitiveAction({
+      type: 'v12c_config',
+      limit: rawLimit,
+      title: 'Update V12-C QA Identity Limit',
+      description: `Set qa_max_identities_limit to ${rawLimit} (validated range 1..20). Recorded permanently in audit_logs.`
+    });
+  });
+
+  doc.getElementById('btnV12cEngineToggle')?.addEventListener('click', (e) => {
+    const nextEnabled = e.currentTarget?.getAttribute?.('data-next-enabled') === 'true';
+    launchSensitiveAction({
+      type: 'v12c_engine_toggle',
+      nextEnabled,
+      title: nextEnabled ? 'Enable V12-C Hardware QA Engine' : 'Disable V12-C Hardware QA Engine (Safe Drain)',
+      description: nextEnabled
+        ? 'Re-enable V12-C sequential hardware QA job creation and worker dispatch.'
+        : 'Disable new dispatch and safely cancel active leases without deleting any completed QA runs, identities, artifacts, or legacy records.'
+    });
+  });
+
+  doc.getElementById('v12cJobsBody')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-admin-action="v12c_job_action"]');
+    if (!btn) return;
+    const jobId = btn.getAttribute('data-job-id');
+    const v12cAction = btn.getAttribute('data-v12c-action');
+    launchSensitiveAction({
+      type: 'v12c_job_action',
+      jobId,
+      v12cAction,
+      title: `V12-C Job Action: ${v12cAction}`,
+      description: `Execute audited operator action "${v12cAction}" on QA job "${jobId}".`
     });
   });
 
