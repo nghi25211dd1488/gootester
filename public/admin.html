@@ -3,113 +3,53 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Super-Admin — gootester.com</title>
+<title>Super-Admin Portal — gootester.com</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles/editorial.css">
-<style>
-  .admin-wrap {
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 28px 28px 84px;
-  }
-  .metrics-grid {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 14px;
-    margin-bottom: 24px;
-  }
-  @media (max-width: 980px) {
-    .metrics-grid { grid-template-columns: repeat(2, 1fr); }
-  }
-  .metric-card {
-    background: var(--white);
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    padding: 18px 20px;
-  }
-  .metric-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-    margin-bottom: 6px;
-  }
-  .metric-val {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 24px;
-    font-weight: 700;
-    color: var(--ink);
-  }
-  .admin-tabs {
-    display: inline-flex;
-    gap: 6px;
-    background: var(--sage-card);
-    padding: 5px;
-    border-radius: var(--pill);
-    border: 1px solid var(--border);
-    margin-bottom: 22px;
-    flex-wrap: wrap;
-  }
-  .admin-tab-btn {
-    border: none;
-    background: transparent;
-    padding: 8.5px 18px;
-    border-radius: var(--pill);
-    font-family: 'Archivo', sans-serif;
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--muted);
-    cursor: pointer;
-  }
-  .admin-tab-btn.active {
-    background: var(--white);
-    color: var(--ink);
-    box-shadow: 0 2px 6px rgba(22, 56, 44, 0.07);
-  }
-  .secret-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 11px 14px;
-    border-radius: 12px;
-    background: var(--paper);
-    border: 1px solid var(--border);
-    font-size: 13px;
-  }
-</style>
 </head>
 <body>
+<a href="#mainContent" class="skip-link">Skip to admin dashboard</a>
 
 <header class="site-header">
   <div class="header-inner">
-    <div style="display:flex; align-items:center; gap:14px;">
+    <div class="row-inline">
       <a href="/" class="brand">
-        <img src="/assets/gootester_mascot.jpg" alt="gootester" class="brand-mascot">
+        <img src="/assets/gootester_mascot.jpg" alt="gootester mascot" class="brand-mascot">
         <span class="brand-name">gootester.com</span>
       </a>
       <span class="badge badge-forest">Super-Admin RBAC</span>
     </div>
-    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <span id="adminEmailLabel" class="mono" style="font-size:12px; color:var(--muted);"></span>
+
+    <div class="row-inline">
+      <span id="adminStepupBadgeSlot"></span>
+      <button type="button" id="btnOpenStepupModal" class="btn-lime btn-sm">Confirm Step-Up</button>
+      <div class="row-inline" id="adminIdentityWrap">
+        <span id="adminEmailLabel" class="mono text-xs text-muted"></span>
+      </div>
       <a href="/app" class="btn-secondary btn-sm">Customer Console</a>
-      <button type="button" class="btn-secondary btn-sm" onclick="loadAdminOverview()">Refresh</button>
+      <button type="button" id="btnRefreshAdmin" class="btn-secondary btn-sm">Refresh</button>
+      <button type="button" id="btnAdminLogout" class="btn-secondary btn-sm">Sign out</button>
     </div>
   </div>
 </header>
 
-<main class="admin-wrap">
-  <div class="metrics-grid">
+<main id="mainContent" class="admin-wrap">
+  <div id="adminAlertBox" class="mb-md is-hidden"></div>
+
+  <!-- Top Metrics Grid -->
+  <section class="metrics-grid" aria-label="Operational summary metrics">
     <div class="metric-card">
       <div class="metric-label">Verified Revenue</div>
-      <div class="metric-val" id="mRevenue">$0</div>
+      <div class="metric-val" id="mRevenue">— / Not measured</div>
     </div>
     <div class="metric-card">
       <div class="metric-label">Paid Dodo Orders</div>
       <div class="metric-val" id="mPaidOrders">0</div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Active 14-Day Runs</div>
+      <div class="metric-label">Active Campaigns</div>
       <div class="metric-val" id="mActiveCamps">0</div>
     </div>
     <div class="metric-card">
@@ -117,31 +57,41 @@
       <div class="metric-val" id="mUsers">0</div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">ADB Hardware Nodes</div>
+      <div class="metric-label">Approved Devices</div>
       <div class="metric-val" id="mNodes">0</div>
     </div>
+    <div class="metric-card">
+      <div class="metric-label">Review / Dead-Letter</div>
+      <div class="metric-val" id="mAlerts">0 / 0</div>
+    </div>
+  </section>
+
+  <!-- 4 Admin Tabs -->
+  <div class="admin-tabs" role="tablist" aria-label="Super-Admin sections">
+    <button type="button" class="admin-tab-btn active" id="tabBtnCamps" role="tab" aria-selected="true" aria-controls="panelCamps" data-tab="camps">Campaigns &amp; Waivers</button>
+    <button type="button" class="admin-tab-btn" id="tabBtnHardware" role="tab" aria-selected="false" aria-controls="panelHardware" data-tab="hardware">Registered Devices &amp; Queue</button>
+    <button type="button" class="admin-tab-btn" id="tabBtnPayments" role="tab" aria-selected="false" aria-controls="panelPayments" data-tab="payments">Payment Reconciliation &amp; Secrets</button>
+    <button type="button" class="admin-tab-btn" id="tabBtnSecurity" role="tab" aria-selected="false" aria-controls="panelSecurity" data-tab="security">Evidence &amp; Audit Log</button>
   </div>
 
-  <div class="admin-tabs">
-    <button type="button" class="admin-tab-btn active" id="tabBtnCamps" onclick="switchAdminTab('camps')">Campaigns &amp; Dispatch</button>
-    <button type="button" class="admin-tab-btn" id="tabBtnHardware" onclick="switchAdminTab('hardware')">Hardware Nodes &amp; Job Queue</button>
-    <button type="button" class="admin-tab-btn" id="tabBtnPayments" onclick="switchAdminTab('payments')">Dodo Live &amp; Secrets Vault</button>
-    <button type="button" class="admin-tab-btn" id="tabBtnSecurity" onclick="switchAdminTab('security')">Users &amp; Security Audit Log</button>
-  </div>
+  <!-- PANEL 1: CAMPAIGNS & WAIVERS (NO SYNTHETIC VERIFICATION) -->
+  <section id="panelCamps" role="tabpanel" aria-labelledby="tabBtnCamps" class="stack-md">
+    <div class="alert-banner alert-info" role="note">
+      <strong>Evidence Integrity Policy:</strong>
+      <span>Synthetic verification actions (such as advancing verified days) are disabled in V12. Admin waivers create an audited <code class="mono">admin_waiver</code> entitlement separately from paid Dodo orders and require fresh step-up verification plus a reason.</span>
+    </div>
 
-  <!-- TAB 1: CAMPAIGNS -->
-  <section id="panelCamps">
-    <div class="table-wrap">
+    <div class="table-wrap" role="region" aria-label="Admin campaigns and waivers table" tabindex="0">
       <table class="table-editorial">
         <thead>
           <tr>
             <th>Application</th>
             <th>Owner</th>
             <th>Tier</th>
-            <th>Payment</th>
-            <th>Progress</th>
-            <th>Vitals</th>
-            <th>Admin Actions</th>
+            <th>Payment / Entitlement</th>
+            <th>Provenance</th>
+            <th>Verified Runs &amp; Vitals</th>
+            <th>Audited Actions</th>
           </tr>
         </thead>
         <tbody id="adminCampsBody"></tbody>
@@ -149,31 +99,39 @@
     </div>
   </section>
 
-  <!-- TAB 2: HARDWARE & QUEUE -->
-  <section id="panelHardware" style="display:none;">
+  <!-- PANEL 2: REGISTERED DEVICES & QUEUE -->
+  <section id="panelHardware" role="tabpanel" aria-labelledby="tabBtnHardware" class="is-hidden">
     <div class="grid-2-equal">
-      <div class="card-white">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-          <h3 style="font-size:18px;">Connected Physical Devices (HMAC Signed)</h3>
-          <span class="badge badge-lime">Anti-Replay 60s</span>
+      <div class="card-white stack-md">
+        <div class="row-between">
+          <div>
+            <h2 class="heading-card">Registered Devices (Protocol v2)</h2>
+            <p class="text-xs text-muted">Per-device signed credentials, observed model/OS, capabilities, and owner approval. Account emails are never collected or displayed.</p>
+          </div>
+          <span class="badge badge-lime">Signed v2 · Nonce</span>
         </div>
-        <div id="devicesListContainer" style="display:grid; gap:12px;"></div>
+        <div id="devicesListContainer" class="stack-sm"></div>
       </div>
 
-      <div class="card-white">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-          <h3 style="font-size:18px;">Lease Job Queue</h3>
-          <button type="button" class="btn-secondary btn-sm" onclick="triggerOrchestrator()">Run Watchdog &amp; Scheduler</button>
+      <div class="card-white stack-md">
+        <div class="row-between">
+          <div>
+            <h2 class="heading-card">QA Jobs &amp; Dead-Letter Queue</h2>
+            <p class="text-xs text-muted">Atomic single-claim leases, retry backoff attempts, and explicit dead-letter recovery.</p>
+          </div>
+          <button type="button" id="btnRunWatchdog" class="btn-secondary btn-sm">Run Watchdog &amp; Scheduler</button>
         </div>
-        <div class="table-wrap">
+
+        <div class="table-wrap" role="region" aria-label="QA jobs and dead letter queue table" tabindex="0">
           <table class="table-editorial">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Package</th>
-                <th>Action</th>
+                <th>Job ID</th>
+                <th>Package / Release</th>
+                <th>Operation</th>
                 <th>Status</th>
-                <th>Proof / Control</th>
+                <th>Attempts</th>
+                <th>Error / Control</th>
               </tr>
             </thead>
             <tbody id="adminJobsBody"></tbody>
@@ -183,75 +141,112 @@
     </div>
   </section>
 
-  <!-- TAB 3: DODO LIVE & ENCRYPTED SECRETS VAULT -->
-  <section id="panelPayments" style="display:none;">
-    <div class="grid-2-equal" style="margin-bottom:24px;">
-      <div class="card-white">
-        <h3 style="font-size:18px; margin-bottom:6px;">Cloudflare Encrypted Secrets Vault</h3>
-        <p style="font-size:13px; color:var(--muted); margin-bottom:16px;">
-          Sensitive credentials are stored exclusively in Cloudflare Worker Encrypted Secrets and are never persisted in D1 or transmitted to browsers.
-        </p>
-        <div style="display:grid; gap:9px;" id="secretVaultList"></div>
+  <!-- PANEL 3: PAYMENT RECONCILIATION & SECRETS -->
+  <section id="panelPayments" role="tabpanel" aria-labelledby="tabBtnPayments" class="stack-lg is-hidden">
+    <div class="grid-2-equal">
+      <div class="card-white stack-md">
+        <div>
+          <h2 class="heading-card mb-xs">Cloudflare Encrypted Secrets Vault</h2>
+          <p class="text-xs text-muted">Boolean presence indicators only. Secret values are never stored in D1 or returned to browsers.</p>
+        </div>
+        <div class="stack-sm" id="secretVaultList"></div>
       </div>
 
-      <div class="card-white">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <h3 style="font-size:18px;">Dodo Payments Product Mapping</h3>
-          <button type="button" class="btn-secondary btn-sm" id="btnSyncDodo" onclick="syncDodoProducts()">Sync from Dodo API</button>
+      <div class="card-white stack-md">
+        <div class="row-between">
+          <h2 class="heading-card">Dodo Payments Product Mapping</h2>
+          <button type="button" class="btn-secondary btn-sm" id="btnSyncDodo">Sync from Dodo API</button>
         </div>
 
-        <form onsubmit="saveNonSecretSettings(event)" style="display:grid; gap:12px;">
-          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+        <form id="adminSettingsForm" class="stack-sm">
+          <div class="grid-form-2">
             <div class="field-group">
-              <label class="field-label">Environment Mode</label>
+              <label class="field-label" for="setDodoMode">Environment Mode</label>
               <select id="setDodoMode" class="select-editorial">
                 <option value="live">live (live.dodopayments.com)</option>
                 <option value="test">test (test.dodopayments.com)</option>
               </select>
             </div>
             <div class="field-group">
-              <label class="field-label">Managed Google Group</label>
+              <label class="field-label" for="setGoogleGroup">Managed Google Group</label>
               <input id="setGoogleGroup" class="input-editorial mono" type="text">
             </div>
           </div>
 
           <div class="field-group">
-            <label class="field-label">Basic ($14) Product ID</label>
+            <label class="field-label" for="setProdBasic">Basic ($14) Product ID</label>
             <input id="setProdBasic" class="input-editorial mono" type="text">
           </div>
           <div class="field-group">
-            <label class="field-label">Standard ($24) Product ID</label>
+            <label class="field-label" for="setProdStandard">Standard ($24) Product ID</label>
             <input id="setProdStandard" class="input-editorial mono" type="text">
           </div>
           <div class="field-group">
-            <label class="field-label">Premium ($49) Product ID</label>
+            <label class="field-label" for="setProdPremium">Premium ($49) Product ID</label>
             <input id="setProdPremium" class="input-editorial mono" type="text">
           </div>
           <div class="field-group">
-            <label class="field-label">Standard Webhooks Endpoint</label>
+            <label class="field-label" for="setWebhookUrl">Standard Webhooks Endpoint</label>
             <input id="setWebhookUrl" class="input-editorial mono" type="text" readonly>
           </div>
 
-          <div style="display:flex; justify-content:flex-end; margin-top:4px;">
-            <button type="submit" class="btn-forest btn-sm">Save product mapping</button>
+          <div class="row-end pt-sm">
+            <button type="submit" id="btnSaveSettings" class="btn-forest btn-sm">Save product mapping</button>
           </div>
         </form>
       </div>
     </div>
 
-    <div class="card-white">
-      <h3 style="font-size:18px; margin-bottom:12px;">Dodo Payments Live Ledger</h3>
-      <div class="table-wrap">
+    <!-- Read-Only Payment Discrepancy Report -->
+    <div class="card-sage stack-md">
+      <div class="row-between">
+        <div>
+          <h2 class="heading-card">Read-Only Payment Discrepancy Report</h2>
+          <p class="text-xs text-muted">Aggregated server reconciliation counts across orders, fulfillments, and provider webhook events.</p>
+        </div>
+        <span class="badge badge-info" id="discrepancyStatusBadge">[i] Reconciliation</span>
+      </div>
+      <div class="kpi-4" id="discrepancyKpiGrid">
+        <div class="info-tile">
+          <div class="text-xs text-muted fw-600">Reconciled Paid Total</div>
+          <div class="mono fw-700 mt-xs" id="discPaidTotal">— / Not measured</div>
+        </div>
+        <div class="info-tile">
+          <div class="text-xs text-muted fw-600">Review Required Orders</div>
+          <div class="mono fw-700 mt-xs" id="discReviewCount">0</div>
+        </div>
+        <div class="info-tile">
+          <div class="text-xs text-muted fw-600">Unmatched Provider Events</div>
+          <div class="mono fw-700 mt-xs" id="discUnmatchedCount">0</div>
+        </div>
+        <div class="info-tile">
+          <div class="text-xs text-muted fw-600">Refunded / Disputed</div>
+          <div class="mono fw-700 mt-xs" id="discRefundDispute">0 / 0</div>
+        </div>
+      </div>
+      <ul class="report-list" id="discrepancyAnomaliesList"></ul>
+    </div>
+
+    <div class="card-white stack-sm">
+      <div class="row-between">
+        <h3 class="heading-card">Dodo Payments Orders &amp; Review Queue</h3>
+        <label class="row-inline text-xs fw-600">
+          <input type="checkbox" id="chkFilterReviewOrders">
+          <span>Show review_required only</span>
+        </label>
+      </div>
+      <div class="table-wrap" role="region" aria-label="Admin payment orders table" tabindex="0">
         <table class="table-editorial">
           <thead>
             <tr>
               <th>Order ID</th>
               <th>Customer</th>
               <th>Campaign</th>
-              <th>Tier</th>
+              <th>Tier / Env</th>
               <th>Amount</th>
-              <th>Dodo Session / Payment</th>
+              <th>Dodo Payment ID</th>
               <th>Status</th>
+              <th>Review Reason</th>
             </tr>
           </thead>
           <tbody id="adminOrdersBody"></tbody>
@@ -260,20 +255,22 @@
     </div>
   </section>
 
-  <!-- TAB 4: USERS & SECURITY AUDIT LOG -->
-  <section id="panelSecurity" style="display:none;">
-    <div class="card-white" style="margin-bottom:22px;">
-      <h3 style="font-size:18px; margin-bottom:12px;">Developer Accounts</h3>
-      <div class="table-wrap">
+  <!-- PANEL 4: EVIDENCE, USERS, AUDIT LOG & LEGACY QUARANTINE -->
+  <section id="panelSecurity" role="tabpanel" aria-labelledby="tabBtnSecurity" class="stack-lg is-hidden">
+    <div class="card-white stack-sm">
+      <h2 class="heading-card">Developer Accounts &amp; Role Management</h2>
+      <p class="text-xs text-muted">Role changes require fresh admin step-up verification, an audit reason, and immediately revoke all sessions of the target user.</p>
+      <div class="table-wrap" role="region" aria-label="Developer accounts table" tabindex="0">
         <table class="table-editorial">
           <thead>
             <tr>
               <th>Email</th>
-              <th>Name</th>
-              <th>Auth Provider</th>
+              <th>Display Name</th>
+              <th>Provider</th>
               <th>Verified</th>
               <th>Role</th>
               <th>Last Login (UTC)</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="adminUsersBody"></tbody>
@@ -281,256 +278,111 @@
       </div>
     </div>
 
-    <div class="card-white">
-      <h3 style="font-size:18px; margin-bottom:12px;">Security &amp; Operational Audit Trail</h3>
-      <div class="table-wrap">
+    <div class="card-white stack-sm">
+      <div class="row-between">
+        <h2 class="heading-card">Redacted Security &amp; Operational Audit Log</h2>
+        <span class="badge badge-muted">Redacted · Paginated</span>
+      </div>
+      <div class="table-wrap" role="region" aria-label="Redacted audit log table" tabindex="0">
         <table class="table-editorial">
           <thead>
             <tr>
-              <th>Timestamp</th>
+              <th>Timestamp (UTC)</th>
               <th>Actor</th>
               <th>Event</th>
               <th>Target</th>
-              <th>Client IP</th>
-              <th>Metadata</th>
+              <th>Outcome</th>
+              <th>Request ID</th>
+              <th>Redacted Metadata</th>
             </tr>
           </thead>
           <tbody id="adminAuditBody"></tbody>
+        </table>
+      </div>
+      <div class="pagination-bar">
+        <span class="text-xs text-muted" id="auditPageInfo">Showing 0 entries</span>
+        <div class="row-inline">
+          <button type="button" id="btnAuditPrev" class="btn-secondary btn-sm" disabled>Previous</button>
+          <button type="button" id="btnAuditNext" class="btn-secondary btn-sm" disabled>Next</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-white stack-sm">
+      <div class="row-between">
+        <div>
+          <h2 class="heading-card">Legacy Quarantine Viewer</h2>
+          <p class="text-xs text-muted">Anomalous or duplicate legacy rows preserved safely without silent deletion.</p>
+        </div>
+        <span class="badge badge-legacy">[!] Quarantine</span>
+      </div>
+      <div class="table-wrap" role="region" aria-label="Legacy quarantine records table" tabindex="0">
+        <table class="table-editorial">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Source Table</th>
+              <th>Source PK</th>
+              <th>Anomaly Code</th>
+              <th>Redacted Snapshot</th>
+              <th>Quarantined (UTC)</th>
+            </tr>
+          </thead>
+          <tbody id="adminQuarantineBody"></tbody>
         </table>
       </div>
     </div>
   </section>
 </main>
 
-<div id="editorialToast" class="editorial-toast"></div>
+<!-- ACCESSIBLE ADMIN MODAL (STEP-UP / AUDITED WAIVER / ROLE / DEVICE) -->
+<div id="adminModalBackdrop" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+  <div class="modal-dialog stack-md">
+    <div class="row-between">
+      <h2 class="modal-title" id="adminModalTitle">Admin confirmation</h2>
+      <button type="button" id="btnCloseAdminModal" class="btn-secondary btn-sm" aria-label="Close modal">Close</button>
+    </div>
 
-<script>
-  function showToast(msg) {
-    const el = document.getElementById('editorialToast');
-    el.textContent = msg;
-    el.classList.add('show');
-    clearTimeout(window.__admToast);
-    window.__admToast = setTimeout(() => el.classList.remove('show'), 3000);
-  }
+    <div id="adminModalAlert" class="is-hidden"></div>
+    <p class="text-sm text-muted" id="adminModalDesc"></p>
 
-  function switchAdminTab(tab) {
-    const map = { camps: 'Camps', hardware: 'Hardware', payments: 'Payments', security: 'Security' };
-    Object.entries(map).forEach(([k, label]) => {
-      document.getElementById('tabBtn' + label).classList.toggle('active', k === tab);
-      document.getElementById('panel' + label).style.display = k === tab ? 'block' : 'none';
-    });
-  }
-
-  async function loadAdminOverview() {
-    const res = await fetch('/api/admin/overview');
-    if (res.status === 401 || res.status === 403) {
-      window.location.href = '/login?next=/admin';
-      return;
-    }
-    const data = await res.json();
-    if (!data.ok) return;
-
-    document.getElementById('adminEmailLabel').textContent = data.admin_user.email;
-    document.getElementById('mRevenue').textContent = `$${data.metrics.total_revenue_usd}`;
-    document.getElementById('mPaidOrders').textContent = data.metrics.paid_orders_count;
-    document.getElementById('mActiveCamps').textContent = data.metrics.active_campaigns_count;
-    document.getElementById('mUsers').textContent = data.metrics.total_users_count;
-    document.getElementById('mNodes').textContent = data.metrics.hardware_nodes_online;
-
-    // Campaigns
-    document.getElementById('adminCampsBody').innerHTML = (data.campaigns || []).map((c) => {
-      const payBadge = c.payment_status === 'paid' ? 'badge-lime' :
-                       (c.payment_status === 'waived_admin' ? 'badge-forest' : 'badge-amber');
-      return `
-        <tr>
-          <td>
-            <strong>${c.app_name}</strong>
-            <div class="mono" style="font-size:12px; color:var(--muted);">${c.app_package} · v${c.version_name || '1.0.0'} (${c.version_code || 1})</div>
-          </td>
-          <td class="mono" style="font-size:12.5px;">${c.owner_email || c.user_id}</td>
-          <td style="text-transform:capitalize;">${c.plan_tier} ($${c.price_usd})</td>
-          <td><span class="badge ${payBadge}">${c.payment_status}</span></td>
-          <td class="mono">Day ${c.current_day}/${c.target_days} · ${c.status}</td>
-          <td class="mono" style="font-size:12px;">${Number(c.avg_ram_mb || 0).toFixed(1)}MB · ${Number(c.avg_jank_pct || 0).toFixed(1)}%</td>
-          <td>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              ${c.payment_status === 'unpaid' ? `<button class="btn-secondary btn-sm" onclick="campaignAction('${c.id}', 'waive_payment')">Waive payment</button>` : ''}
-              <button class="btn-secondary btn-sm" onclick="campaignAction('${c.id}', 'dispatch_p780')">Run P780</button>
-              <button class="btn-secondary btn-sm" onclick="campaignAction('${c.id}', 'advance_day')">+1 Day</button>
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join('');
-
-    // Hardware Devices
-    document.getElementById('devicesListContainer').innerHTML = (data.devices || []).map((d) => `
-      <div class="card-sage" style="padding:16px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <strong>${d.model} <span class="mono" style="font-size:12px; color:var(--muted);">(${d.serial})</span></strong>
-          <span class="badge badge-lime">${d.status} · ${d.battery}</span>
-        </div>
-        <div class="mono" style="font-size:12px; color:var(--muted); margin-bottom:8px;">
-          ${d.android_ver} · ${d.transport} · Last heartbeat: ${d.last_seen_at} UTC
-        </div>
-        <div style="font-size:12px; color:var(--ink-soft);">
-          <strong>${(d.accounts || []).length} Google accounts signed in:</strong>
-          <div class="mono" style="font-size:11.5px; color:var(--muted); margin-top:4px;">${(d.accounts || []).join(', ')}</div>
-        </div>
+    <!-- Mode A: Step-Up Verification -->
+    <form id="modalStepupForm" class="stack-sm is-hidden">
+      <div class="field-group">
+        <label class="field-label" for="modalStepupPassword">Administrator password</label>
+        <input id="modalStepupPassword" class="input-editorial" type="password" required minlength="8" maxlength="128" autocomplete="current-password">
       </div>
-    `).join('') || `<div style="color:var(--muted); font-size:13.5px;">No hardware heartbeats recorded yet. Start agent.cloud_daemon.</div>`;
-
-    // Job Queue
-    document.getElementById('adminJobsBody').innerHTML = (data.jobs || []).map((j) => `
-      <tr>
-        <td class="mono">#${j.id}</td>
-        <td class="mono" style="font-size:12px;">${j.app_package} (D${j.day_number})</td>
-        <td class="mono" style="font-size:12px;">${j.action_type}</td>
-        <td><span class="badge ${j.status === 'completed' ? 'badge-lime' : (j.status === 'failed' ? 'badge-danger' : 'badge-amber')}">${j.status}</span></td>
-        <td>
-          ${j.status === 'failed'
-            ? `<button class="btn-secondary btn-sm" onclick="retryJob(${j.id})">Retry</button>`
-            : `<span class="mono" style="font-size:11.5px; color:var(--muted);">${(j.proof_sha256 || 'queued').slice(0, 14)}</span>`}
-        </td>
-      </tr>
-    `).join('') || `<tr><td colspan="5" style="text-align:center; color:var(--muted);">Queue empty.</td></tr>`;
-
-    // Secrets Vault Status
-    const ss = data.secret_status || {};
-    const vaultItems = [
-      ['DODO_PAYMENTS_API_KEY', ss.dodo_api_key_configured],
-      ['DODO_PAYMENTS_WEBHOOK_KEY', ss.dodo_webhook_secret_configured],
-      ['WORKER_HMAC_SECRET', ss.worker_hmac_configured],
-      ['GOOGLE_CLIENT_SECRET', ss.google_oauth_configured],
-      ['GITHUB_CLIENT_SECRET', ss.github_oauth_configured]
-    ];
-    document.getElementById('secretVaultList').innerHTML = vaultItems.map(([name, ok]) => `
-      <div class="secret-row">
-        <code class="mono" style="font-weight:600;">${name}</code>
-        <span class="badge ${ok ? 'badge-lime' : 'badge-danger'}">${ok ? 'Encrypted in Cloudflare ✓' : 'Missing'}</span>
+      <div class="field-group">
+        <label class="field-label" for="modalStepupCode">Confirmation / MFA code (optional)</label>
+        <input id="modalStepupCode" class="input-editorial mono" type="text" placeholder="If IdP / step-up code required">
       </div>
-    `).join('');
+      <div class="row-end pt-sm">
+        <button type="submit" id="btnSubmitStepupModal" class="btn-forest btn-sm">Verify step-up</button>
+      </div>
+    </form>
 
-    // Non-secret settings
-    const s = data.settings || {};
-    document.getElementById('setDodoMode').value = s.dodo_mode || 'live';
-    document.getElementById('setGoogleGroup').value = s.default_google_group || 'testers@gootester.com';
-    document.getElementById('setProdBasic').value = s.dodo_product_basic || '';
-    document.getElementById('setProdStandard').value = s.dodo_product_standard || '';
-    document.getElementById('setProdPremium').value = s.dodo_product_premium || '';
-    document.getElementById('setWebhookUrl').value = data.webhook_endpoint || '';
+    <!-- Mode B: Audited Action Requiring Reason (Waiver / Device / Role) -->
+    <form id="modalActionForm" class="stack-sm is-hidden">
+      <div class="field-group is-hidden" id="modalRoleSelectWrap">
+        <label class="field-label" for="modalRoleSelect">Target Role</label>
+        <select id="modalRoleSelect" class="select-editorial">
+          <option value="customer">customer</option>
+          <option value="admin">admin</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="modalActionReason">Mandatory audit reason</label>
+        <textarea id="modalActionReason" class="textarea-editorial" required minlength="6" maxlength="400" placeholder="Document why this audited action is being performed..."></textarea>
+      </div>
+      <div class="row-end pt-sm">
+        <button type="submit" id="btnSubmitActionModal" class="btn-forest btn-sm">Confirm audited action</button>
+      </div>
+    </form>
+  </div>
+</div>
 
-    // Orders
-    document.getElementById('adminOrdersBody').innerHTML = (data.orders || []).map((o) => `
-      <tr>
-        <td class="mono" style="font-size:12px;">${o.id}</td>
-        <td class="mono" style="font-size:12px;">${o.user_email}</td>
-        <td class="mono" style="font-size:12px;">${o.campaign_id || '—'}</td>
-        <td style="text-transform:capitalize;">${o.plan_tier}</td>
-        <td class="mono">$${o.amount_usd}</td>
-        <td class="mono" style="font-size:11.5px; color:var(--muted);">${o.dodo_payment_id || o.dodo_session_id || '—'}</td>
-        <td><span class="badge ${o.status === 'paid' ? 'badge-lime' : 'badge-amber'}">${o.status}</span></td>
-      </tr>
-    `).join('');
+<div id="editorialToast" class="editorial-toast" role="status" aria-live="polite"></div>
 
-    // Users
-    document.getElementById('adminUsersBody').innerHTML = (data.users || []).map((u) => `
-      <tr>
-        <td class="mono" style="font-size:12.5px;">${u.email}</td>
-        <td>${u.name}</td>
-        <td><span class="badge badge-muted">${u.auth_provider}</span></td>
-        <td>${u.email_verified ? 'Verified' : 'Unverified'}</td>
-        <td><span class="badge ${u.role === 'admin' ? 'badge-forest' : 'badge-muted'}">${u.role}</span></td>
-        <td class="mono" style="font-size:12px; color:var(--muted);">${u.last_login_at}</td>
-      </tr>
-    `).join('');
-
-    // Security Audit Logs
-    document.getElementById('adminAuditBody').innerHTML = (data.audit_logs || []).map((a) => `
-      <tr>
-        <td class="mono" style="font-size:12px; color:var(--muted);">${a.created_at}</td>
-        <td><span class="badge badge-muted">${a.actor_type}</span></td>
-        <td class="mono" style="font-size:12.5px; font-weight:600;">${a.event_type}</td>
-        <td class="mono" style="font-size:12px;">${a.target_id || '—'}</td>
-        <td class="mono" style="font-size:12px; color:var(--muted);">${a.ip_address || '—'}</td>
-        <td class="mono" style="font-size:11.5px; color:var(--muted); max-width:280px; overflow:hidden; text-overflow:ellipsis;">${a.metadata_json || '{}'}</td>
-      </tr>
-    `).join('');
-  }
-
-  async function campaignAction(campaignId, action) {
-    const res = await fetch('/api/admin/campaigns/action', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ campaign_id: campaignId, action })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      showToast(`Executed ${action}`);
-      loadAdminOverview();
-    } else {
-      showToast(data.error || 'Action failed');
-    }
-  }
-
-  async function triggerOrchestrator() {
-    const res = await fetch('/api/admin/jobs/action', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'run_orchestrator' })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      showToast(`Watchdog ran: ${data.orchestrator.reclaimed_jobs} reclaimed, ${data.orchestrator.scheduled_campaigns} scheduled`);
-      loadAdminOverview();
-    }
-  }
-
-  async function retryJob(jobId) {
-    await fetch('/api/admin/jobs/action', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'retry_job', job_id: jobId })
-    });
-    showToast('Job re-queued');
-    loadAdminOverview();
-  }
-
-  async function saveNonSecretSettings(e) {
-    e.preventDefault();
-    const payload = {
-      dodo_mode: document.getElementById('setDodoMode').value,
-      default_google_group: document.getElementById('setGoogleGroup').value.trim(),
-      dodo_product_basic: document.getElementById('setProdBasic').value.trim(),
-      dodo_product_standard: document.getElementById('setProdStandard').value.trim(),
-      dodo_product_premium: document.getElementById('setProdPremium').value.trim()
-    };
-    const res = await fetch('/api/admin/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (data.ok) showToast('Product mapping saved');
-  }
-
-  async function syncDodoProducts() {
-    const btn = document.getElementById('btnSyncDodo');
-    btn.disabled = true;
-    btn.textContent = 'Syncing...';
-    const res = await fetch('/api/admin/dodo/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    const data = await res.json();
-    btn.disabled = false;
-    btn.textContent = 'Sync from Dodo API';
-    if (data.ok) {
-      showToast(`Synced ${data.products_found} products from Dodo Live`);
-      loadAdminOverview();
-    } else {
-      showToast(data.error || 'Sync failed');
-    }
-  }
-
-  loadAdminOverview();
-</script>
+<script type="module" src="/js/admin.js"></script>
 </body>
 </html>
