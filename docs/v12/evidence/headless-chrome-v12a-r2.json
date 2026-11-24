@@ -1,0 +1,199 @@
+{
+  "verified_at_utc": "2026-11-24T13:28:27.547Z",
+  "mode": "local_ephemeral_worker_cdp",
+  "chrome_headless": true,
+  "viewports_checked": [
+    320,
+    390,
+    768,
+    920,
+    1280
+  ],
+  "pages_checked": [
+    "index",
+    "login",
+    "app",
+    "admin"
+  ],
+  "total_checks": 20,
+  "total_errors": 0,
+  "total_overflow_failures": 0,
+  "all_passed": true,
+  "results": [
+    {
+      "page": "index",
+      "viewport_width": 320,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_capacity_state": true
+    },
+    {
+      "page": "index",
+      "viewport_width": 390,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_capacity_state": true
+    },
+    {
+      "page": "index",
+      "viewport_width": 768,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_capacity_state": true
+    },
+    {
+      "page": "index",
+      "viewport_width": 920,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_capacity_state": true
+    },
+    {
+      "page": "index",
+      "viewport_width": 1280,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_capacity_state": true
+    },
+    {
+      "page": "login",
+      "viewport_width": 320,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    },
+    {
+      "page": "login",
+      "viewport_width": 390,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    },
+    {
+      "page": "login",
+      "viewport_width": 768,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    },
+    {
+      "page": "login",
+      "viewport_width": 920,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    },
+    {
+      "page": "login",
+      "viewport_width": 1280,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    },
+    {
+      "page": "app",
+      "viewport_width": 320,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_service_clock": true,
+      "renders_google_outcome": true
+    },
+    {
+      "page": "app",
+      "viewport_width": 390,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_service_clock": true,
+      "renders_google_outcome": true
+    },
+    {
+      "page": "app",
+      "viewport_width": 768,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_service_clock": true,
+      "renders_google_outcome": true
+    },
+    {
+      "page": "app",
+      "viewport_width": 920,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_service_clock": true,
+      "renders_google_outcome": true
+    },
+    {
+      "page": "app",
+      "viewport_width": 1280,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false,
+      "renders_service_clock": true,
+      "renders_google_outcome": true
+    },
+    {
+      "page": "admin",
+      "viewport_width": 320,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    },
+    {
+      "page": "admin",
+      "viewport_width": 390,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    },
+    {
+      "page": "admin",
+      "viewport_width": 768,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    },
+    {
+      "page": "admin",
+      "viewport_width": 920,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    },
+    {
+      "page": "admin",
+      "viewport_width": 1280,
+      "overflow_px": 0,
+      "runtime_errors": [],
+      "console_errors": [],
+      "has_unverified_2400_claim": false
+    }
+  ]
+}

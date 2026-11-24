@@ -183,3 +183,14 @@ Full register in [V12-RESIDUAL-RISKS.md](V12-RESIDUAL-RISKS.md): `RR-01` (High: 
 
 Runbooks attached: [V12-DEPLOY-RUNBOOK.md](V12-DEPLOY-RUNBOOK.md) · [V12-ROLLBACK-RUNBOOK.md](V12-ROLLBACK-RUNBOOK.md).
 **Explicit Governance Declaration:** `main` remains untouched at `1ad9e911dbf014e109465f1928dd8d62cb9b1467`; production was NOT deployed or mutated by this task.
+
+---
+
+## V12-A Revision 2 Deep Engineering Update (`96256f62cd22`, 2026-11-24T13:33:14.014Z)
+
+- **Tested Code Candidate SHA:** `96256f62cd228282c86cb42e5ad55343d5ab47b0` (verified in clean `/tmp` checkout with `npm ci && npm run test:all`, exit `0`)
+- **Automated Suite Executed:** **98 / 98 PASS** (0 failed, 0 skipped): `lint` 0 err/warn (81 files), `baseline` 11/11, `migrations` 5/5, `unit` 34/34, `ui` 12/12, `integration` 4/4, `r2` 15/15 (`wp_v12a_r2_human_migration` 11/11 + `wp_v12a_r2_deep_matrix` 4/4), `py` 17/17.
+- **Headless Chrome CDP Verification:** **20 / 20 PASS** (`docs/v12/evidence/headless-chrome-v12a-r2.json`, 0 overflow, 0 CSP/JS errors).
+- **Original 68 Acceptance Matrix:** **65 PASS**, **3 BLOCKED** (`H07`, `C02`, `C04`).
+- **Revision 2 Deep Matrix (125 IDs):** **120 PASS**, **5 BLOCKED** (`QA-11`, `OPS-05`, `OPS-06`, `OPS-07`, `OPS-08`).
+- **Authoritative Revision 2 Ledger & Manifest:** See `docs/v12a/RELEASE_REPORT.md`, `docs/v12a/TEST_RESULTS.csv`, `docs/v12a/TRACEABILITY.csv`, and `docs/v12a/EVIDENCE_MANIFEST.json`.
