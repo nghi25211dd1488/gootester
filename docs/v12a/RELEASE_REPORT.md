@@ -2,8 +2,8 @@
 
 - **Repository:** `hello-tako/gootester`
 - **Branch:** `fix/v12-security-data-integrity` (PR #1 — `main` untouched at `1ad9e911dbf014e109465f1928dd8d62cb9b1467`)
-- **Tested Code Candidate SHA:** `e1ad6379407517c27fb425a1c6412c14955c68eb` *(code, migrations, UI, OpenAPI & tests verified in clean `/tmp` checkout BEFORE writing this documentation commit — zero circular proof)*
-- **Generated At (UTC):** `2026-11-24T14:02:32.103Z`
+- **Tested Code Candidate SHA:** `050dce07f21a6e13deb0d1edf79bab3ad13759f5` *(code, migrations, UI, OpenAPI & tests verified in clean `/tmp` checkout BEFORE writing this documentation commit — zero circular proof)*
+- **Generated At (UTC):** `2026-11-24T14:16:25.030Z`
 - **Production Deployed:** `false` | **Staging Deployed:** `false`
 - **Release Verdict:** **READY FOR REVIEW & STAGING PROVISIONING ONLY — NOT YET PRODUCTION-READY** *(5 conditional external/hardware deep-matrix gates and 3 original external gates remain explicitly `BLOCKED`, and 9 owner decisions `O01`–`O09` await sign-off)*
 
@@ -11,7 +11,7 @@
 
 ## 1. Execution Summary (PASS and BLOCKED Reported Strictly Separately)
 
-### Automated Local Verification (`npm run test:all` at `e1ad63794075`)
+### Automated Local Verification (`npm run test:all` at `050dce07f21a`)
 | Suite | Command | Passed | Failed | Skipped | Exit Code |
 |---|---|---:|---:|---:|---:|
 | Static Lint, Syntax, DDL, CSP/XSS & Redacted PII/Secret Scan | `npm run lint` | 83 files (0 err / 0 warn) | 0 | 0 | `0` |
@@ -22,10 +22,10 @@
 | WP6 XSS/CSP Hardening, Rev 2 UI Truthfulness & OpenAPI Parity | `npm run test:ui` | 12 | 0 | 0 | `0` |
 | WP7 Full HTTP Integration E2E | `npm run test:integration` | 4 | 0 | 0 | `0` |
 | V12-A Rev 2 Human Testers, Gale-Ryser Capacity & Migration 0003 | `npm run test:r2` (part 1) | 12 | 0 | 0 | `0` |
-| V12-A Rev 2 Deep Test Matrix & Full Product Scenario (§61–62) | `npm run test:r2` (part 2) | 4 | 0 | 0 | `0` |
+| V12-A Rev 2 Deep Test Matrix & Full Product Scenario (§61–62) | `npm run test:r2` (part 2) | 5 | 0 | 0 | `0` |
 | Python Hardware Agent v12 & Cross-Language HMAC v2 Vectors | `npm run test:py` | 17 | 0 | 0 | `0` |
-| **Total Automated Tests Executed** | **`npm run test:all`** | **99** | **0** | **0** | **`0`** |
-| Clean `/tmp` Checkout Rehearsal (`OPS-04`) | `git clone && git checkout e1ad63794075 && npm ci && npm run test:all` | **99** | **0** | **0** | **`0`** |
+| **Total Automated Tests Executed** | **`npm run test:all`** | **100** | **0** | **0** | **`0`** |
+| Clean `/tmp` Checkout Rehearsal (`OPS-04`) | `git clone && git checkout 050dce07f21a && npm ci && npm run test:all` | **100** | **0** | **0** | **`0`** |
 | Headless Chrome CDP UI Matrix (`index`, `login`, `app`, `admin` × `320/390/768/920/1280px`) | Local ephemeral Worker + Chrome CDP | **20/20** (0 overflow, 0 CSP/JS err) | **0** | **0** | **`0`** |
 
 ### Acceptance & Deep Matrix Ledger Totals (`docs/v12a/TEST_RESULTS.csv`)

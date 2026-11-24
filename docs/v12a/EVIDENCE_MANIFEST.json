@@ -4,10 +4,10 @@
   "repository": "hello-tako/gootester",
   "audit_baseline_main_sha": "1ad9e911dbf014e109465f1928dd8d62cb9b1467",
   "rev1_checkpoint_sha": "0e3920f1bc190af600a623ac72b5e3416c328a12",
-  "tested_code_candidate_sha": "e1ad6379407517c27fb425a1c6412c14955c68eb",
+  "tested_code_candidate_sha": "050dce07f21a6e13deb0d1edf79bab3ad13759f5",
   "branch": "fix/v12-security-data-integrity",
   "pr_url": "https://github.com/hello-tako/gootester/pull/1",
-  "generated_at_utc": "2026-11-24T14:02:32.103Z",
+  "generated_at_utc": "2026-11-24T14:16:25.030Z",
   "production_deployed": false,
   "staging_deployed": false,
   "clean_tmp_checkout_verified": true,
@@ -49,8 +49,8 @@
   "automated_suite_summary": {
     "command": "npm run test:all",
     "exit_code": 0,
-    "total_executed_tests": 99,
-    "passed": 99,
+    "total_executed_tests": 100,
+    "passed": 100,
     "failed": 0,
     "skipped": 0,
     "breakdown": {
@@ -63,7 +63,7 @@
       "wp6_xss_csp_ui": 12,
       "wp7_full_integration_e2e": 4,
       "wp_v12a_r2_human_migration": 12,
-      "wp_v12a_r2_deep_matrix": 4,
+      "wp_v12a_r2_deep_matrix": 5,
       "tests_py_unittest": 17
     },
     "browser_cdp_matrix": {
@@ -132,8 +132,8 @@
       "bytes": 86532
     },
     "src/lib/evidence_qa.js": {
-      "sha256": "02211d67bb28fac1e6cacba7db397eee5cda738def63b0528e8f25bbc88cfd31",
-      "bytes": 115126
+      "sha256": "6d0ddbb7c59195d14ae7e74f5a968db5fc411e653b422755c64456b47a499fd3",
+      "bytes": 117617
     },
     "src/lib/hardware_queue.js": {
       "sha256": "1d637531438e85ddfbbb8dfbb95cca5aeabce5bc30ba52007d80d14e4ed590fc",
@@ -216,44 +216,44 @@
       "bytes": 74054
     },
     "test/wp_v12a_r2_deep_matrix.test.mjs": {
-      "sha256": "67931e1a5d9f79d1b0f74f31098fcab5985b64c702113a777294e45c537f0208",
-      "bytes": 76654
+      "sha256": "68f09b2cd17eaf77f0d37acc62a348c8b4c3f2e0ed86502a25192f827d7acf16",
+      "bytes": 82787
     },
     "tests_py/test_agent_v12.py": {
       "sha256": "9561f27b48b2e8d5947fc4de0bd3907173c67ff662e6ad1d73a40f3d8501ab74",
       "bytes": 27746
     },
     "docs/v12/evidence/local-test-all.log": {
-      "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
-      "bytes": 14582
+      "sha256": "4f22de2330e382f5e8079ab16ce186ce5024567f0c3ee3751fd0ee2e80167bb4",
+      "bytes": 14775
     },
     "docs/v12/evidence/headless-chrome-v12a-r2.json": {
       "sha256": "7c2bf3d4214fd8a38c1f21efdc4bf43f964b87688c8ae339e146e5f48408c063",
       "bytes": 4664
     },
     "docs/v12/V12-TEST-RESULTS.md": {
-      "sha256": "8a8bb01106e6282b5dce2fce2eef4890ffdec65b5abd03e137a15f64a451fad0",
-      "bytes": 7609
+      "sha256": "5d7ef6da3b641c529d68e563776ea1060d8b7ff7ef9155ff174f2cc2faff97fd",
+      "bytes": 7611
     },
     "docs/v12/V12-RELEASE-REPORT.md": {
-      "sha256": "47c642c7fb0d8b8bc1a4864c548ce97f7117fa1f202a23b58b3a958b16ff52b2",
-      "bytes": 29858
+      "sha256": "1682b42bb927518bd7f9c0bc9f9b6c25b145ebd6593c259d51a3868cadd3c7d5",
+      "bytes": 29860
     },
     "docs/v12a/DEVICE_PROTOCOL.md": {
       "sha256": "37459c6677c3e11ec357a2b1f4037513fa4abd73fb69095417b834dca2bd8503",
       "bytes": 3990
     },
     "docs/v12a/TRACEABILITY.csv": {
-      "sha256": "b25fd816804365e2bfb257f3b341712aa49f4177a1baa93377b19d39cc74d278",
-      "bytes": 87323
+      "sha256": "71c983bc71ecb7c996abf97fafab13b292363fbd75ba060eb807af33debbae64",
+      "bytes": 87693
     },
     "docs/v12a/TEST_RESULTS.csv": {
-      "sha256": "d15703e88827fc5d7ec2e87cad89acec4f05cc7c68647866a8659ce5c3dcec1b",
+      "sha256": "209bed377e54e5b772684e68edfe78ae5b22ca2e13123e5f4cfad560d8b6abfc",
       "bytes": 87263
     },
     "docs/v12a/RELEASE_REPORT.md": {
-      "sha256": "cf18217424cff7de4aa61aca333f9af6d8a7591dc4cf9beb61e7abfe6c65bf1e",
-      "bytes": 7211
+      "sha256": "71afbe55d47800d71b6da78d8e6c8feed855ed46bfec29d368eaab695b164db4",
+      "bytes": 7213
     },
     "docs/v12a/OWNER_DECISIONS.md": {
       "sha256": "b799f2a9d3dedf62e555743f6b28137eaf5decf3ce7d7e61f3dc0495dece36d0",

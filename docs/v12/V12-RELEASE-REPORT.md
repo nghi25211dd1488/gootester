@@ -186,10 +186,10 @@ Runbooks attached: [V12-DEPLOY-RUNBOOK.md](V12-DEPLOY-RUNBOOK.md) · [V12-ROLLBA
 
 ---
 
-## V12-A Revision 2 Deep Engineering Update (`e1ad63794075`, 2026-11-24T14:02:32.103Z)
+## V12-A Revision 2 Deep Engineering Update (`050dce07f21a`, 2026-11-24T14:16:25.030Z)
 
-- **Tested Code Candidate SHA:** `e1ad6379407517c27fb425a1c6412c14955c68eb` (verified in clean `/tmp` checkout with `npm ci && npm run test:all`, exit `0`)
-- **Automated Suite Executed:** **99 / 99 PASS** (0 failed, 0 skipped): `lint` 0 err/warn (83 files), `baseline` 11/11, `migrations` 5/5, `unit` 34/34, `ui` 12/12, `integration` 4/4, `r2` 16/16 (`wp_v12a_r2_human_migration` 12/12 + `wp_v12a_r2_deep_matrix` 4/4), `py` 17/17.
+- **Tested Code Candidate SHA:** `050dce07f21a6e13deb0d1edf79bab3ad13759f5` (verified in clean `/tmp` checkout with `npm ci && npm run test:all`, exit `0`)
+- **Automated Suite Executed:** **100 / 100 PASS** (0 failed, 0 skipped): `lint` 0 err/warn (83 files), `baseline` 11/11, `migrations` 5/5, `unit` 34/34, `ui` 12/12, `integration` 4/4, `r2` 17/17 (`wp_v12a_r2_human_migration` 12/12 + `wp_v12a_r2_deep_matrix` 5/5), `py` 17/17.
 - **Headless Chrome CDP Verification:** **20 / 20 PASS** (`docs/v12/evidence/headless-chrome-v12a-r2.json`, 0 overflow, 0 CSP/JS errors).
 - **Original 68 Acceptance Matrix:** **65 PASS**, **3 BLOCKED** (`H07`, `C02`, `C04`).
 - **Revision 2 Deep Matrix (125 IDs):** **120 PASS**, **5 BLOCKED** (`QA-11`, `OPS-05`, `OPS-06`, `OPS-07`, `OPS-08`).

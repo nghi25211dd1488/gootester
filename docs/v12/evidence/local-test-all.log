@@ -23,17 +23,17 @@
 > gootester@12.0.0 test:baseline
 > node --test test/wp0_baseline_repro.test.mjs
 
-✔ WP0-P0-01: Baseline allows unverified email session, email-based OAuth auto-link, hardcoded admin allowlists & raw sessions (1.086833ms)
-✔ WP0-P0-02: Baseline 403 HTML renderer and admin.html are vulnerable to raw HTML/XSS injection (0.955791ms)
-✔ WP0-P0-03: Baseline Dodo payment reconciliation allows missing metadata bypass, non-atomic checks & non-unique payment ID (0.2385ms)
-✔ WP0-P0-04: Baseline /api/app/launch fabricates Day-1 verified check-in, opt-in & default vitals before hardware runs (0.284667ms)
-✔ WP0-P0-05: Baseline uses static FLAGSHIP_FLEET_PROFILES and hardcoded single device serial (0.156208ms)
-✔ WP0-P0-06: Baseline report generator fabricates telemetry on zero-day drafts & admin advance_day synthesizes verified rows (0.846708ms)
-✔ WP0-P0-07: Baseline schema.sql contains 13 destructive DROP TABLE statements & README documents remote execution (0.161042ms)
-✔ WP0-P1-HW: Baseline Python agent falls back to synthetic vitals (82.4 MB / 4.2% jank) on failure (0.093875ms)
-✔ WP0-P1-Q: Baseline worker HMAC omits query params and nonce (reproducing query tampering & replay) (36.858125ms)
-✔ WP0-P1-API: Baseline rate limiter fails open on DB error, 404 is treated as closed-track ready, and raw errors leak (0.863458ms)
-✔ WP0-P1-DATA & WP0-P1-OPS: Baseline lacks foreign keys, tracks legacy reports/config, and lacks CI/staging/package.json (0.14175ms)
+✔ WP0-P0-01: Baseline allows unverified email session, email-based OAuth auto-link, hardcoded admin allowlists & raw sessions (1.100208ms)
+✔ WP0-P0-02: Baseline 403 HTML renderer and admin.html are vulnerable to raw HTML/XSS injection (0.965417ms)
+✔ WP0-P0-03: Baseline Dodo payment reconciliation allows missing metadata bypass, non-atomic checks & non-unique payment ID (0.168333ms)
+✔ WP0-P0-04: Baseline /api/app/launch fabricates Day-1 verified check-in, opt-in & default vitals before hardware runs (0.095708ms)
+✔ WP0-P0-05: Baseline uses static FLAGSHIP_FLEET_PROFILES and hardcoded single device serial (0.064583ms)
+✔ WP0-P0-06: Baseline report generator fabricates telemetry on zero-day drafts & admin advance_day synthesizes verified rows (0.553166ms)
+✔ WP0-P0-07: Baseline schema.sql contains 13 destructive DROP TABLE statements & README documents remote execution (0.120417ms)
+✔ WP0-P1-HW: Baseline Python agent falls back to synthetic vitals (82.4 MB / 4.2% jank) on failure (0.05125ms)
+✔ WP0-P1-Q: Baseline worker HMAC omits query params and nonce (reproducing query tampering & replay) (36.338041ms)
+✔ WP0-P1-API: Baseline rate limiter fails open on DB error, 404 is treated as closed-track ready, and raw errors leak (0.7795ms)
+✔ WP0-P1-DATA & WP0-P1-OPS: Baseline lacks foreign keys, tracks legacy reports/config, and lacks CI/staging/package.json (0.140042ms)
 ℹ tests 11
 ℹ suites 0
 ℹ pass 11
@@ -41,16 +41,16 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 226.697292
+ℹ duration_ms 223.533875
 
 > gootester@12.0.0 test:migrations
 > node --test test/wp1_migrations.test.mjs
 
-✔ D01: Zero destructive DDL, zero real PII/serials, clean schema.sql & environment guards (135.948334ms)
-✔ D02 & D03: V11 baseline migration preserves counts/checksums/paid totals, tags legacy_unverified, revokes raw sessions & quarantines duplicates/orphans without deleting facts (37.953167ms)
-✔ D04: Mid-migration DDL interruption, mid-backfill rollback recovery, full rerun idempotency & altered checksum rejection (119.740625ms)
-✔ D05: Foreign keys, CHECK/UNIQUE constraints, nullable metrics, query plan indexes & LocalD1 transactional batch (34.933292ms)
-✔ D06: Isolated backup, SHA-256 verification, tamper rejection, restore rehearsal & CLI workflow (274.099459ms)
+✔ D01: Zero destructive DDL, zero real PII/serials, clean schema.sql & environment guards (138.142416ms)
+✔ D02 & D03: V11 baseline migration preserves counts/checksums/paid totals, tags legacy_unverified, revokes raw sessions & quarantines duplicates/orphans without deleting facts (34.726083ms)
+✔ D04: Mid-migration DDL interruption, mid-backfill rollback recovery, full rerun idempotency & altered checksum rejection (112.340083ms)
+✔ D05: Foreign keys, CHECK/UNIQUE constraints, nullable metrics, query plan indexes & LocalD1 transactional batch (34.652333ms)
+✔ D06: Isolated backup, SHA-256 verification, tamper rejection, restore rehearsal & CLI workflow (275.9025ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 5
@@ -58,45 +58,45 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 717.9625
+ℹ duration_ms 708.777875
 
 > gootester@12.0.0 test:unit
 > node --test test/wp2_wp3_auth_payments.test.mjs test/wp4_wp5_evidence_queue.test.mjs
 
-✔ A01: Unverified email account cannot login or access protected customer operations until verified (112.777ms)
-✔ A02: OAuth collision with unverified local identity blocks silent link, promotion, and old credential access (104.382708ms)
-✔ A03: OAuth enforces PKCE S256, browser-bound one-time state, immutable subject, and rejects GitHub noreply/unverified (53.852041ms)
-✔ A04: Role changes require step-up, block self-change & last-admin demotion, and revoke sessions on role/reset/unlink (143.552792ms)
-✔ A05: Sessions store hash only, reject legacy raw sessions & expired cookies, support logout-all, and upgrade legacy V11 KDF (88.720042ms)
-✔ A06: Auth tokens are single-use, purpose-bound, expiring, and auth flows avoid account enumeration (47.04125ms)
-✔ S01 & S02: Tenant isolation, admin/customer path matching, and scoped expiring API keys with zero admin inheritance (79.651875ms)
-✔ S03 & B06: Redacted structured logging, audit redaction, error envelope correlation, and zero hardcoded admin lists (36.456667ms)
-✔ B01, B02, B03: Strict JSON validation, atomic fail-closed rate limiter, and strict CORS/CSRF (34.087292ms)
-✔ P01 & P02: Signed payment.succeeded fulfills exactly once; checkout.completed requires authoritative lookup; invalid webhooks mutate nothing (56.229959ms)
-✔ P03 & P04: Missing metadata, untrusted browser return params, and amount/currency/product/quantity/env mismatches route to review_required (58.356917ms)
-✔ P05 & P06: Same payment ID blocked on second order; concurrent webhook + browser verify creates strictly 1 fulfillment & ledger (51.64925ms)
-✔ P07: Checkout timeout saves durable pending order settled safely by webhook-before-return & retryable transient error (47.0245ms)
-✔ P08: Partial refund, full refund, and dispute lifecycle preserve historical QA evidence (51.017125ms)
-✔ P09: Repeated checkout blocked once entitled; concurrent second paid order routes to review_required without overwriting paid plan (66.052583ms)
-✔ P10: Admin waiver creates audited non-payment entitlement with zero fake orders; test order cannot settle live runtime; discrepancy report works (86.069416ms)
-✔ E01: Launch paid campaign creates pending/queued job ONLY (no verified day, opt-in, or fake metrics) (53.365208ms)
-✔ E02: Repeat & concurrent launches are idempotent with zero duplicate jobs (35.601167ms)
-✔ E03: Unpaid, refunded, unauthorized, or incomplete setup campaigns cannot launch; active admin_waiver can (36.830833ms)
-✔ E04: Preflight never infers closed-track readiness from HTTP 404 or network failure, and rejects mismatched packages/URLs (33.525542ms)
-✔ E05: Device inventory reflects observed devices only; launch with 0 approved devices stays awaiting_device_capacity (33.590833ms)
-✔ E06, E07, E08, E09: Honest report separates human testers vs automated runs, excludes legacy_unverified, verifies failing runs & preserves nulls (83.558583ms)
-✔ E10: Admin advance_day is blocked (403) and release updates preserve prior release qa_runs intact (42.972583ms)
-✔ Q01: Parallel polls yield strictly one lease per job attempt and hash lease_token in D1 (40.228959ms)
-✔ Q02 & Q03: Expired/reclaimed lease stale completion rejected (409) and cross-entity mismatch rejected (403) (43.099875ms)
-✔ Q04: Anti-replay rejects duplicate nonce, timestamp skew > 60s, tampered query, and tampered body (37.22225ms)
-✔ Q05: Lease renew enforces current owner and strict 15-minute max runtime ceiling (37.573208ms)
-✔ Q06: Identical duplicate completion is idempotent (200); conflicting completion is rejected (409) (36.728959ms)
-✔ Q07: Watchdog enforces backoff and dead-letters exhausted jobs cleanly (zero hot-spare fabrication) (35.766584ms)
-✔ Q08: Concurrent daily scheduling & CI release cap prevent duplicate unintended jobs (39.402917ms)
-✔ Q09: Revoked/unapproved/offline devices, legacy v1 endpoints, and shared secret fallback are all denied (35.329042ms)
-✔ B04: CI release enforces scope, tenant isolation (even for admin keys), version bounds, idempotency conflicts, and downgrade guard (37.436083ms)
-✔ B05: Dashboard & admin overview enforce bounded pagination and strict tenant privacy filtering (37.72025ms)
-✔ Audit Fixes #20: A01/S01 email_verified & strict tenant ownership, B01/Q09 staging TLS & bounded 413 body, E06/U03 UI fields, B05 redacted audit/quarantine (37.693792ms)
+✔ A01: Unverified email account cannot login or access protected customer operations until verified (112.169917ms)
+✔ A02: OAuth collision with unverified local identity blocks silent link, promotion, and old credential access (103.028125ms)
+✔ A03: OAuth enforces PKCE S256, browser-bound one-time state, immutable subject, and rejects GitHub noreply/unverified (39.8215ms)
+✔ A04: Role changes require step-up, block self-change & last-admin demotion, and revoke sessions on role/reset/unlink (163.51425ms)
+✔ A05: Sessions store hash only, reject legacy raw sessions & expired cookies, support logout-all, and upgrade legacy V11 KDF (89.490834ms)
+✔ A06: Auth tokens are single-use, purpose-bound, expiring, and auth flows avoid account enumeration (48.487792ms)
+✔ S01 & S02: Tenant isolation, admin/customer path matching, and scoped expiring API keys with zero admin inheritance (82.121042ms)
+✔ S03 & B06: Redacted structured logging, audit redaction, error envelope correlation, and zero hardcoded admin lists (37.982208ms)
+✔ B01, B02, B03: Strict JSON validation, atomic fail-closed rate limiter, and strict CORS/CSRF (40.947875ms)
+✔ P01 & P02: Signed payment.succeeded fulfills exactly once; checkout.completed requires authoritative lookup; invalid webhooks mutate nothing (65.151917ms)
+✔ P03 & P04: Missing metadata, untrusted browser return params, and amount/currency/product/quantity/env mismatches route to review_required (62.485834ms)
+✔ P05 & P06: Same payment ID blocked on second order; concurrent webhook + browser verify creates strictly 1 fulfillment & ledger (53.085958ms)
+✔ P07: Checkout timeout saves durable pending order settled safely by webhook-before-return & retryable transient error (52.619125ms)
+✔ P08: Partial refund, full refund, and dispute lifecycle preserve historical QA evidence (57.212916ms)
+✔ P09: Repeated checkout blocked once entitled; concurrent second paid order routes to review_required without overwriting paid plan (70.328708ms)
+✔ P10: Admin waiver creates audited non-payment entitlement with zero fake orders; test order cannot settle live runtime; discrepancy report works (90.746333ms)
+✔ E01: Launch paid campaign creates pending/queued job ONLY (no verified day, opt-in, or fake metrics) (52.869ms)
+✔ E02: Repeat & concurrent launches are idempotent with zero duplicate jobs (34.917708ms)
+✔ E03: Unpaid, refunded, unauthorized, or incomplete setup campaigns cannot launch; active admin_waiver can (35.040333ms)
+✔ E04: Preflight never infers closed-track readiness from HTTP 404 or network failure, and rejects mismatched packages/URLs (33.231125ms)
+✔ E05: Device inventory reflects observed devices only; launch with 0 approved devices stays awaiting_device_capacity (33.646959ms)
+✔ E06, E07, E08, E09: Honest report separates human testers vs automated runs, excludes legacy_unverified, verifies failing runs & preserves nulls (68.395208ms)
+✔ E10: Admin advance_day is blocked (403) and release updates preserve prior release qa_runs intact (37.462666ms)
+✔ Q01: Parallel polls yield strictly one lease per job attempt and hash lease_token in D1 (34.472125ms)
+✔ Q02 & Q03: Expired/reclaimed lease stale completion rejected (409) and cross-entity mismatch rejected (403) (36.554375ms)
+✔ Q04: Anti-replay rejects duplicate nonce, timestamp skew > 60s, tampered query, and tampered body (36.174084ms)
+✔ Q05: Lease renew enforces current owner and strict 15-minute max runtime ceiling (36.023666ms)
+✔ Q06: Identical duplicate completion is idempotent (200); conflicting completion is rejected (409) (36.003333ms)
+✔ Q07: Watchdog enforces backoff and dead-letters exhausted jobs cleanly (zero hot-spare fabrication) (49.894458ms)
+✔ Q08: Concurrent daily scheduling & CI release cap prevent duplicate unintended jobs (41.281459ms)
+✔ Q09: Revoked/unapproved/offline devices, legacy v1 endpoints, and shared secret fallback are all denied (43.35ms)
+✔ B04: CI release enforces scope, tenant isolation (even for admin keys), version bounds, idempotency conflicts, and downgrade guard (39.672042ms)
+✔ B05: Dashboard & admin overview enforce bounded pagination and strict tenant privacy filtering (43.701292ms)
+✔ Audit Fixes #20: A01/S01 email_verified & strict tenant ownership, B01/Q09 staging TLS & bounded 413 body, E06/U03 UI fields, B05 redacted audit/quarantine (42.126209ms)
 ℹ tests 34
 ℹ suites 0
 ℹ pass 34
@@ -104,23 +104,23 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 1238.677125
+ℹ duration_ms 1292.7235
 
 > gootester@12.0.0 test:ui
 > node --test test/wp6_xss_csp_ui.test.mjs
 
-✔ X01/X02: Zero dangerous DOM sinks, inline scripts, inline styles, inline events, or third-party avatar leaks across public/ (4.489875ms)
-✔ X03: Strict CSP forbids unsafe-inline/unsafe-eval and covers all public HTML assets (1.825208ms)
-✔ X02: dom.js safeHref, safeNextPath, and el() neutralize malicious URLs, tags, and event attrs (0.985792ms)
-✔ X01: Admin & Landing & Console render malicious XSS payloads strictly as inert text nodes (1.765291ms)
-✔ U01: Login handles verification pending, V12 error envelope + request_id, OAuth link collision, and Admin Step-Up (29.636292ms)
-✔ U03: formatMetric, renderProvenanceBadge, Developer Console tabs, preflight honesty, and one-time API key clearing (2.265708ms)
-✔ U02/U03: CSS covers 320/390/768/920/1280px breakpoints, focus-visible, labels, table regions, honest copy, and no +1 Day button (3.022042ms)
-✔ Landing timeline and public summary render safely without synthetic live fleet claims (0.449583ms)
-✔ Admin portal enforces Step-Up modal before sensitive waiver action (0.751541ms)
-✔ OpenAPI HonestEvidenceReport schema & X-Admin-StepUp-Token forwarding work end-to-end (43.128ms)
-✔ A04/U01: Admin portal handles ADMIN_STEPUP_REQUIRED and ADMIN_STEPUP_INVALID by reopening Step-Up modal (21.308292ms)
-✔ V12-A Rev 2 UI: Zero fake strikethrough prices/claims, capacity-gated plan rendering & OpenAPI Rev 2 DTOs (2.616834ms)
+✔ X01/X02: Zero dangerous DOM sinks, inline scripts, inline styles, inline events, or third-party avatar leaks across public/ (4.605041ms)
+✔ X03: Strict CSP forbids unsafe-inline/unsafe-eval and covers all public HTML assets (1.749916ms)
+✔ X02: dom.js safeHref, safeNextPath, and el() neutralize malicious URLs, tags, and event attrs (0.733833ms)
+✔ X01: Admin & Landing & Console render malicious XSS payloads strictly as inert text nodes (1.743417ms)
+✔ U01: Login handles verification pending, V12 error envelope + request_id, OAuth link collision, and Admin Step-Up (32.062292ms)
+✔ U03: formatMetric, renderProvenanceBadge, Developer Console tabs, preflight honesty, and one-time API key clearing (2.766ms)
+✔ U02/U03: CSS covers 320/390/768/920/1280px breakpoints, focus-visible, labels, table regions, honest copy, and no +1 Day button (2.608792ms)
+✔ Landing timeline and public summary render safely without synthetic live fleet claims (0.45ms)
+✔ Admin portal enforces Step-Up modal before sensitive waiver action (0.748708ms)
+✔ OpenAPI HonestEvidenceReport schema & X-Admin-StepUp-Token forwarding work end-to-end (43.728209ms)
+✔ A04/U01: Admin portal handles ADMIN_STEPUP_REQUIRED and ADMIN_STEPUP_INVALID by reopening Step-Up modal (22.272625ms)
+✔ V12-A Rev 2 UI: Zero fake strikethrough prices/claims, capacity-gated plan rendering & OpenAPI Rev 2 DTOs (2.382042ms)
 ℹ tests 12
 ℹ suites 0
 ℹ pass 12
@@ -128,15 +128,15 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 223.09
+ℹ duration_ms 223.335416
 
 > gootester@12.0.0 test:integration
 > node --test test/wp7_full_integration_e2e.test.mjs
 
-✔ E2E-1 (X01-X03, S01, B01, B03, B06): Route casing/guards, escaped 403 HTML, strict CSP, unknown /api/* JSON & CSRF/CORS (99.143167ms)
-✔ E2E-2 (A01-A06, B02): Full HTTP Auth Lifecycle, OAuth PKCE/Collision/Link, Password Reset, Admin Step-Up & Fail-Closed Rate Limit (171.099125ms)
-✔ E2E-3 (P01-P10, E01-E10, Q01-Q09, S02, B04-B05): Complete Dodo Checkout/Race/Refund + Honest QA Launch + Worker v2 + CI Bridge + Admin Waiver (218.244583ms)
-✔ E2E-4 (U01-U03, X03, C01-C03): Local ephemeral HTTP server serves CSP-compliant UI assets and Worker APIs end-to-end (57.966708ms)
+✔ E2E-1 (X01-X03, S01, B01, B03, B06): Route casing/guards, escaped 403 HTML, strict CSP, unknown /api/* JSON & CSRF/CORS (97.852209ms)
+✔ E2E-2 (A01-A06, B02): Full HTTP Auth Lifecycle, OAuth PKCE/Collision/Link, Password Reset, Admin Step-Up & Fail-Closed Rate Limit (175.437875ms)
+✔ E2E-3 (P01-P10, E01-E10, Q01-Q09, S02, B04-B05): Complete Dodo Checkout/Race/Refund + Honest QA Launch + Worker v2 + CI Bridge + Admin Waiver (217.7945ms)
+✔ E2E-4 (U01-U03, X03, C01-C03): Local ephemeral HTTP server serves CSP-compliant UI assets and Worker APIs end-to-end (65.105042ms)
 ℹ tests 4
 ℹ suites 0
 ℹ pass 4
@@ -144,35 +144,36 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 711.9125
+ℹ duration_ms 713.461959
 
 > gootester@12.0.0 test:r2
 > node --test test/wp_v12a_r2_human_migration.test.mjs test/wp_v12a_r2_deep_matrix.test.mjs
 
-✔ DM-AUTH-SEC-API: Concurrent verification, token purpose isolation, reset aliases, prod origin gate, 20-parallel rate limit, 400/405/413/415/422 & DTO envelopes (159.904167ms)
-✔ DM-PAY-OPS: Checkout idempotency/override, digest mismatch, 20-way webhook race, mid-fulfillment DB failure, late pending, OPS-01/02/03 & concurrent refunds (209.888083ms)
-✔ DM-JOB-QA-CI: 20-way parallel poll, JOB-02 capability filter, QA-08 artifact rejection, QA-09 tenant isolation, QA-10 non-inflation & CI-01..04 (195.417875ms)
-✔ DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey from empty roster -> verified testers -> Dodo fixture -> setup -> dropout & fresh replacement -> optional QA -> versioned reports -> Google rejection -> linked retest (177.653791ms)
-✔ Rev2-T01: 0003 migration, preflight_legacy.sql anomalies, multi-tenant apps, non-inflation & DB constraints (193.928875ms)
-✔ Rev2-T02: Capacity gate blocks sales when roster < target, enforces 1-human=max-1, excludes synthetic in prod & atomic concurrent holds (48.688209ms)
-✔ Rev2-T03: Capacity shortfall after payment marks blocked_shortfall while preserving paid order & entitlement (39.136209ms)
-✔ Rev2-T04: Developer-selected target countries enforced on availability & tester assignment (no forced all-countries) (36.467709ms)
-✔ Rev2-T05: Service clock starts only after setup+recruitment; opt-out breaks continuity; replacement starts day 0; gaps stay unknown (INV-06) (54.685083ms)
-✔ Rev2-T06: Feedback & report versioning, independent Google rejection -> support -> retest & idempotent refund preserving evidence (44.956ms)
-✔ Rev2-T07: Skewed tester capacity (1@cap=20 + 11@cap=1) cannot sell two basic campaigns (Gale-Ryser bound) (39.127792ms)
-✔ Rev2-T08: Concurrent cross-campaign assignConsentedTesters cannot double-book capacity_limit=1 tester (34.131667ms)
-✔ Rev2-T09: Day-13 self-reported or short verified opt-ins expiring at Day 14 require review (CAM-14 / INV-06) (113.0875ms)
-✔ Rev2-T10: Backfilling older opt_in after opt_out preserves opted_out_reported; supersedes_event_id excludes corrected event (38.222083ms)
-✔ Rev2-T11: Full refund updates campaigns.payment_status, releases unfulfilled capacity & appends idempotent credit_ledger row (38.117ms)
-✔ Rev2-T12: campaigns.testers_assigned stays synced to active tester_assignments across assign, withdraw, decline & rejoin (36.263041ms)
-ℹ tests 16
+✔ DM-AUTH-SEC-API: Concurrent verification, token purpose isolation, reset aliases, prod origin gate, 20-parallel rate limit, 400/405/413/415/422 & DTO envelopes (171.381667ms)
+✔ DM-PAY-OPS: Checkout idempotency/override, digest mismatch, 20-way webhook race, mid-fulfillment DB failure, late pending, OPS-01/02/03 & concurrent refunds (210.47525ms)
+✔ DM-JOB-QA-CI: 20-way parallel poll, JOB-02 capability filter, QA-08 artifact rejection, QA-09 tenant isolation, QA-10 non-inflation & CI-01..04 (191.827625ms)
+✔ DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey from empty roster -> verified testers -> Dodo fixture -> setup -> dropout & fresh replacement -> optional QA -> versioned reports -> Google rejection -> linked retest (168.627584ms)
+✔ DM-R2-API-05: play_console_export verified_source counts verified_human_testers > 0, stays in_progress on Day 1, and reaches verified_by_play_export only after >= service_days (137.877417ms)
+✔ Rev2-T01: 0003 migration, preflight_legacy.sql anomalies, multi-tenant apps, non-inflation & DB constraints (196.90275ms)
+✔ Rev2-T02: Capacity gate blocks sales when roster < target, enforces 1-human=max-1, excludes synthetic in prod & atomic concurrent holds (46.961917ms)
+✔ Rev2-T03: Capacity shortfall after payment marks blocked_shortfall while preserving paid order & entitlement (37.86775ms)
+✔ Rev2-T04: Developer-selected target countries enforced on availability & tester assignment (no forced all-countries) (36.13375ms)
+✔ Rev2-T05: Service clock starts only after setup+recruitment; opt-out breaks continuity; replacement starts day 0; gaps stay unknown (INV-06) (55.612875ms)
+✔ Rev2-T06: Feedback & report versioning, independent Google rejection -> support -> retest & idempotent refund preserving evidence (43.895792ms)
+✔ Rev2-T07: Skewed tester capacity (1@cap=20 + 11@cap=1) cannot sell two basic campaigns (Gale-Ryser bound) (37.975875ms)
+✔ Rev2-T08: Concurrent cross-campaign assignConsentedTesters cannot double-book capacity_limit=1 tester (36.42475ms)
+✔ Rev2-T09: Day-13 self-reported or short verified opt-ins expiring at Day 14 require review (CAM-14 / INV-06) (107.050792ms)
+✔ Rev2-T10: Backfilling older opt_in after opt_out preserves opted_out_reported; supersedes_event_id excludes corrected event (37.043042ms)
+✔ Rev2-T11: Full refund updates campaigns.payment_status, releases unfulfilled capacity & appends idempotent credit_ledger row (36.596917ms)
+✔ Rev2-T12: campaigns.testers_assigned stays synced to active tester_assignments across assign, withdraw, decline & rejoin (34.989666ms)
+ℹ tests 17
 ℹ suites 0
-ℹ pass 16
+ℹ pass 17
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 864.687958
+ℹ duration_ms 997.5795
 
 > gootester@12.0.0 test:py
 > python3 -m unittest discover -s tests_py -v
@@ -196,6 +197,6 @@ test_interrupted_completion_retries_idempotently_without_rerun_and_redacts_disk_
 test_python_and_js_v2_signatures_match_byte_for_byte (test_agent_v12.TestQ04CrossLanguageCanonicalVectors) ... ok
 
 ----------------------------------------------------------------------
-Ran 17 tests in 0.094s
+Ran 17 tests in 0.090s
 
 OK
