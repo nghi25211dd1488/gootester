@@ -975,8 +975,8 @@ export default {
         if (url.pathname === "/api/app/dashboard" && request.method === "GET") {
           const campaignId = url.searchParams.get("campaign_id");
           const cRes = await env.DB.prepare(
-            "SELECT * FROM campaigns WHERE user_id = ? ORDER BY created_at DESC"
-          ).bind(user.id).all();
+            "SELECT * FROM campaigns WHERE user_id = ? OR ? = 'admin' ORDER BY created_at DESC"
+          ).bind(user.id, user.role).all();
           const campaigns = cRes.results || [];
 
           let activeCampaign = campaigns[0] || null;
