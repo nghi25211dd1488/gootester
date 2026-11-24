@@ -1816,7 +1816,7 @@ async function loadMergedHumanTestingData(env, campaignId, targetCount = 12, lim
       .all()
       .catch(() => ({ results: [] })),
     env.DB.prepare(
-      `SELECT ta.id, ta.campaign_id, ta.tester_id, ta.pseudonym_alias, ta.matched_region,
+      `SELECT ta.id, ta.campaign_id, ta.attempt_no, ta.tester_id, ta.pseudonym_alias, ta.matched_region,
               ta.state, ta.replaced_assignment_id, ta.assigned_at, ta.ended_at, ta.updated_at,
               t.consented_at, t.provenance AS tester_provenance
        FROM tester_assignments ta
@@ -1863,9 +1863,22 @@ async function loadMergedHumanTestingData(env, campaignId, targetCount = 12, lim
   ]);
 
   const rawLegacyTableHumans = humanRes.results || [];
-  const rawAssignments = assignRes.results || [];
+  const rawAssignmentsAll = assignRes.results || [];
   const rawEvents = optinRes.results || [];
   const rawFeedbacks = fbRes.results || [];
+
+  // Scope Rev 2 assignments strictly to the campaign's latest attempt_no (R2-API-05)
+  const maxAssignAttempt = rawAssignmentsAll.reduce(
+    (mx, row) => Math.max(mx, Number(row.attempt_no || 1)),
+    1
+  );
+  const latestAttemptNo =
+    winRow && Number.isInteger(Number(winRow.attempt_no)) && Number(winRow.attempt_no) >= 1
+      ? Number(winRow.attempt_no)
+      : maxAssignAttempt;
+  const rawAssignments = rawAssignmentsAll.filter(
+    (a) => Number(a.attempt_no || 1) === latestAttemptNo
+  );
 
   const supersededIds = new Set();
   for (const ev of rawEvents) {
@@ -1889,6 +1902,15 @@ async function loadMergedHumanTestingData(env, campaignId, targetCount = 12, lim
     feedbackByAssignment.set(fb.assignment_id, arr);
   }
 
+  function isVerifiedSourceEvent(ev) {
+    return (
+      ev.verification_state === "verified_source" &&
+      (ev.source === "play_console_export" ||
+        ev.source === "authorized_provider" ||
+        ev.source === "verified_api")
+    );
+  }
+
   let continuityGapsCount = 0;
   let rev2LegacyCount = 0;
   const rev2Enrollments = [];
@@ -1905,15 +1927,35 @@ async function loadMergedHumanTestingData(env, campaignId, targetCount = 12, lim
 
     let isCurrentlyOptedIn = false;
     let currentIntervalVerified = false;
+    let currentIntervalVerifiedStartMs = null;
+    let currentIntervalLatestVerifiedMs = null;
     let hadOptOut = false;
 
     for (const ev of evs) {
+      const obsMs = parseUtcMs(ev.observed_at);
       if (ev.event_type === "opt_in") {
+        if (!isCurrentlyOptedIn) {
+          currentIntervalVerified = false;
+          currentIntervalVerifiedStartMs = null;
+          currentIntervalLatestVerifiedMs = null;
+        }
         isCurrentlyOptedIn = true;
-        currentIntervalVerified = ev.source === "verified_source" || ev.verification_state === "verified";
+        if (isVerifiedSourceEvent(ev)) {
+          currentIntervalVerified = true;
+          if (Number.isFinite(obsMs)) {
+            if (currentIntervalVerifiedStartMs === null) currentIntervalVerifiedStartMs = obsMs;
+            currentIntervalLatestVerifiedMs = Math.max(currentIntervalLatestVerifiedMs ?? obsMs, obsMs);
+          }
+        }
+      } else if (ev.event_type === "participation" || ev.event_type === "feedback") {
+        if (isCurrentlyOptedIn && currentIntervalVerified && isVerifiedSourceEvent(ev) && Number.isFinite(obsMs)) {
+          currentIntervalLatestVerifiedMs = Math.max(currentIntervalLatestVerifiedMs ?? obsMs, obsMs);
+        }
       } else if (ev.event_type === "opt_out") {
         isCurrentlyOptedIn = false;
         currentIntervalVerified = false;
+        currentIntervalVerifiedStartMs = null;
+        currentIntervalLatestVerifiedMs = null;
         hadOptOut = true;
       }
     }
@@ -1922,6 +1964,16 @@ async function loadMergedHumanTestingData(env, campaignId, targetCount = 12, lim
     if (hadOptOut || a.state === "opted_out_reported" || a.state === "withdrawn") {
       continuityGapsCount++;
     }
+
+    const continuousVerifiedDays =
+      !terminalExited &&
+      isCurrentlyOptedIn &&
+      currentIntervalVerified &&
+      Number.isFinite(currentIntervalVerifiedStartMs) &&
+      Number.isFinite(currentIntervalLatestVerifiedMs) &&
+      currentIntervalLatestVerifiedMs >= currentIntervalVerifiedStartMs
+        ? round2((currentIntervalLatestVerifiedMs - currentIntervalVerifiedStartMs) / 86_400_000)
+        : 0;
 
     let enrollmentStatus = "assigned";
     if (terminalExited) {
@@ -1937,11 +1989,13 @@ async function loadMergedHumanTestingData(env, campaignId, targetCount = 12, lim
     rev2Enrollments.push({
       id: a.id,
       campaign_id: a.campaign_id,
+      attempt_no: Number(a.attempt_no || 1),
       participant_ref: a.pseudonym_alias,
       consent_recorded_at: a.consented_at || null,
       enrollment_status: enrollmentStatus,
       assignment_state: a.state,
       matched_region: a.matched_region || null,
+      continuous_verified_days: continuousVerifiedDays,
       provenance: latestEv?.provenance || a.tester_provenance || "operator_verified",
       feedback_summary: latestFb ? String(latestFb.content || "").trim() : null,
       recorded_at: latestEv?.observed_at || a.assigned_at,
@@ -1993,10 +2047,15 @@ async function loadMergedHumanTestingData(env, campaignId, targetCount = 12, lim
     .filter((item) => !seenFbKeys.has(`${item.participant_ref}::${item.feedback_summary}`));
   const feedbackItems = [...rev2FbItems, ...rev1FbItems];
 
+  const requiredServiceDays = Number(winRow?.service_days || 14);
+  const fullyContinuousVerifiedCount = verifiedHumans.filter(
+    (h) => Number(h.continuous_verified_days || 0) >= requiredServiceDays
+  ).length;
+
   let continuityStatus = "unknown";
   if (
     rev2Enrollments.length > 0 &&
-    verifiedHumans.length >= targetCount &&
+    fullyContinuousVerifiedCount >= targetCount &&
     targetCount > 0 &&
     continuityGapsCount === 0 &&
     winRow &&

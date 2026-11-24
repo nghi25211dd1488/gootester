@@ -1578,13 +1578,16 @@ test("DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey f
     assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM tester_feedback WHERE campaign_id = ?").bind(campId).first()).c, 1);
     assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM report_versions WHERE campaign_id = ?").bind(campId).first()).c, 2);
 
-    // After scheduling Attempt 2 retest, CI status shows independent Google rejection while preserving Attempt 1 honest report evidence!
+    // After scheduling Attempt 2 retest, CI status shows independent Google rejection, Attempt 2 starts clean (0 assignments/gaps),
+    // while preserving Attempt 1 honest report feedback & QA evidence!
     const ciStatusPostRetest = await httpReq(env, "GET", `/api/v1/ci/status?campaign_id=${campId}`, {
       origin: "",
       headers: { Authorization: `Bearer ${scenarioKey.raw_key}` }
     });
     assert.equal(ciStatusPostRetest.status, 200);
     assert.equal(ciStatusPostRetest.json.google_outcome.state, "reported_rejected");
+    assert.equal(ciStatusPostRetest.json.honest_report.human_testing_summary.assigned_human_testers, 0, "R2-API-05: Attempt 2 must not inherit Attempt 1 assignments");
+    assert.equal(ciStatusPostRetest.json.honest_report.human_testing_summary.continuity_gaps_count, 0, "R2-API-05: Attempt 2 must not inherit Attempt 1 gaps");
     assert.equal(ciStatusPostRetest.json.honest_report.human_testing_summary.feedback_items.length, 1);
 
     // Admin overview surfaces AdminAuditDTO, human_capacity, operator_queues, support_cases, refund_retest_cases
@@ -1594,6 +1597,122 @@ test("DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey f
     assert.ok(adminOv.json.human_capacity && adminOv.json.operator_queues);
     assert.ok(adminOv.json.support_cases.length >= 1);
     assert.ok(adminOv.json.refund_retest_cases.length >= 1);
+  } finally {
+    db.close();
+  }
+});
+
+// ============================================================================
+// SUITE 5: R2-API-05 Regression — play_console_export (verified_source)
+//          Day-1 in_progress vs Day-14 verified_by_play_export & attempt_no scoping
+// ============================================================================
+
+test("DM-R2-API-05: play_console_export verified_source counts verified_human_testers > 0, stays in_progress on Day 1, and reaches verified_by_play_export only after >= service_days", async () => {
+  const db = createMigratedD1();
+  const env = buildEnv(db);
+  await seedConsentedTesters(db, 12, { regions: ["US"], capacityLimit: 2, prefix: "tst_vplay" });
+
+  try {
+    const dev = await registerVerifyLogin(env, "vplay_dev@example.test", "VPlayPass!2026", "VPlay Dev");
+    const admin = await createAdminActor(env, "vplay_admin@example.test", "VPlayAdmin!2026");
+
+    const draft = await httpReq(env, "POST", "/api/app/campaigns", {
+      cookie: dev.cookie,
+      body: { app_package: "com.example.vplay", app_name: "VPlay App", plan_tier: "basic", target_countries: ["US"] }
+    });
+    assert.equal(draft.status, 201);
+    const campId = draft.json.campaign_id;
+
+    // Grant waiver + setup + review + assign 12 testers + start 14-day service window on Day 0
+    const suWaive = await getAdminStepUpToken(env, admin.cookie, admin.password);
+    assert.equal(
+      (await httpReq(env, "POST", "/api/admin/campaigns/action", {
+        cookie: admin.cookie,
+        headers: { "X-Admin-StepUp-Token": suWaive },
+        body: { action: "waive_payment", campaign_id: campId, reason: "R2-API-05 verified continuity test" }
+      })).status,
+      201
+    );
+    assert.equal(
+      (await httpReq(env, "POST", `/api/app/campaigns/${campId}/setup-attestation`, {
+        cookie: dev.cookie,
+        body: { group_confirmed: true, target_countries: ["US"], play_optin_url: "https://play.google.com/apps/testing/com.example.vplay" }
+      })).status,
+      200
+    );
+    assert.equal(
+      (await httpReq(env, "POST", "/api/admin/assignments", {
+        cookie: admin.cookie,
+        body: { action: "review_setup", campaign_id: campId, decision: "ready_for_recruitment", note: "Ready" }
+      })).status,
+      200
+    );
+
+    const testerIds = Array.from({ length: 12 }, (_, i) => `tst_vplay_${String(i + 1).padStart(3, "0")}`);
+    const assignRes = await httpReq(env, "POST", "/api/admin/assignments", {
+      cookie: admin.cookie,
+      body: { action: "assign", campaign_id: campId, tester_ids: testerIds }
+    });
+    assert.equal(assignRes.status, 201);
+    const assignments = assignRes.json.assignments;
+
+    const day0Ms = Date.parse("2026-11-01T00:00:00.000Z");
+    assert.equal(
+      (await httpReq(env, "POST", "/api/admin/assignments", {
+        cookie: admin.cookie,
+        body: { action: "start_service_window", campaign_id: campId, recruitment_started_at: new Date(day0Ms).toISOString(), nowMs: day0Ms }
+      })).status,
+      201
+    );
+
+    // Day 0: Record play_console_export (verification_state='verified_source') opt_in for all 12 testers
+    for (const a of assignments) {
+      const obs0 = await httpReq(env, "POST", "/api/admin/observations", {
+        cookie: admin.cookie,
+        body: {
+          campaign_id: campId,
+          assignment_id: a.id,
+          event_type: "opt_in",
+          observed_at: new Date(day0Ms).toISOString(),
+          source: "play_console_export",
+          verification_state: "verified_source",
+          evidence_ref: "play_export://day0_optin_csv",
+          notes: "Day 0 Play Console export verified opt-in"
+        }
+      });
+      assert.equal(obs0.status, 201);
+      assert.equal(obs0.json.event.verification_state, "verified_source");
+    }
+
+    // Day 1 check: verified_human_testers MUST be 12 (>0), but continuity_status MUST remain "in_progress" (NOT premature verified_by_play_export!)
+    const dashDay1 = await httpReq(env, "GET", `/api/app/dashboard?campaign_id=${campId}&limit=50`, { cookie: dev.cookie, origin: "" });
+    assert.equal(dashDay1.status, 200);
+    assert.equal(dashDay1.json.honest_report.human_testing_summary.verified_human_testers, 12, "R2-API-05: play_console_export verified_source must count in verified_human_testers");
+    assert.equal(dashDay1.json.honest_report.human_testing_summary.continuity_status, "in_progress", "R2-API-05: Day-1 verified opt-in must NOT prematurely report verified_by_play_export");
+
+    // Day 14 check: Record verified Day-14 participation observations spanning >= 14 continuous days
+    const day14Ms = day0Ms + 14 * 86400_000;
+    for (const a of assignments) {
+      const obs14 = await httpReq(env, "POST", "/api/admin/observations", {
+        cookie: admin.cookie,
+        body: {
+          campaign_id: campId,
+          assignment_id: a.id,
+          event_type: "participation",
+          observed_at: new Date(day14Ms).toISOString(),
+          source: "play_console_export",
+          verification_state: "verified_source",
+          evidence_ref: "play_export://day14_optin_csv",
+          notes: "Day 14 Play Console export confirmed continuous opt-in"
+        }
+      });
+      assert.equal(obs14.status, 201);
+    }
+
+    const dashDay14 = await httpReq(env, "GET", `/api/app/dashboard?campaign_id=${campId}&limit=50`, { cookie: dev.cookie, origin: "" });
+    assert.equal(dashDay14.status, 200);
+    assert.equal(dashDay14.json.honest_report.human_testing_summary.verified_human_testers, 12);
+    assert.equal(dashDay14.json.honest_report.human_testing_summary.continuity_status, "verified_by_play_export", "R2-API-05: After >= service_days continuous verified observations, continuity_status reaches verified_by_play_export");
   } finally {
     db.close();
   }
