@@ -1,6 +1,8 @@
 # GOOtester V12-B Repository Handoff Index (`G6`)
 
 - **Branch**: `feat/v12b-closed-testing-ux`
+- **Pull Request**: `https://github.com/hello-tako/gootester/pull/2` (base `fix/v12-security-data-integrity`, **NOT MERGED**)
+- **GitHub Actions CI Run**: `https://github.com/hello-tako/gootester/actions/runs/45417934447` (**BLOCKED** — `steps: 0`, account billing/spending limit; clean `/tmp` clone verified locally `PASS`)
 - **Base Core Branch (Merged)**: `fix/v12-security-data-integrity` (`e0c501e7903f1c5aeaac394b0b827732feb79336`, PR #1 — independent verdict `ACCEPT FOR STAGING`)
 - **Original Mainline SHA (`main`)**: `1ad9e911dbf014e109465f1928dd8d62cb9b1467` (untouched)
 - **Verified Code Commit SHA**: `c4d0b0e957e6e704817a25b4c29f9f72a51256aa`

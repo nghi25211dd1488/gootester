@@ -4,7 +4,8 @@
 - **Merged Audited V12-A Rev 2 Core SHA (`fix/v12-security-data-integrity`, PR #1)**: `e0c501e7903f1c5aeaac394b0b827732feb79336`
 - **V12-B Branch**: `feat/v12b-closed-testing-ux`
 - **V12-B Verified Code Commit SHA (Playwright 101-PNG Manifest)**: `c4d0b0e957e6e704817a25b4c29f9f72a51256aa`
-- **V12-B Pull Request URL**: Opened against `fix/v12-security-data-integrity` (see `docs/v12b/HANDOFF.md` & PR description; **NOT MERGED**).
+- **V12-B Pull Request URL**: `https://github.com/hello-tako/gootester/pull/2` (base `fix/v12-security-data-integrity`, head `feat/v12b-closed-testing-ux`; **NOT MERGED**).
+- **GitHub Actions CI Run (`C02`)**: `https://github.com/hello-tako/gootester/actions/runs/45417934447` — **BLOCKED** (`steps: 0`, `3s` failure before checkout due to GitHub Actions account billing/spending limit, identical to V12-A PR #1 run `45391118005`). Compensating clean isolated `/tmp` clone build & full suite (`181/181` tests + `lint` + `build`) executed locally with `PASS`.
 - **Core V12-A Rev 2 Status & Rerun Result**: Independent audit verdict `ACCEPT FOR STAGING` (`e0c501e`). Re-verified after merge into V12-B: **`102/102 PASS`** (`test:baseline` 11, `test:migrations` 5, `test:unit` 36, `test:ui` 12, `test:integration` 4, `test:r2` 17, `test:py` 17) + `npm run lint` `0` errors across `243` files.
 - **Owner-Approved Scope & Deferrals**: Full 46-screen V12-B frontend (Cream `#F7F6EF` + Charcoal `#151A16` + Electric Lime `#C1FA45` editorial aesthetic; light public/customer shells, dark `#161E19` sidebar admin portal) + additive non-destructive migration `0004_v12b_ops_support_feedback.sql` + unified Rev 2 `INV-05` tester capacity gate. External cloud cost feed (`A14`) is honestly feature-gated (`external_billing_feed_configured: false`); legal/refund terms carry explicit `v12-draft-pending-owner-approval` version notice until owner sign-off.
 - **Technology Decisions & ADRs**:
