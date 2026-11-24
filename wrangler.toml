@@ -1,7 +1,18 @@
+# =============================================================================
+# GOOtester V12 — Cloudflare Workers & D1 Configuration
+# =============================================================================
+# GOVERNANCE:
+# - NEVER run `wrangler deploy` or `wrangler d1 migrations apply --remote` on
+#   production without explicit owner approval and independent review sign-off.
+# - Use `--env staging` with owner-provisioned staging resources for staging
+#   rehearsals, and isolated local SQLite/Miniflare for development & CI.
+# =============================================================================
+
 name = "gootester"
 main = "src/worker.js"
 compatibility_date = "2025-03-01"
-workers_dev = true
+# Disable workers.dev exposure on production after custom domain verification
+workers_dev = false
 
 routes = [
   { pattern = "totentung.tech", custom_domain = true },
@@ -11,18 +22,79 @@ routes = [
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/admin", "/admin/*", "/admin.html", "/app", "/app/*", "/app.html", "/dashboard", "/console", "/login", "/register"]
+# V12 Security Invariant (S01 / X03): EVERY request passes through src/worker.js
+# first so no alternate path casing, trailing slash, or direct .html URL can
+# bypass server-side authz or strict CSP/security headers.
+run_worker_first = true
 
 [[d1_databases]]
 binding = "DB"
 database_name = "gootester-db"
 database_id = "383a8b8c-09d5-4e50-8f3b-592055a9dcb0"
+migrations_dir = "migrations"
 
 [triggers]
 crons = ["0 */6 * * *"]
 
 [vars]
+APP_ENV = "production"
+DODO_ENV = "live"
+DODO_ENVIRONMENT = "live"
+ALLOWED_ORIGINS = "https://totentung.tech,https://gootester.totentung.tech"
+WORKER_PROTOCOL_MIN_VERSION = "v2"
 GOOGLE_CLIENT_ID = "841795616058-dlr5mlodcto371unrasbhb5iim1stnmb.apps.googleusercontent.com"
 GITHUB_CLIENT_ID = "Ov23lib7Irx7AzXjM7sK"
 
+# -----------------------------------------------------------------------------
+# Isolated Staging Environment (Owner-provisioned separate Worker, D1, secrets)
+# -----------------------------------------------------------------------------
+[env.staging]
+name = "gootester-staging"
+workers_dev = false
+# Owner must configure a dedicated staging hostname or Cloudflare Access route
+# routes = [{ pattern = "staging.gootester.totentung.tech", custom_domain = true }]
 
+[env.staging.assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "gootester-db-staging"
+database_id = "REPLACE_WITH_OWNER_PROVISIONED_STAGING_D1_ID"
+migrations_dir = "migrations"
+
+[env.staging.vars]
+APP_ENV = "staging"
+DODO_ENV = "test"
+DODO_ENVIRONMENT = "test"
+ALLOWED_ORIGINS = "https://staging.gootester.totentung.tech"
+WORKER_PROTOCOL_MIN_VERSION = "v2"
+GOOGLE_CLIENT_ID = "REPLACE_WITH_STAGING_GOOGLE_CLIENT_ID"
+GITHUB_CLIENT_ID = "REPLACE_WITH_STAGING_GITHUB_CLIENT_ID"
+
+# -----------------------------------------------------------------------------
+# Local Development Environment (Strictly local D1 / fake providers only)
+# -----------------------------------------------------------------------------
+[env.local]
+name = "gootester-local"
+workers_dev = true
+
+[env.local.assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[env.local.d1_databases]]
+binding = "DB"
+database_name = "gootester-db-local"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[env.local.vars]
+APP_ENV = "local"
+DODO_ENV = "test"
+DODO_ENVIRONMENT = "test"
+ALLOWED_ORIGINS = "http://127.0.0.1:8787,http://localhost:8787"
+WORKER_PROTOCOL_MIN_VERSION = "v2"

@@ -4,5 +4,13 @@ __pycache__/
 .DS_Store
 .env*
 accounts.json
-reports/live_screen.png
-reports/screenshots/
+config.json
+reports/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+node_modules/
+coverage/
+test-artifacts/

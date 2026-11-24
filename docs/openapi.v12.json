@@ -1,0 +1,544 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GOOtester V12 Edge API",
+    "version": "12.0.0",
+    "description": "Security-hardened, payment-reconciled, evidence-driven Android QA and human closed-testing coordination API. All examples use synthetic identifiers only."
+  },
+  "servers": [
+    {
+      "url": "https://staging.example.test",
+      "description": "Isolated staging environment (placeholder; owner-provisioned)"
+    },
+    {
+      "url": "http://127.0.0.1:8787",
+      "description": "Local isolated development server"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "SessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "gootester_session",
+        "description": "Host-only HttpOnly Secure SameSite=Lax opaque session cookie. Stored strictly as SHA-256 hash in D1. State mutations require trusted Origin (CSRF check)."
+      },
+      "DeveloperApiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "gt_live_<opaque>",
+        "description": "Tenant-scoped developer CI key with explicit scopes (ci:release, ci:read), optional campaign_id binding, and mandatory expiry. Never grants admin privileges."
+      },
+      "WorkerHmacV2": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Worker-Signature",
+        "description": "Per-device HMAC-SHA256 Protocol v2 over canonical string: v2\\n<deviceId>\\n<ts>\\n<nonce>\\n<METHOD>\\n<pathname>\\n<sortedQuery>\\n<bodySha256>. Requires X-Worker-Protocol: v2, X-Worker-Device-Id, X-Worker-Timestamp, X-Worker-Nonce, X-Worker-Signature."
+      },
+      "DodoStandardWebhook": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "webhook-signature",
+        "description": "Standard Webhooks raw-byte HMAC-SHA256 signature using whsec_ secret with webhook-id and webhook-timestamp within 300s tolerance."
+      },
+      "AdminStepUp": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Admin-StepUp-Token",
+        "description": "Short-lived single/bounded-use admin step-up token (or verified Cloudflare Access JWT assertion when configured) required for privileged admin mutations."
+      }
+    },
+    "schemas": {
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": ["ok", "error"],
+        "properties": {
+          "ok": { "type": "boolean", "const": false },
+          "error": {
+            "type": "object",
+            "required": ["code", "message", "request_id"],
+            "properties": {
+              "code": { "type": "string", "examples": ["VALIDATION_ERROR", "EMAIL_VERIFICATION_REQUIRED", "RATE_LIMIT_UNAVAILABLE", "STALE_OR_CONFLICTING_COMPLETION"] },
+              "message": { "type": "string", "examples": ["Human-readable safe error message without stack trace or SQL details."] },
+              "request_id": { "type": "string", "examples": ["req_01j9example0001"] }
+            }
+          }
+        }
+      },
+      "UserSummary": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "examples": ["usr_sim_001"] },
+          "email": { "type": "string", "format": "email", "examples": ["dev1@example.test"] },
+          "name": { "type": "string", "examples": ["Synthetic Developer"] },
+          "role": { "type": "string", "enum": ["customer", "admin"] },
+          "email_verified": { "type": "integer", "enum": [0, 1] },
+          "stepup_verified": { "type": "boolean" }
+        }
+      },
+      "NullableMetric": {
+        "type": "object",
+        "properties": {
+          "value": { "type": ["number", "null"], "examples": [null, 74.2] },
+          "status": { "type": "string", "enum": ["measured", "not_measured", "parse_error", "timeout", "unsupported"] },
+          "sample_count": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "HonestEvidenceReport": {
+        "type": "object",
+        "required": ["campaign_id", "requires_developer_review", "automated_qa_summary", "human_testing_summary", "missing_prerequisites"],
+        "properties": {
+          "campaign_id": { "type": "string", "examples": ["camp_demo_001"] },
+          "observed_window": {
+            "type": "object",
+            "properties": {
+              "first_verified_run_at": { "type": ["string", "null"] },
+              "last_verified_run_at": { "type": ["string", "null"] }
+            }
+          },
+          "releases_tested": { "type": "array", "items": { "type": "object" } },
+          "automated_qa_summary": {
+            "type": "object",
+            "properties": {
+              "verified_runs_total": { "type": "integer" },
+              "passed_runs": { "type": "integer" },
+              "failed_runs": { "type": "integer" },
+              "inconclusive_runs": { "type": "integer" },
+              "avg_ram_pss_mb": { "$ref": "#/components/schemas/NullableMetric" },
+              "avg_jank_pct": { "$ref": "#/components/schemas/NullableMetric" },
+              "total_crashes": { "$ref": "#/components/schemas/NullableMetric" },
+              "total_anrs": { "$ref": "#/components/schemas/NullableMetric" }
+            }
+          },
+          "human_testing_summary": {
+            "type": "object",
+            "properties": {
+              "verified_human_testers": { "type": "integer" },
+              "assigned_human_testers": { "type": "integer" },
+              "continuity_status": { "type": "string", "enum": ["unknown", "in_progress", "verified_by_play_export"] },
+              "feedback_items": { "type": "array", "items": { "type": "object" } }
+            }
+          },
+          "legacy_unverified_excluded_count": { "type": "integer" },
+          "missing_prerequisites": { "type": "array", "items": { "type": "string" } },
+          "requires_developer_review": { "type": "boolean", "const": true }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/public/summary": {
+      "get": {
+        "summary": "Public platform scope, pricing (minor units) and observed registered capacity",
+        "responses": {
+          "200": {
+            "description": "Truthful platform metadata without simulated fleet counts",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ok": true,
+                  "platform": "gootester.com",
+                  "api_version": "v12",
+                  "capabilities": {
+                    "automated_device_qa": true,
+                    "human_closed_testing_coordination": true,
+                    "automated_runs_count_as_human_testers": false
+                  },
+                  "observed_approved_devices": 0,
+                  "pricing": {
+                    "basic": { "tier": "basic", "amount_cents": 1400, "currency": "USD", "testers": 12, "days": 14 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Get current authenticated session user",
+        "security": [{ "SessionCookie": [] }],
+        "responses": {
+          "200": { "description": "Authenticated user profile" },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "summary": "Register email/password account (creates pending unverified identity + verification token)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": { "email": "dev1@example.test", "name": "Dev One", "password": "SyntheticPassword!123" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Account created in pending email verification state (protected actions blocked until verified)" },
+          "400": { "description": "Validation error" },
+          "429": { "description": "Rate limited" },
+          "503": { "description": "Fail-closed rate limiter unavailable" }
+        }
+      }
+    },
+    "/api/auth/verify-email": {
+      "post": {
+        "summary": "Consume single-use hashed email verification token",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "example": { "token": "gtv_synthetic_token" } } }
+        },
+        "responses": {
+          "200": { "description": "Email identity verified" },
+          "400": { "description": "Invalid, expired, or already consumed token" }
+        }
+      }
+    },
+    "/api/auth/resend-verification": {
+      "post": {
+        "summary": "Request new email verification token (non-enumerating generic response)",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "example": { "email": "dev1@example.test" } } }
+        },
+        "responses": {
+          "200": { "description": "Generic acknowledgement regardless of account existence" }
+        }
+      }
+    },
+    "/api/auth/password-reset/request": {
+      "post": {
+        "summary": "Request single-use password reset token (non-enumerating)",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "example": { "email": "dev1@example.test" } } }
+        },
+        "responses": {
+          "200": { "description": "Generic acknowledgement regardless of account existence" }
+        }
+      }
+    },
+    "/api/auth/password-reset/confirm": {
+      "post": {
+        "summary": "Reset password with single-use hashed token and revoke ALL prior sessions",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "example": { "token": "gtr_synthetic_token", "new_password": "NewSyntheticPassword!456" } } }
+        },
+        "responses": {
+          "200": { "description": "Password updated and all prior sessions revoked" },
+          "400": { "description": "Invalid or expired reset token" }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "summary": "Email/password login with versioned PBKDF2-SHA256 (100k iterations) and hashed session rotation",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "example": { "email": "dev1@example.test", "password": "SyntheticPassword!123" } } }
+        },
+        "responses": {
+          "200": { "description": "Authenticated; sets host-only HttpOnly Secure SameSite=Lax cookie" },
+          "401": { "description": "Invalid credentials" },
+          "403": { "description": "Email verification required" }
+        }
+      }
+    },
+    "/api/auth/google/start": {
+      "get": {
+        "summary": "Initiate Google OAuth 2.0 / OIDC login with PKCE S256 and browser-bound single-use state",
+        "responses": { "302": { "description": "Redirect to Google authorization endpoint" } }
+      }
+    },
+    "/api/auth/google/callback": {
+      "get": {
+        "summary": "Handle Google OAuth callback; enforces state/PKCE, immutable sub, email_verified=true, and collision-safe linking",
+        "responses": { "302": { "description": "Redirect to app/admin or login error/link confirmation" } }
+      }
+    },
+    "/api/auth/github/start": {
+      "get": {
+        "summary": "Initiate GitHub OAuth 2.0 login with PKCE S256 and browser-bound single-use state",
+        "responses": { "302": { "description": "Redirect to GitHub authorization endpoint" } }
+      }
+    },
+    "/api/auth/github/callback": {
+      "get": {
+        "summary": "Handle GitHub OAuth callback; enforces immutable numeric user.id, verified primary email (no noreply fallback), and collision-safe linking",
+        "responses": { "302": { "description": "Redirect to app/admin or login error/link confirmation" } }
+      }
+    },
+    "/api/auth/link/confirm": {
+      "post": {
+        "summary": "Explicitly link a pending OAuth identity after fresh authentication and link_identity token verification",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Identity linked safely" }, "403": { "description": "Verification failed" } }
+      }
+    },
+    "/api/auth/identities/unlink": {
+      "post": {
+        "summary": "Unlink a secondary auth identity and revoke all prior sessions",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Identity revoked and sessions invalidated" } }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "summary": "Revoke current hashed session",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Logged out" } }
+      }
+    },
+    "/api/auth/logout-all": {
+      "post": {
+        "summary": "Revoke all active sessions for current user",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "All sessions revoked" } }
+      }
+    },
+    "/api/webhooks/dodopayments": {
+      "post": {
+        "summary": "Dodo Payments Standard Webhooks receiver (raw-byte HMAC, append-only payment_events, canonical reconciliation)",
+        "security": [{ "DodoStandardWebhook": [] }],
+        "responses": {
+          "200": { "description": "Event persisted and reconciled idempotently" },
+          "400": { "description": "Invalid signature, stale timestamp, or malformed payload" },
+          "503": { "description": "Transient failure (retryable by provider)" }
+        }
+      }
+    },
+    "/api/v1/ci/release": {
+      "post": {
+        "summary": "Create or sync an immutable app release via scoped gt_live_ API key (requires ci:release scope)",
+        "security": [{ "DeveloperApiKey": [] }],
+        "parameters": [
+          { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "app_package": "com.example.demoapp",
+                "app_name": "Demo App",
+                "version_name": "1.2.0",
+                "version_code": 12,
+                "idempotency_key": "rel_com_example_12"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Release recorded (or idempotent replay returned)" },
+          "403": { "description": "Missing ci:release scope or tenant/campaign mismatch" },
+          "409": { "description": "Idempotency key payload conflict or version downgrade without allow_downgrade_test" }
+        }
+      }
+    },
+    "/api/v1/ci/status": {
+      "get": {
+        "summary": "Retrieve evidence-driven release and campaign status via scoped gt_live_ API key (requires ci:read scope)",
+        "security": [{ "DeveloperApiKey": [] }],
+        "parameters": [
+          { "name": "campaign_id", "in": "query", "schema": { "type": "string" } },
+          { "name": "app_package", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Campaign status and honest evidence report" },
+          "403": { "description": "Insufficient scope or tenant mismatch" },
+          "404": { "description": "Campaign not found for key owner" }
+        }
+      }
+    },
+    "/api/app/dashboard": {
+      "get": {
+        "summary": "Tenant-isolated developer dashboard with pagination, verified QA runs, human enrollments, and legacy labels",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [
+          { "name": "campaign_id", "in": "query", "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } }
+        ],
+        "responses": { "200": { "description": "Truthful tenant dashboard state" } }
+      }
+    },
+    "/api/app/parse-config": {
+      "post": {
+        "summary": "Parse Android package ID and metadata from Capacitor/Expo/Gradle/Play URL input",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Parsed config metadata" }, "400": { "description": "Invalid package" } }
+      }
+    },
+    "/api/app/campaigns": {
+      "post": {
+        "summary": "Create or update an unpaid campaign draft (verified email required)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Campaign draft saved" }, "403": { "description": "Email verification required" } }
+      }
+    },
+    "/api/app/checkout/dodo": {
+      "post": {
+        "summary": "Create immutable pending payment_order in minor units before initializing Dodo Checkout Session",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Checkout URL and order_id returned" }, "409": { "description": "Campaign already holds active entitlement" } }
+      }
+    },
+    "/api/app/checkout/verify": {
+      "post": {
+        "summary": "Trigger authoritative server-to-server Dodo reconciliation for user's own order (never trusts client status/payment_id)",
+        "security": [{ "SessionCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "example": { "order_id": "ord_sim_001" } } }
+        },
+        "responses": { "200": { "description": "Reconciled order state (awaiting_payment, paid, failed, refunded, disputed, review_required)" } }
+      }
+    },
+    "/api/app/preflight": {
+      "post": {
+        "summary": "Check Google Play public listing reachability without inferring closed-track readiness from HTTP 404",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Honest reachability & unknown closed-track readiness report" } }
+      }
+    },
+    "/api/app/launch": {
+      "post": {
+        "summary": "Idempotently launch entitled campaign into queued QA state (NEVER fabricates verified check-in or metrics)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": {
+          "200": { "description": "Campaign queued or awaiting approved device capacity" },
+          "402": { "description": "Active payment or admin waiver entitlement required" }
+        }
+      }
+    },
+    "/api/app/api-keys": {
+      "post": {
+        "summary": "Mint scoped developer API key (raw value shown once, hashed in D1)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "201": { "description": "Key created" } }
+      },
+      "delete": {
+        "summary": "Revoke an existing developer API key",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [{ "name": "id", "in": "query", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Key revoked" } }
+      }
+    },
+    "/api/admin/stepup": {
+      "post": {
+        "summary": "Obtain short-lived admin step-up token via fresh password verification or verified Cloudflare Access JWT",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Step-up token issued" }, "403": { "description": "Forbidden or step-up failed" } }
+      }
+    },
+    "/api/admin/overview": {
+      "get": {
+        "summary": "Paginated admin overview with registered devices, qa_jobs, payment discrepancy report, legacy quarantine, and boolean secret status",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Redacted admin overview" }, "403": { "description": "Admin role required" } }
+      }
+    },
+    "/api/admin/users/role": {
+      "post": {
+        "summary": "Update user role (requires step-up, blocks self-elevation & last-admin demotion, revokes all target sessions)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Role updated and target sessions revoked" }, "403": { "description": "Step-up required or self/last-admin guard triggered" } }
+      }
+    },
+    "/api/admin/campaigns/action": {
+      "post": {
+        "summary": "Execute audited admin campaign actions (waive_payment creates separate admin_waiver entitlement; advance_day removed -> 403)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": {
+          "200": { "description": "Audited action completed" },
+          "403": { "description": "Step-up missing or unsupported synthetic evidence action (advance_day)" }
+        }
+      }
+    },
+    "/api/admin/devices": {
+      "post": {
+        "summary": "Approve, revoke, or place registered hardware devices into maintenance (step-up required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Device status updated" } }
+      }
+    },
+    "/api/admin/jobs/action": {
+      "post": {
+        "summary": "Run queue watchdog or safely requeue dead-letter QA jobs (step-up required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Job action completed" } }
+      }
+    },
+    "/api/admin/settings": {
+      "post": {
+        "summary": "Update non-secret Dodo product mappings and defaults (step-up required)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Settings saved" } }
+      }
+    },
+    "/api/admin/dodo/sync": {
+      "post": {
+        "summary": "Verify Dodo Payments API connectivity and sync non-secret product ID mappings (step-up required; never exposes secret values)",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": {
+          "200": { "description": "Product IDs synced" },
+          "400": { "description": "Missing key or provider error" },
+          "403": { "description": "Admin step-up required" }
+        }
+      }
+    },
+    "/api/worker/poll": {
+      "get": {
+        "deprecated": true,
+        "summary": "Legacy V1 worker poll — permanently disabled in V12",
+        "responses": { "426": { "description": "Upgrade Required: use signed POST /api/worker/v2/poll" } }
+      }
+    },
+    "/api/worker/complete": {
+      "post": {
+        "deprecated": true,
+        "summary": "Legacy V1 worker complete — permanently disabled in V12",
+        "responses": { "426": { "description": "Upgrade Required: use signed POST /api/worker/v2/complete" } }
+      }
+    },
+    "/api/worker/heartbeat": {
+      "post": {
+        "deprecated": true,
+        "summary": "Legacy V1 worker heartbeat — permanently disabled in V12",
+        "responses": { "426": { "description": "Upgrade Required: use signed POST /api/worker/v2/heartbeat" } }
+      }
+    },
+    "/api/worker/v2/heartbeat": {
+      "post": {
+        "summary": "Signed Protocol v2 device heartbeat (records observed model/OS/capabilities; rejects/strips account email lists)",
+        "security": [{ "WorkerHmacV2": [] }],
+        "responses": { "200": { "description": "Heartbeat recorded" }, "403": { "description": "Invalid signature or revoked device" }, "409": { "description": "Nonce replay" } }
+      }
+    },
+    "/api/worker/v2/poll": {
+      "post": {
+        "summary": "Signed Protocol v2 atomic single-lease job claim",
+        "security": [{ "WorkerHmacV2": [] }],
+        "responses": { "200": { "description": "Leased job with one-time lease_token or null" }, "409": { "description": "Nonce replay" } }
+      }
+    },
+    "/api/worker/v2/renew": {
+      "post": {
+        "summary": "Signed Protocol v2 bounded lease renewal for active attempt owner",
+        "security": [{ "WorkerHmacV2": [] }],
+        "responses": { "200": { "description": "Lease extended within max runtime cap" }, "409": { "description": "Stale lease or max runtime exceeded" } }
+      }
+    },
+    "/api/worker/v2/complete": {
+      "post": {
+        "summary": "Signed Protocol v2 bound completion (validates job/device/campaign/release/attempt/lease_token; idempotent on exact manifest_sha256, 409 on conflict/stale)",
+        "security": [{ "WorkerHmacV2": [] }],
+        "responses": { "200": { "description": "Evidence recorded and validated" }, "409": { "description": "Stale lease or conflicting completion" } }
+      }
+    }
+  }
+}
