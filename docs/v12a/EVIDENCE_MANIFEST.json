@@ -4,10 +4,10 @@
   "repository": "hello-tako/gootester",
   "audit_baseline_main_sha": "1ad9e911dbf014e109465f1928dd8d62cb9b1467",
   "rev1_checkpoint_sha": "0e3920f1bc190af600a623ac72b5e3416c328a12",
-  "tested_code_candidate_sha": "96256f62cd228282c86cb42e5ad55343d5ab47b0",
+  "tested_code_candidate_sha": "e1ad6379407517c27fb425a1c6412c14955c68eb",
   "branch": "fix/v12-security-data-integrity",
   "pr_url": "https://github.com/hello-tako/gootester/pull/1",
-  "generated_at_utc": "2026-11-24T13:34:01.354Z",
+  "generated_at_utc": "2026-11-24T14:02:32.103Z",
   "production_deployed": false,
   "staging_deployed": false,
   "clean_tmp_checkout_verified": true,
@@ -49,8 +49,8 @@
   "automated_suite_summary": {
     "command": "npm run test:all",
     "exit_code": 0,
-    "total_executed_tests": 98,
-    "passed": 98,
+    "total_executed_tests": 99,
+    "passed": 99,
     "failed": 0,
     "skipped": 0,
     "breakdown": {
@@ -62,7 +62,7 @@
       "wp4_wp5_evidence_queue": 18,
       "wp6_xss_csp_ui": 12,
       "wp7_full_integration_e2e": 4,
-      "wp_v12a_r2_human_migration": 11,
+      "wp_v12a_r2_human_migration": 12,
       "wp_v12a_r2_deep_matrix": 4,
       "tests_py_unittest": 17
     },
@@ -83,6 +83,10 @@
     }
   },
   "files": {
+    "README.md": {
+      "sha256": "cfae83b8d9f0eb0a54c8092437691431cd3ef72cbfbc988d170bd57db7dfcee6",
+      "bytes": 6978
+    },
     "migrations/0001_v11_baseline_safe.sql": {
       "sha256": "ca9d1c40335ad6bdc53e4bac5b820a7c05caaf68c57017e298c64c59416df26a",
       "bytes": 6722
@@ -112,8 +116,8 @@
       "bytes": 9730
     },
     "src/worker.js": {
-      "sha256": "eb073645a140b98f444040b83910684ff5d1a84907890ff4160ce56b0d10b4e1",
-      "bytes": 121335
+      "sha256": "ddcd2e4928180afe6a4c0e88b45ceadd6e7c4032138d827257e4d0fcbd4bf64d",
+      "bytes": 121848
     },
     "src/lib/crypto_utils.js": {
       "sha256": "9c6f7662c34b2d54477dd4b889f1e0e6c199c7456bdd843d3f823a6ee3014092",
@@ -128,20 +132,20 @@
       "bytes": 86532
     },
     "src/lib/evidence_qa.js": {
-      "sha256": "8abe17c860cd4a66026c74ad8a57ed3b8384f77e6e4d9106be31a916a34c8da5",
-      "bytes": 106545
+      "sha256": "02211d67bb28fac1e6cacba7db397eee5cda738def63b0528e8f25bbc88cfd31",
+      "bytes": 115126
     },
     "src/lib/hardware_queue.js": {
       "sha256": "1d637531438e85ddfbbb8dfbb95cca5aeabce5bc30ba52007d80d14e4ed590fc",
       "bytes": 50833
     },
     "src/lib/human_testers_v12a.js": {
-      "sha256": "2f19243be57b462f50b4b9053f9c015094606f7948d12ee5f5cc83bc2d2a1a83",
-      "bytes": 165980
+      "sha256": "008264e9e785a3fb78bfa7a9a6831a63f7153f2816ec99bda39144ce273693f6",
+      "bytes": 166876
     },
     "public/index.html": {
-      "sha256": "c0a8bdf3fc7933ac357472889709ba46997e9f0ddc8bf42dda885e9785a265ed",
-      "bytes": 22236
+      "sha256": "c5455643332feedbddd59a09ee3a9ec47eea16018f306c0e2693eb4733e45db5",
+      "bytes": 22394
     },
     "public/app.html": {
       "sha256": "14efe6da480cf9e1b91151b1d01ee7d6fccea1c494c2b4261d8ce15f415fbf8e",
@@ -160,8 +164,8 @@
       "bytes": 19929
     },
     "public/js/index.js": {
-      "sha256": "851d045af1b36450d097131b60c90666d282121991a942a96bf57dfc6eeb5c2e",
-      "bytes": 10278
+      "sha256": "6fb9419e0b84600ea00256aa1d839b82c765d65c65d17755aaf4a63508c429d4",
+      "bytes": 10364
     },
     "public/js/app.js": {
       "sha256": "69e41b6cc7b228fadafb30a9aa1183534f2b79e00d18bd74df624ef1e73d7634",
@@ -200,44 +204,56 @@
       "bytes": 61998
     },
     "test/wp6_xss_csp_ui.test.mjs": {
-      "sha256": "b4fe087183a0bd053d9b451fb376e7b88fce61c2c7ae042bd80a48ec2dfeb687",
-      "bytes": 53173
+      "sha256": "6705c8d6ed73a00b92b38e1f358de8c841aa89ed4df49f11a21d297676972514",
+      "bytes": 53287
     },
     "test/wp7_full_integration_e2e.test.mjs": {
       "sha256": "e83082d9ce4617560e6bff5e740d5bca9962e624df1fe9ff7df6a56fa7f5c18d",
       "bytes": 38175
     },
     "test/wp_v12a_r2_human_migration.test.mjs": {
-      "sha256": "0a257d6fd2782b8301d68e3e6fba5c33de2472422af245add8f040a996e36b49",
-      "bytes": 70752
+      "sha256": "ab8304afa1b48c3bac1172ac16205ef6bd60b6fb1fd5d863e77bed4f42043ab5",
+      "bytes": 74054
     },
     "test/wp_v12a_r2_deep_matrix.test.mjs": {
-      "sha256": "d01d0fd2fa256bc832a2e992cab60579464a21da4c8dbfdba77f2f2aa660180e",
-      "bytes": 73511
+      "sha256": "67931e1a5d9f79d1b0f74f31098fcab5985b64c702113a777294e45c537f0208",
+      "bytes": 76654
     },
     "tests_py/test_agent_v12.py": {
       "sha256": "9561f27b48b2e8d5947fc4de0bd3907173c67ff662e6ad1d73a40f3d8501ab74",
       "bytes": 27746
     },
     "docs/v12/evidence/local-test-all.log": {
-      "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
-      "bytes": 14459
+      "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
+      "bytes": 14582
     },
     "docs/v12/evidence/headless-chrome-v12a-r2.json": {
-      "sha256": "13faf9199d8003c4cebcd723bb0df151558f49d0cf20b87d77693d63e1c15dab",
+      "sha256": "7c2bf3d4214fd8a38c1f21efdc4bf43f964b87688c8ae339e146e5f48408c063",
       "bytes": 4664
     },
+    "docs/v12/V12-TEST-RESULTS.md": {
+      "sha256": "8a8bb01106e6282b5dce2fce2eef4890ffdec65b5abd03e137a15f64a451fad0",
+      "bytes": 7609
+    },
+    "docs/v12/V12-RELEASE-REPORT.md": {
+      "sha256": "47c642c7fb0d8b8bc1a4864c548ce97f7117fa1f202a23b58b3a958b16ff52b2",
+      "bytes": 29858
+    },
+    "docs/v12a/DEVICE_PROTOCOL.md": {
+      "sha256": "37459c6677c3e11ec357a2b1f4037513fa4abd73fb69095417b834dca2bd8503",
+      "bytes": 3990
+    },
     "docs/v12a/TRACEABILITY.csv": {
-      "sha256": "a32c137ff35d0c14492e73d0628c27a89267db8b10173a732e72924445c1980f",
-      "bytes": 87307
+      "sha256": "b25fd816804365e2bfb257f3b341712aa49f4177a1baa93377b19d39cc74d278",
+      "bytes": 87323
     },
     "docs/v12a/TEST_RESULTS.csv": {
-      "sha256": "11a111a4514e9b5823c027032182e08e4403c8e638c83a503f6804f3bd171dff",
-      "bytes": 87221
+      "sha256": "d15703e88827fc5d7ec2e87cad89acec4f05cc7c68647866a8659ce5c3dcec1b",
+      "bytes": 87263
     },
     "docs/v12a/RELEASE_REPORT.md": {
-      "sha256": "3a6eb0b5cdd3f5742e21eb1b3c054e822135b6e4e5532ef8422dbf67096d5237",
-      "bytes": 7664
+      "sha256": "cf18217424cff7de4aa61aca333f9af6d8a7591dc4cf9beb61e7abfe6c65bf1e",
+      "bytes": 7211
     },
     "docs/v12a/OWNER_DECISIONS.md": {
       "sha256": "b799f2a9d3dedf62e555743f6b28137eaf5decf3ce7d7e61f3dc0495dece36d0",

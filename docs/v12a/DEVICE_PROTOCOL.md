@@ -27,7 +27,7 @@ v2
 <lowercase_hex_sha256_of_raw_body_bytes>
 ```
 - Per-device secret is retrieved from `WORKER_DEVICE_KEYS_JSON[device_id]` and verified against the salted hash in `registered_devices.secret_hash` + `status = 'active'` + `owner_approved = 1`. Zero shared fallback secret exists.
-- Verified cross-language in `test/wp4_wp5_evidence_queue.test.mjs` and `tests_py/test_hardware_agent.py`.
+- Verified cross-language in `test/wp4_wp5_evidence_queue.test.mjs` and `tests_py/test_agent_v12.py`.
 
 ---
 
@@ -45,4 +45,4 @@ v2
 ---
 
 ## 4. Physical Smoke Boundary (`H07`, `QA-11`)
-All local/CI hardware tests run deterministic fake-ADB subprocess fixtures (`tests_py/test_hardware_agent.py`, `17/17 PASS`). Physical Android device smoke testing remains explicitly `BLOCKED` pending owner authorization of dedicated test hardware and app scope (`O06`).
+All local/CI hardware tests run deterministic fake-ADB subprocess fixtures (`tests_py/test_agent_v12.py`, `17/17 PASS`). Physical Android device smoke testing remains explicitly `BLOCKED` pending owner authorization of dedicated test hardware and app scope (`O06`).

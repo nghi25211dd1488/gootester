@@ -3,12 +3,12 @@
   "repository": "hello-tako/gootester",
   "audit_baseline": "1ad9e911dbf014e109465f1928dd8d62cb9b1467",
   "execution_base": "1ad9e911dbf014e109465f1928dd8d62cb9b1467",
-  "candidate_sha": "96256f62cd228282c86cb42e5ad55343d5ab47b0",
+  "candidate_sha": "e1ad6379407517c27fb425a1c6412c14955c68eb",
   "branch": "fix/v12-security-data-integrity",
   "pr_url": "https://github.com/hello-tako/gootester/pull/1",
   "ci_run_url": "https://github.com/hello-tako/gootester/actions/runs/45391118005",
   "ci_run_status": "BLOCKED_ACCOUNT_BILLING",
-  "generated_at_utc": "2026-11-24T13:34:01.354Z",
+  "generated_at_utc": "2026-11-24T14:02:32.103Z",
   "production_deployed": false,
   "staging_deployed": false,
   "totals": {
@@ -19,8 +19,8 @@
     "not_run": 0
   },
   "automated_suite_summary": {
-    "total_executed_tests": 98,
-    "passed": 98,
+    "total_executed_tests": 99,
+    "passed": 99,
     "failed": 0,
     "skipped": 0,
     "breakdown": {
@@ -32,7 +32,7 @@
       "wp4_wp5_evidence_queue": 18,
       "wp6_xss_csp_ui": 12,
       "wp7_full_integration_e2e": 4,
-      "wp_v12a_r2_human_migration": 11,
+      "wp_v12a_r2_human_migration": 12,
       "wp_v12a_r2_deep_matrix": 4,
       "tests_py_unittest": 17
     },
@@ -50,7 +50,7 @@
       "csp_violations": 0,
       "runtime_errors": 0,
       "artifact": "docs/v12/evidence/headless-chrome-v12a-r2.json",
-      "artifact_sha256": "13faf9199d8003c4cebcd723bb0df151558f49d0cf20b87d77693d63e1c15dab"
+      "artifact_sha256": "7c2bf3d4214fd8a38c1f21efdc4bf43f964b87688c8ae339e146e5f48408c063"
     }
   },
   "tests": [
@@ -68,10 +68,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
@@ -99,10 +99,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/screenshots/login_collision_mobile_390.png",
@@ -130,10 +130,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
@@ -161,10 +161,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
@@ -190,10 +190,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
@@ -221,10 +221,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
@@ -252,10 +252,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
@@ -288,10 +288,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
@@ -324,10 +324,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
@@ -376,10 +376,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
@@ -406,10 +406,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
@@ -435,10 +435,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
@@ -473,10 +473,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": [
@@ -497,10 +497,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -519,10 +519,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -541,10 +541,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -563,10 +563,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -585,10 +585,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -607,10 +607,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -629,10 +629,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -651,10 +651,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -673,10 +673,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -696,10 +696,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
@@ -749,10 +749,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
@@ -786,10 +786,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
@@ -822,10 +822,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
@@ -858,10 +858,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
@@ -894,10 +894,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/migration-reconciliation-rehearsal.json",
@@ -939,10 +939,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -961,10 +961,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -983,10 +983,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1006,10 +1006,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1028,10 +1028,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/screenshots/landing_desktop_1280.png",
@@ -1057,10 +1057,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/screenshots/console_evidence_desktop_1280.png",
@@ -1088,10 +1088,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/screenshots/console_evidence_desktop_1280.png",
@@ -1118,10 +1118,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
@@ -1155,10 +1155,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
@@ -1191,10 +1191,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
@@ -1227,10 +1227,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": [
@@ -1251,10 +1251,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1273,10 +1273,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1295,10 +1295,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1317,10 +1317,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1339,10 +1339,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1392,10 +1392,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1414,10 +1414,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1436,10 +1436,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1458,10 +1458,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1480,10 +1480,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1502,10 +1502,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1524,10 +1524,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1546,10 +1546,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1568,10 +1568,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1590,17 +1590,17 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/openapi.v12.json",
-          "sha256": "a0eea5d2ac13868e6f97dd3eae015421768677e5c29d2a607d70c56e779f4376",
+          "sha256": "039aa1ee2ed6169e27fd7066eb6810cd867fbebf8b1f7a842b061d83cce95600",
           "kind": "openapi_spec_json",
           "redacted": true,
-          "created_at_utc": "2026-11-24T11:51:41.771Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1619,10 +1619,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1641,10 +1641,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1663,17 +1663,17 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/openapi.v12.json",
-          "sha256": "a0eea5d2ac13868e6f97dd3eae015421768677e5c29d2a607d70c56e779f4376",
+          "sha256": "039aa1ee2ed6169e27fd7066eb6810cd867fbebf8b1f7a842b061d83cce95600",
           "kind": "openapi_spec_json",
           "redacted": true,
-          "created_at_utc": "2026-11-24T11:51:41.771Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1692,17 +1692,17 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/openapi.v12.json",
-          "sha256": "a0eea5d2ac13868e6f97dd3eae015421768677e5c29d2a607d70c56e779f4376",
+          "sha256": "039aa1ee2ed6169e27fd7066eb6810cd867fbebf8b1f7a842b061d83cce95600",
           "kind": "openapi_spec_json",
           "redacted": true,
-          "created_at_utc": "2026-11-24T11:51:41.771Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -1721,10 +1721,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-SECURITY-REPORT.md",
@@ -1751,10 +1751,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
@@ -1881,10 +1881,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/evidence/ui-browser-verification.json",
@@ -1945,10 +1945,10 @@
         },
         {
           "path_or_url": "docs/v12/V12-TEST-RESULTS.md",
-          "sha256": "135aa6735b836849874bb6e2bd964b04e1a86a05086d55f43b767e45326e10d6",
+          "sha256": "8a8bb01106e6282b5dce2fce2eef4890ffdec65b5abd03e137a15f64a451fad0",
           "kind": "test_results_md",
           "redacted": true,
-          "created_at_utc": "2026-11-24T12:14:58.468Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         }
       ],
       "limitations": []
@@ -2020,10 +2020,10 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/evidence/local-test-all.log",
-          "sha256": "9dc90400b2cf4a5ee5ff31cd8ab005ce44d66594e3677f0fca9b17b0d066e499",
+          "sha256": "d9521c1d8f12144d0b36e3e2168d61b137f789b3ca9daf1bd0ee509313c6553a",
           "kind": "test_log",
           "redacted": true,
-          "created_at_utc": "2026-11-24T13:34:01.354Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-DEPLOY-RUNBOOK.md",
@@ -2087,17 +2087,17 @@
       "artifacts": [
         {
           "path_or_url": "docs/v12/V12-RELEASE-REPORT.md",
-          "sha256": "f353e172b1cb395ba2173f5ad184bc6e4d6d08d3587ffa7a78f423aa538cb146",
+          "sha256": "47c642c7fb0d8b8bc1a4864c548ce97f7117fa1f202a23b58b3a958b16ff52b2",
           "kind": "release_report_md",
           "redacted": true,
-          "created_at_utc": "2026-11-24T12:15:00.468Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-TEST-RESULTS.md",
-          "sha256": "135aa6735b836849874bb6e2bd964b04e1a86a05086d55f43b767e45326e10d6",
+          "sha256": "8a8bb01106e6282b5dce2fce2eef4890ffdec65b5abd03e137a15f64a451fad0",
           "kind": "test_results_md",
           "redacted": true,
-          "created_at_utc": "2026-11-24T12:14:58.468Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "docs/v12/V12-MIGRATION-REPORT.md",
@@ -2136,10 +2136,10 @@
         },
         {
           "path_or_url": "docs/openapi.v12.json",
-          "sha256": "a0eea5d2ac13868e6f97dd3eae015421768677e5c29d2a607d70c56e779f4376",
+          "sha256": "039aa1ee2ed6169e27fd7066eb6810cd867fbebf8b1f7a842b061d83cce95600",
           "kind": "openapi_spec_json",
           "redacted": true,
-          "created_at_utc": "2026-11-24T11:51:41.771Z"
+          "created_at_utc": "2026-11-24T14:02:32.103Z"
         },
         {
           "path_or_url": "https://github.com/hello-tako/gootester/pull/1",
@@ -2290,5 +2290,5 @@
   ],
   "revision": "v12a-rev2",
   "v12a_r2_manifest": "docs/v12a/EVIDENCE_MANIFEST.json",
-  "v12a_r2_manifest_sha256": "0598921d933d70faf9d2be1d86b936b92bebd9e4e4e1cc5656822e0eb2140417"
+  "v12a_r2_manifest_sha256": "3c943bb9b418b0ff77d6d125d3d1e13e73d05e86b4cac909836b4eb101ad4b4e"
 }
