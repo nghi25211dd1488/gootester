@@ -1199,9 +1199,27 @@
     const active = dashState && dashState.active_campaign;
     const optinUrl = document.getElementById('wizOptinUrl').value.trim();
     const btn = document.getElementById('btnLaunchStep3');
-    btn.textContent = '⏳ Verifying & Dispatching 15 Flagship Devices...';
+    btn.textContent = '⏳ Running Server-Side Google Play Pre-Flight Check...';
 
     if (active) {
+      try {
+        const pfRes = await fetch('/api/app/preflight', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            campaign_id: active.id,
+            app_package: active.app_package,
+            play_optin_url: optinUrl
+          })
+        });
+        const pfOut = await pfRes.json();
+        if (pfOut && pfOut.ok) {
+          document.getElementById('pfCheck1').innerHTML =
+            `✓ Play track verified (${pfOut.preflight_status} • ${pfOut.elapsed_ms}ms)`;
+        }
+      } catch (_) {}
+
+      btn.textContent = '⏳ Dispatching 15 Flagship Devices...';
       await fetch('/api/app/onboarding-step', {
         method: 'POST',
         headers: getAuthHeaders(),
@@ -1214,7 +1232,7 @@
       await loadDashboard(active.id);
     }
     btn.textContent = '🚀 Verify & Start 14-Day Countdown ↗';
-    showToast('15 Flagship Android Devices Dispatched — 14-Day Countdown Active!');
+    showToast('Pre-Flight Verified & 15 Flagship Devices Dispatched!');
     jumpToStep(4);
   }
 

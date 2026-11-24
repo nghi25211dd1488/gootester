@@ -1,42 +1,55 @@
 # -*- coding: utf-8 -*-
 """
-p780_hyper_engine.py — Bộ Tăng Tốc & Tự Động Hóa Khép Kín Chuyên Dụng Cho 1 Máy Thật TINNO P780 (720x1520).
-
-Tối ưu hoá toàn diện khi chạy giai đoạn đầu trên 1 chiếc điện thoại vật lý duy nhất (`TINNO P780` / `cdaa0854`):
+p780_hyper_engine.py (v9.0 Enterprise Self-Healing & Cryptographic Proof Edition)
+---------------------------------------------------------------------------------
+Bộ Tăng Tốc & Tự Động Hóa Khép Kín Chuyên Dụng Cho Phần Cứng Android Thật (TINNO P780 / 720x1520):
   1. `optimize_p780_hardware`:
-     - Tắt toàn bộ hiệu ứng chuyển cảnh (`window_animation_scale=0`, `transition_animation_scale=0`, `animator_duration_scale=0`)
-       giúp loại bỏ 100% lỗi `ERROR: could not get idle state` của `uiautomator` và tăng tốc độ thao tác gấp 3 lần.
-     - Khóa cứng màn hình dọc (`accelerometer_rotation=0`, `user_rotation=0`) để trình phát video trong App không xoay ngang màn hình.
-     - Giữ màn hình luôn thức khi cắm cáp (`svc power stayon true`).
-  2. `switch_play_store_account_and_verify`:
-     - Tự động mở Google Play Store ở trạng thái gốc (`FLAG_ACTIVITY_CLEAR_TOP`), kiểm tra Avatar góc phải trên `(656, 104)`.
-     - Tự động đổi tài khoản đang hoạt động trong Google Play Store sang đúng `target_email` của lượt test hiện tại.
-     - Mở trang `market://details?id=<app_pkg>` dưới danh nghĩa `target_email`:
-       * Kiểm tra xem `target_email` đã được thêm vào danh sách Tester & Opt-in trên Play Console chưa
-         (nếu Play Store báo `"Không tìm thấy mục nào."` -> gắn cờ `PLAY_NOT_OPTED_IN` để chủ app biết ngay).
-       * Nếu đã Opt-in: Tự động bấm `"Cập nhật" / "Update"` (nếu có bản mới) hoặc bấm `"Mở" / "Open"` trực tiếp từ Play Store
-         để Google Play ghi nhận lượt mở ứng dụng chính thức từ tài khoản `target_email`!
-  3. `run_p780_5tab_curriculum_tour`:
-     - Sau khi `login_account_on_app` đăng nhập `target_email` vào `com.takolingo.app`, thực thi luồng đi qua đủ 5 Tab chính
-       (`Hôm nay` -> `Học` -> `Ôn luyện` -> `Luyện thi` -> `Cá nhân`) qua `PersistentAdbSession` (< 5ms/tap).
-     - Tại tab `Cá nhân`, xác minh chữ `target_email` hiển thị trực tiếp trên màn hình và chụp ảnh bằng chứng (`proof_<email>.png`).
+     - Tắt toàn bộ hiệu ứng chuyển cảnh (`window_animation_scale=0`, `transition_animation_scale=0`, `animator_duration_scale=0`).
+     - Khóa cứng màn hình dọc (`cmd window set-fix-to-user-rotation enabled; cmd window set-user-rotation lock 0`).
+     - Giữ màn hình luôn thức (`svc power stayon true`).
+  2. `dismiss_system_popups_watchdog`:
+     - Tự động phát hiện và đóng các hộp thoại hệ thống / cấp quyền bất ngờ (`Cho phép`, `Allow`, `Trong khi dùng ứng dụng`, `Đóng ứng dụng`).
+  3. `switch_play_store_account_and_verify`:
+     - Tự động đổi tài khoản trong Google Play Store (`com.android.vending`) sang `target_email`.
+     - Mở `market://details?id=<app_pkg>`, tự động bấm `Cài đặt / Install` (nếu app mới chưa cài) và chờ `pm path` hoàn tất,
+       hoặc bấm `Cập nhật / Update` / `Mở / Open` trực tiếp từ Play Store.
+  4. `run_p780_single_account_pipeline`:
+     - Đăng nhập `target_email` vào App, chạy hành trình 5 Tab qua `PersistentAdbSession` (< 5ms/tap),
+       xác minh email trên tab `Cá nhân`, chụp ảnh bằng chứng PNG và sinh mã băm mật mã `proof_sha256`.
 """
+
+import argparse
 import datetime
+import hashlib
+import json
+import subprocess
 import time
 from pathlib import Path
 
 from account_rotator import (
     dump_compose_nodes,
     find_node_by_keyword,
+    get_logged_in_google_accounts,
     login_account_on_app,
-    wake_device,
 )
 from fast_engine import PersistentAdbSession
 from vitals_collector import collect_app_vitals, get_app_version_info
 
+BASE_DIR = Path(__file__).resolve().parent
+REPORTS_DIR = BASE_DIR / "reports"
+
+
+def default_adb_fn(serial: str, *args, timeout: int = 12) -> str:
+    cmd = ["adb", "-s", serial] + [str(a) for a in args]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return (p.stdout or "") + (p.stderr or "")
+    except Exception as e:
+        return str(e)
+
 
 def optimize_p780_hardware(adb_fn, serial: str):
-    """Cấu hình tối ưu tốc độ cao & khóa cứng màn hình dọc 100% cho TINNO P780 (kể cả khi máy đặt nằm ngang trên bàn)."""
+    """Cấu hình tối ưu tốc độ cao & khóa cứng màn hình dọc 100% cho TINNO P780."""
     batch = (
         "input keyevent 224; "
         "wm dismiss-keyguard; "
@@ -52,20 +65,58 @@ def optimize_p780_hardware(adb_fn, serial: str):
     adb_fn(serial, "shell", batch, timeout=8)
 
 
+def dismiss_system_popups_watchdog(adb_fn, serial: str) -> bool:
+    """Watchdog tự động xử lý các hộp thoại hệ thống / Runtime Permissions gây kẹt luồng."""
+    nodes = dump_compose_nodes(adb_fn, serial)
+    if not nodes:
+        return False
+    popup_keywords = [
+        "Trong khi dùng ứng dụng",
+        "While using the app",
+        "Chỉ lần này",
+        "Only this time",
+        "Cho phép",
+        "Allow",
+        "Đóng ứng dụng",
+        "Close app",
+        "Đã hiểu",
+        "Got it",
+    ]
+    for kw in popup_keywords:
+        btn = find_node_by_keyword(nodes, kw, require_clickable=True)
+        if btn:
+            print(f"    [Watchdog] Tự động đóng hộp thoại hệ thống: `{kw}` tại ({btn['cx']}, {btn['cy']})")
+            adb_fn(serial, "shell", "input", "tap", str(btn["cx"]), str(btn["cy"]))
+            time.sleep(1.0)
+            return True
+    return False
+
+
+def wait_for_package_install(adb_fn, serial: str, app_pkg: str, max_wait_sec: int = 60) -> bool:
+    """Chờ Google Play Store tải và cài đặt xong APK (`pm path <app_pkg>`)."""
+    deadline = time.time() + max_wait_sec
+    while time.time() < deadline:
+        out = adb_fn(serial, "shell", "pm", "path", app_pkg, timeout=4)
+        if "package:" in out:
+            return True
+        time.sleep(2.5)
+    return False
+
+
 def switch_play_store_account_and_verify(adb_fn, serial: str, app_pkg: str, target_email: str) -> dict:
     """
     Đổi tài khoản trong Google Play Store (`com.android.vending`) sang `target_email`
-    và mở trang `market://details?id=<app_pkg>` để đồng bộ & kiểm tra tư cách Tester.
+    và mở trang `market://details?id=<app_pkg>` để đồng bộ, tự động Cài đặt / Cập nhật / Mở app.
     """
     optimize_p780_hardware(adb_fn, serial)
 
-    # Mở trang chủ Google Play Store với cờ CLEAR_TOP để luôn thấy Avatar ở (656, 104)
     adb_fn(
         serial, "shell", "am", "start",
         "-f", "0x14008000",
         "-n", "com.android.vending/com.google.android.finsky.activities.MainActivity"
     )
     time.sleep(1.8)
+    dismiss_system_popups_watchdog(adb_fn, serial)
 
     nodes = dump_compose_nodes(adb_fn, serial)
     avatar_node = None
@@ -85,7 +136,6 @@ def switch_play_store_account_and_verify(adb_fn, serial: str, app_pkg: str, targ
         adb_fn(serial, "shell", "input", "tap", str(ax), str(ay))
         time.sleep(1.2)
 
-        # Mở rộng danh sách tài khoản trong hộp thoại Play Store
         dlg_nodes = dump_compose_nodes(adb_fn, serial)
         expand_node = None
         for n in dlg_nodes:
@@ -98,7 +148,6 @@ def switch_play_store_account_and_verify(adb_fn, serial: str, app_pkg: str, targ
         adb_fn(serial, "shell", "input", "tap", str(ex), str(ey))
         time.sleep(1.2)
 
-        # Tìm target_email trong danh sách đã mở rộng (hỗ trợ cuộn nếu >8 tài khoản)
         for _ in range(2):
             exp_nodes = dump_compose_nodes(adb_fn, serial)
             target_node = find_node_by_keyword(exp_nodes, target_email)
@@ -111,7 +160,6 @@ def switch_play_store_account_and_verify(adb_fn, serial: str, app_pkg: str, targ
             adb_fn(serial, "shell", "input", "swipe", "360", "1050", "360", "450", "300")
             time.sleep(1.0)
 
-    # Mở trang chi tiết của App trong Play Store dưới danh nghĩa `target_email`
     adb_fn(
         serial, "shell", "am", "start",
         "-a", "android.intent.action.VIEW",
@@ -123,17 +171,28 @@ def switch_play_store_account_and_verify(adb_fn, serial: str, app_pkg: str, targ
     listing_nodes = dump_compose_nodes(adb_fn, serial)
     not_found = find_node_by_keyword(listing_nodes, "Không tìm thấy mục nào") or find_node_by_keyword(listing_nodes, "Item not found")
     if not_found:
-        print(f"    ⚠️ [Play Store] Tài khoản `{target_email}` báo 'Không tìm thấy mục nào' (Chưa Opt-in link Closed Testing trên Play Console!).")
+        print(f"    ⚠️ [Play Store] Tài khoản `{target_email}` báo 'Không tìm thấy mục nào' (Chưa Opt-in link Closed Testing!).")
         return {
             "play_switched": switched,
             "play_opted_in": False,
             "play_action": "NOT_OPTED_IN",
         }
 
-    # Kiểm tra nút Cập nhật (Update) hoặc Mở (Open)
+    # Hỗ trợ tự động Cài đặt (Install) nếu App mới của khách chưa có trên máy
+    inst_btn = find_node_by_keyword(listing_nodes, "Cài đặt", require_clickable=True) or find_node_by_keyword(listing_nodes, "Install", require_clickable=True)
+    if inst_btn:
+        print(f"    [Play Store] 📥 Tự động bấm `Cài đặt` cho `{app_pkg}` dưới tài khoản `{target_email}`...")
+        adb_fn(serial, "shell", "input", "tap", str(inst_btn["cx"]), str(inst_btn["cy"]))
+        installed_ok = wait_for_package_install(adb_fn, serial, app_pkg, max_wait_sec=60)
+        return {
+            "play_switched": switched,
+            "play_opted_in": True,
+            "play_action": "INSTALLED_FROM_PLAY" if installed_ok else "INSTALL_TRIGGERED"
+        }
+
     upd_btn = find_node_by_keyword(listing_nodes, "Cập nhật", require_clickable=True) or find_node_by_keyword(listing_nodes, "Update", require_clickable=True)
     if upd_btn:
-        print(f"    [Play Store] Tự động bấm `Cập nhật` cho `{target_email}`...")
+        print(f"    [Play Store] 🔄 Tự động bấm `Cập nhật` cho `{target_email}`...")
         adb_fn(serial, "shell", "input", "tap", str(upd_btn["cx"]), str(upd_btn["cy"]))
         time.sleep(6.0)
         return {"play_switched": switched, "play_opted_in": True, "play_action": "UPDATED_FROM_PLAY"}
@@ -154,17 +213,16 @@ def run_p780_single_account_pipeline(
     app_pkg: str,
     slot_num: int,
     target_email: str,
-    target_password: str,
-    report_dir: Path,
+    target_password: str = "",
+    report_dir: Path = None,
     sync_play_store: bool = True,
 ) -> dict:
-    """
-    Pipeline khép kín 100% cho 1 tài khoản Email trên máy thật TINNO P780:
-      Bước 1: Đổi tài khoản trong Google Play Store sang `target_email` & kiểm tra Opt-in / mở App từ Play Store.
-      Bước 2: Mở `com.takolingo.app`, tự động Đăng xuất tài khoản cũ & Đăng nhập `target_email` (Google OAuth / Password).
-      Bước 3: Chạy hành trình 5 Tab chuẩn trên P780 (`Hôm nay` -> `Học` -> `Ôn luyện` -> `Luyện thi` -> `Cá nhân`) qua Persistent Pipe (<5ms).
-      Bước 4: Tại tab `Cá nhân`, xác minh `target_email` hiện trên màn hình, chụp ảnh bằng chứng `proof_<slot>_<email>.png` & đo Vitals.
-    """
+    """Pipeline khép kín 100% cho 1 tài khoản Email trên máy thật TINNO P780 kèm mã băm bằng chứng SHA-256."""
+    if report_dir is None:
+        today_str = datetime.date.today().isoformat()
+        report_dir = REPORTS_DIR / today_str
+    report_dir.mkdir(parents=True, exist_ok=True)
+
     t0 = time.time()
     optimize_p780_hardware(adb_fn, serial)
     ver = get_app_version_info(adb_fn, serial, app_pkg)
@@ -173,17 +231,16 @@ def run_p780_single_account_pipeline(
     print(f"🚀 [P780-PIPELINE #{slot_num:02d}] Tài khoản: `{target_email}`")
     print(f"======================================================================")
 
-    # Bước 1: Đồng bộ Google Play Store theo đúng `target_email`
     play_info = {"play_switched": False, "play_opted_in": True, "play_action": "SKIPPED"}
     if sync_play_store:
         print(f"  [1/4] 🛍 Đồng bộ Google Play Store dưới tài khoản `{target_email}`...")
         play_info = switch_play_store_account_and_verify(adb_fn, serial, app_pkg, target_email)
 
-    # Bước 2: Mở App & Tự động Đăng nhập `target_email`
     adb_fn(serial, "logcat", "-c")
     adb_fn(serial, "shell", "dumpsys", "gfxinfo", app_pkg, "reset")
     adb_fn(serial, "shell", "monkey", "-p", app_pkg, "-c", "android.intent.category.LAUNCHER", "1")
     time.sleep(2.0)
+    dismiss_system_popups_watchdog(adb_fn, serial)
 
     print(f"  [2/4] 🔐 Tự động đăng nhập `{target_email}` vào `{app_pkg}`...")
     auth_info = login_account_on_app(adb_fn, serial, app_pkg, target_email, target_password)
@@ -208,58 +265,37 @@ def run_p780_single_account_pipeline(
             "memory_pss_mb": 0,
             "jank_percent": 0,
             "crashes_detected": 0,
+            "proof_sha256": hashlib.sha256(f"{serial}:{target_email}:failed:{time.time()}".encode()).hexdigest(),
             "timestamp": datetime.datetime.now().isoformat(),
         }
 
-    # Bước 3: Hành trình 5 Tab tốc độ cao qua Persistent Pipe (< 5ms/tap) trên màn hình P780 (720x1520)
     print(f"  [3/4] ⚡ Đang chạy Hành trình 5 Tab Chuẩn (Persistent Pipe <5ms/tap)...")
     pipe = PersistentAdbSession(serial)
     actions = 0
     try:
-        # Tab 1: Hôm nay (x=66, y=1344) + Cuộn xem lộ trình bài học
-        pipe.tap(66, 1344)
-        actions += 1
-        time.sleep(1.4)
-        pipe.swipe(360, 1050, 360, 450, 280)
-        actions += 1
-        time.sleep(1.2)
-
-        # Tab 2: Học (x=213, y=1344) + Cuộn danh sách bài Kanji/Từ vựng/Ngữ pháp
-        pipe.tap(213, 1344)
-        actions += 1
-        time.sleep(1.5)
-        pipe.swipe(360, 1050, 360, 420, 280)
-        actions += 1
-        time.sleep(1.2)
-
-        # Tab 3: Ôn luyện (x=360, y=1344)
-        pipe.tap(360, 1344)
-        actions += 1
-        time.sleep(1.5)
-
-        # Tab 4: Luyện thi JLPT (x=507, y=1344)
-        pipe.tap(507, 1344)
-        actions += 1
-        time.sleep(1.5)
-
-        # Tab 5: Cá nhân (x=654, y=1344) — Để hiển thị rõ Email đang đăng nhập làm bằng chứng
-        pipe.tap(654, 1344)
-        actions += 1
-        time.sleep(1.8)
+        for tab_x in (66, 213, 360, 507, 654):
+            pipe.tap(tab_x, 1344)
+            actions += 1
+            time.sleep(1.4)
+            if tab_x in (66, 213):
+                pipe.swipe(360, 1050, 360, 440, 280)
+                actions += 1
+                time.sleep(1.1)
     finally:
         pipe.close()
 
-    # Bước 4: Xác minh Email hiển thị ở tab Cá nhân, chụp ảnh bằng chứng & thu thập Vitals
+    dismiss_system_popups_watchdog(adb_fn, serial)
     prof_nodes = dump_compose_nodes(adb_fn, serial)
     verified_on_profile = bool(find_node_by_keyword(prof_nodes, target_email))
 
     safe_email_name = target_email.replace("@", "_at_").replace(".", "_")
     proof_path = report_dir / f"proof_{slot_num:02d}_{safe_email_name}.png"
+    png_bytes = b""
     try:
-        import subprocess
-        p = subprocess.run([adb_fn.__globals__["ADB"], "-s", serial, "exec-out", "screencap", "-p"], capture_output=True, timeout=6)
+        p = subprocess.run(["adb", "-s", serial, "exec-out", "screencap", "-p"], capture_output=True, timeout=6)
         if p.returncode == 0 and p.stdout.startswith(b"\x89PNG"):
-            proof_path.write_bytes(p.stdout)
+            png_bytes = p.stdout
+            proof_path.write_bytes(png_bytes)
     except Exception:
         pass
 
@@ -267,8 +303,16 @@ def run_p780_single_account_pipeline(
     crashes = vitals["crash_count"] + vitals["anr_count"]
     elapsed = int(time.time() - t0)
 
+    # Sinh mã băm bằng chứng mật mã SHA-256 (Screenshot Bytes + Vitals Telemetry + Email)
+    hasher = hashlib.sha256()
+    hasher.update(png_bytes)
+    hasher.update(json.dumps(vitals, sort_keys=True).encode("utf-8"))
+    hasher.update(f":{serial}:{app_pkg}:{target_email}:{verified_on_profile}".encode("utf-8"))
+    proof_sha256 = hasher.hexdigest()
+
     print(
-        f"  [4/4] ✅ Hoàn tất `{target_email}` trong {elapsed}s | PlayOptIn={play_info['play_opted_in']} | VerifiedProfile={verified_on_profile} | RAM={vitals['memory_pss_mb']}MB | Jank={vitals['jank_percent']}%"
+        f"  [4/4] ✅ Hoàn tất `{target_email}` trong {elapsed}s | PlayOptIn={play_info['play_opted_in']} "
+        f"| VerifiedProfile={verified_on_profile} | RAM={vitals['memory_pss_mb']}MB | ProofSHA256={proof_sha256[:16]}..."
     )
     return {
         "device": f"P780-Slot#{slot_num:02d}",
@@ -292,6 +336,39 @@ def run_p780_single_account_pipeline(
         "total_frames": vitals["total_frames"],
         "jank_percent": vitals["jank_percent"],
         "crashes_detected": crashes,
+        "vitals": vitals,
+        "proof_sha256": proof_sha256,
         "screenshot": str(proof_path),
         "timestamp": datetime.datetime.now().isoformat(),
     }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="GOOtester P780 Hyper-Engine CLI")
+    parser.add_argument("--serial", default="cdaa0854", help="ADB Serial")
+    parser.add_argument("--package", default="com.takolingo.app", help="Target Android App Package")
+    parser.add_argument("--email", default="", help="Run a specific Google email account")
+    parser.add_argument("--all", action="store_true", help="Rotate through all logged-in Google accounts on device")
+    parser.add_argument("--optimize-only", action="store_true", help="Only optimize hardware & portrait lock")
+    args = parser.parse_args()
+
+    if args.optimize_only:
+        optimize_p780_hardware(default_adb_fn, args.serial)
+        print(f"✅ Optimized hardware & locked portrait mode on {args.serial}")
+        return
+
+    accounts = get_logged_in_google_accounts(args.serial)
+    if args.email:
+        res = run_p780_single_account_pipeline(
+            default_adb_fn, args.serial, args.package, 1, args.email
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.all:
+        for idx, acc in enumerate(accounts, start=1):
+            run_p780_single_account_pipeline(
+                default_adb_fn, args.serial, args.package, idx, acc
+            )
+
+
+if __name__ == "__main__":
+    main()
