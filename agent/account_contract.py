@@ -751,6 +751,16 @@ class AccountRunLedger:
     def get(self, opaque_id: str) -> Optional[IdentityExecutionRecord]:
         return self._by_id.get(opaque_id)
 
+    def register_standby_identity(self, opaque_id: str) -> IdentityExecutionRecord:
+        """Register a standby failover identity promoted during V12-D auto-quarantine failover."""
+        existing = self._by_id.get(opaque_id)
+        if existing is not None:
+            return existing
+        rec = IdentityExecutionRecord(opaque_id=opaque_id, sequence_no=len(self.records) + 1)
+        self.records.append(rec)
+        self._by_id[opaque_id] = rec
+        return rec
+
     def restore_checkpoint(self, checkpoint_dict: Mapping[str, Any]) -> bool:
         """Restore a terminal checkpoint record so crash recovery never duplicates completed work (C-019)."""
         rec = IdentityExecutionRecord.from_checkpoint_dict(checkpoint_dict)

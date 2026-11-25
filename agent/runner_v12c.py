@@ -63,6 +63,13 @@ from agent.adb_core import (
     tap_xy,
     validate_adb_command_safety,
 )
+from agent.account_rotation import (
+    AccountRotationManager,
+    QUARANTINE_REASON_CODES,
+    detect_account_quarantine_reason,
+    isolate_session_between_accounts,
+    verify_new_pid_isolation,
+)
 from agent.apk_lifecycle import DeviceHotCacheManager
 from agent.app_runner import compute_manifest_sha256, is_ui_node_safe
 from agent.ram_governor import (
@@ -1025,6 +1032,7 @@ def run_v12c_qa_job(
     apk_path: Optional[Union[str, Path]] = None,
     expected_apk_sha256: Optional[str] = None,
     lifecycle_policy: str = "patrol_hot_cache",
+    account_rotation_manager: Optional[AccountRotationManager] = None,
 ) -> dict[str, Any]:
     """
     Execute a full V12-C sequential multi-identity hardware QA job following `02_RUNNER.md`.
@@ -1035,6 +1043,10 @@ def run_v12c_qa_job(
     started_iso = _iso(started_dt)
     run_id = f"run_v12c_{job_id}_a{attempt_no}"
     extra_secrets = list(extra_secrets_to_redact or [])
+    if account_rotation_manager is not None:
+        for sec in account_rotation_manager.all_secrets_to_redact():
+            if sec not in extra_secrets:
+                extra_secrets.append(sec)
     lock = lease_lock or DEFAULT_DEVICE_LEASE_LOCK
 
     # 1. Validate package format & owner authorization before touching ADB (C-011)
@@ -1392,8 +1404,15 @@ def run_v12c_qa_job(
 
         cases = list(test_cases) if test_cases else build_default_smoke_cases(package_name, observed_vcode)
 
-        # 7. Sequential execution across selected identities
-        for ident_idx, ident in enumerate(plan.selected_identities):
+        # 7. Sequential execution across selected identities (+ V12-D standby failover queue)
+        execution_queue: list[ApprovedIdentity] = list(plan.selected_identities)
+        ident_idx = 0
+        previous_isolated_pid: Optional[int] = None
+        while ident_idx < len(execution_queue):
+            ident = execution_queue[ident_idx]
+            cur_idx = ident_idx
+            ident_idx += 1
+
             rec = ledger.get(ident.id)
             assert rec is not None
             if rec.is_terminal:
@@ -1415,7 +1434,7 @@ def run_v12c_qa_job(
                 continue
 
             # Periodic hardware health re-check between identities (C-012)
-            if ident_idx > 0:
+            if cur_idx > 0:
                 mid_health = collect_device_preflight(
                     serial,
                     runner_fn=runner_fn,
@@ -1454,13 +1473,66 @@ def run_v12c_qa_job(
                     break
 
             # Enter awaiting_identity (verify device awake before each identity launch)
-            if ident_idx > 0:
+            if cur_idx > 0:
                 ensure_device_awake_low_brightness(serial, runner_fn=runner_fn, configure_display=False)
+                # V12-D Session Isolation between accounts on customer AUTs (`pm clear` + runtime permission re-grant)
+                if account_rotation_manager is not None and allow_app_data_isolation:
+                    iso_res = isolate_session_between_accounts(
+                        serial,
+                        package_name,
+                        previous_pid=previous_isolated_pid,
+                        allow_app_data_isolation=allow_app_data_isolation,
+                        authorized_packages=authorized_packages,
+                        runtime_permissions=runtime_permissions,
+                        runner_fn=runner_fn,
+                    )
+                    account_rotation_manager.isolation_checks.append(
+                        {"before_opaque_id": ident.id, **iso_res}
+                    )
             rec.transition("awaiting_identity", timestamp=_iso(now_fn()))
 
-            # Optional supported developer-provided identity switch hook (never bypasses security prompts!)
+            # V12-D 4-Mode Login Recipe Executor OR legacy identity_switch_fn
             skip_monkey_launch = False
-            if identity_switch_fn is not None:
+            recipe_anonymous_smoke = False
+            if account_rotation_manager is not None and account_rotation_manager.get_account(ident.id) is not None:
+                recipe_res = account_rotation_manager.execute_for_account(
+                    serial,
+                    package_name,
+                    ident.id,
+                    runner_fn=runner_fn,
+                    sleep_fn=_sleep,
+                    extra_secrets=extra_secrets,
+                )
+                if cancel_check_fn and cancel_check_fn():
+                    rec.transition("cancelled", reason_code="JOB_CANCELLED", timestamp=_iso(now_fn()))
+                    safe_adb_exec(serial, "shell", "input", "keyevent", "3", timeout=5, runner_fn=runner_fn)
+                    _persist_checkpoint(
+                        checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
+                    )
+                    continue
+                if not recipe_res.ok:
+                    block_code = recipe_res.quarantine_reason or recipe_res.reason_code
+                    rec.transition("blocked", reason_code=block_code, error_message=recipe_res.reason_code, timestamp=_iso(now_fn()))
+                    safe_adb_exec(serial, "shell", "input", "keyevent", "3", timeout=5, runner_fn=runner_fn)
+                    _persist_checkpoint(
+                        checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
+                    )
+                    if recipe_res.quarantine_reason in QUARANTINE_REASON_CODES:
+                        standby = account_rotation_manager.quarantine_and_pop_standby(ident.id, recipe_res.quarantine_reason)
+                        if standby is not None:
+                            for sec in standby.collect_secret_values():
+                                if sec not in extra_secrets:
+                                    extra_secrets.append(sec)
+                            ledger.register_standby_identity(standby.opaque_id)
+                            execution_queue.append(
+                                ApprovedIdentity(id=standby.opaque_id, enabled=True, display_label=f"Standby {standby.opaque_id}")
+                            )
+                    continue
+                recipe_anonymous_smoke = bool(recipe_res.anonymous_smoke)
+                fg_after_recipe, _ = get_foreground_package(serial, runner_fn=runner_fn)
+                if fg_after_recipe == package_name:
+                    skip_monkey_launch = True
+            elif identity_switch_fn is not None:
                 if identity_switch_fn is default_qa_intent_identity_switcher:
                     sw_ok, sw_reason = identity_switch_fn(serial, package_name, ident, runner_fn=runner_fn)
                 else:
@@ -1527,6 +1599,26 @@ def run_v12c_qa_job(
             ui_nodes, _ = dump_ui_nodes(serial, runner_fn=runner_fn)
             pid_before, _ = get_app_pid(serial, package_name, runner_fn=runner_fn)
 
+            # V12-D: Verify distinct PID across isolated account switches when data isolation is active
+            if (
+                account_rotation_manager is not None
+                and allow_app_data_isolation
+                and cur_idx > 0
+                and previous_isolated_pid is not None
+            ):
+                pid_iso_ok, pid_iso_reason = verify_new_pid_isolation(previous_isolated_pid, pid_before)
+                account_rotation_manager.isolation_checks.append(
+                    {
+                        "opaque_id": ident.id,
+                        "pid_before": previous_isolated_pid,
+                        "pid_after": pid_before,
+                        "new_pid_verified": pid_iso_ok,
+                        "reason": pid_iso_reason,
+                    }
+                )
+            if pid_before is not None:
+                previous_isolated_pid = pid_before
+
             # Always check security challenges FIRST regardless of custom verifier (C-007)
             challenge = detect_security_challenge(fg_pkg, ui_nodes)
             if challenge:
@@ -1540,7 +1632,37 @@ def run_v12c_qa_job(
                 _persist_checkpoint(
                     checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
                 )
+                if account_rotation_manager is not None:
+                    standby = account_rotation_manager.quarantine_and_pop_standby(ident.id, "security_challenge_blocked")
+                    if standby is not None:
+                        for sec in standby.collect_secret_values():
+                            if sec not in extra_secrets:
+                                extra_secrets.append(sec)
+                        ledger.register_standby_identity(standby.opaque_id)
+                        execution_queue.append(
+                            ApprovedIdentity(id=standby.opaque_id, enabled=True, display_label=f"Standby {standby.opaque_id}")
+                        )
                 continue
+
+            # V12-D: Check post-launch account lock/expiry/rate-limit quarantine states too
+            if account_rotation_manager is not None:
+                post_q = detect_account_quarantine_reason(fg_pkg, ui_nodes, target_package=package_name)
+                if post_q in QUARANTINE_REASON_CODES:
+                    rec.transition("blocked", reason_code=post_q, error_message=post_q, timestamp=_iso(now_fn()))
+                    safe_adb_exec(serial, "shell", "input", "keyevent", "3", timeout=5, runner_fn=runner_fn)
+                    _persist_checkpoint(
+                        checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
+                    )
+                    standby = account_rotation_manager.quarantine_and_pop_standby(ident.id, post_q)
+                    if standby is not None:
+                        for sec in standby.collect_secret_values():
+                            if sec not in extra_secrets:
+                                extra_secrets.append(sec)
+                        ledger.register_standby_identity(standby.opaque_id)
+                        execution_queue.append(
+                            ApprovedIdentity(id=standby.opaque_id, enabled=True, display_label=f"Standby {standby.opaque_id}")
+                        )
+                    continue
 
             if session_verifier_fn is not None:
                 ver_res = session_verifier_fn(serial, package_name, ident, ui_nodes, pid_before)
@@ -1580,7 +1702,13 @@ def run_v12c_qa_job(
                 )
                 continue
 
-            if ver_res.status == "verified":
+            if recipe_anonymous_smoke:
+                # Mode D (`anonymous_guest_flow`): explicitly labeled anonymous smoke per C-006
+                rec.anonymous_smoke = True
+                rec.session_verified = False
+                rec.reason_code = "anonymous_guest_flow"
+                rec.transition("running", reason_code="anonymous_guest_flow", timestamp=_iso(now_fn()))
+            elif ver_res.status == "verified":
                 rec.mark_verified(
                     observed_pid=ver_res.observed_pid if ver_res.observed_pid is not None else pid_before,
                     method=ver_res.method,
@@ -1727,7 +1855,7 @@ def run_v12c_qa_job(
                         break
                 has_more_identities = any(
                     not (ledger.get(nxt.id) and ledger.get(nxt.id).is_terminal)
-                    for nxt in plan.selected_identities[ident_idx + 1 :]
+                    for nxt in execution_queue[ident_idx:]
                 )
                 t1_res = ram_governor.on_identity_complete(
                     serial,
@@ -1831,6 +1959,9 @@ def run_v12c_qa_job(
             duty_cycle=duty_cycle_report,
             ram_telemetry=ram_telemetry if ram_governor is not None else None,
             apk_lifecycle=apk_lifecycle_report,
+            account_rotation=(
+                account_rotation_manager.to_public_summary() if account_rotation_manager is not None else None
+            ),
         )
     finally:
         lock.release(serial, job_id)
@@ -1962,6 +2093,7 @@ def _finalize_v12c_result(
     duty_cycle: Optional[dict[str, Any]] = None,
     ram_telemetry: Optional[dict[str, Any]] = None,
     apk_lifecycle: Optional[dict[str, Any]] = None,
+    account_rotation: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     completed_dt = now_fn()
     completed_iso = _iso(completed_dt)
@@ -2057,4 +2189,6 @@ def _finalize_v12c_result(
         result_payload["ram_telemetry"] = _redact_obj(ram_telemetry, serials=[serial], extra_secrets=extra_secrets)
     if apk_lifecycle is not None:
         result_payload["apk_lifecycle"] = _redact_obj(apk_lifecycle, serials=[serial], extra_secrets=extra_secrets)
+    if account_rotation is not None:
+        result_payload["account_rotation"] = _redact_obj(account_rotation, serials=[serial], extra_secrets=extra_secrets)
     return result_payload

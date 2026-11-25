@@ -17,6 +17,12 @@
  */
 
 import { isValidAndroidPackage, parseUtcMs, randomId, sha256Hex } from "./evidence_qa.js";
+import {
+  V12D_LIFECYCLE_POLICIES,
+  V12D_LOGIN_RECIPE_MODES,
+  V12D_QUEUE_LANES,
+  resolveRotationProfile,
+} from "./account_pool_v12d.js";
 
 export const V12C_HARD_MAX_IDENTITIES = 20;
 export const V12C_MIN_IDENTITIES = 1;
@@ -947,6 +953,51 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
       : V12C_DEFAULT_TEST_SUITE_VERSION;
   const allowAnonymousSmoke = input.allow_anonymous_smoke === true ? 1 : 0;
 
+  // V12-D: Flexible 1/3/5/20 rotation profile, 3-lane queue_lane, lifecycle_policy, login_recipe_mode & APK R2 metadata
+  let queueLane = "L1_standard";
+  let rotationCount = null;
+  if (
+    (input.rotation_count !== undefined && input.rotation_count !== null && String(input.rotation_count).trim() !== "") ||
+    (input.queue_lane !== undefined && input.queue_lane !== null && String(input.queue_lane).trim() !== "")
+  ) {
+    if (input.queue_lane !== undefined && input.queue_lane !== null && !V12D_QUEUE_LANES.includes(String(input.queue_lane).trim())) {
+      return {
+        ok: false,
+        status: 422,
+        code: "INVALID_QUEUE_LANE",
+        error: `queue_lane must be one of: ${V12D_QUEUE_LANES.join(", ")}.`,
+      };
+    }
+    const rot = resolveRotationProfile({
+      planTier: camp.plan_tier || "standard",
+      requestedRotationCount: input.rotation_count ?? null,
+      queueLane: input.queue_lane ?? null,
+      isAdmin: actorUser.role === "admin",
+    });
+    if (!rot.ok) return rot;
+    queueLane = rot.queue_lane;
+    rotationCount = rot.rotation_count;
+  }
+
+  const rawLifecycle = typeof input.lifecycle_policy === "string" ? input.lifecycle_policy.trim() : "patrol_hot_cache";
+  const lifecyclePolicy = V12D_LIFECYCLE_POLICIES.includes(rawLifecycle) ? rawLifecycle : "patrol_hot_cache";
+  const rawRecipe = typeof input.login_recipe_mode === "string" ? input.login_recipe_mode.trim() : "intent_qa_fixture";
+  const loginRecipeMode = V12D_LOGIN_RECIPE_MODES.includes(rawRecipe) ? rawRecipe : "intent_qa_fixture";
+  const defaultPriority = queueLane === "L0_express" ? 300.0 : queueLane === "L2_deep" ? 50.0 : 100.0;
+  const priorityScore = Number.isFinite(Number(input.priority_score)) ? Number(input.priority_score) : defaultPriority;
+  const apkR2Key =
+    typeof input.apk_r2_key === "string" && input.apk_r2_key.trim()
+      ? input.apk_r2_key.trim().slice(0, 256)
+      : release.apk_r2_key || null;
+  const apkSha256 =
+    typeof input.apk_sha256 === "string" && /^[0-9a-f]{64}$/i.test(input.apk_sha256.trim())
+      ? input.apk_sha256.trim().toLowerCase()
+      : release.apk_sha256 || null;
+  const ramBudgetJson =
+    input.ram_budget && typeof input.ram_budget === "object"
+      ? JSON.stringify(input.ram_budget).slice(0, 2000)
+      : null;
+
   // Idempotency key handling
   const idemKey =
     typeof input.idempotency_key === "string" && input.idempotency_key.trim()
@@ -1060,8 +1111,11 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
        status, assigned_device_id, attempt_no, max_attempts,
        selection_mode, requested_identities_json, max_identities_limit, test_suite_version,
        deadline_at, fencing_token, aggregate_outcome, allow_anonymous_smoke,
-       identity_counts_json, excluded_identities_count, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, 0, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?)`
+       identity_counts_json, excluded_identities_count,
+       queue_lane, priority_score, rotation_count, lifecycle_policy,
+       apk_r2_key, apk_sha256, login_recipe_mode, ram_budget_json,
+       created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, 0, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       jobId,
@@ -1080,6 +1134,14 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
       allowAnonymousSmoke,
       JSON.stringify(counts),
       scope.excluded_count,
+      queueLane,
+      priorityScore,
+      rotationCount,
+      lifecyclePolicy,
+      apkR2Key,
+      apkSha256,
+      loginRecipeMode,
+      ramBudgetJson,
       nowIso,
       nowIso
     )
@@ -1176,6 +1238,13 @@ export function formatV12cJobSummary(job) {
     last_error_code: job.last_error_code || null,
     last_error_message: job.last_error_message || null,
     leased_until: job.leased_until || null,
+    queue_lane: job.queue_lane || "L1_standard",
+    priority_score: Number(job.priority_score ?? 100.0),
+    rotation_count: job.rotation_count !== null && job.rotation_count !== undefined ? Number(job.rotation_count) : null,
+    lifecycle_policy: job.lifecycle_policy || "patrol_hot_cache",
+    apk_r2_key: job.apk_r2_key || null,
+    apk_sha256: job.apk_sha256 || null,
+    login_recipe_mode: job.login_recipe_mode || "intent_qa_fixture",
     created_at: job.created_at,
     updated_at: job.updated_at,
     completed_at: job.completed_at || null,

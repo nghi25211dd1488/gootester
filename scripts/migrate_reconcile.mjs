@@ -48,6 +48,11 @@ export const MIGRATION_FILES = [
     filename: '0006_v12_promo_codes.sql',
     filePath: path.join(MIGRATIONS_DIR, '0006_v12_promo_codes.sql'),
   },
+  {
+    version: '0007_v12d_high_throughput_qa',
+    filename: '0007_v12d_high_throughput_qa.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0007_v12d_high_throughput_qa.sql'),
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -114,6 +119,9 @@ export const V12_TABLES = [
   'device_health_events',
   'promo_codes',
   'promo_redemptions',
+  'qa_account_pool',
+  'qa_account_leases',
+  'qa_hot_cache_packages',
 ];
 
 const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({
