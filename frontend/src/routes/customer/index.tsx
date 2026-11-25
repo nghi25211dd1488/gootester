@@ -1,4 +1,12 @@
+export { CustomerOverviewPage } from "./CustomerOverviewPage";
 export { CustomerMyAppsPage } from "./CustomerMyAppsPage";
+export { CustomerPlansPage } from "./CustomerPlansPage";
+export { CustomerPurchaseCheckoutPage } from "./CustomerPurchaseCheckoutPage";
+export { CustomerOwnedPlansPage } from "./CustomerOwnedPlansPage";
+export { CustomerConnectAppPage } from "./CustomerConnectAppPage";
+export { CustomerOrderDetailPage } from "./CustomerOrderDetailPage";
+export { CustomerCampaignResultsPage } from "./CustomerCampaignResultsPage";
+export { CustomerCampaignSettingsPage } from "./CustomerCampaignSettingsPage";
 export { CustomerAddAppPage } from "./CustomerAddAppPage";
 export { CustomerPlanSelectPage } from "./CustomerPlanSelectPage";
 export { CustomerCheckoutPage } from "./CustomerCheckoutPage";

@@ -85,7 +85,7 @@ export const VisualEvidenceGallery: React.FC<VisualEvidenceGalleryProps> = ({ ca
             {filtered.map((shot) => {
               const label = `${shot.opaque_id || "device"} · ${shot.case_id || "capture"}`;
               return (
-                <article key={shot.id} role="listitem" className="gt-screenshot-card">
+                <div key={shot.id} role="listitem" className="gt-screenshot-card">
                   <button
                     type="button"
                     className="gt-screenshot-thumb-btn"
@@ -128,7 +128,7 @@ export const VisualEvidenceGallery: React.FC<VisualEvidenceGalleryProps> = ({ ca
                       ) : null}
                     </div>
                   </div>
-                </article>
+                </div>
               );
             })}
           </div>

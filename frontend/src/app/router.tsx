@@ -78,9 +78,33 @@ import {
   GenericErrorPage
 } from "../routes/system";
 
-// Customer Console routes (C01-C17) — code-split chunk
+// Customer Console routes (V12.2 S01-S18 + V12-E/F Integrations + legacy deep-link aliases)
+const CustomerOverviewPage = lazy(() =>
+  import("../routes/customer").then((m) => ({ default: m.CustomerOverviewPage }))
+);
 const CustomerMyAppsPage = lazy(() =>
   import("../routes/customer").then((m) => ({ default: m.CustomerMyAppsPage }))
+);
+const CustomerPlansPage = lazy(() =>
+  import("../routes/customer").then((m) => ({ default: m.CustomerPlansPage }))
+);
+const CustomerPurchaseCheckoutPage = lazy(() =>
+  import("../routes/customer").then((m) => ({ default: m.CustomerPurchaseCheckoutPage }))
+);
+const CustomerOwnedPlansPage = lazy(() =>
+  import("../routes/customer").then((m) => ({ default: m.CustomerOwnedPlansPage }))
+);
+const CustomerConnectAppPage = lazy(() =>
+  import("../routes/customer").then((m) => ({ default: m.CustomerConnectAppPage }))
+);
+const CustomerOrderDetailPage = lazy(() =>
+  import("../routes/customer").then((m) => ({ default: m.CustomerOrderDetailPage }))
+);
+const CustomerCampaignResultsPage = lazy(() =>
+  import("../routes/customer").then((m) => ({ default: m.CustomerCampaignResultsPage }))
+);
+const CustomerCampaignSettingsPage = lazy(() =>
+  import("../routes/customer").then((m) => ({ default: m.CustomerCampaignSettingsPage }))
 );
 const CustomerAddAppPage = lazy(() =>
   import("../routes/customer").then((m) => ({ default: m.CustomerAddAppPage }))
@@ -99,18 +123,6 @@ const CustomerSetupPage = lazy(() =>
 );
 const CustomerCampaignDetailPage = lazy(() =>
   import("../routes/customer").then((m) => ({ default: m.CustomerCampaignDetailPage }))
-);
-const CustomerTestersPage = lazy(() =>
-  import("../routes/customer").then((m) => ({ default: m.CustomerTestersPage }))
-);
-const CustomerActivityPage = lazy(() =>
-  import("../routes/customer").then((m) => ({ default: m.CustomerActivityPage }))
-);
-const CustomerFeedbackPage = lazy(() =>
-  import("../routes/customer").then((m) => ({ default: m.CustomerFeedbackPage }))
-);
-const CustomerReportPage = lazy(() =>
-  import("../routes/customer").then((m) => ({ default: m.CustomerReportPage }))
 );
 const CustomerProductionPage = lazy(() =>
   import("../routes/customer").then((m) => ({ default: m.CustomerProductionPage }))
@@ -204,7 +216,14 @@ function RequireCustomer({ children }: { children: React.ReactNode }) {
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
   }
   if (!isVerified) {
-    return <Navigate to="/verify-email?reason=EMAIL_VERIFICATION_REQUIRED" replace />;
+    const next = `${location.pathname}${location.search}`;
+    const qs = new URLSearchParams({ reason: "EMAIL_VERIFICATION_REQUIRED" });
+    if (next && next !== "/app") qs.set("next", next);
+    const tierHint = new URLSearchParams(location.search).get("tier") || new URLSearchParams(location.search).get("plan");
+    if (tierHint && ["basic", "standard", "premium"].includes(tierHint.trim().toLowerCase())) {
+      qs.set("plan", tierHint.trim().toLowerCase());
+    }
+    return <Navigate to={`/verify-email?${qs.toString()}`} replace />;
   }
   return <>{children}</>;
 }
@@ -229,7 +248,21 @@ function CustomerAppEntryOrReturn() {
   if (qs.get("checkout") === "return" || qs.has("order_id") || qs.has("payment_id")) {
     return <CustomerPaymentReturnPage />;
   }
-  return <CustomerMyAppsPage />;
+  return <CustomerOverviewPage />;
+}
+
+function CustomerNewEntry() {
+  const location = useLocation();
+  const qs = new URLSearchParams(location.search);
+  // Explicit legacy draft override stays reachable when requested; default routes to purchase-first catalog (I01).
+  if (qs.get("draft") === "1") {
+    return <CustomerAddAppPage />;
+  }
+  const tier = qs.get("tier") || qs.get("plan") || "";
+  const nextParams = new URLSearchParams();
+  if (tier) nextParams.set("tier", tier);
+  const suffix = nextParams.toString() ? `?${nextParams.toString()}` : "";
+  return <Navigate to={`/app/plans${suffix}`} replace />;
 }
 
 function PreserveQueryRedirect({ to }: { to: string }) {
@@ -282,30 +315,42 @@ export function AppRouter() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-        {/* LEGACY CUSTOMER ALIASES (B11 — preserve query params e.g. ?checkout=return&order_id=...) */}
+        {/* LEGACY CUSTOMER ALIASES (preserve query params e.g. ?checkout=return&order_id=...) */}
         <Route path="/dashboard" element={<PreserveQueryRedirect to="/app" />} />
         <Route path="/console" element={<PreserveQueryRedirect to="/app" />} />
         <Route path="/app.html" element={<PreserveQueryRedirect to="/app" />} />
         <Route path="/admin.html" element={<PreserveQueryRedirect to="/admin" />} />
 
-        {/* CUSTOMER CONSOLE ROUTES (C01-C17) */}
+        {/* V12.2 PURCHASE-FIRST CUSTOMER WORKSPACE (S01-S16) + V12-E/F INTEGRATIONS */}
         <Route path="/app" element={<RequireCustomer><CustomerAppEntryOrReturn /></RequireCustomer>} />
-        <Route path="/app/new" element={<RequireCustomer><CustomerAddAppPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/plan" element={<RequireCustomer><CustomerPlanSelectPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/checkout" element={<RequireCustomer><CustomerCheckoutPage /></RequireCustomer>} />
+        <Route path="/app/apps" element={<RequireCustomer><CustomerMyAppsPage /></RequireCustomer>} />
+        <Route path="/app/plans" element={<RequireCustomer><CustomerPlansPage /></RequireCustomer>} />
+        <Route path="/app/plans/owned" element={<RequireCustomer><CustomerOwnedPlansPage /></RequireCustomer>} />
+        <Route path="/app/purchases/checkout" element={<RequireCustomer><CustomerPurchaseCheckoutPage /></RequireCustomer>} />
         <Route path="/app/checkout/return" element={<RequireCustomer><CustomerPaymentReturnPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/setup" element={<RequireCustomer><CustomerSetupPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id" element={<RequireCustomer><CustomerCampaignDetailPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/testers" element={<RequireCustomer><CustomerTestersPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/activity" element={<RequireCustomer><CustomerActivityPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/feedback" element={<RequireCustomer><CustomerFeedbackPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/report" element={<RequireCustomer><CustomerReportPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/production" element={<RequireCustomer><CustomerProductionPage /></RequireCustomer>} />
+        <Route path="/app/entitlements/:id/connect" element={<RequireCustomer><CustomerConnectAppPage /></RequireCustomer>} />
         <Route path="/app/billing" element={<RequireCustomer><CustomerBillingPage /></RequireCustomer>} />
+        <Route path="/app/billing/orders/:id" element={<RequireCustomer><CustomerOrderDetailPage /></RequireCustomer>} />
         <Route path="/app/support" element={<RequireCustomer><CustomerSupportPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/retest" element={<RequireCustomer><CustomerRetestPage /></RequireCustomer>} />
         <Route path="/app/settings" element={<RequireCustomer><CustomerSettingsPage /></RequireCustomer>} />
         <Route path="/app/integrations" element={<RequireCustomer><CustomerIntegrationsPage /></RequireCustomer>} />
+
+        {/* 3-TAB CAMPAIGN WORKSPACE + SETUP + LEGACY DEEP-LINK COMPATIBILITY (UX-022, REG-005) */}
+        <Route path="/app/campaigns/:id" element={<RequireCustomer><CustomerCampaignDetailPage /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/results" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="summary" /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/settings" element={<RequireCustomer><CustomerCampaignSettingsPage /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/setup" element={<RequireCustomer><CustomerSetupPage /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/testers" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="testers" /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/activity" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="activity" /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/feedback" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="feedback" /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/report" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="report" /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/production" element={<RequireCustomer><CustomerProductionPage /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/retest" element={<RequireCustomer><CustomerRetestPage /></RequireCustomer>} />
+
+        {/* LEGACY CAMPAIGN-FIRST ROUTES (backwards-compatible for existing unpaid legacy drafts) */}
+        <Route path="/app/new" element={<RequireCustomer><CustomerNewEntry /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/plan" element={<RequireCustomer><CustomerPlanSelectPage /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/checkout" element={<RequireCustomer><CustomerCheckoutPage /></RequireCustomer>} />
 
         {/* ADMIN OPERATIONS PORTAL ROUTES (A01-A18) */}
         <Route path="/admin" element={<RequireAdmin><AdminDashboardPage /></RequireAdmin>} />

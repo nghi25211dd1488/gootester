@@ -1,55 +1,63 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
+import { ArrowRight, Plus, RefreshCw } from "lucide-react";
 import {
   AlertBanner,
   Button,
   Card,
   CustomerShell,
-  DataTable,
+  EmptyState,
   Skeleton,
   StatusChip
 } from "../../components";
-import { ApiClientError, type Order } from "../../api/types";
+import { ApiClientError } from "../../api/types";
 import { formatMoneyMinor, formatTimestampUtc } from "../../design/tokens";
-import { useCustomerDashboard } from "../../features/customer/hooks";
+import { useCustomerPurchases } from "../../features/customer/hooks";
 import "../../features/customer/customer.css";
 
+/**
+ * S12 — Billing (/app/billing)
+ * - Two clean grouped panels: Available plans + Orders
+ * - Preserves original historical price/snapshot; clearly distinguishes cash vs $0 promo
+ * - Never asks customer to add an app before buying (UX-024)
+ */
 export const CustomerBillingPage: React.FC = () => {
-  const dashboardQuery = useCustomerDashboard({ limit: 50, offset: 0 });
-  const orders = dashboardQuery.data?.orders ?? [];
+  const purchasesQuery = useCustomerPurchases({ limit: 50, offset: 0 });
+  const orders = purchasesQuery.data?.items ?? [];
+  const availablePlans = (purchasesQuery.data?.available_entitlements ?? []).filter((e) => e.can_bind);
 
-  const discrepancyOrders = orders.filter(
-    (o) => o.reconciliation_state === "review_required" || o.reconciliation_state === "mismatch" || o.reconciliation_state === "disputed"
+  const attentionOrders = orders.filter((o) =>
+    ["review_required", "disputed", "grant_pending"].includes(o.display_state)
   );
 
   return (
     <CustomerShell
-      title="Billing & orders"
-      subtitle="One-time per-app campaign orders, Dodo Payments reconciliation status, and refund records."
+      title="Billing"
+      subtitle="Manage purchased plans and order history."
       breadcrumbs={[
-        { label: "My Apps", href: "/app" },
+        { label: "Overview", href: "/app" },
         { label: "Billing" }
       ]}
       actions={
-        <Link to="/pricing" className="gt-cta-link gt-cta-secondary">
-          View plan pricing
+        <Link to="/app/plans" className="gt-cta-link gt-cta-primary">
+          <Plus size={16} aria-hidden="true" />
+          <span>Buy a plan</span>
         </Link>
       }
     >
       <div className="gt-stack-lg">
-        {dashboardQuery.isError ? (
+        {purchasesQuery.isError ? (
           <AlertBanner
             tone="error"
             title="Could not load billing history"
             message={
-              dashboardQuery.error instanceof ApiClientError
-                ? dashboardQuery.error.message
+              purchasesQuery.error instanceof ApiClientError
+                ? purchasesQuery.error.message
                 : "Unable to load your orders right now."
             }
-            requestId={dashboardQuery.error instanceof ApiClientError ? dashboardQuery.error.requestId : undefined}
+            requestId={purchasesQuery.error instanceof ApiClientError ? purchasesQuery.error.requestId : undefined}
             action={
-              <Button variant="secondary" onClick={() => void dashboardQuery.refetch()}>
+              <Button variant="secondary" onClick={() => void purchasesQuery.refetch()}>
                 <RefreshCw size={15} aria-hidden="true" />
                 <span>Retry</span>
               </Button>
@@ -57,136 +65,137 @@ export const CustomerBillingPage: React.FC = () => {
           />
         ) : null}
 
-        {discrepancyOrders.length > 0 ? (
+        {attentionOrders.length > 0 ? (
           <AlertBanner
             tone="warning"
-            title="Order reconciliation review required"
-            message={`${discrepancyOrders.length} order(s) have a discrepancy, dispute, or duplicate payment flagged for operations review. Do not pay twice — contact billing support with your Order ID.`}
+            title="Order review in progress"
+            message={`${attentionOrders.length} order(s) require billing review or are finishing confirmation. Do not pay twice — open the order or contact support.`}
             action={
               <Link to="/app/support?category=billing" className="gt-cta-link gt-cta-secondary">
-                Contact billing support
+                Contact support
               </Link>
             }
           />
         ) : null}
 
-        {dashboardQuery.isLoading ? (
+        {purchasesQuery.isLoading ? (
           <Card><Skeleton lines={5} /></Card>
-        ) : (
-          <DataTable<Order>
-            caption="Per-app billing order history"
-            rows={orders}
-            rowKey={(o) => o.id}
-            emptyTitle="No orders yet"
-            emptyDescription="GOOtester uses one-time per-app pricing with no recurring subscriptions. Add an Android app to see verified plan totals before checkout."
-            emptyAction={
-              <Link to="/app/new" className="gt-cta-link gt-cta-primary">
-                Add an app
-              </Link>
-            }
-            columns={[
-              {
-                key: "id",
-                header: "Order ID",
-                render: (o) => (
-                  <div className="gt-stack-xs">
-                    <span className="gt-mono">{o.id}</span>
-                    {o.environment === "test" ? (
-                      <StatusChip status="sandbox" label="Sandbox" tone="warning" />
-                    ) : null}
-                  </div>
-                )
-              },
-              {
-                key: "app",
-                header: "Application",
-                render: (o) => (
-                  <div className="gt-stack-xs">
-                    <Link to={`/app/campaigns/${encodeURIComponent(o.campaign_id)}`}>
-                      <strong>{o.app_name || o.campaign_id}</strong>
-                    </Link>
-                    {o.app_package ? <span className="gt-small gt-mono gt-muted">{o.app_package}</span> : null}
-                  </div>
-                )
-              },
-              {
-                key: "amount",
-                header: "Amount",
-                align: "right",
-                render: (o) => (
-                  <div>
-                    <strong>{formatMoneyMinor(o.amount_minor, o.currency)}</strong>{" "}
-                    <span className="gt-small gt-muted">{o.currency}</span>
-                    <div className="gt-small gt-muted">{o.tier}</div>
-                  </div>
-                )
-              },
-              {
-                key: "status",
-                header: "Payment / Entitlement",
-                render: (o) => (
-                  <div className="gt-stack-xs">
-                    <StatusChip status={o.provider_state} label={`Provider: ${o.provider_state.replace(/_/g, " ")}`} />
-                    <StatusChip status={o.reconciliation_state} label={`Reconcile: ${o.reconciliation_state.replace(/_/g, " ")}`} />
-                    {o.review_reason ? <span className="gt-small gt-muted">{o.review_reason}</span> : null}
-                  </div>
-                )
-              },
-              {
-                key: "dates",
-                header: "Dates (UTC)",
-                render: (o) => (
-                  <div className="gt-small">
-                    <div>Created: {formatTimestampUtc(o.created_at)}</div>
-                    <div>Paid: {o.paid_at ? formatTimestampUtc(o.paid_at) : "— / Not paid"}</div>
-                  </div>
-                )
-              },
-              {
-                key: "actions",
-                header: "Action",
-                render: (o) => {
-                  const ps = o.provider_state.toLowerCase();
-                  if (ps === "pending" || ps === "awaiting_payment" || o.reconciliation_state === "pending") {
-                    return (
-                      <Link
-                        to={`/app/checkout/return?order_id=${encodeURIComponent(o.id)}`}
-                        className="gt-cta-link gt-cta-secondary"
-                      >
-                        Check status
-                      </Link>
-                    );
-                  }
-                  if (ps === "failed" || ps === "cancelled" || ps === "canceled" || ps === "expired") {
-                    return (
-                      <Link
-                        to={`/app/campaigns/${encodeURIComponent(o.campaign_id)}/checkout`}
-                        className="gt-cta-link gt-cta-secondary"
-                      >
-                        Retry checkout
-                      </Link>
-                    );
-                  }
-                  return (
-                    <Link
-                      to={`/app/support?campaign_id=${encodeURIComponent(o.campaign_id)}&category=billing`}
-                      className="gt-small"
-                    >
-                      Billing help
-                    </Link>
-                  );
-                }
-              }
-            ]}
-          />
-        )}
+        ) : purchasesQuery.isError ? null : (
+          <>
+            {/* Panel 1: Available plans */}
+            <section className="gt-stack-sm" aria-labelledby="billing-available-plans-heading">
+              <div className="gt-row-between">
+                <h2 id="billing-available-plans-heading" className="gt-section-title">
+                  Available plans
+                </h2>
+                {availablePlans.length > 0 ? (
+                  <Link to="/app/plans/owned" className="gt-small">
+                    Manage all plans
+                  </Link>
+                ) : null}
+              </div>
 
-        <Card muted title="Billing transparency">
-          <p className="gt-small gt-muted gt-m-0">
-            Payment card details are processed exclusively by Dodo Payments and never touch GOOtester servers. Retest and refund eligibility depends on our{" "}
-            <Link to="/legal/refunds">Retest &amp; Refund Policy</Link>.
-          </p>
-        </Card>
+              {availablePlans.length === 0 ? (
+                <Card muted>
+                  <p className="gt-small gt-muted gt-m-0">
+                    No unconnected plans right now.{" "}
+                    <Link to="/app/plans">Buy a plan</Link> whenever you want to test an Android app.
+                  </p>
+                </Card>
+              ) : (
+                <div className="gt-calm-list">
+                  {availablePlans.map((ent) => (
+                    <div key={ent.id} className="gt-calm-row">
+                      <div className="gt-stack-xs">
+                        <div className="gt-row">
+                          <h3 className="gt-card-title">{ent.plan_snapshot.name} plan</h3>
+                          <StatusChip status="available" label="Ready to connect" tone="success" />
+                        </div>
+                        <p className="gt-small gt-muted gt-m-0">Not connected to an app</p>
+                      </div>
+                      <span className="gt-small gt-muted">
+                        {ent.source_type === "promo_100"
+                          ? "$0.00 · Promo redemption"
+                          : formatMoneyMinor(ent.plan_snapshot.amount_cents, ent.plan_snapshot.currency)}
+                      </span>
+                      <Link
+                        to={`/app/entitlements/${encodeURIComponent(ent.id)}/connect`}
+                        className="gt-cta-link gt-cta-secondary"
+                      >
+                        <span>Connect app</span>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Panel 2: Orders */}
+            <section className="gt-stack-sm" aria-labelledby="billing-orders-heading">
+              <h2 id="billing-orders-heading" className="gt-section-title">
+                Orders
+              </h2>
+
+              {orders.length === 0 ? (
+                <EmptyState
+                  title="No orders yet"
+                  description="GOOtester uses one-time per-app pricing with no recurring subscriptions. Buy a plan to get started."
+                  illustration="apps"
+                  action={
+                    <Link to="/app/plans" className="gt-cta-link gt-cta-primary">
+                      Buy a plan
+                    </Link>
+                  }
+                />
+              ) : (
+                <div className="gt-calm-list">
+                  {orders.map((o) => (
+                    <div key={o.id} className="gt-calm-row">
+                      <div className="gt-stack-xs">
+                        <div className="gt-row">
+                          <h3 className="gt-card-title">{o.plan_snapshot.name} plan</h3>
+                          {o.environment === "test" ? (
+                            <StatusChip status="sandbox" label="Sandbox" tone="warning" />
+                          ) : null}
+                        </div>
+                        <p className="gt-small gt-muted gt-m-0">
+                          {o.app?.name ? o.app.name : "Not connected"} · {formatTimestampUtc(o.created_at)}
+                        </p>
+                      </div>
+
+                      <div className="gt-stack-xs">
+                        <strong>
+                          {o.source === "promo_100"
+                            ? "$0.00"
+                            : formatMoneyMinor(o.amount_cents, o.currency)}
+                        </strong>
+                        <StatusChip
+                          status={o.display_state}
+                          label={o.source === "promo_100" ? "Promo redemption" : o.display_label}
+                        />
+                      </div>
+
+                      <Link
+                        to={`/app/billing/orders/${encodeURIComponent(o.id)}`}
+                        className="gt-cta-link gt-cta-secondary"
+                      >
+                        View order
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <Card muted title="Billing transparency">
+              <p className="gt-small gt-muted gt-m-0">
+                Payment card details are processed exclusively by Dodo Payments and never touch GOOtester servers. Retest and refund eligibility depends on our{" "}
+                <Link to="/legal/refunds">Refund Policy</Link>.
+              </p>
+            </Card>
+          </>
+        )}
       </div>
     </CustomerShell>
   );

@@ -8,20 +8,67 @@ export interface HumanStatusMeta {
 }
 
 const HUMAN_STATUS_MAP: Record<string, HumanStatusMeta> = {
+  // V12.2 Purchase-first entitlement & order states
+  available: {
+    label: "Ready to connect",
+    helper: "Your paid plan is ready. Connect an Android app whenever you are ready.",
+    tone: "lime"
+  },
+  ready_to_connect: {
+    label: "Ready to connect",
+    helper: "Connect an Android app to assign this paid testing plan.",
+    tone: "lime"
+  },
+  bound: {
+    label: "Connected to app",
+    helper: "This plan is attached to your Android app and ready for Play Console setup.",
+    tone: "info"
+  },
+  in_service: {
+    label: "Testing in progress",
+    helper: "Human testing observations are being recorded for this plan.",
+    tone: "lime"
+  },
+  grant_pending: {
+    label: "Finishing setup",
+    helper: "Your payment is confirmed and your plan grant is completing.",
+    tone: "warning"
+  },
+  paid_ungranted: {
+    label: "Grant delayed",
+    helper: "Payment is recorded safely. Support is completing your plan grant.",
+    tone: "warning"
+  },
+  refund_pending: {
+    label: "Refund requested",
+    helper: "App connection is paused while our team reviews your refund request.",
+    tone: "warning"
+  },
+  pending_review: {
+    label: "Pending review",
+    helper: "Our team is reviewing this item before taking action.",
+    tone: "warning"
+  },
+  expired: {
+    label: "Expired",
+    helper: "This quote or temporary hold expired without charging your card.",
+    tone: "neutral"
+  },
+
   // Campaign / Service lifecycle
   draft: {
     label: "Draft saved",
-    helper: "Choose a plan or redeem a 100% promo code to activate closed testing.",
+    helper: "Choose a plan or redeem a 100% promo code to start closed testing.",
     tone: "neutral"
   },
   awaiting_payment: {
     label: "Needs plan or promo",
-    helper: "Pick Basic ($6), Standard ($12), Premium ($20), or enter a 100% promo code.",
+    helper: "Choose a testing plan or redeem a 100% promo code to activate.",
     tone: "warning"
   },
   checkout_pending: {
     label: "Payment processing",
-    helper: "Waiting for Dodo Payments confirmation before unlocking setup.",
+    helper: "Waiting for Dodo Payments confirmation before unlocking your plan.",
     tone: "warning"
   },
   awaiting_setup: {
@@ -65,12 +112,12 @@ const HUMAN_STATUS_MAP: Record<string, HumanStatusMeta> = {
     tone: "info"
   },
   closed_test_running: {
-    label: "14-day test running",
+    label: "Testing running",
     helper: "Consented human testing is actively running and recording evidence.",
     tone: "lime"
   },
   active_testing: {
-    label: "14-day test running",
+    label: "Testing running",
     helper: "Consented human testing is actively running and recording evidence.",
     tone: "lime"
   },
@@ -153,7 +200,7 @@ const HUMAN_STATUS_MAP: Record<string, HumanStatusMeta> = {
   },
   waived_admin: {
     label: "Activated (Promo / Waiver)",
-    helper: "Campaign activated at $0 via approved promo code or admin waiver.",
+    helper: "Activated at $0 via approved promo code or admin waiver.",
     tone: "info"
   },
   promo_100: {
@@ -183,7 +230,7 @@ const HUMAN_STATUS_MAP: Record<string, HumanStatusMeta> = {
   },
   revoked: {
     label: "Revoked",
-    helper: "Disabled permanently by an administrator.",
+    helper: "Revoked permanently.",
     tone: "danger"
   },
   active: {
@@ -272,8 +319,8 @@ export function getCampaignJourneyState(camp: CampaignSummary): CampaignJourneyS
         service === "completed"
           ? "Testing service completed. Review your final evidence archive."
           : "Evidence ready — review your Production Access checklist before applying in Play Console.",
-      primaryCtaLabel: service === "completed" ? "View Final Report" : "Prepare Production Access",
-      primaryCtaHref: service === "completed" ? `${basePath}/report` : `${basePath}/production`
+      primaryCtaLabel: service === "completed" ? "View test results" : "Prepare Production Access",
+      primaryCtaHref: service === "completed" ? `${basePath}/results` : `${basePath}/production`
     };
   }
 
@@ -298,29 +345,29 @@ export function getCampaignJourneyState(camp: CampaignSummary): CampaignJourneyS
 
     return {
       step: 3,
-      stepTitle: "Step 3/4 · 14-Day Closed Test",
+      stepTitle: "Step 3/4 · Closed Testing",
       segmentsCompleted: 3,
       summary:
         service === "recruiting" || camp.human_testing_state === "recruiting"
           ? "Setup received — recruiting consented human testers for your track."
-          : "Consented human testing is underway. Track daily opt-ins and feedback.",
-      primaryCtaLabel: "Track 14-Day Progress",
-      primaryCtaHref: `${basePath}/testers`
+          : "Consented human testing is underway. Review daily opt-ins and feedback in Test results.",
+      primaryCtaLabel: "View test results",
+      primaryCtaHref: `${basePath}/results`
     };
   }
 
   return {
     step: 2,
-    stepTitle: "Step 2/4 · Choose Plan or 100% Promo",
+    stepTitle: "Step 2/4 · Choose Plan or Promo",
     segmentsCompleted: 1,
     summary:
       payment === "pending" || payment === "checkout_pending"
         ? "Payment confirmation pending — check status before starting another payment."
-        : "Select Basic ($6), Standard ($12), Premium ($20), or redeem a 100% promo code.",
+        : "Choose a plan or redeem a 100% promo code to activate closed testing.",
     primaryCtaLabel:
       payment === "pending" || payment === "checkout_pending"
-        ? "Check Payment Status"
-        : "Choose Plan or Promo",
+        ? "Check payment status"
+        : "Choose plan or promo",
     primaryCtaHref:
       payment === "pending" || payment === "checkout_pending"
         ? `${basePath}/checkout`

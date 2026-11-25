@@ -20,18 +20,36 @@ const VALID_PLANS = new Set<PlanTier>(["basic", "standard", "premium"]);
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { isLoading, isAuthenticated, isVerified } = useAuth();
+  const { user, isLoading, isAuthenticated, isVerified } = useAuth();
 
   const rawPlan = (searchParams.get("plan") || "").trim().toLowerCase() as PlanTier;
   const planHint = VALID_PLANS.has(rawPlan) ? rawPlan : null;
-  const defaultNext = planHint ? `/app/new?plan=${planHint}` : "/app";
+  const defaultNext = planHint ? `/app/plans?tier=${planHint}&start=1` : "/app";
   const nextPath = safeLocalNextPath(searchParams.get("next"), defaultNext);
 
+  const buildAuthResumeParams = (extra?: Record<string, string>) => {
+    const qs = new URLSearchParams(extra);
+    if (planHint) qs.set("plan", planHint);
+    if (nextPath && nextPath !== "/app") qs.set("next", nextPath);
+    return qs.toString();
+  };
+  const loginResumeHref = (() => {
+    const qs = buildAuthResumeParams();
+    return qs ? `/login?${qs}` : "/login";
+  })();
+
   useEffect(() => {
-    if (!isLoading && isAuthenticated && isVerified) {
+    if (isLoading || !isAuthenticated) return;
+    if (isVerified) {
       navigate(nextPath, { replace: true });
+      return;
     }
-  }, [isLoading, isAuthenticated, isVerified, navigate, nextPath]);
+    const qs = new URLSearchParams({ pending: "1" });
+    if (user?.email) qs.set("email", user.email);
+    if (planHint) qs.set("plan", planHint);
+    if (nextPath && nextPath !== "/app") qs.set("next", nextPath);
+    navigate(`/verify-email?${qs.toString()}`, { replace: true });
+  }, [isLoading, isAuthenticated, isVerified, user?.email, navigate, nextPath, planHint]);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -82,9 +100,8 @@ export const RegisterPage: React.FC = () => {
         password: parsed.data.password
       });
       setPassword("");
-      const qs = new URLSearchParams({ pending: "1", email: parsed.data.email });
-      if (planHint) qs.set("plan", planHint);
-      navigate(`/verify-email?${qs.toString()}`, { replace: true });
+      const qs = buildAuthResumeParams({ pending: "1", email: parsed.data.email });
+      navigate(`/verify-email?${qs}`, { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.status === 429) {
@@ -121,7 +138,7 @@ export const RegisterPage: React.FC = () => {
       footer={
         <p className="gt-small gt-muted">
           Already have an account?{" "}
-          <Link to={planHint ? `/login?plan=${planHint}` : "/login"}>Sign in</Link>
+          <Link to={loginResumeHref}>Sign in</Link>
         </p>
       }
     >

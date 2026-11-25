@@ -241,6 +241,8 @@ export interface CampaignSummary {
   version_name: string | null;
   version_code: number | null;
   tier: PlanTier;
+  service_days?: number;
+  target_testers?: number;
   service_state: ServiceState;
   payment_state: PaymentState;
   setup_state: SetupState;
@@ -365,7 +367,7 @@ export interface GoogleDecisionRecord {
 
 export interface Order {
   id: string;
-  campaign_id: string;
+  campaign_id: string | null;
   app_name?: string;
   app_package?: string;
   tier: PlanTier;
@@ -375,10 +377,23 @@ export interface Order {
   provider: string;
   provider_state: string;
   entitlement_state: string;
+  fulfillment_state?: string | null;
   reconciliation_state: "matched" | "pending" | "review_required" | "mismatch" | "refunded" | "disputed";
   review_reason: string | null;
   dodo_session_id?: string | null;
   dodo_payment_id?: string | null;
+  order_flow?: "legacy_campaign" | "purchase_first_v1";
+  is_promo?: boolean;
+  service_entitlement_id?: string | null;
+  service_entitlement_state?: string | null;
+  binding_state?: "unbound" | "bound" | "none";
+  binding_id?: string | null;
+  hold_state?: string;
+  hold_reason?: string | null;
+  settlement_receipt_id?: string | null;
+  refund_request_id?: string | null;
+  refund_request_status?: string | null;
+  order_age_seconds?: number | null;
   created_at: string;
   paid_at: string | null;
 }
@@ -397,6 +412,7 @@ export interface SupportTicket {
   id: string;
   user_id?: string;
   campaign_id: string | null;
+  order_id?: string | null;
   app_name?: string | null;
   category: "setup" | "testing" | "billing" | "retest" | "technical" | "other";
   priority: "low" | "normal" | "high" | "urgent";
@@ -1113,6 +1129,192 @@ export interface AdminPromoCreateResponse {
   ok: true;
   promo: AdminPromoItem;
   issued_code: string;
+}
+
+// ============================================================================
+// V12.2 Commerce-First Purchase, Entitlement & Overview DTOs
+// ============================================================================
+
+export interface PlanQuoteV122 {
+  quote_id: string;
+  tier: PlanTier;
+  name: string;
+  amount_cents: number;
+  price_usd: number;
+  currency: string;
+  quantity: 1;
+  target_testers: number;
+  service_days: number;
+  buffer_days: number;
+  snapshot_version: string;
+  expires_at: string;
+  terms_version: string;
+  available: boolean;
+  availability_mode: string;
+  capacity_status: string;
+  block_reason: string | null;
+  verified_supply?: number | null;
+  customer_disclosure: string;
+}
+
+export interface CustomerPlansResponseV122 {
+  ok: true;
+  plans: PlanQuoteV122[];
+  availability_mode: string;
+  sales_enabled: boolean;
+  purchase_first_enabled: boolean;
+  capacity_policy_approved: boolean;
+  environment: "test" | "live";
+  terms_version: string;
+  catalog_version: string;
+  as_of: string;
+}
+
+export interface PurchaseIntentV122 {
+  id: string;
+  status: "open" | "consuming" | "consumed" | "expired" | "cancelled";
+  order_id: string | null;
+  revision: number;
+  expires_at: string;
+  stale: boolean;
+  stale_reason?: string | null;
+  quote: PlanQuoteV122;
+  current_quote?: PlanQuoteV122;
+  allowed_actions: string[];
+}
+
+export interface OrderPlanSnapshotDto {
+  id: string | null;
+  tier: PlanTier;
+  name: string;
+  amount_cents: number;
+  currency: string;
+  target_testers: number;
+  service_days: number;
+  buffer_days: number;
+  terms_version: string;
+}
+
+export interface OrderSummaryV122 {
+  id: string;
+  source: string;
+  flow: "legacy_campaign" | "purchase_first_v1";
+  environment: "test" | "live";
+  purchase_intent_id: string | null;
+  plan_snapshot: OrderPlanSnapshotDto;
+  amount_cents: number;
+  discount_cents: number;
+  currency: string;
+  payment_state: string;
+  fulfillment_state: string;
+  refund_state: string;
+  entitlement_id: string | null;
+  entitlement_state: string | null;
+  app: { id: string | null; campaign_id: string; name: string | null; package_id: string | null } | null;
+  campaign_id: string | null;
+  checkout_url: string | null;
+  display_state: string;
+  display_label: string;
+  allowed_actions: string[];
+  support_ref: string;
+  review_reason: string | null;
+  created_at: string;
+  verified_at: string | null;
+}
+
+export interface EntitlementSummaryV122 {
+  id: string;
+  order_id: string;
+  source_type: "dodo_paid" | "promo_100" | "legacy_backfill";
+  plan_snapshot: OrderPlanSnapshotDto;
+  state: "available" | "bound" | "in_service" | "completed" | "revoked" | "expired";
+  hold_state: "none" | "refund_pending" | "disputed" | "review_required";
+  hold_reason: string | null;
+  bound_campaign_id: string | null;
+  bound_app_name: string | null;
+  bound_app_package: string | null;
+  valid_until: string | null;
+  revision: number;
+  can_bind: boolean;
+  allowed_actions: string[];
+  granted_at: string;
+  updated_at: string;
+}
+
+export interface OrderRefundRequestDto {
+  id: string;
+  order_id: string;
+  entitlement_id: string | null;
+  campaign_id: string | null;
+  status: string;
+  requested_amount_cents: number | null;
+  approved_amount_cents: number | null;
+  currency: string;
+  policy_version: string;
+  reason: string;
+  decision_reason: string | null;
+  decided_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OverviewActionItemV122 {
+  key: string;
+  priority: number;
+  kind: string;
+  entity_id: string | null;
+  title: string;
+  description: string;
+  action: { label: string; href: string };
+}
+
+export interface OverviewAppSummaryV122 {
+  id: string;
+  campaign_id: string;
+  name: string;
+  package_id: string;
+  plan_snapshot: {
+    tier: PlanTier;
+    name: string;
+    service_days: number;
+    buffer_days: number;
+    target_testers: number;
+  };
+  service_state: ServiceState;
+  payment_state: PaymentState;
+  setup_state: SetupState;
+  delivery_state: string;
+  service_clock: { elapsed_days: number | null; target_days: number; started_at: string } | null;
+  google_outcome: { state: string; consecutive_days: number | null } | null;
+  next_action: NextAction;
+  updated_at: string;
+}
+
+export interface CustomerOverviewResponseV122 {
+  ok: true;
+  counts: {
+    active_apps: number | null;
+    action_required: number | null;
+    available_plans: number | null;
+  };
+  primary_action: OverviewActionItemV122;
+  actionable_items: OverviewActionItemV122[];
+  available_entitlements: EntitlementSummaryV122[];
+  pending_orders: OrderSummaryV122[];
+  recent_apps: OverviewAppSummaryV122[];
+  total_apps: number;
+  as_of: string;
+}
+
+export interface AdminOrdersBacklogSummary {
+  cash_paid_orders: number;
+  cash_paid_minor: number;
+  promo_zero_orders: number;
+  unbound_available_liabilities: number;
+  bound_orders: number;
+  held_or_disputed_orders: number;
+  verified_without_grant_count: number;
+  review_required_orders: number;
 }
 
 export interface AgentPairApproveResponse {

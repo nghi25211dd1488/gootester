@@ -84,10 +84,11 @@ export const PricingPage: React.FC = () => {
             <div className="gt-grid-3">
               {tiers.map((plan) => {
                 const desc = TIER_DESCRIPTIONS[plan.tier];
+                const planTarget = `/app/plans?tier=${plan.tier}&start=1`;
                 const nextHref =
                   isAuthenticated && isVerified
-                    ? `/app/new?plan=${plan.tier}`
-                    : `/register?plan=${plan.tier}`;
+                    ? planTarget
+                    : `/register?plan=${plan.tier}&next=${encodeURIComponent(planTarget)}`;
                 return (
                   <article key={plan.tier} className="gt-plan-card">
                     <div className="gt-stack-sm">

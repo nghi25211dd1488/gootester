@@ -49,10 +49,21 @@ export const LoginPage: React.FC = () => {
   const planHint = sanitizePlanHint(searchParams.get("plan"));
   const isAdminHost =
     typeof window !== "undefined" && window.location?.hostname?.toLowerCase() === "admin.gootester.com";
-  const defaultNext = isAdminHost ? "/admin" : planHint ? `/app/new?plan=${planHint}` : "/app";
+  const defaultNext = isAdminHost ? "/admin" : planHint ? `/app/plans?tier=${planHint}&start=1` : "/app";
   const nextPath = safeLocalNextPath(searchParams.get("next"), defaultNext);
   const reason = (searchParams.get("reason") || "").trim();
   const isStepUpMode = searchParams.get("stepup") === "1" && isAuthenticated && isAdmin;
+
+  const buildAuthResumeParams = (extra?: Record<string, string>) => {
+    const qs = new URLSearchParams(extra);
+    if (planHint) qs.set("plan", planHint);
+    if (nextPath && nextPath !== "/app") qs.set("next", nextPath);
+    return qs.toString();
+  };
+  const registerResumeHref = (() => {
+    const qs = buildAuthResumeParams();
+    return qs ? `/register?${qs}` : "/register";
+  })();
 
   const navigateOrRedirect = React.useCallback(
     (targetPath: string) => {
@@ -231,7 +242,8 @@ export const LoginPage: React.FC = () => {
       setPassword("");
       await refreshAuth();
       if (res.user && Number(res.user.email_verified) !== 1) {
-        navigate(`/verify-email?email=${encodeURIComponent(parsed.data.email)}&pending=1`, { replace: true });
+        const qs = buildAuthResumeParams({ email: parsed.data.email, pending: "1" });
+        navigate(`/verify-email?${qs}`, { replace: true });
         return;
       }
       const destination =
@@ -428,7 +440,7 @@ export const LoginPage: React.FC = () => {
       footer={
         <p className="gt-small gt-muted">
           Don&apos;t have an account?{" "}
-          <Link to={planHint ? `/register?plan=${planHint}` : "/register"}>Create an account</Link>
+          <Link to={registerResumeHref}>Create an account</Link>
         </p>
       }
     >
@@ -459,7 +471,7 @@ export const LoginPage: React.FC = () => {
             action={
               serverError.code === "EMAIL_VERIFICATION_REQUIRED" ? (
                 <Link
-                  to={`/verify-email?email=${encodeURIComponent(email)}&pending=1`}
+                  to={`/verify-email?${buildAuthResumeParams({ email, pending: "1" })}`}
                   className="gt-cta-link gt-cta-secondary"
                 >
                   Verify email

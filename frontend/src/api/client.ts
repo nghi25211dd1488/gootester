@@ -1,6 +1,7 @@
 import { extractSafeApiError } from "./schemas";
 import {
   AdminAnalyticsResponse,
+  AdminOrdersBacklogSummary,
   AdminOverviewResponse,
   AdminPromoCreateResponse,
   AdminPromoItem,
@@ -19,12 +20,18 @@ import {
   CampaignSummary,
   CostRecord,
   CustomerDashboardResponse,
+  CustomerOverviewResponseV122,
+  CustomerPlansResponseV122,
   CustomerWebhookCreateResponse,
   CustomerWebhooksListResponse,
+  EntitlementSummaryV122,
   Order,
+  OrderRefundRequestDto,
+  OrderSummaryV122,
   Page,
   PlanTier,
   PublicSummaryResponse,
+  PurchaseIntentV122,
   RetestRefundRequest,
   SupportTicket,
   TesterFeedbackItem,
@@ -266,16 +273,6 @@ export const apiClient = {
     });
   },
 
-  getCampaignArtifacts(campaignId: string, kind?: string, signal?: AbortSignal) {
-    const qs = new URLSearchParams();
-    if (kind) qs.set("kind", kind);
-    const q = qs.toString();
-    return apiFetch<CampaignArtifactsResponse>(
-      `/api/app/campaigns/${encodeURIComponent(campaignId)}/artifacts${q ? `?${q}` : ""}`,
-      { signal }
-    );
-  },
-
   parseConfig(payload: { raw_input: string; app_name?: string }) {
     return apiFetch<{
       ok: true;
@@ -307,75 +304,6 @@ export const apiClient = {
       body: payload,
       idempotencyKey
     });
-  },
-
-  async uploadCampaignReleaseBinary(
-    campaignId: string,
-    file: File | Blob,
-    opts?: { version_code?: number; version_name?: string; apk_sha256?: string; signal?: AbortSignal }
-  ): Promise<{
-    ok: true;
-    campaign_id: string;
-    app_package: string;
-    release: {
-      id: string;
-      version_code: number;
-      version_name: string;
-      apk_r2_key: string | null;
-      apk_sha256: string | null;
-      apk_size_bytes: number | null;
-    };
-  }> {
-    const qs = new URLSearchParams();
-    if (opts?.version_code !== undefined) qs.set("version_code", String(opts.version_code));
-    if (opts?.version_name) qs.set("version_name", opts.version_name);
-    const headers: Record<string, string> = {
-      Accept: "application/json",
-      "Content-Type": "application/vnd.android.package-archive"
-    };
-    if (opts?.apk_sha256) {
-      headers["X-Apk-Sha256"] = opts.apk_sha256;
-    }
-    const resp = await fetch(
-      `/api/app/campaigns/${encodeURIComponent(campaignId)}/releases/upload-binary${qs.toString() ? `?${qs.toString()}` : ""}`,
-      {
-        method: "PUT",
-        credentials: "same-origin",
-        headers,
-        body: file,
-        signal: opts?.signal
-      }
-    );
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      const errInfo = extractSafeApiError(
-        resp.status,
-        data,
-        resp.headers.get("X-Request-Id"),
-        resp.headers.get("Retry-After")
-      );
-      throw new ApiClientError({
-        status: resp.status,
-        code: errInfo.code,
-        message: errInfo.message,
-        requestId: errInfo.requestId,
-        fieldErrors: errInfo.fieldErrors,
-        retryAfterSec: errInfo.retryAfterSec
-      });
-    }
-    return data as {
-      ok: true;
-      campaign_id: string;
-      app_package: string;
-      release: {
-        id: string;
-        version_code: number;
-        version_name: string;
-        apk_r2_key: string | null;
-        apk_sha256: string | null;
-        apk_size_bytes: number | null;
-      };
-    };
   },
 
   startDodoCheckout(payload: { campaign_id: string; plan_tier?: PlanTier }, idempotencyKey?: string) {
@@ -418,32 +346,6 @@ export const apiClient = {
     }>("/api/app/preflight", {
       method: "POST",
       body: payload
-    });
-  },
-
-  playAutoSyncCampaign(
-    campaignId: string,
-    payload: { service_account_json: string; track?: string; auto_launch?: boolean }
-  ) {
-    return apiFetch<{
-      ok: true;
-      campaign_id: string;
-      app_package: string;
-      track: string;
-      google_group: string;
-      google_groups_count: number;
-      google_group_added: boolean;
-      latest_version_code: number | null;
-      latest_version_name: string | null;
-      release_status: string;
-      edit_committed: boolean;
-      play_optin_url: string;
-      launched: boolean;
-      zero_key_retention: true;
-    }>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/play-auto-sync`, {
-      method: "POST",
-      body: payload,
-      timeoutMs: 30000
     });
   },
 
@@ -519,6 +421,7 @@ export const apiClient = {
 
   createSupportTicket(payload: {
     campaign_id?: string | null;
+    order_id?: string | null;
     category: string;
     subject: string;
     message: string;
@@ -554,68 +457,11 @@ export const apiClient = {
     return apiFetch<{ ok: true }>(`/api/app/api-keys?id=${encodeURIComponent(keyId)}`, { method: "DELETE" });
   },
 
-  listCustomerWebhooks(campaignId?: string, signal?: AbortSignal) {
-    const qs = campaignId ? `?campaign_id=${encodeURIComponent(campaignId)}` : "";
-    return apiFetch<CustomerWebhooksListResponse>(`/api/app/webhooks${qs}`, { signal });
-  },
-
-  createCustomerWebhook(payload: {
-    label: string;
-    target_url: string;
-    campaign_id?: string | null;
-    events: string[];
-  }) {
-    return apiFetch<CustomerWebhookCreateResponse>("/api/app/webhooks", {
-      method: "POST",
-      body: payload
-    });
-  },
-
-  deleteCustomerWebhook(webhookId: string) {
-    return apiFetch<{ ok: true; deleted: boolean; webhook_id: string }>(
-      `/api/app/webhooks/${encodeURIComponent(webhookId)}`,
-      { method: "DELETE" }
-    );
-  },
-
   rotateApiKey(keyId: string, expiresInDays = 90) {
     return apiFetch<{ ok: true; api_key: ApiKeyItem; raw_key: string }>("/api/app/api-keys/rotate", {
       method: "POST",
       body: { id: keyId, expires_in_days: expiresInDays }
     });
-  },
-
-  approveAgentDevicePairing(payload: {
-    user_code: string;
-    campaign_id?: string | null;
-    scopes?: string[];
-    label?: string;
-    expires_in_days?: number;
-    action?: "approve" | "deny";
-  }) {
-    return apiFetch<AgentPairApproveResponse>("/api/app/agent-pair/approve", {
-      method: "POST",
-      body: payload
-    });
-  },
-
-  getCampaignIdeBundle(
-    campaignId: string,
-    framework: "kotlin_compose" | "android_views" | "flutter" | "react_native" = "kotlin_compose",
-    signal?: AbortSignal
-  ) {
-    const qs = new URLSearchParams({ framework });
-    return apiFetch<IdeBundleResponse>(
-      `/api/app/campaigns/${encodeURIComponent(campaignId)}/ide-bundle?${qs.toString()}`,
-      { signal }
-    );
-  },
-
-  getCampaignProductionAnswers(campaignId: string, signal?: AbortSignal) {
-    return apiFetch<ProductionAccessAnswersResponse>(
-      `/api/app/campaigns/${encodeURIComponent(campaignId)}/production-answers`,
-      { signal }
-    );
   },
 
   // ---------------- ADMIN OPERATIONS PORTAL ----------------
@@ -917,15 +763,281 @@ export const apiClient = {
     });
   },
 
-  getAdminOrders(params?: { status?: string; q?: string; limit?: number; offset?: number }, signal?: AbortSignal) {
+  getAdminOrders(
+    params?: {
+      status?: string;
+      flow?: string;
+      binding_state?: string;
+      hold_state?: string;
+      q?: string;
+      limit?: number;
+      offset?: number;
+    },
+    signal?: AbortSignal
+  ) {
     const qs = new URLSearchParams();
     if (params?.status) qs.set("status", params.status);
+    if (params?.flow) qs.set("flow", params.flow);
+    if (params?.binding_state) qs.set("binding_state", params.binding_state);
+    if (params?.hold_state) qs.set("hold_state", params.hold_state);
     if (params?.q) qs.set("q", params.q);
     if (params?.limit) qs.set("limit", String(params.limit));
     if (params?.offset) qs.set("offset", String(params.offset));
     const q = qs.toString();
-    return apiFetch<{ ok: true; page: Page<Order>; as_of: string }>(`/api/admin/orders${q ? `?${q}` : ""}`, {
-      signal
+    return apiFetch<{ ok: true; backlog_summary?: AdminOrdersBacklogSummary; page: Page<Order>; as_of: string }>(
+      `/api/admin/orders${q ? `?${q}` : ""}`,
+      { signal }
+    );
+  },
+
+  // ---------------- V12.2 PURCHASE-FIRST COMMERCE & ENTITLEMENT APIs ----------------
+  getCustomerPlans(params?: { country?: string }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.country) qs.set("country", params.country);
+    const q = qs.toString();
+    return apiFetch<CustomerPlansResponseV122>(`/api/app/plans${q ? `?${q}` : ""}`, { signal });
+  },
+
+  getCustomerOverview(signal?: AbortSignal) {
+    return apiFetch<CustomerOverviewResponseV122>("/api/app/overview", { signal });
+  },
+
+  createPurchaseIntent(payload: { tier: PlanTier; quote_id?: string; terms_version?: string }) {
+    return apiFetch<{ ok: true; intent: PurchaseIntentV122 }>("/api/app/purchase-intents", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  getPurchaseIntent(intentId: string, signal?: AbortSignal) {
+    return apiFetch<{ ok: true; intent: PurchaseIntentV122; order: OrderSummaryV122 | null }>(
+      `/api/app/purchase-intents/${encodeURIComponent(intentId)}`,
+      { signal }
+    );
+  },
+
+  createPurchaseCheckout(
+    payload: {
+      intent_id: string;
+      revision: number;
+      terms_version: string;
+      accepted_terms: true;
+      idempotency_key?: string;
+    },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<{
+      ok: true;
+      idempotent_replay?: boolean;
+      order_id: string;
+      order: OrderSummaryV122;
+      checkout_url: string | null;
+      session_id: string;
+      lifecycle_state: string;
+    }>("/api/app/purchases/checkout", {
+      method: "POST",
+      body: payload,
+      idempotencyKey
+    });
+  },
+
+  verifyPurchase(orderId: string) {
+    return apiFetch<{
+      ok: true;
+      verified: boolean;
+      payment_verified: boolean;
+      grant_ready: boolean;
+      fulfillment_state: string;
+      order: OrderSummaryV122;
+      entitlement: EntitlementSummaryV122 | null;
+      next_action: { kind: string; label: string; href: string; enabled: boolean };
+    }>(`/api/app/purchases/${encodeURIComponent(orderId)}/verify`, {
+      method: "POST",
+      body: {}
+    });
+  },
+
+  listCustomerPurchases(
+    params?: { status?: string; flow?: string; limit?: number; offset?: number },
+    signal?: AbortSignal
+  ) {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.flow) qs.set("flow", params.flow);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return apiFetch<{
+      ok: true;
+      items: OrderSummaryV122[];
+      available_entitlements: EntitlementSummaryV122[];
+      pagination: { limit: number; offset: number; total: number; next_cursor: string | null };
+      as_of: string;
+    }>(`/api/app/purchases${q ? `?${q}` : ""}`, { signal });
+  },
+
+  getCustomerPurchaseDetail(orderId: string, signal?: AbortSignal) {
+    return apiFetch<{
+      ok: true;
+      order: OrderSummaryV122;
+      entitlement: EntitlementSummaryV122 | null;
+      binding: { id: string; entitlement_id: string; campaign_id: string; application_id: string | null; bound_at: string } | null;
+      settlement_receipt: { id: string; source_type: string; provider: string; environment: string; amount_cents: number; currency: string; settled_at: string } | null;
+      refund_requests: OrderRefundRequestDto[];
+      allowed_actions: string[];
+      as_of: string;
+    }>(`/api/app/purchases/${encodeURIComponent(orderId)}`, { signal });
+  },
+
+  listCustomerEntitlements(params?: { state?: string; limit?: number; offset?: number }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.state) qs.set("state", params.state);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return apiFetch<{
+      ok: true;
+      items: EntitlementSummaryV122[];
+      counts: { available: number; held: number; bound: number; closed: number };
+      pagination: { limit: number; offset: number; total: number; next_cursor: string | null };
+      as_of: string;
+    }>(`/api/app/entitlements${q ? `?${q}` : ""}`, { signal });
+  },
+
+  getCustomerEntitlementDetail(entitlementId: string, signal?: AbortSignal) {
+    return apiFetch<{
+      ok: true;
+      entitlement: EntitlementSummaryV122;
+      order: OrderSummaryV122 | null;
+      eligible_apps: Array<{ id: string; package_id: string; display_name: string; state: string; created_at: string }>;
+      eligible_drafts: Array<{ id: string; application_id: string | null; app_name: string; app_package: string; version_name: string; version_code: number; plan_tier: PlanTier; created_at: string }>;
+      binding_policy_notice: string;
+      as_of: string;
+    }>(`/api/app/entitlements/${encodeURIComponent(entitlementId)}`, { signal });
+  },
+
+  bindEntitlementToApp(
+    entitlementId: string,
+    payload: {
+      revision: number;
+      existing_campaign_id?: string;
+      existing_app_id?: string;
+      app_name?: string;
+      app_package?: string;
+      version_name?: string;
+      version_code?: number;
+      idempotency_key?: string;
+    },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<{
+      ok: true;
+      idempotent_replay?: boolean;
+      campaign_id: string;
+      application_id: string;
+      app_name: string;
+      app_package: string;
+      delivery_state: string;
+      capacity_shortfall: boolean;
+      setup_route: string;
+    }>(`/api/app/entitlements/${encodeURIComponent(entitlementId)}/bind`, {
+      method: "POST",
+      body: payload,
+      idempotencyKey
+    });
+  },
+
+  previewUnboundPromo(payload: { intent_id: string; code: string }) {
+    return apiFetch<{
+      ok: true;
+      valid: boolean;
+      intent_id: string;
+      promo_code_id: string;
+      code_hint: string;
+      plan_tier: PlanTier;
+      currency: string;
+      original_amount_cents: number;
+      discount_pct: number;
+      discount_cents: number;
+      final_amount_cents: number;
+      grants_instant_entitlement: boolean;
+      terms_version: string;
+      remaining_redemptions: number;
+      expires_at: string | null;
+    }>("/api/app/purchases/promo/preview", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  redeemUnboundPromo(
+    payload: {
+      intent_id: string;
+      code: string;
+      revision: number;
+      terms_version: string;
+      accepted_terms: true;
+      idempotency_key?: string;
+    },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<{
+      ok: true;
+      idempotent_replay?: boolean;
+      order_id: string;
+      entitlement_id: string;
+      code_hint: string | null;
+      order: OrderSummaryV122 | null;
+      entitlement: EntitlementSummaryV122 | null;
+      next_url: string;
+    }>("/api/app/purchases/promo/redeem", {
+      method: "POST",
+      body: payload,
+      idempotencyKey
+    });
+  },
+
+  requestOrderRefund(orderId: string, payload: { reason: string; idempotency_key?: string }, idempotencyKey?: string) {
+    return apiFetch<{
+      ok: true;
+      idempotent_replay?: boolean;
+      refund_request: OrderRefundRequestDto;
+      entitlement_hold_state: string;
+      message: string;
+    }>(`/api/app/purchases/${encodeURIComponent(orderId)}/refund-request`, {
+      method: "POST",
+      body: payload,
+      idempotencyKey
+    });
+  },
+
+  adminReconcileOrder(payload: { order_id: string; reason: string; mode?: "reconcile" | "provider_recheck" }) {
+    return apiFetch<{
+      ok: true;
+      repaired?: boolean;
+      already_granted?: boolean;
+      order_id: string;
+      entitlement_id?: string;
+      lifecycle_state?: string;
+      provider_status?: string;
+      status?: string;
+    }>("/api/admin/orders/reconcile", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
+    });
+  },
+
+  adminDecideRefundRequest(payload: {
+    refund_request_id: string;
+    decision: "approved" | "denied";
+    reason: string;
+    approved_amount_cents?: number;
+  }) {
+    return apiFetch<{ ok: true; refund_request: OrderRefundRequestDto }>("/api/admin/refunds/decision", {
+      method: "POST",
+      body: payload,
+      includeStepUp: true
     });
   },
 
@@ -1003,7 +1115,169 @@ export const apiClient = {
     );
   },
 
-  // ---------------- V12-D HIGH-THROUGHPUT ENGINE TELEMETRY ----------------
+  // ---------------- V12-D / V12-E / V12-F AUTOMATION, ARTIFACTS, PLAY SYNC & WEBHOOKS ----------------
+  getCampaignArtifacts(campaignId: string, kind?: string, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (kind) qs.set("kind", kind);
+    const q = qs.toString();
+    return apiFetch<CampaignArtifactsResponse>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/artifacts${q ? `?${q}` : ""}`,
+      { signal }
+    );
+  },
+
+  async uploadCampaignReleaseBinary(
+    campaignId: string,
+    file: File | Blob,
+    opts?: { version_code?: number; version_name?: string; apk_sha256?: string; signal?: AbortSignal }
+  ): Promise<{
+    ok: true;
+    campaign_id: string;
+    app_package: string;
+    release: {
+      id: string;
+      version_code: number;
+      version_name: string;
+      apk_r2_key: string | null;
+      apk_sha256: string | null;
+      apk_size_bytes: number | null;
+    };
+  }> {
+    const qs = new URLSearchParams();
+    if (opts?.version_code !== undefined) qs.set("version_code", String(opts.version_code));
+    if (opts?.version_name) qs.set("version_name", opts.version_name);
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      "Content-Type": "application/vnd.android.package-archive"
+    };
+    if (opts?.apk_sha256) {
+      headers["X-Apk-Sha256"] = opts.apk_sha256;
+    }
+    const resp = await fetch(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/releases/upload-binary${qs.toString() ? `?${qs.toString()}` : ""}`,
+      {
+        method: "PUT",
+        credentials: "same-origin",
+        headers,
+        body: file,
+        signal: opts?.signal
+      }
+    );
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const errInfo = extractSafeApiError(
+        resp.status,
+        data,
+        resp.headers.get("X-Request-Id"),
+        resp.headers.get("Retry-After")
+      );
+      throw new ApiClientError({
+        status: resp.status,
+        code: errInfo.code,
+        message: errInfo.message,
+        requestId: errInfo.requestId,
+        fieldErrors: errInfo.fieldErrors,
+        retryAfterSec: errInfo.retryAfterSec
+      });
+    }
+    return data as {
+      ok: true;
+      campaign_id: string;
+      app_package: string;
+      release: {
+        id: string;
+        version_code: number;
+        version_name: string;
+        apk_r2_key: string | null;
+        apk_sha256: string | null;
+        apk_size_bytes: number | null;
+      };
+    };
+  },
+
+  playAutoSyncCampaign(
+    campaignId: string,
+    payload: { service_account_json: string; track?: string; auto_launch?: boolean }
+  ) {
+    return apiFetch<{
+      ok: true;
+      campaign_id: string;
+      app_package: string;
+      track: string;
+      google_group: string;
+      google_groups_count: number;
+      google_group_added: boolean;
+      latest_version_code: number | null;
+      latest_version_name: string | null;
+      release_status: string;
+      edit_committed: boolean;
+      play_optin_url: string;
+      launched: boolean;
+      zero_key_retention: true;
+    }>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/play-auto-sync`, {
+      method: "POST",
+      body: payload,
+      timeoutMs: 30000
+    });
+  },
+
+  listCustomerWebhooks(campaignId?: string, signal?: AbortSignal) {
+    const qs = campaignId ? `?campaign_id=${encodeURIComponent(campaignId)}` : "";
+    return apiFetch<CustomerWebhooksListResponse>(`/api/app/webhooks${qs}`, { signal });
+  },
+
+  createCustomerWebhook(payload: {
+    label: string;
+    target_url: string;
+    campaign_id?: string | null;
+    events: string[];
+  }) {
+    return apiFetch<CustomerWebhookCreateResponse>("/api/app/webhooks", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  deleteCustomerWebhook(webhookId: string) {
+    return apiFetch<{ ok: true; deleted: boolean; webhook_id: string }>(
+      `/api/app/webhooks/${encodeURIComponent(webhookId)}`,
+      { method: "DELETE" }
+    );
+  },
+
+  approveAgentDevicePairing(payload: {
+    user_code: string;
+    campaign_id?: string | null;
+    scopes?: string[];
+    label?: string;
+    expires_in_days?: number;
+    action?: "approve" | "deny";
+  }) {
+    return apiFetch<AgentPairApproveResponse>("/api/app/agent-pair/approve", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  getCampaignIdeBundle(
+    campaignId: string,
+    framework: "kotlin_compose" | "android_views" | "flutter" | "react_native" = "kotlin_compose",
+    signal?: AbortSignal
+  ) {
+    const qs = new URLSearchParams({ framework });
+    return apiFetch<IdeBundleResponse>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/ide-bundle?${qs.toString()}`,
+      { signal }
+    );
+  },
+
+  getCampaignProductionAnswers(campaignId: string, signal?: AbortSignal) {
+    return apiFetch<ProductionAccessAnswersResponse>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/production-answers`,
+      { signal }
+    );
+  },
+
   getAdminV12dAccountPool(params?: { campaign_id?: string; status?: string }, signal?: AbortSignal) {
     const qs = new URLSearchParams();
     if (params?.campaign_id) qs.set("campaign_id", params.campaign_id);

@@ -17,8 +17,8 @@ import {
 import { apiClient } from "../../api/client";
 import { supportTicketCreateSchema } from "../../api/schemas";
 import { ApiClientError, type SupportTicket } from "../../api/types";
-import { formatTimestampUtc } from "../../design/tokens";
-import { useCustomerDashboard } from "../../features/customer/hooks";
+import { formatMoneyMinor, formatTimestampUtc } from "../../design/tokens";
+import { useCustomerDashboard, useCustomerPurchases } from "../../features/customer/hooks";
 import { useAuth } from "../../hooks/useAuth";
 import "../../features/customer/customer.css";
 
@@ -26,12 +26,12 @@ const QUICK_CATEGORIES: Array<{
   id: SupportTicket["category"];
   label: string;
 }> = [
-  { id: "testing", label: "I have a question about my campaign" },
+  { id: "billing", label: "Payment, order, or refund help" },
   { id: "setup", label: "Play Console setup help" },
-  { id: "retest", label: "Retest or refund question" },
-  { id: "billing", label: "Payment or billing issue" },
+  { id: "testing", label: "Question about my app testing" },
+  { id: "retest", label: "Retest or production access question" },
   { id: "technical", label: "Technical / CI issue" },
-  { id: "other", label: "Other (tell us more)" }
+  { id: "other", label: "Other question" }
 ];
 
 export const CustomerSupportPage: React.FC = () => {
@@ -39,6 +39,7 @@ export const CustomerSupportPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const dashboardQuery = useCustomerDashboard({ limit: 50, offset: 0 });
+  const purchasesQuery = useCustomerPurchases();
 
   const ticketsQuery = useQuery({
     queryKey: ["customer", user?.id ?? "anon", "support"],
@@ -48,16 +49,18 @@ export const CustomerSupportPage: React.FC = () => {
     retry: 1
   });
 
-  const initialCategory = (searchParams.get("category") || "testing") as SupportTicket["category"];
+  const initialCategory = (searchParams.get("category") || (searchParams.get("order_id") ? "billing" : "testing")) as SupportTicket["category"];
   const initialCampaign = searchParams.get("campaign_id") || "";
+  const initialOrder = searchParams.get("order_id") || "";
+  const autoOpenNew = Boolean(searchParams.get("category") || searchParams.get("order_id") || searchParams.get("campaign_id"));
 
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
-  const [showNewForm, setShowNewForm] = useState<boolean>(Boolean(searchParams.get("category")));
+  const [showNewForm, setShowNewForm] = useState<boolean>(autoOpenNew);
 
-  // New ticket form state
   const [campaignId, setCampaignId] = useState(initialCampaign);
+  const [orderId, setOrderId] = useState(initialOrder);
   const [category, setCategory] = useState<SupportTicket["category"]>(
-    QUICK_CATEGORIES.some((c) => c.id === initialCategory) ? initialCategory : "testing"
+    QUICK_CATEGORIES.some((c) => c.id === initialCategory) ? initialCategory : "billing"
   );
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
@@ -65,13 +68,13 @@ export const CustomerSupportPage: React.FC = () => {
   const [submitError, setSubmitError] = useState<{ message: string; requestId?: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Reply state
   const [replyText, setReplyText] = useState("");
   const [replying, setReplying] = useState(false);
   const [replyError, setReplyError] = useState<{ message: string; requestId?: string } | null>(null);
 
   const tickets = ticketsQuery.data?.items ?? [];
   const supportEmail = ticketsQuery.data?.support_email || "";
+  const orders = purchasesQuery.data?.items ?? [];
 
   const activeTicket = useMemo(() => {
     if (showNewForm) return null;
@@ -88,6 +91,7 @@ export const CustomerSupportPage: React.FC = () => {
 
     const parsed = supportTicketCreateSchema.safeParse({
       campaign_id: campaignId || null,
+      order_id: orderId || null,
       category,
       subject,
       message
@@ -101,6 +105,7 @@ export const CustomerSupportPage: React.FC = () => {
     try {
       const res = await apiClient.createSupportTicket({
         campaign_id: parsed.data.campaign_id || null,
+        order_id: parsed.data.order_id || null,
         category: parsed.data.category,
         subject: parsed.data.subject,
         message: parsed.data.message
@@ -147,9 +152,9 @@ export const CustomerSupportPage: React.FC = () => {
   return (
     <CustomerShell
       title="Support"
-      subtitle="Get help from our team on Play Console setup, active closed testing campaigns, or billing."
+      subtitle="Get help with an order, an unconnected plan, Play Console setup, or active testing."
       breadcrumbs={[
-        { label: "My Apps", href: "/app" },
+        { label: "Overview", href: "/app" },
         { label: "Support" }
       ]}
       actions={
@@ -186,9 +191,8 @@ export const CustomerSupportPage: React.FC = () => {
         ) : null}
 
         <div className="gt-split-layout">
-          {/* LEFT: QUICK CATEGORIES & TICKET LIST */}
           <div className="gt-stack-md">
-            <Card title="How can we help?" subtitle="Select a category to start a new request.">
+            <Card title="Start by topic" subtitle="Pick a category to open a pre-filled request.">
               <div className="gt-stack-xs">
                 {QUICK_CATEGORIES.map((cat) => (
                   <Button
@@ -206,16 +210,12 @@ export const CustomerSupportPage: React.FC = () => {
               </div>
             </Card>
 
-            <Card title={`Your support tickets (${tickets.length})`}>
-              {ticketsQuery.isLoading ? (
+            {ticketsQuery.isLoading ? (
+              <Card title="Your tickets">
                 <Skeleton lines={4} />
-              ) : tickets.length === 0 ? (
-                <EmptyState
-                  title="No support tickets yet"
-                  description="Choose a topic above to open a campaign-linked request."
-                  illustration="support"
-                />
-              ) : (
+              </Card>
+            ) : tickets.length > 0 ? (
+              <Card title={`Your support tickets (${tickets.length})`}>
                 <div className="gt-stack-xs">
                   {tickets.map((t) => {
                     const isSelected = !showNewForm && activeTicket?.id === t.id;
@@ -237,8 +237,8 @@ export const CustomerSupportPage: React.FC = () => {
                     );
                   })}
                 </div>
-              )}
-            </Card>
+              </Card>
+            ) : null}
 
             {supportEmail ? (
               <Card muted title="Direct support email">
@@ -253,18 +253,38 @@ export const CustomerSupportPage: React.FC = () => {
             ) : null}
           </div>
 
-          {/* RIGHT: CREATE FORM OR ACTIVE THREAD */}
           <div>
-            {showNewForm || !activeTicket ? (
+            {showNewForm ? (
               <Card
                 title="Open a new support request"
-                subtitle="Your request is saved in our support inbox and tracked with a real ticket ID."
+                subtitle="You can link either a paid order (even before connecting an app) or an existing Android app."
               >
                 <form onSubmit={handleCreateTicket} noValidate className="gt-stack-md">
                   <InlineErrorSummary errors={formErrors} />
                   {submitError ? (
                     <AlertBanner tone="error" message={submitError.message} requestId={submitError.requestId} />
                   ) : null}
+
+                  <FormField
+                    id="support-order"
+                    label="Related order (optional)"
+                    hint="Use this for payment, receipt, promo, or refund questions — even before connecting an app."
+                  >
+                    <select
+                      id="support-order"
+                      className="gt-select"
+                      value={orderId}
+                      onChange={(e) => setOrderId(e.target.value)}
+                    >
+                      <option value="">No specific order</option>
+                      {orders.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.plan_snapshot.name} · {formatMoneyMinor(o.amount_cents, o.currency)} · {o.id}
+                          {o.app?.name ? ` (${o.app.name})` : " (Not connected yet)"}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
 
                   <FormField id="support-campaign" label="Related Android app (optional)">
                     <select
@@ -273,7 +293,7 @@ export const CustomerSupportPage: React.FC = () => {
                       value={campaignId}
                       onChange={(e) => setCampaignId(e.target.value)}
                     >
-                      <option value="">General account / billing question</option>
+                      <option value="">No specific app</option>
                       {(dashboardQuery.data?.campaigns ?? []).map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.app_name} ({c.app_package})
@@ -312,7 +332,7 @@ export const CustomerSupportPage: React.FC = () => {
                   <FormField
                     id="support-message"
                     label="Details"
-                    hint="Include your order ID or error reference ID if relevant. Never paste passwords or secrets."
+                    hint="Include any error reference ID if relevant. Never paste passwords or secrets."
                     required
                   >
                     <textarea
@@ -325,16 +345,23 @@ export const CustomerSupportPage: React.FC = () => {
                     />
                   </FormField>
 
-                  <Button type="submit" variant="primary" loading={submitting} disabled={submitting}>
-                    <Send size={15} aria-hidden="true" />
-                    <span>Submit support ticket</span>
-                  </Button>
+                  <div className="gt-row">
+                    <Button type="submit" variant="primary" loading={submitting} disabled={submitting}>
+                      <Send size={15} aria-hidden="true" />
+                      <span>Submit support ticket</span>
+                    </Button>
+                    {tickets.length > 0 ? (
+                      <Button type="button" variant="secondary" onClick={() => setShowNewForm(false)}>
+                        Cancel
+                      </Button>
+                    ) : null}
+                  </div>
                 </form>
               </Card>
-            ) : (
+            ) : activeTicket ? (
               <Card
                 title={activeTicket.subject}
-                subtitle={`Ticket ${activeTicket.id} · Category: ${activeTicket.category} · Updated ${formatTimestampUtc(activeTicket.updated_at)}`}
+                subtitle={`Ticket ${activeTicket.id}${activeTicket.order_id ? ` · Order ${activeTicket.order_id}` : ""} · Category: ${activeTicket.category} · Updated ${formatTimestampUtc(activeTicket.updated_at)}`}
                 actions={<StatusChip status={activeTicket.state} />}
               >
                 <div className="gt-stack-md">
@@ -390,6 +417,20 @@ export const CustomerSupportPage: React.FC = () => {
                     />
                   )}
                 </div>
+              </Card>
+            ) : (
+              <Card>
+                <EmptyState
+                  title="No support requests yet"
+                  description="Pick a topic on the left or start a new request. You can link an order even before connecting an Android app."
+                  illustration="support"
+                  action={
+                    <Button variant="primary" onClick={() => setShowNewForm(true)}>
+                      <MessageSquarePlus size={16} aria-hidden="true" />
+                      <span>New support request</span>
+                    </Button>
+                  }
+                />
               </Card>
             )}
           </div>

@@ -1,15 +1,16 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ChevronRight,
   Code2,
   CreditCard,
   HelpCircle,
+  Home,
   LayoutGrid,
   LogOut,
   Menu,
-  PlusCircle,
   Settings,
-  Shield
+  Shield,
+  ShoppingBag
 } from "lucide-react";
 import type { CustomerShellProps } from "../design/component-contracts";
 import { BrandMark } from "./BrandMark";
@@ -18,21 +19,18 @@ import { Drawer } from "./Drawer";
 import { SafeLink, cx, useOptionalAuth, useOptionalPathname } from "./utils";
 
 const PRIMARY_CUSTOMER_NAV = [
-  { href: "/app", label: "My Apps", icon: LayoutGrid, exact: true },
-  { href: "/app/new", label: "Start New App", icon: PlusCircle, exact: false },
+  { href: "/app", label: "Overview", icon: Home, exact: true },
+  { href: "/app/apps", label: "My apps", icon: LayoutGrid, exact: false },
+  { href: "/app/plans", label: "Buy a plan", icon: ShoppingBag, exact: false },
   { href: "/app/billing", label: "Billing", icon: CreditCard, exact: false },
-  { href: "/app/support", label: "Help & Support", icon: HelpCircle, exact: false }
-] as const;
-
-const SECONDARY_CUSTOMER_NAV = [
-  { href: "/app/settings", label: "Account & Settings", icon: Settings },
-  { href: "/app/integrations", label: "API & CI", icon: Code2 }
+  { href: "/app/support", label: "Support", icon: HelpCircle, exact: false }
 ] as const;
 
 /**
- * Customer Console shell following C05-overview storyboard direction:
- * Warm Cream canvas + clean white left sidebar (232px desktop) with Electric Lime-tinted
- * active navigation pill and responsive mobile drawer (<1024px).
+ * V12.2 Calm Storefront Customer Shell:
+ * - Left sidebar (224px desktop): Overview / My apps / Buy a plan / Billing / Support
+ * - Top header bar with Help center + Account Avatar Menu (Account settings, Developer API & CI, conditional Admin, Sign out)
+ * - Clean single mobile drawer (<1024px) with zero duplicate nav bars.
  */
 export const CustomerShell: React.FC<CustomerShellProps> = ({
   title,
@@ -42,88 +40,115 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
   children
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const auth = useOptionalAuth();
   const pathname = useOptionalPathname("/app");
 
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAccountMenuOpen(false);
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onClickOutside);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onClickOutside);
+    };
+  }, [accountMenuOpen]);
+
   const isNavActive = (href: string, exact?: boolean) => {
-    if (exact) {
-      return pathname === href || (href === "/app" && pathname.startsWith("/app/campaigns"));
+    if (exact) return pathname === href;
+    if (href === "/app/apps") {
+      return pathname === "/app/apps" || pathname.startsWith("/app/campaigns");
+    }
+    if (href === "/app/plans") {
+      return pathname === "/app/plans" || pathname.startsWith("/app/plans/") || pathname.startsWith("/app/purchases") || pathname.startsWith("/app/entitlements");
     }
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const renderNavLinks = (onNavigate?: () => void) => (
-    <>
-      <nav aria-label="Customer workspace navigation" className="gt-customer-nav">
-        {PRIMARY_CUSTOMER_NAV.map((item) => {
-          const Icon = item.icon;
-          const active = isNavActive(item.href, item.exact);
-          return (
-            <SafeLink
-              key={item.href}
-              to={item.href}
-              className={cx("gt-customer-nav__link", active && "gt-customer-nav__link--active")}
-              aria-current={active ? "page" : undefined}
-              onClick={onNavigate}
-            >
-              <Icon size={18} aria-hidden="true" />
-              <span>{item.label}</span>
-            </SafeLink>
-          );
-        })}
+  const avatarInitial = (auth?.user?.name || auth?.user?.email || "A").slice(0, 1).toUpperCase();
 
-        <hr className="gt-customer-nav__divider" />
-
-        {SECONDARY_CUSTOMER_NAV.map((item) => {
-          const Icon = item.icon;
-          const active = isNavActive(item.href, false);
-          return (
-            <SafeLink
-              key={item.href}
-              to={item.href}
-              className={cx("gt-customer-nav__link", active && "gt-customer-nav__link--active")}
-              aria-current={active ? "page" : undefined}
-              onClick={onNavigate}
-            >
-              <Icon size={18} aria-hidden="true" />
-              <span>{item.label}</span>
-            </SafeLink>
-          );
-        })}
-
-        {auth?.isAdmin ? (
-          <>
-            <hr className="gt-customer-nav__divider" />
-            <SafeLink to="/admin" className="gt-customer-nav__link" onClick={onNavigate}>
-              <Shield size={18} aria-hidden="true" />
-              <span>Admin Ops Portal</span>
-            </SafeLink>
-          </>
-        ) : null}
-      </nav>
-
-      <div className="gt-sidebar-account">
-        {auth?.user ? (
-          <span className="gt-sidebar-account__email" title={auth.user.email}>
-            {auth.user.name || auth.user.email}
-          </span>
-        ) : null}
-        {auth ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            fullWidth
-            onClick={() => {
-              onNavigate?.();
-              void auth.logout();
-            }}
+  const renderPrimaryNav = (onNavigate?: () => void) => (
+    <nav aria-label="Customer workspace navigation" className="gt-customer-nav">
+      {PRIMARY_CUSTOMER_NAV.map((item) => {
+        const Icon = item.icon;
+        const active = isNavActive(item.href, item.exact);
+        return (
+          <SafeLink
+            key={item.href}
+            to={item.href}
+            className={cx("gt-customer-nav__link", active && "gt-customer-nav__link--active")}
+            aria-current={active ? "page" : undefined}
+            onClick={onNavigate}
           >
-            <LogOut size={15} aria-hidden="true" />
-            <span>Sign out</span>
-          </Button>
-        ) : null}
-      </div>
-    </>
+            <Icon size={18} aria-hidden="true" />
+            <span>{item.label}</span>
+          </SafeLink>
+        );
+      })}
+    </nav>
+  );
+
+  const renderAccountLinks = (onNavigate?: () => void) => (
+    <div className="gt-account-menu__list" role="menu" aria-label="Account menu">
+      {auth?.user ? (
+        <div className="gt-account-menu__identity">
+          <strong className="gt-small">{auth.user.name || "Developer"}</strong>
+          <span className="gt-small gt-muted">{auth.user.email}</span>
+        </div>
+      ) : null}
+      <SafeLink
+        to="/app/settings"
+        role="menuitem"
+        className="gt-account-menu__item"
+        onClick={onNavigate}
+      >
+        <Settings size={16} aria-hidden="true" />
+        <span>Account settings</span>
+      </SafeLink>
+      <SafeLink
+        to="/app/integrations"
+        role="menuitem"
+        className="gt-account-menu__item"
+        onClick={onNavigate}
+      >
+        <Code2 size={16} aria-hidden="true" />
+        <span>API, MCP &amp; Webhooks</span>
+      </SafeLink>
+      {auth?.isAdmin ? (
+        <SafeLink
+          to="/admin"
+          role="menuitem"
+          className="gt-account-menu__item"
+          onClick={onNavigate}
+        >
+          <Shield size={16} aria-hidden="true" />
+          <span>Admin Ops Portal</span>
+        </SafeLink>
+      ) : null}
+      {auth ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="gt-account-menu__item gt-account-menu__signout"
+          onClick={() => {
+            onNavigate?.();
+            void auth.logout();
+          }}
+        >
+          <LogOut size={16} aria-hidden="true" />
+          <span>Sign out</span>
+        </button>
+      ) : null}
+    </div>
   );
 
   return (
@@ -138,23 +163,54 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
             <BrandMark variant="light" size="md" />
           </SafeLink>
         </div>
-        {renderNavLinks()}
+        {renderPrimaryNav()}
       </aside>
 
       <div className="gt-shell-content">
-        <div className="gt-shell-mobile-bar">
-          <SafeLink to="/app" aria-label="GOOtester Customer Console">
-            <BrandMark variant="light" size="sm" />
-          </SafeLink>
-          <IconButton
-            label="Open workspace menu"
-            icon={<Menu size={22} aria-hidden="true" />}
-            aria-expanded={drawerOpen}
-            onClick={() => setDrawerOpen(true)}
-          />
-        </div>
+        <header className="gt-customer-topbar">
+          <div className="gt-customer-topbar__mobile-left">
+            <SafeLink to="/app" aria-label="GOOtester Customer Console">
+              <BrandMark variant="light" size="sm" />
+            </SafeLink>
+          </div>
 
-        <main id="main-content" className="gt-shell-main" tabIndex={-1}>
+          <div className="gt-customer-topbar__right">
+            <SafeLink to="/app/support" className="gt-customer-topbar__help">
+              Help center
+            </SafeLink>
+
+            <div className="gt-account-menu" ref={menuRef}>
+              <button
+                type="button"
+                className="gt-avatar-trigger"
+                aria-label="Open account menu"
+                aria-haspopup="menu"
+                aria-expanded={accountMenuOpen}
+                onClick={() => setAccountMenuOpen((open) => !open)}
+              >
+                <span className="gt-avatar-circle" aria-hidden="true">
+                  {avatarInitial}
+                </span>
+              </button>
+              {accountMenuOpen ? (
+                <div className="gt-account-menu__popover">
+                  {renderAccountLinks(() => setAccountMenuOpen(false))}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="gt-customer-topbar__mobile-trigger">
+              <IconButton
+                label="Open workspace menu"
+                icon={<Menu size={22} aria-hidden="true" />}
+                aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen(true)}
+              />
+            </div>
+          </div>
+        </header>
+
+        <main id="main-content" className="gt-shell-main gt-shell-main--calm" tabIndex={-1}>
           {breadcrumbs && breadcrumbs.length > 0 ? (
             <nav aria-label="Breadcrumb">
               <ol className="gt-breadcrumbs">
@@ -186,11 +242,56 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
 
       <Drawer
         open={drawerOpen}
-        title="Customer Menu"
+        title="Workspace menu"
         side="left"
         onClose={() => setDrawerOpen(false)}
       >
-        {renderNavLinks(() => setDrawerOpen(false))}
+        <div className="gt-stack-md">
+          {renderPrimaryNav(() => setDrawerOpen(false))}
+          <hr className="gt-customer-nav__divider" />
+          <div className="gt-stack-xs">
+            <SafeLink
+              to="/app/settings"
+              className="gt-customer-nav__link"
+              onClick={() => setDrawerOpen(false)}
+            >
+              <Settings size={18} aria-hidden="true" />
+              <span>Account settings</span>
+            </SafeLink>
+            <SafeLink
+              to="/app/integrations"
+              className="gt-customer-nav__link"
+              onClick={() => setDrawerOpen(false)}
+            >
+              <Code2 size={18} aria-hidden="true" />
+              <span>API, MCP &amp; Webhooks</span>
+            </SafeLink>
+            {auth?.isAdmin ? (
+              <SafeLink
+                to="/admin"
+                className="gt-customer-nav__link"
+                onClick={() => setDrawerOpen(false)}
+              >
+                <Shield size={18} aria-hidden="true" />
+                <span>Admin Ops Portal</span>
+              </SafeLink>
+            ) : null}
+          </div>
+          {auth ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              fullWidth
+              onClick={() => {
+                setDrawerOpen(false);
+                void auth.logout();
+              }}
+            >
+              <LogOut size={15} aria-hidden="true" />
+              <span>Sign out</span>
+            </Button>
+          ) : null}
+        </div>
       </Drawer>
     </div>
   );

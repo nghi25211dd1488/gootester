@@ -8,7 +8,8 @@ import {
   FormField
 } from "../../components";
 import { apiClient } from "../../api/client";
-import { ApiClientError } from "../../api/types";
+import { ApiClientError, type PlanTier } from "../../api/types";
+import { safeLocalNextPath } from "../../design/tokens";
 import { maskEmailAddress } from "../../features/customer/hooks";
 import { useAuth } from "../../hooks/useAuth";
 import "../../features/customer/customer.css";
@@ -22,6 +23,17 @@ export const VerifyEmailPage: React.FC = () => {
 
   const initialToken = (searchParams.get("token") || "").trim();
   const initialEmail = (searchParams.get("email") || user?.email || "").trim();
+  const rawPlan = (searchParams.get("plan") || "").trim().toLowerCase() as PlanTier;
+  const planHint = rawPlan === "basic" || rawPlan === "standard" || rawPlan === "premium" ? rawPlan : null;
+  const postVerifyNext = safeLocalNextPath(
+    searchParams.get("next"),
+    planHint ? `/app/plans?tier=${planHint}&start=1` : "/app"
+  );
+  const loginResumeHref = planHint
+    ? `/login?plan=${planHint}&next=${encodeURIComponent(postVerifyNext)}`
+    : postVerifyNext !== "/app"
+      ? `/login?next=${encodeURIComponent(postVerifyNext)}`
+      : "/login";
 
   const [status, setStatus] = useState<VerifyStatus>(initialToken ? "verifying" : "pending");
   const [statusMessage, setStatusMessage] = useState<string>("");
@@ -118,7 +130,7 @@ export const VerifyEmailPage: React.FC = () => {
       }
       footer={
         <p className="gt-small gt-muted">
-          <Link to="/login">Back to Sign in</Link>
+          <Link to={loginResumeHref}>Back to Sign in</Link>
         </p>
       }
     >
@@ -142,8 +154,14 @@ export const VerifyEmailPage: React.FC = () => {
               <CheckCircle2 size={18} className="gt-pill-icon" aria-hidden="true" />
               <span className="gt-small">You can now add apps and manage closed testing campaigns.</span>
             </div>
-            <Link to={user ? "/app" : "/login"} className="gt-cta-link gt-cta-primary gt-cta-full">
-              {user ? "Open My Apps" : "Continue to Sign in"}
+            <Link to={user ? postVerifyNext : loginResumeHref} className="gt-cta-link gt-cta-primary gt-cta-full">
+              {user
+                ? postVerifyNext !== "/app"
+                  ? planHint || postVerifyNext.includes("/plans") || postVerifyNext.includes("/purchases/checkout")
+                    ? "Continue to checkout"
+                    : "Continue"
+                  : "Open Overview"
+                : "Continue to Sign in"}
             </Link>
           </div>
         ) : (

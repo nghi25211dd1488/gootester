@@ -55,8 +55,20 @@ export const campaignDraftSchema = z.object({
   plan_tier: z.enum(["basic", "standard", "premium"]).default("standard")
 });
 
+export const purchaseIntentSchema = z.object({
+  tier: z.enum(["basic", "standard", "premium"])
+});
+
+export const bindEntitlementSchema = z.object({
+  app_name: z.string().trim().min(2, "App name must be at least 2 characters.").max(100),
+  app_package: androidPackageSchema,
+  version_name: z.string().trim().max(48).optional().default(""),
+  version_code: z.coerce.number().int().positive("Version code must be a positive integer.").optional()
+});
+
 export const supportTicketCreateSchema = z.object({
   campaign_id: z.string().trim().optional().nullable(),
+  order_id: z.string().trim().optional().nullable(),
   category: z.enum(["setup", "testing", "billing", "retest", "technical", "other"]),
   subject: z.string().trim().min(4, "Subject must be at least 4 characters.").max(160),
   message: z.string().trim().min(10, "Describe the issue in at least 10 characters.").max(4000)

@@ -3,6 +3,7 @@ import "./components.css";
 export { BrandMark, Wordmark } from "./BrandMark";
 export { PublicHeader, PublicFooter, PublicLayout } from "./PublicShell";
 export { AuthShell } from "./AuthShell";
+export { CommerceShell } from "./CommerceShell";
 export { CustomerShell } from "./CustomerShell";
 export { AdminShell } from "./AdminShell";
 export { Button, IconButton } from "./Button";

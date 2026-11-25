@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink, KeyRound, Rocket, SearchCheck, Sparkles, Upload } from "lucide-react";
+import { ExternalLink, KeyRound, SearchCheck, Sparkles, Upload } from "lucide-react";
 import {
   AlertBanner,
   Button,
   Card,
+  CommerceShell,
   CopyBlock,
-  CustomerShell,
   FormField,
   Skeleton,
   StatusChip
@@ -15,9 +15,7 @@ import {
 import { apiClient } from "../../api/client";
 import { playOptInUrlSchema } from "../../api/schemas";
 import { ApiClientError } from "../../api/types";
-import { formatTimestampUtc, OFFICIAL_GOOGLE_CLOSED_TESTING_URL } from "../../design/tokens";
-import { CampaignSubNav } from "../../features/customer/CampaignSubNav";
-import { JourneyStepper } from "../../features/customer/JourneyStepper";
+import { OFFICIAL_GOOGLE_CLOSED_TESTING_URL } from "../../design/tokens";
 import { isPaymentVerified, useCampaignDetail } from "../../features/customer/hooks";
 import "../../features/customer/customer.css";
 
@@ -29,6 +27,13 @@ interface PreflightResult {
   note?: string;
 }
 
+/**
+ * S08 — Play Console Closed-Testing Setup (/app/campaigns/:id/setup)
+ * - Clean 2-step guide inside focused CommerceShell (no duplicate shell/content JourneyStepper, UX-014)
+ * - Step 1: Add server-configured Google Group (never fabricated)
+ * - Step 2: Paste closed testing opt-in URL + attestation + Submit setup
+ * - Technical HTTP reachability preflight collapsed under <details>; HTTP 404 is treated honestly as pending review (UX-015)
+ */
 export const CustomerSetupPage: React.FC = () => {
   const { id: campaignId } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -39,7 +44,7 @@ export const CustomerSetupPage: React.FC = () => {
   const setup = detail?.setup;
 
   const paid = isPaymentVerified(campaign?.payment_state);
-  const googleGroup = setup?.google_group || campaign?.google_group || "testers@gootester.com";
+  const googleGroup = setup?.google_group || campaign?.google_group || "";
 
   const [optInUrl, setOptInUrl] = useState("");
   const [groupAttested, setGroupAttested] = useState(false);
@@ -116,7 +121,7 @@ export const CustomerSetupPage: React.FC = () => {
       if (err instanceof ApiClientError) {
         setPreflightError({ message: err.message, requestId: err.requestId });
       } else {
-        setPreflightError({ message: "Preflight check could not complete right now. Please retry." });
+        setPreflightError({ message: "Link check could not complete right now. You can still submit setup for team review." });
       }
     } finally {
       setCheckingPreflight(false);
@@ -158,7 +163,7 @@ export const CustomerSetupPage: React.FC = () => {
       setCountriesAttested(true);
       if (res.launched) {
         setLaunchSuccess(
-          `Synced track '${res.track}' via Google Play Developer API v3, merged ${res.google_group}, and queued your campaign for ops review & recruitment.`
+          `Synced track '${res.track}' via Google Play Developer API v3, merged ${res.google_group}, and submitted your setup for ops review.`
         );
       }
       await queryClient.invalidateQueries({ queryKey: ["customer"] });
@@ -173,7 +178,7 @@ export const CustomerSetupPage: React.FC = () => {
     }
   };
 
-  const handleLaunch = async (e: React.FormEvent) => {
+  const handleSubmitSetup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!campaign || !paid || launching) return;
     setLaunchError(null);
@@ -185,7 +190,7 @@ export const CustomerSetupPage: React.FC = () => {
 
     if (!groupAttested) {
       setLaunchError({
-        message: `Confirm that you added ${googleGroup} to your Play Console Closed testing track before submitting setup.`
+        message: "Confirm that you added the testing Google Group to your Play Console closed track before submitting."
       });
       return;
     }
@@ -202,16 +207,14 @@ export const CustomerSetupPage: React.FC = () => {
         idempotencyKeyRef.current
       );
       setLaunchSuccess(
-        "Setup submitted. Your campaign is now queued for ops setup review and human tester recruitment (Day 1 starts only after verified enrollment and service start — never immediately on launch)."
+        "Submitted — we'll review access before starting your service window. Submitting setup does not automatically start Day 1 or claim Google Play eligibility."
       );
       await queryClient.invalidateQueries({ queryKey: ["customer"] });
     } catch (err) {
       if (err instanceof ApiClientError) {
         setLaunchError({ message: err.message, requestId: err.requestId });
       } else {
-        setLaunchError({
-          message: "We couldn't confirm the launch request. Refresh campaign status before trying again."
-        });
+        setLaunchError({ message: "Unable to confirm setup submission right now. Check status and retry." });
       }
     } finally {
       setLaunching(false);
@@ -219,384 +222,334 @@ export const CustomerSetupPage: React.FC = () => {
   };
 
   return (
-    <CustomerShell
-      title="Play Console closed testing setup"
-      subtitle="Step 3 of 4 — Connect your Google Play Closed testing track without sharing your Play Console password."
-      breadcrumbs={[
-        { label: "My Apps", href: "/app" },
-        { label: campaign?.app_name || "Campaign", href: campaignId ? `/app/campaigns/${encodeURIComponent(campaignId)}` : "/app" },
-        { label: "Setup" }
-      ]}
+    <CommerceShell
+      title="Connect your closed testing track"
+      subtitle={campaign ? `${campaign.app_name} (${campaign.app_package})` : undefined}
+      stepLabel="Step 2 of 2 · Google Play setup"
+      stepProgress={100}
+      backHref={campaign ? `/app/campaigns/${encodeURIComponent(campaign.id)}` : "/app/apps"}
+      backLabel="Back to app"
+      width="narrow"
     >
-      <div className="gt-stack-lg">
-        {detail ? <CampaignSubNav detail={detail} activeTab="setup" /> : null}
-
-        <JourneyStepper
-          currentStep={3}
-          completedUpTo={paid ? 2 : 1}
-          campaignId={campaign?.id}
+      {detailQuery.isLoading ? (
+        <Card><Skeleton lines={6} /></Card>
+      ) : detailQuery.isError || !detail || !campaign ? (
+        <AlertBanner
+          tone="error"
+          title="Could not load setup instructions"
+          message={
+            detailQuery.error instanceof ApiClientError
+              ? detailQuery.error.message
+              : "Campaign setup could not be loaded."
+          }
+          requestId={detailQuery.error instanceof ApiClientError ? detailQuery.error.requestId : undefined}
         />
+      ) : (
+        <div className="gt-stack-md">
+          {!paid ? (
+            <AlertBanner
+              tone="warning"
+              title="Verified plan required before submitting setup"
+              message="Purchase or connect a plan before submitting Play Console setup for operations review."
+              action={
+                <Link to="/app/plans" className="gt-cta-link gt-cta-primary">
+                  Buy a plan
+                </Link>
+              }
+            />
+          ) : null}
 
-        {detailQuery.isLoading ? (
-          <Card><Skeleton lines={6} /></Card>
-        ) : detailQuery.isError || !detail || !campaign ? (
-          <AlertBanner
-            tone="error"
-            title="Could not load setup instructions"
-            message={
-              detailQuery.error instanceof ApiClientError
-                ? detailQuery.error.message
-                : "Campaign setup could not be loaded."
-            }
-            requestId={detailQuery.error instanceof ApiClientError ? detailQuery.error.requestId : undefined}
-          />
-        ) : (
-          <div className="gt-split-layout">
-            <div className="gt-stack-lg">
-              {!paid ? (
-                <AlertBanner
-                  tone="warning"
-                  title="Verified payment required before launching"
-                  message="You can review the Play Console steps below now, but submitting setup and queuing tester recruitment unlocks only after server-verified payment."
-                  action={
-                    <Link
-                      to={`/app/campaigns/${encodeURIComponent(campaign.id)}/checkout`}
-                      className="gt-cta-link gt-cta-primary"
-                    >
-                      Complete checkout
-                    </Link>
-                  }
+          {setup?.admin_review_state === "changes_requested" ? (
+            <AlertBanner
+              tone="warning"
+              title="Setup update requested"
+              message={setup.admin_review_note || "Please verify your closed testing group and opt-in link, then resubmit."}
+            />
+          ) : null}
+
+          {launchError ? (
+            <AlertBanner tone="error" message={launchError.message} requestId={launchError.requestId} />
+          ) : null}
+
+          {launchSuccess ? (
+            <AlertBanner
+              tone="success"
+              title="We're reviewing your setup"
+              message={launchSuccess}
+              action={
+                <Button variant="secondary" onClick={() => navigate(`/app/campaigns/${encodeURIComponent(campaign.id)}`)}>
+                  Open app overview
+                </Button>
+              }
+            />
+          ) : null}
+
+          {/* V12-F (WP-F3): 1-Click Zero-Retention Google Play Developer API v3 Auto-Sync */}
+          <Card
+            title="1-Click Auto-Setup via Google Play Developer API"
+            subtitle="Optional automation: discover your closed track, merge the testing Google Group, and submit setup without clicking through Play Console."
+          >
+            <div className="gt-stack-md">
+              <AlertBanner
+                tone="info"
+                title="Zero-Retention Security Guarantee"
+                message="Your Service Account JSON runs once in ephemeral memory against Google Play androidpublisher v3 and is discarded immediately — zero private keys or access tokens are stored in D1, R2, browser storage, or logs."
+              />
+
+              <div className="gt-row">
+                <label htmlFor="play-sa-file-input" className="gt-cta-link gt-cta-secondary" style={{ cursor: "pointer" }}>
+                  <Upload size={15} aria-hidden="true" />
+                  <span>Load Service Account .json file</span>
+                </label>
+                <input
+                  id="play-sa-file-input"
+                  type="file"
+                  accept=".json,application/json"
+                  className="gt-sr-only"
+                  onChange={(e) => void handleSaFileUpload(e.target.files?.[0])}
                 />
+                <span className="gt-small gt-muted">
+                  <KeyRound size={14} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: 4 }} />
+                  Requires Release Manager access for <span className="gt-mono">{campaign.app_package}</span>
+                </span>
+              </div>
+
+              <FormField
+                id="play-sa-json"
+                label="Google Play Service Account JSON (ephemeral one-shot)"
+                hint="Cleared from memory immediately after API sync completes."
+              >
+                <textarea
+                  id="play-sa-json"
+                  className="gt-textarea gt-mono"
+                  rows={3}
+                  placeholder='{"type":"service_account","client_email":"...","private_key":"..."}'
+                  value={saJsonInput}
+                  onChange={(e) => {
+                    setSaJsonInput(e.target.value);
+                    setPlaySyncError(null);
+                  }}
+                />
+              </FormField>
+
+              <FormField
+                id="play-track-override"
+                label="Closed testing track name (optional)"
+                hint="Leave blank to auto-discover 'alpha' or your active custom Closed Testing track."
+              >
+                <input
+                  id="play-track-override"
+                  type="text"
+                  className="gt-input gt-mono"
+                  placeholder="alpha (auto-discover)"
+                  value={playTrackInput}
+                  onChange={(e) => setPlayTrackInput(e.target.value)}
+                />
+              </FormField>
+
+              <div className="gt-row">
+                <Button
+                  type="button"
+                  variant="primary"
+                  loading={playSyncing}
+                  disabled={playSyncing || !saJsonInput.trim()}
+                  onClick={() => void handlePlayAutoSync()}
+                >
+                  <Sparkles size={16} aria-hidden="true" />
+                  <span>Auto-discover track &amp; add {googleGroup || "testing group"}</span>
+                </Button>
+              </div>
+
+              <details className="gt-disclosure">
+                <summary className="gt-disclosure__summary">Or run 100% locally via Gradle / CLI (key never leaves your machine)</summary>
+                <div className="gt-disclosure__body gt-stack-sm">
+                  <CopyBlock
+                    label="Gradle Autopilot Task"
+                    value={`./gradlew gootesterAutoSetupPlayTrack -PgootesterCampaignId=${campaign.id}`}
+                  />
+                  <CopyBlock
+                    label="Node CLI Delegated Sync"
+                    value={`node scripts/gootester-play-sync.mjs --campaign-id ${campaign.id} --package ${campaign.app_package} --sa-key ./play-service-account.json`}
+                  />
+                  <p className="gt-small gt-muted gt-m-0">
+                    Need your Android Studio Gradle snippet or MCP pairing code?{" "}
+                    <Link to="/app/integrations">Open API, MCP &amp; Webhooks</Link>.
+                  </p>
+                </div>
+              </details>
+
+              {playSyncError ? (
+                <AlertBanner tone="error" message={playSyncError.message} requestId={playSyncError.requestId} />
               ) : null}
 
-              {/* STEP 0 (V12-F WP-F3): 1-CLICK ZERO-RETENTION GOOGLE PLAY DEVELOPER API V3 AUTO-SETUP */}
-              <Card
-                title="1-Click Auto-Setup via Google Play Developer API"
-                subtitle="Automatically discover your Closed Testing track, merge testers@gootester.com into googleGroups[], commit the edit, and launch — zero manual Play Console clicking."
-              >
-                <div className="gt-stack-md">
+              {playSyncResult ? (
+                <Card muted padding="sm" title="Google Play Developer API v3 sync complete">
+                  <div className="gt-stack-xs">
+                    <div className="gt-row">
+                      <StatusChip status="verified" label={`Track: ${playSyncResult.track}`} />
+                      <StatusChip
+                        status="verified"
+                        label={playSyncResult.edit_committed ? "Edit committed" : "Dry run"}
+                      />
+                      {playSyncResult.latest_version_code !== null ? (
+                        <StatusChip
+                          status="info"
+                          label={`Version ${playSyncResult.latest_version_name || ""} (${playSyncResult.latest_version_code})`.trim()}
+                        />
+                      ) : null}
+                    </div>
+                    <p className="gt-small gt-muted gt-m-0">
+                      Google Group <span className="gt-mono">{playSyncResult.google_group}</span> synced ({playSyncResult.google_groups_count} total group{playSyncResult.google_groups_count === 1 ? "" : "s"} preserved). Opt-in URL: <span className="gt-mono">{playSyncResult.play_optin_url}</span>.
+                    </p>
+                  </div>
+                </Card>
+              ) : null}
+            </div>
+          </Card>
+
+          <form onSubmit={handleSubmitSetup} noValidate>
+          <Card>
+            <div className="gt-stack-md">
+              <div className="gt-stack-sm">
+                <h2 className="gt-card-title">1. Add the testing group</h2>
+                <p className="gt-small gt-muted gt-m-0">
+                  In Google Play Console → Testing → Closed testing → Testers → Google Groups, add this configured testing group and save changes.
+                </p>
+                {googleGroup ? (
+                  <CopyBlock label="Testing Google Group" value={googleGroup} />
+                ) : (
                   <AlertBanner
-                    tone="info"
-                    title="Zero-Retention Security Guarantee"
-                    message="Your Service Account JSON is executed once in ephemeral memory to call androidpublisher v3 and immediately discarded — zero private keys or access tokens are ever stored in D1, R2, browser storage, or logs. For 100% local execution, run ./gradlew gootesterAutoSetupPlayTrack instead."
+                    tone="warning"
+                    title="Testing group not configured"
+                    message="Contact support to receive your assigned testing Google Group email."
+                    action={
+                      <Link to={`/app/support?campaign_id=${encodeURIComponent(campaign.id)}&category=setup`} className="gt-cta-link gt-cta-secondary">
+                        Contact support
+                      </Link>
+                    }
                   />
+                )}
+              </div>
 
-                  <div className="gt-row">
-                    <label htmlFor="play-sa-file-input" className="gt-cta-link gt-cta-secondary" style={{ cursor: "pointer" }}>
-                      <Upload size={15} aria-hidden="true" />
-                      <span>Load Service Account .json file</span>
-                    </label>
-                    <input
-                      id="play-sa-file-input"
-                      type="file"
-                      accept=".json,application/json"
-                      className="gt-sr-only"
-                      onChange={(e) => void handleSaFileUpload(e.target.files?.[0])}
-                    />
-                    <span className="gt-small gt-muted">
-                      <KeyRound size={14} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: 4 }} />
-                      Requires Release Manager access for <span className="gt-mono">{campaign.app_package}</span>
-                    </span>
-                  </div>
+              <hr className="gt-customer-nav__divider" />
 
-                  <FormField
-                    id="play-sa-json"
-                    label="Google Play Service Account JSON (ephemeral one-shot)"
-                    hint="Cleared from memory immediately after API sync completes."
-                  >
-                    <textarea
-                      id="play-sa-json"
-                      className="gt-textarea gt-mono"
-                      rows={4}
-                      placeholder='{"type":"service_account","client_email":"...","private_key":"..."}'
-                      value={saJsonInput}
-                      onChange={(e) => {
-                        setSaJsonInput(e.target.value);
-                        setPlaySyncError(null);
-                      }}
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="play-track-override"
-                    label="Closed testing track name (optional)"
-                    hint="Leave blank to auto-discover 'alpha' or your active custom Closed Testing track."
-                  >
-                    <input
-                      id="play-track-override"
-                      type="text"
-                      className="gt-input gt-mono"
-                      placeholder="alpha (auto-discover)"
-                      value={playTrackInput}
-                      onChange={(e) => setPlayTrackInput(e.target.value)}
-                    />
-                  </FormField>
-
-                  <div className="gt-row">
-                    <Button
-                      variant="primary"
-                      loading={playSyncing}
-                      disabled={playSyncing || !saJsonInput.trim()}
-                      onClick={() => void handlePlayAutoSync()}
-                    >
-                      <Sparkles size={16} aria-hidden="true" />
-                      <span>Auto-discover track &amp; add {googleGroup}</span>
-                    </Button>
-                  </div>
-
-                  {playSyncError ? (
-                    <AlertBanner tone="error" message={playSyncError.message} requestId={playSyncError.requestId} />
-                  ) : null}
-
-                  {playSyncResult ? (
-                    <Card muted padding="sm" title="Google Play Developer API v3 sync complete">
-                      <div className="gt-stack-xs">
-                        <div className="gt-row">
-                          <StatusChip status="verified" label={`Track: ${playSyncResult.track}`} />
-                          <StatusChip
-                            status="verified"
-                            label={playSyncResult.edit_committed ? "Edit committed" : "Dry run"}
-                          />
-                          {playSyncResult.latest_version_code !== null ? (
-                            <StatusChip
-                              status="info"
-                              label={`Version ${playSyncResult.latest_version_name || ""} (${playSyncResult.latest_version_code})`.trim()}
-                            />
-                          ) : null}
-                        </div>
-                        <p className="gt-small gt-muted gt-m-0">
-                          Google Group <span className="gt-mono">{playSyncResult.google_group}</span> synced ({playSyncResult.google_groups_count} total group{playSyncResult.google_groups_count === 1 ? "" : "s"} preserved). Opt-in URL: <span className="gt-mono">{playSyncResult.play_optin_url}</span>.
-                        </p>
-                      </div>
-                    </Card>
-                  ) : null}
-                </div>
-              </Card>
-
-              {/* STEP A: GOOGLE GROUP */}
-              <Card
-                title="1. Add GOOtester Google Group in Play Console"
-                subtitle="Play Console -> Testing -> Closed testing -> Manage track -> Testers -> Google Groups."
-              >
-                <div className="gt-stack-md">
-                  <CopyBlock
-                    label="Approved testing Google Group email"
-                    value={googleGroup}
-                    hint="Paste this exact group email into your Closed testing track tester list and click Save changes."
-                  />
-                  <ul className="gt-feature-list">
-                    <li>
-                      <CheckCircle2 size={16} className="gt-pill-icon" aria-hidden="true" />
-                      <span>
-                        Expected Android package ID: <span className="gt-mono">{campaign.app_package}</span>
-                      </span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={16} className="gt-pill-icon" aria-hidden="true" />
-                      <span>
-                        <strong>Target countries/regions:</strong> Select the countries/regions intended for your app — you do NOT need to enable &quot;All countries&quot;. Tester assignment matches compatible regions.
-                      </span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={16} className="gt-pill-icon" aria-hidden="true" />
-                      <span>Publish your closed testing release changes in Play Console so Google makes the track active.</span>
-                    </li>
-                  </ul>
-                </div>
-              </Card>
-
-              {/* STEP B: OPT-IN URL + PREFLIGHT */}
-              <Card
-                title="2. Enter Closed Testing Opt-in URL & check reachability"
-                subtitle="Play Console -> Closed testing -> Testers -> How testers join your test -> Copy web link."
-              >
-                <form onSubmit={handleLaunch} noValidate className="gt-stack-md">
-                  <FormField
+              <div className="gt-stack-sm">
+                <h2 className="gt-card-title">2. Share your closed testing link</h2>
+                <FormField
+                  id="setup-optin-url"
+                  label="Closed testing opt-in URL"
+                  hint={`Copy the "Join on the web" link from Play Console (https://play.google.com/apps/testing/${campaign.app_package}).`}
+                  required
+                  error={urlError || undefined}
+                >
+                  <input
                     id="setup-optin-url"
-                    label="Google Play closed testing opt-in URL"
-                    hint={`Expected format: https://play.google.com/apps/testing/${campaign.app_package}`}
+                    type="url"
+                    className={`gt-input gt-mono ${urlError ? "gt-input-error" : ""}`}
+                    placeholder={`https://play.google.com/apps/testing/${campaign.app_package}`}
+                    value={optInUrl}
+                    onChange={(e) => {
+                      setOptInUrl(e.target.value);
+                      if (urlError) setUrlError(null);
+                    }}
                     required
-                    error={urlError || undefined}
-                  >
-                    <input
-                      id="setup-optin-url"
-                      type="url"
-                      className={`gt-input gt-mono ${urlError ? "gt-input-error" : ""}`}
-                      placeholder={`https://play.google.com/apps/testing/${campaign.app_package}`}
-                      value={optInUrl}
-                      onChange={(e) => {
-                        setOptInUrl(e.target.value);
-                        setUrlError(null);
-                      }}
-                      required
-                    />
-                  </FormField>
+                  />
+                </FormField>
 
-                  <div className="gt-row">
-                    <Button
-                      variant="secondary"
-                      loading={checkingPreflight}
-                      disabled={checkingPreflight}
-                      onClick={() => void handlePreflight()}
-                    >
-                      <SearchCheck size={16} aria-hidden="true" />
-                      <span>Run preflight reachability check</span>
-                    </Button>
-                    {detail.setup.preflight_checked_at ? (
-                      <span className="gt-small gt-muted">
-                        Last checked {formatTimestampUtc(detail.setup.preflight_checked_at)}
-                      </span>
+                <label htmlFor="setup-group-attested" className="gt-checkbox-row">
+                  <input
+                    id="setup-group-attested"
+                    type="checkbox"
+                    className="gt-checkbox-input"
+                    checked={groupAttested}
+                    onChange={(e) => setGroupAttested(e.target.checked)}
+                  />
+                  <span className="gt-small">
+                    I have added the testing group to my closed testing track and saved changes in Play Console.
+                  </span>
+                </label>
+
+                <label htmlFor="setup-countries-attested" className="gt-checkbox-row">
+                  <input
+                    id="setup-countries-attested"
+                    type="checkbox"
+                    className="gt-checkbox-input"
+                    checked={countriesAttested}
+                    onChange={(e) => setCountriesAttested(e.target.checked)}
+                  />
+                  <span className="gt-small">
+                    (Optional) Target regions/countries are saved on my closed track — you do not need to enable &quot;All countries&quot;.
+                  </span>
+                </label>
+
+                <p className="gt-small gt-muted gt-m-0">
+                  We review access before starting the service. We never need your Play Console password, 2FA codes, or signing keystores.{" "}
+                  <a href={OFFICIAL_GOOGLE_CLOSED_TESTING_URL} target="_blank" rel="noopener noreferrer">
+                    Google Play closed testing docs
+                    <ExternalLink size={12} className="gt-inline-icon" aria-hidden="true" />
+                  </a>
+                </p>
+
+                {/* UX-014 / UX-015: Advanced technical preflight collapsed by default; HTTP 404 is honest pending review */}
+                <details className="gt-disclosure">
+                  <summary className="gt-disclosure__summary">Advanced link reachability check (optional)</summary>
+                  <div className="gt-disclosure__body gt-stack-sm">
+                    <p className="gt-small gt-muted gt-m-0">
+                      Private closed-testing links often return HTTP 404 to unauthenticated checks. A 404 does not mean rejection — our team verifies access after you submit.
+                    </p>
+                    <div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={checkingPreflight}
+                        disabled={checkingPreflight || !optInUrl.trim()}
+                        onClick={() => void handlePreflight()}
+                      >
+                        <SearchCheck size={15} aria-hidden="true" />
+                        <span>Check public link reachability</span>
+                      </Button>
+                    </div>
+                    {preflightError ? (
+                      <AlertBanner tone="warning" message={preflightError.message} requestId={preflightError.requestId} />
                     ) : null}
-                  </div>
-
-                  {preflightError ? (
-                    <AlertBanner tone="error" message={preflightError.message} requestId={preflightError.requestId} />
-                  ) : null}
-
-                  {preflightResult || detail.setup.preflight_http_status !== null ? (
-                    <Card muted padding="sm" title="Preflight reachability observation (not Google eligibility verification)">
-                      <div className="gt-stack-sm">
-                        <div className="gt-row">
+                    {preflightResult ? (
+                      <div className="gt-subtle-box gt-stack-xs">
+                        <div className="gt-row-between">
+                          <strong className="gt-small">Observed reachability</strong>
                           <StatusChip
-                            status={preflightResult?.readiness_status || detail.setup.admin_review_state}
-                            label={`HTTP ${preflightResult?.play_store_http_status ?? detail.setup.preflight_http_status ?? "Unknown"}`}
-                            tone={
-                              (preflightResult?.play_store_http_status ?? detail.setup.preflight_http_status) === 200
-                                ? "info"
-                                : "warning"
+                            status={preflightResult.play_store_http_status === 404 ? "pending_review" : preflightResult.readiness_status}
+                            label={
+                              preflightResult.play_store_http_status === 404
+                                ? "Submitted — we'll review access"
+                                : preflightResult.readiness_status.replace(/_/g, " ")
                             }
                           />
-                          <StatusChip
-                            status="reachability_unknown"
-                            label="Eligibility: Unverified until ops/tester check"
-                            tone="neutral"
-                          />
                         </div>
                         <p className="gt-small gt-muted gt-m-0">
-                          {(preflightResult?.play_store_http_status ?? detail.setup.preflight_http_status) === 404
-                            ? "HTTP 404 is an unauthenticated public reachability observation — Google Play closed testing links commonly return HTTP 404 to signed-out requests. HTTP 404 does NOT confirm your Google Group or track is configured."
-                            : preflightResult?.note ||
-                              detail.setup.preflight_note ||
-                              "Reachability observation recorded. Package alignment checked; human tester opt-in eligibility is confirmed separately."}
+                          HTTP status: {preflightResult.play_store_http_status ?? "Unavailable"} ·{" "}
+                          {preflightResult.note || "Public reachability alone never guarantees Google Play track eligibility."}
                         </p>
                       </div>
-                    </Card>
-                  ) : null}
-
-                  {/* STEP C: CUSTOMER ATTESTATION */}
-                  <Card muted padding="sm" title="3. Customer setup attestation">
-                    <div className="gt-stack-xs">
-                      <p className="gt-small gt-muted gt-m-0">
-                        These checkboxes record your self-attestation only — they are never displayed as Google-verified confirmation.
-                      </p>
-                      <label htmlFor="attest-group" className="gt-checkbox-row">
-                        <input
-                          id="attest-group"
-                          type="checkbox"
-                          className="gt-checkbox-input"
-                          checked={groupAttested}
-                          onChange={(e) => setGroupAttested(e.target.checked)}
-                        />
-                        <span className="gt-small">
-                          I added <strong className="gt-mono">{googleGroup}</strong> to my Google Play Closed testing track and clicked Save.
-                        </span>
-                      </label>
-                      <label htmlFor="attest-countries" className="gt-checkbox-row">
-                        <input
-                          id="attest-countries"
-                          type="checkbox"
-                          className="gt-checkbox-input"
-                          checked={countriesAttested}
-                          onChange={(e) => setCountriesAttested(e.target.checked)}
-                        />
-                        <span className="gt-small">
-                          I confirmed my selected target countries/regions and published my closed testing release for review in Play Console.
-                        </span>
-                      </label>
-                    </div>
-                  </Card>
-
-                  {launchError ? (
-                    <AlertBanner tone="error" message={launchError.message} requestId={launchError.requestId} />
-                  ) : null}
-
-                  {launchSuccess ? (
-                    <AlertBanner
-                      tone="success"
-                      title="Queued for recruitment & setup review"
-                      message={launchSuccess}
-                      action={
-                        <Button
-                          variant="secondary"
-                          onClick={() => navigate(`/app/campaigns/${encodeURIComponent(campaign.id)}`)}
-                        >
-                          View Campaign Overview
-                        </Button>
-                      }
-                    />
-                  ) : null}
-
-                  <div className="gt-row-between gt-card-actions-bar">
-                    <Link
-                      to={`/app/campaigns/${encodeURIComponent(campaign.id)}`}
-                      className="gt-cta-link gt-cta-secondary"
-                    >
-                      Back to campaign
-                    </Link>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      loading={launching}
-                      disabled={launching || !paid || !campaign.permissions.can_launch}
-                    >
-                      <Rocket size={16} aria-hidden="true" />
-                      <span>Submit setup &amp; queue recruitment</span>
-                    </Button>
+                    ) : null}
                   </div>
-                </form>
-              </Card>
+                </details>
+              </div>
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={launching}
+                disabled={!paid || launching}
+              >
+                Submit setup
+              </Button>
             </div>
-
-            {/* RIGHT HELP SIDEBAR */}
-            <aside className="gt-sticky-panel gt-stack-md" aria-label="Setup status and guidance">
-              <Card title="Operations setup review">
-                <div className="gt-stack-sm">
-                  <div className="gt-row">
-                    <StatusChip status={detail.setup.admin_review_state} />
-                  </div>
-                  <p className="gt-small gt-muted gt-m-0">
-                    {detail.setup.admin_review_note ||
-                      "After you submit your opt-in URL and attestation, our team verifies track access before starting the service testing clock."}
-                  </p>
-                </div>
-              </Card>
-
-              <Card title="Official guidance & safety">
-                <div className="gt-stack-sm">
-                  <p className="gt-small gt-muted gt-m-0">
-                    Never share your Google Play Console password, 2FA backup codes, or signing keystore with anyone.
-                  </p>
-                  <a
-                    href={OFFICIAL_GOOGLE_CLOSED_TESTING_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="gt-cta-link gt-cta-secondary gt-cta-full"
-                  >
-                    <span>Google Play closed testing docs</span>
-                    <ExternalLink size={15} aria-hidden="true" />
-                  </a>
-                  <Link
-                    to={`/app/support?campaign_id=${encodeURIComponent(campaign.id)}&category=setup`}
-                    className="gt-cta-link gt-cta-secondary gt-cta-full"
-                  >
-                    Need setup help? Contact support
-                  </Link>
-                </div>
-              </Card>
-            </aside>
-          </div>
-        )}
-      </div>
-    </CustomerShell>
+          </Card>
+          </form>
+        </div>
+      )}
+    </CommerceShell>
   );
 };

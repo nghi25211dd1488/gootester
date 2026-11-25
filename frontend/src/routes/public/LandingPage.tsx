@@ -209,8 +209,8 @@ export const LandingPage: React.FC = () => {
 
   const advisorCtaHref =
     isAuthenticated && isVerified
-      ? `/app/new?plan=${advisorResult.suggestedPlan}`
-      : `/register?plan=${advisorResult.suggestedPlan}`;
+      ? `/app/plans?tier=${advisorResult.suggestedPlan}&start=1`
+      : `/register?plan=${advisorResult.suggestedPlan}&next=${encodeURIComponent(`/app/plans?tier=${advisorResult.suggestedPlan}&start=1`)}`;
 
   return (
     <PublicLayout currentPath="/">
@@ -739,8 +739,8 @@ export const LandingPage: React.FC = () => {
                 const desc = TIER_DESCRIPTIONS[plan.tier];
                 const ctaTarget =
                   isAuthenticated && isVerified
-                    ? `/app/new?plan=${plan.tier}`
-                    : `/register?plan=${plan.tier}`;
+                    ? `/app/plans?tier=${plan.tier}&start=1`
+                    : `/register?plan=${plan.tier}&next=${encodeURIComponent(`/app/plans?tier=${plan.tier}&start=1`)}`;
                 return (
                   <article
                     key={plan.tier}

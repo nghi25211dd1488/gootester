@@ -40,6 +40,7 @@ import {
   CustomerAddAppPage,
   CustomerBillingPage,
   CustomerCampaignDetailPage,
+  CustomerCampaignResultsPage,
   CustomerCheckoutPage,
   CustomerFeedbackPage,
   CustomerIntegrationsPage,
@@ -814,20 +815,58 @@ describe("Customer Console routes (C01-C17)", () => {
     expect(checkoutSpy).not.toHaveBeenCalled();
   });
 
-  it("C05 PaymentReturn keeps setup locked while pending and surfaces review_required", async () => {
-    vi.spyOn(apiClient, "verifyDodoCheckout").mockResolvedValue({
+  it("C05 PaymentReturn keeps setup/connect locked while pending and surfaces review_required", async () => {
+    vi.spyOn(apiClient, "verifyPurchase").mockResolvedValue({
       ok: true,
-      order_id: "ord_demo_001",
-      status: "review_required",
-      lifecycle_state: "review_required",
-      review_reason: "Duplicate payment event requires ops review",
-      campaign_id: "cmp_demo_001"
+      verified: false,
+      payment_verified: false,
+      grant_ready: false,
+      fulfillment_state: "review_required",
+      next_action: { kind: "contact_support", label: "Contact support", href: "/app/support", enabled: true },
+      order: {
+        id: "ord_demo_001",
+        source: "dodopayments",
+        flow: "purchase_first_v1",
+        environment: "test",
+        purchase_intent_id: "pint_demo_001",
+        plan_snapshot: {
+          id: "ps_demo_1",
+          tier: "standard",
+          name: "Standard",
+          amount_cents: 1200,
+          currency: "USD",
+          target_testers: 15,
+          service_days: 14,
+          buffer_days: 2,
+          terms_version: "v12-2026-11-25"
+        },
+        amount_cents: 1200,
+        discount_cents: 0,
+        currency: "USD",
+        payment_state: "review_required",
+        fulfillment_state: "review_required",
+        refund_state: "none",
+        entitlement_id: null,
+        entitlement_state: null,
+        app: null,
+        campaign_id: null,
+        checkout_url: null,
+        display_state: "review_required",
+        display_label: "Pending review",
+        allowed_actions: ["contact_support"],
+        support_ref: "ord_demo_001",
+        review_reason: "Duplicate payment event requires ops review",
+        created_at: "2026-11-25T10:00:00Z",
+        verified_at: null
+      },
+      entitlement: null
     });
     renderWithProviders(<CustomerPaymentReturnPage />, ["/app/checkout/return?order_id=ord_demo_001"]);
     await waitFor(() => {
       expect(screen.getByText(/Duplicate payment event requires ops review/i)).toBeInTheDocument();
     });
-    expect(screen.queryByText(/Continue to Play Console setup/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Connect my Android app/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pay/i })).not.toBeInTheDocument();
   });
 
   it("C06 Setup distinguishes HTTP 404 reachability from verified readiness and avoids forced all-countries", async () => {
@@ -855,32 +894,45 @@ describe("Customer Console routes (C01-C17)", () => {
     await waitFor(() => {
       expect(screen.getAllByText("testers@gootester.com").length).toBeGreaterThan(0);
     });
-    expect(screen.getByText(/you do NOT need to enable "All countries"/i)).toBeInTheDocument();
-    expect(screen.getByText(/HTTP 404 does NOT confirm your Google Group/i)).toBeInTheDocument();
+    expect(screen.getByText(/you do not need to enable "All countries"/i)).toBeInTheDocument();
+    expect(screen.getByText(/Private closed-testing links often return HTTP 404/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /Submit setup & queue recruitment/i }));
+    await user.click(screen.getByRole("button", { name: /Submit setup/i }));
     await waitFor(() => {
       expect(launchSpy).toHaveBeenCalledTimes(1);
-      expect(screen.getByText(/queued for ops setup review and human tester recruitment/i)).toBeInTheDocument();
+      expect(screen.getByText(/We're reviewing your setup/i)).toBeInTheDocument();
     });
   });
 
-  it("C07 CampaignDetail separates Human vs QA, renders null as Not measured, and keeps XSS payloads inert", async () => {
-    const { container } = renderWithProviders(
+  it("C07 CampaignDetail & Results separate Human vs QA, render null as Not measured, and keep XSS payloads inert", async () => {
+    const { container, unmount } = renderWithProviders(
       <Routes>
         <Route path="/app/campaigns/:id" element={<CustomerCampaignDetailPage />} />
       </Routes>,
       ["/app/campaigns/cmp_demo_001"]
     );
     await waitFor(() => {
-      expect(screen.getByText(/Legacy · Unverified records present/i)).toBeInTheDocument();
-      expect(screen.getByText(/Automated Device QA \(Supplemental\)/i)).toBeInTheDocument();
-      expect(container.querySelectorAll('[data-measured="false"]').length).toBeGreaterThanOrEqual(4);
-      expect(screen.getByLabelText(/Observed RAM PSS: Not measured/i)).toBeInTheDocument();
-      expect(screen.getByLabelText(/Observed Crashes: Not measured/i)).toBeInTheDocument();
+      // 3 primary campaign tabs only (V12.2 UX-022)
+      const nav = screen.getByRole("navigation", { name: /App campaign sections/i });
+      expect(nav.querySelectorAll("a").length).toBe(3);
     });
     // XSS img tag in app_name MUST NOT be parsed as an actual DOM <img> element
     expect(container.querySelector("img[src='x']")).toBeNull();
+    unmount();
+
+    // Automated QA vitals, legacy provenance banner & null != 0 live cleanly on the consolidated Test results tab (S10)
+    const { container: resContainer } = renderWithProviders(
+      <Routes>
+        <Route path="/app/campaigns/:id/results" element={<CustomerCampaignResultsPage />} />
+      </Routes>,
+      ["/app/campaigns/cmp_demo_001/results"]
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Automated QA \(Supplemental\)/i)).toBeInTheDocument();
+      expect(resContainer.querySelectorAll('[data-measured="false"]').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByLabelText(/Measured RAM \(PSS\): Not measured/i)).toBeInTheDocument();
+    });
+    expect(resContainer.querySelector("img[src='x']")).toBeNull();
   });
 
   it("C08 Testers shows pseudonymous aliases with zero emails and C09 Activity distinguishes unknown vs 0", async () => {
@@ -959,9 +1011,61 @@ describe("Customer Console routes (C01-C17)", () => {
   });
 
   it("C13 Billing surfaces order discrepancy alert and C14 Support hides internal_only notes", async () => {
+    vi.spyOn(apiClient, "listCustomerEntitlements").mockResolvedValue({
+      ok: true,
+      items: [],
+      counts: { available: 0, held: 0, bound: 0, closed: 0 },
+      pagination: { limit: 20, offset: 0, total: 0, next_cursor: null },
+      as_of: "2026-11-25T10:00:00Z"
+    });
+    vi.spyOn(apiClient, "listCustomerPurchases").mockResolvedValue({
+      ok: true,
+      available_entitlements: [],
+      pagination: { limit: 20, offset: 0, total: 1, next_cursor: null },
+      items: [
+        {
+          id: "ord_review_01",
+          source: "dodopayments",
+          flow: "legacy_campaign",
+          environment: "test",
+          purchase_intent_id: null,
+          plan_snapshot: {
+            id: "ps_leg_1",
+            tier: "standard",
+            name: "Standard",
+            amount_cents: 2400,
+            currency: "USD",
+            target_testers: 15,
+            service_days: 14,
+            buffer_days: 2,
+            terms_version: "v12-2026-11-25"
+          },
+          amount_cents: 2400,
+          discount_cents: 0,
+          currency: "USD",
+          payment_state: "review_required",
+          fulfillment_state: "review_required",
+          refund_state: "none",
+          entitlement_id: null,
+          entitlement_state: null,
+          app: { id: "app_1", campaign_id: "cmp_demo_001", name: "HabitSpark", package_id: "com.indiedev.habitspark" },
+          campaign_id: "cmp_demo_001",
+          checkout_url: null,
+          display_state: "review_required",
+          display_label: "Pending review",
+          allowed_actions: ["contact_support"],
+          support_ref: "ord_review_01",
+          review_reason: "Amount mismatch requires operations review",
+          created_at: "2026-11-24T10:00:00Z",
+          verified_at: null
+        }
+      ],
+      as_of: "2026-11-25T10:00:00Z"
+    });
     const { unmount } = renderWithProviders(<CustomerBillingPage />, ["/app/billing"]);
     await waitFor(() => {
-      expect(screen.getByText(/Order reconciliation review required/i)).toBeInTheDocument();
+      expect(screen.getByText(/Order review in progress/i)).toBeInTheDocument();
+      expect(screen.getByText("$24")).toBeInTheDocument();
     });
     unmount();
 
@@ -1222,13 +1326,20 @@ describe("Wave 5 Open Sales ($6/$12/$20), 100% Promo Checkout & Calm 4-Step Rede
     });
   });
 
-  it("renders calm 4-step journey without raw snake_case badges and passes axe-core WCAG 2.2 AA", async () => {
-    const { container } = renderWithProviders(<CustomerMyAppsPage />, ["/app"]);
+  it("renders calm V12.2 My Apps workspace without global JourneyStepper or raw snake_case badges and passes axe-core WCAG 2.2 AA", async () => {
+    vi.spyOn(apiClient, "listCustomerEntitlements").mockResolvedValue({
+      ok: true,
+      items: [],
+      counts: { available: 0, held: 0, bound: 0, closed: 0 },
+      pagination: { limit: 20, offset: 0, total: 0, next_cursor: null },
+      as_of: "2026-11-25T10:00:00Z"
+    });
+    const { container } = renderWithProviders(<CustomerMyAppsPage />, ["/app/apps"]);
     await waitFor(() => {
       expect(screen.getByText("com.indiedev.habitspark")).toBeInTheDocument();
     });
-    expect(screen.getByRole("navigation", { name: /4-step Google Play closed testing journey/i })).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: /journey progress/i })).toBeInTheDocument();
+    // V12.2 UX-016: Global max-progress JourneyStepper intentionally removed; each app renders its own state/action
+    expect(screen.queryByRole("navigation", { name: /4-step Google Play closed testing journey/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/\bactive_testing\b/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\bpaid_verified\b/)).not.toBeInTheDocument();
 
@@ -1263,7 +1374,7 @@ describe("Wave 5 Open Sales ($6/$12/$20), 100% Promo Checkout & Calm 4-Step Rede
     });
   });
 
-  it("displays Step 3 of 4 subtitle on CustomerSetupPage aligned with the 4-step journey", async () => {
+  it("displays focused 2-step Play Console setup guide + 1-Click Play Auto-Sync on CustomerSetupPage with zero duplicate steppers (UX-014 + V12-F)", async () => {
     renderWithProviders(
       <Routes>
         <Route path="/app/campaigns/:id/setup" element={<CustomerSetupPage />} />
@@ -1271,7 +1382,10 @@ describe("Wave 5 Open Sales ($6/$12/$20), 100% Promo Checkout & Calm 4-Step Rede
       ["/app/campaigns/cmp_demo_001/setup"]
     );
     await waitFor(() => {
-      expect(screen.getByText(/Step 3 of 4 — Connect your Google Play Closed testing track/i)).toBeInTheDocument();
+      expect(screen.getByText(/Step 2 of 2 · Google Play setup/i)).toBeInTheDocument();
+      expect(screen.getByText(/1-Click Auto-Setup via Google Play Developer API/i)).toBeInTheDocument();
+      expect(screen.getByText(/1\. Add the testing group/i)).toBeInTheDocument();
+      expect(screen.getByText(/2\. Share your closed testing link/i)).toBeInTheDocument();
     });
   });
 });

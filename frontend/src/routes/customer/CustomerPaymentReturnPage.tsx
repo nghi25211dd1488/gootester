@@ -1,25 +1,32 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, Check, RefreshCw } from "lucide-react";
 import {
   AlertBanner,
   Button,
   Card,
-  CustomerShell,
+  CommerceShell,
   StatusChip
 } from "../../components";
 import { apiClient } from "../../api/client";
-import { ApiClientError } from "../../api/types";
+import { ApiClientError, type EntitlementSummaryV122, type OrderSummaryV122 } from "../../api/types";
+import { formatMoneyMinor } from "../../design/tokens";
 import "../../features/customer/customer.css";
 
 const BACKOFF_MS = [2000, 4000, 8000, 15000, 30000, 30000];
-
 const PENDING_STATES = new Set(["pending", "awaiting_payment", "checkout_pending", "created"]);
-const PAID_STATES = new Set(["paid", "paid_verified", "fulfilled"]);
-const RETRYABLE_FAILURE_STATES = new Set(["failed", "cancelled", "canceled", "expired"]);
-const REVIEW_OR_DISPUTE_STATES = new Set(["review_required", "disputed", "refunded", "partially_refunded", "refund_pending"]);
+const FAILED_STATES = new Set(["failed", "cancelled", "canceled", "expired"]);
+const REVIEW_STATES = new Set(["review_required", "disputed", "refunded", "partially_refunded", "refund_pending"]);
 
+/**
+ * S05 — Payment Return & Authoritative Verification (/app/checkout/return)
+ * - Uses focused CommerceShell
+ * - NEVER unlocks access from query parameters alone; strictly polls POST /api/app/purchases/:id/verify
+ * - Unbound verified grant -> "You're all set!" + primary "Connect my Android app" + secondary "I'll do this later"
+ * - Legacy campaign paid -> "Continue to Play Console setup"
+ * - Verified payment awaiting grant repair -> "Payment received — preparing your plan" (NO pay again, NO connect yet)
+ */
 export const CustomerPaymentReturnPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -28,35 +35,68 @@ export const CustomerPaymentReturnPage: React.FC = () => {
   const sessionId = (searchParams.get("session_id") || "").trim();
   const paymentId = (searchParams.get("payment_id") || "").trim();
 
-  const [lifecycleState, setLifecycleState] = useState<string>(orderId || sessionId || paymentId ? "awaiting_payment" : "unknown");
-  const [resolvedOrderId, setResolvedOrderId] = useState<string>(orderId);
-  const [campaignId, setCampaignId] = useState<string | null>(null);
-  const [reviewReason, setReviewReason] = useState<string | null>(null);
+  const [displayState, setDisplayState] = useState<string>(orderId || sessionId || paymentId ? "pending" : "missing");
+  const [orderDto, setOrderDto] = useState<OrderSummaryV122 | null>(null);
+  const [entitlementDto, setEntitlementDto] = useState<EntitlementSummaryV122 | null>(null);
+  const [legacyCampaignId, setLegacyCampaignId] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [pollAttempt, setPollAttempt] = useState(0);
   const [error, setError] = useState<{ message: string; requestId?: string } | null>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
+  const lastAnnouncedStateRef = useRef<string>("");
   const timerRef = useRef<number | null>(null);
+
+  const announceTransition = useCallback((stateKey: string, text: string) => {
+    if (lastAnnouncedStateRef.current !== stateKey) {
+      lastAnnouncedStateRef.current = stateKey;
+      setLiveAnnouncement(text);
+    }
+  }, []);
 
   const checkStatus = useCallback(async () => {
     if (!orderId && !sessionId && !paymentId) {
-      setLifecycleState("unknown");
+      setDisplayState("missing");
       return;
     }
     setChecking(true);
     setError(null);
     try {
-      const res = await apiClient.verifyDodoCheckout({
-        order_id: orderId || undefined,
+      if (orderId) {
+        const res = await apiClient.verifyPurchase(orderId);
+        setOrderDto(res.order);
+        setEntitlementDto(res.entitlement);
+        setLegacyCampaignId(res.order.campaign_id);
+        const nextDisplay = res.order.display_state;
+        setDisplayState(nextDisplay);
+        if (nextDisplay === "ready_to_connect") {
+          announceTransition(nextDisplay, "Payment confirmed. Your testing plan is ready to connect.");
+          await queryClient.invalidateQueries({ queryKey: ["customer"] });
+        } else if (nextDisplay === "connected") {
+          announceTransition(nextDisplay, "Payment confirmed. Continue to Play Console setup.");
+          await queryClient.invalidateQueries({ queryKey: ["customer"] });
+        } else if (nextDisplay === "grant_pending") {
+          announceTransition(nextDisplay, "Payment received. We are preparing your plan.");
+        } else if (FAILED_STATES.has(nextDisplay)) {
+          announceTransition(nextDisplay, "Payment did not complete.");
+        } else if (REVIEW_STATES.has(nextDisplay)) {
+          announceTransition(nextDisplay, "Your order is under review.");
+        }
+        return;
+      }
+
+      // Legacy fallback when only session_id/payment_id query params were provided
+      const legacyRes = await apiClient.verifyDodoCheckout({
         session_id: sessionId || undefined,
         payment_id: paymentId || undefined
       });
-      const nextState = (res.lifecycle_state || res.status || "pending").toLowerCase();
-      setLifecycleState(nextState);
-      if (res.order_id) setResolvedOrderId(res.order_id);
-      if (res.campaign_id) setCampaignId(res.campaign_id);
-      setReviewReason(res.review_reason ?? null);
-      if (PAID_STATES.has(nextState)) {
+      const ls = (legacyRes.lifecycle_state || legacyRes.status || "pending").toLowerCase();
+      if (legacyRes.campaign_id) setLegacyCampaignId(legacyRes.campaign_id);
+      if (ls === "paid" || ls === "paid_verified" || ls === "fulfilled") {
+        setDisplayState("connected");
+        announceTransition("connected", "Payment verified.");
         await queryClient.invalidateQueries({ queryKey: ["customer"] });
+      } else {
+        setDisplayState(ls);
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -67,16 +107,14 @@ export const CustomerPaymentReturnPage: React.FC = () => {
     } finally {
       setChecking(false);
     }
-  }, [orderId, sessionId, paymentId, queryClient]);
+  }, [orderId, sessionId, paymentId, queryClient, announceTransition]);
 
-  // Initial check on mount
   useEffect(() => {
     void checkStatus();
   }, [checkStatus]);
 
-  // Bounded exponential backoff polling while awaiting_payment / pending
   useEffect(() => {
-    if (!PENDING_STATES.has(lifecycleState)) return;
+    if (!PENDING_STATES.has(displayState) && displayState !== "grant_pending") return;
     if (pollAttempt >= BACKOFF_MS.length) return;
     if (!orderId && !sessionId && !paymentId) return;
 
@@ -87,121 +125,174 @@ export const CustomerPaymentReturnPage: React.FC = () => {
     }, delay);
 
     return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
-  }, [lifecycleState, pollAttempt, orderId, sessionId, paymentId, checkStatus]);
+  }, [displayState, pollAttempt, orderId, sessionId, paymentId, checkStatus]);
 
-  const isPaid = PAID_STATES.has(lifecycleState);
-  const isPending = PENDING_STATES.has(lifecycleState);
-  const isFailed = RETRYABLE_FAILURE_STATES.has(lifecycleState);
-  const isReviewOrDispute = REVIEW_OR_DISPUTE_STATES.has(lifecycleState);
+  const isReadyToConnect = displayState === "ready_to_connect" && Boolean(entitlementDto?.id);
+  const isLegacyConnected = displayState === "connected" && Boolean(legacyCampaignId);
+  const isGrantPending = displayState === "grant_pending";
+  const isPending = PENDING_STATES.has(displayState);
+  const isFailed = FAILED_STATES.has(displayState);
+  const isReview = REVIEW_STATES.has(displayState);
 
   return (
-    <CustomerShell
-      title="Payment verification"
-      subtitle="Return pages never unlock access directly — entitlements activate only after authoritative server verification."
-      breadcrumbs={[
-        { label: "My Apps", href: "/app" },
-        { label: "Billing", href: "/app/billing" },
-        { label: "Payment Verification" }
-      ]}
-    >
-      <div className="gt-system-wrap gt-stack-md">
+    <CommerceShell backHref="/app/billing" backLabel="Billing" width="narrow">
+      <div className="gt-sr-only" role="status" aria-live="polite">
+        {liveAnnouncement}
+      </div>
+
+      {error ? (
+        <AlertBanner tone="error" message={error.message} requestId={error.requestId} />
+      ) : null}
+
+      {isReadyToConnect && entitlementDto ? (
+        <Card>
+          <div className="gt-center-stack">
+            <div className="gt-success-badge" aria-hidden="true">
+              <Check size={32} />
+            </div>
+            <div className="gt-stack-xs">
+              <h1 className="gt-page-title">You&apos;re all set!</h1>
+              <p className="gt-muted gt-m-0">
+                Your payment has been confirmed. Your testing plan is ready to use.
+              </p>
+            </div>
+
+            <div className="gt-subtle-box gt-stack-xs gt-cta-full">
+              <div className="gt-row-between">
+                <span className="gt-muted">Purchased plan</span>
+                <strong>{entitlementDto.plan_snapshot.name}</strong>
+              </div>
+              <div className="gt-row-between">
+                <span className="gt-muted">Total</span>
+                <strong>
+                  {entitlementDto.source_type === "promo_100"
+                    ? "$0.00 (Promo)"
+                    : formatMoneyMinor(entitlementDto.plan_snapshot.amount_cents, entitlementDto.plan_snapshot.currency)}
+                </strong>
+              </div>
+              <div className="gt-row-between">
+                <span className="gt-muted">Status</span>
+                <StatusChip status="available" label="Ready to connect" tone="success" />
+              </div>
+            </div>
+
+            <Link
+              to={`/app/entitlements/${encodeURIComponent(entitlementDto.id)}/connect`}
+              className="gt-cta-link gt-cta-primary gt-cta-full"
+            >
+              <span>Connect my Android app</span>
+              <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+
+            <Link to="/app" className="gt-small">
+              I&apos;ll do this later
+            </Link>
+          </div>
+        </Card>
+      ) : isLegacyConnected && legacyCampaignId ? (
+        <Card>
+          <div className="gt-center-stack">
+            <div className="gt-success-badge" aria-hidden="true">
+              <Check size={32} />
+            </div>
+            <div className="gt-stack-xs">
+              <h1 className="gt-page-title">Payment verified</h1>
+              <p className="gt-muted gt-m-0">
+                Your one-time campaign plan is active. Continue to Play Console setup.
+              </p>
+            </div>
+            <Link
+              to={`/app/campaigns/${encodeURIComponent(legacyCampaignId)}/setup`}
+              className="gt-cta-link gt-cta-primary gt-cta-full"
+            >
+              <span>Continue to Play Console setup</span>
+              <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+            <Link to="/app" className="gt-small">
+              Return to Overview
+            </Link>
+          </div>
+        </Card>
+      ) : (
         <Card>
           <div className="gt-stack-md">
             <div className="gt-row-between">
-              <h2 className="gt-card-title">Order status</h2>
-              <StatusChip status={lifecycleState} />
+              <h1 className="gt-page-title">
+                {isGrantPending
+                  ? "Payment received — preparing your plan"
+                  : isPending
+                    ? "Confirming your payment"
+                    : isFailed
+                      ? "Payment did not complete"
+                      : isReview
+                        ? "We are reviewing your order"
+                        : "Order status"}
+              </h1>
+              <StatusChip status={displayState} label={orderDto?.display_label} />
             </div>
 
-            {resolvedOrderId ? (
+            {orderDto?.support_ref ? (
               <p className="gt-small gt-muted gt-m-0">
-                Order reference: <span className="gt-mono">{resolvedOrderId}</span>
+                Support reference: <span className="gt-mono">{orderDto.support_ref}</span>
               </p>
-            ) : null}
-
-            {error ? (
-              <AlertBanner tone="error" message={error.message} requestId={error.requestId} />
             ) : null}
 
             {isPending ? (
               <AlertBanner
                 tone="info"
-                title="Awaiting payment confirmation"
-                message={
-                  pollAttempt < BACKOFF_MS.length
-                    ? `Confirming payment directly with Dodo Payments (automatic check ${pollAttempt + 1} of ${BACKOFF_MS.length}). Do not pay again while verification is in progress.`
-                    : "Payment confirmation is still pending from Dodo Payments. Use Check status below or check Billing later."
-                }
+                title="Confirming with Dodo Payments"
+                message="Do not pay again while verification is in progress. Your plan will appear here and in Overview as soon as confirmation completes."
               />
             ) : null}
 
-            {isPaid ? (
+            {isGrantPending ? (
               <AlertBanner
-                tone="success"
-                title="Payment verified"
-                message="Your one-time campaign entitlement is active. Proceed to Play Console setup to connect your closed testing track."
+                tone="info"
+                title="Payment received — preparing plan"
+                message="Your payment receipt was recorded safely. Your testing plan is being finalized; do not pay again."
               />
             ) : null}
 
             {isFailed ? (
               <AlertBanner
                 tone="warning"
-                title={`Payment ${lifecycleState.replace(/_/g, " ")}`}
-                message="This checkout session did not complete and no entitlement was granted. You can safely start a new checkout session from your campaign."
+                title="Checkout did not complete"
+                message="No payment was captured and no plan was issued. You can safely choose a plan again when ready."
               />
             ) : null}
 
-            {isReviewOrDispute ? (
+            {isReview ? (
               <AlertBanner
                 tone="warning"
-                title={`Billing status: ${lifecycleState.replace(/_/g, " ")}`}
+                title="Manual billing review"
                 message={
-                  reviewReason ||
-                  "This order requires billing reconciliation or has an active refund/dispute record. Do not pay twice — contact support with your order ID."
+                  orderDto?.review_reason ||
+                  "This order is under billing or refund review. Do not pay twice — contact support with your reference."
                 }
               />
             ) : null}
 
-            {lifecycleState === "unknown" ? (
+            {displayState === "missing" ? (
               <AlertBanner
                 tone="warning"
                 title="Order reference missing"
-                message="No order reference was found in this return link. Open Billing to inspect your recent orders."
+                message="No order reference was included in this link. Open Billing to view your orders and available plans."
               />
             ) : null}
 
             <div className="gt-row">
-              {isPaid ? (
-                <Link
-                  to={campaignId ? `/app/campaigns/${encodeURIComponent(campaignId)}/setup` : "/app"}
-                  className="gt-cta-link gt-cta-primary"
-                >
-                  <span>Continue to Play Console setup</span>
-                  <ArrowRight size={16} aria-hidden="true" />
-                </Link>
-              ) : null}
-
-              {isPending ? (
-                <Button
-                  variant="primary"
-                  loading={checking}
-                  disabled={checking}
-                  onClick={() => void checkStatus()}
-                >
+              {isPending || isGrantPending ? (
+                <Button variant="primary" loading={checking} disabled={checking} onClick={() => void checkStatus()}>
                   <RefreshCw size={15} aria-hidden="true" />
-                  <span>Check payment status</span>
+                  <span>Check status</span>
                 </Button>
               ) : null}
 
-              {isFailed && campaignId ? (
-                <Link
-                  to={`/app/campaigns/${encodeURIComponent(campaignId)}/checkout`}
-                  className="gt-cta-link gt-cta-primary"
-                >
-                  Return to checkout
+              {isFailed ? (
+                <Link to="/app/plans" className="gt-cta-link gt-cta-primary">
+                  Choose a plan
                 </Link>
               ) : null}
 
@@ -209,15 +300,18 @@ export const CustomerPaymentReturnPage: React.FC = () => {
                 View Billing
               </Link>
 
-              {isReviewOrDispute || isFailed ? (
-                <Link to="/app/support?category=billing" className="gt-cta-link gt-cta-secondary">
-                  Billing support
+              {isReview || isGrantPending ? (
+                <Link
+                  to={`/app/support?category=billing${orderId ? `&order_id=${encodeURIComponent(orderId)}` : ""}`}
+                  className="gt-cta-link gt-cta-secondary"
+                >
+                  Contact support
                 </Link>
               ) : null}
             </div>
           </div>
         </Card>
-      </div>
-    </CustomerShell>
+      )}
+    </CommerceShell>
   );
 };

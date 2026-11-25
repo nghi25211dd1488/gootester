@@ -270,11 +270,14 @@ export const AdminRetestsRefundsPage: React.FC = () => {
                 {
                   key: "camp",
                   header: "Campaign",
-                  render: (o) => (
-                    <Link to={`/admin/campaigns/${encodeURIComponent(o.campaign_id)}`}>
-                      {o.app_name || o.campaign_id}
-                    </Link>
-                  )
+                  render: (o) =>
+                    o.campaign_id ? (
+                      <Link to={`/admin/campaigns/${encodeURIComponent(o.campaign_id)}`}>
+                        {o.app_name || o.campaign_id}
+                      </Link>
+                    ) : (
+                      <span className="gt-small gt-muted">Unbound plan</span>
+                    )
                 },
                 {
                   key: "amount",

@@ -567,11 +567,14 @@ export const AdminPaymentsPage: React.FC = () => {
               {
                 key: "app",
                 header: "App",
-                render: (o) => (
-                  <Link to={`/admin/campaigns/${encodeURIComponent(o.campaign_id)}`}>
-                    {o.app_name || o.campaign_id}
-                  </Link>
-                )
+                render: (o) =>
+                  o.campaign_id ? (
+                    <Link to={`/admin/campaigns/${encodeURIComponent(o.campaign_id)}`}>
+                      {o.app_name || o.campaign_id}
+                    </Link>
+                  ) : (
+                    <span className="gt-small gt-muted">Unbound plan</span>
+                  )
               },
               {
                 key: "amount",

@@ -1,70 +1,57 @@
 import React from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, Cpu, RefreshCw, Users } from "lucide-react";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import {
   AlertBanner,
   Button,
   Card,
   CustomerShell,
-  DualCounterCard,
-  ProvenanceBadge,
-  Skeleton,
-  StatusChip,
-  StepTracker,
-  TruthfulMetric
+  Skeleton
 } from "../../components";
 import { ApiClientError } from "../../api/types";
-import {
-  formatMeasuredMetric,
-  formatTimestampUtc,
-  safeLocalNextPath
-} from "../../design/tokens";
+import { formatTimestampUtc, safeLocalNextPath } from "../../design/tokens";
 import { CampaignSubNav } from "../../features/customer/CampaignSubNav";
-import { JourneyStepper } from "../../features/customer/JourneyStepper";
-import { isPaymentVerified, useCampaignDetail } from "../../features/customer/hooks";
-import { getCampaignJourneyState, getHumanStatus } from "../../lib/statusLabels";
+import { useCampaignDetail } from "../../features/customer/hooks";
+import { getHumanStatus } from "../../lib/statusLabels";
 import "../../features/customer/customer.css";
 
+/**
+ * S09 — App Overview (/app/campaigns/:id)
+ * - ZERO JourneyStepper, ZERO RAM/jank/ANR telemetry, ZERO 8-tab clutter (UX-009, UX-019..022)
+ * - Single Testing progress module using authoritative snapshot service_target_days (14 or 21, never hardcoded)
+ * - Shows Waiting for setup / Waiting for testing team whenever service_clock.started_at is null (UX-020)
+ * - Separate single line for Google Play status (never equated to service clock)
+ * - Single Next step card with one primary CTA or plain "No action needed right now"
+ */
 export const CustomerCampaignDetailPage: React.FC = () => {
   const { id: campaignId } = useParams<{ id: string }>();
   const detailQuery = useCampaignDetail(campaignId);
   const detail = detailQuery.data;
   const campaign = detail?.campaign;
 
-  const nextActionHref = campaign
-    ? safeLocalNextPath(campaign.next_action?.href, `/app/campaigns/${encodeURIComponent(campaign.id)}/setup`)
-    : "/app";
-
   return (
     <CustomerShell
-      title={campaign?.app_name || "Campaign overview"}
-      subtitle={campaign ? `Package ${campaign.app_package} · Truthful evidence overview` : "Loading campaign details..."}
+      title={campaign?.app_name || "App overview"}
+      subtitle={campaign ? `${campaign.tier.charAt(0).toUpperCase() + campaign.tier.slice(1)} plan` : "Loading app details..."}
       breadcrumbs={[
-        { label: "My Apps", href: "/app" },
-        { label: campaign?.app_name || "Campaign" }
+        { label: "Overview", href: "/app" },
+        { label: "My apps", href: "/app/apps" },
+        { label: campaign?.app_name || "App" }
       ]}
-      actions={
-        campaign?.next_action ? (
-          <Link to={nextActionHref} className="gt-cta-link gt-cta-primary">
-            <span>{campaign.next_action.label}</span>
-            <ArrowRight size={16} aria-hidden="true" />
-          </Link>
-        ) : undefined
-      }
     >
       {detailQuery.isLoading ? (
         <div className="gt-stack-md">
-          <Card><Skeleton lines={5} /></Card>
-          <Card><Skeleton lines={6} /></Card>
+          <Card><Skeleton lines={4} /></Card>
+          <Card><Skeleton lines={4} /></Card>
         </div>
       ) : detailQuery.isError || !detail || !campaign ? (
         <AlertBanner
           tone="error"
-          title="Could not load campaign details"
+          title="Could not load app details"
           message={
             detailQuery.error instanceof ApiClientError
               ? detailQuery.error.message
-              : "This campaign could not be loaded or is outside your account."
+              : "This app could not be loaded or is outside your account."
           }
           requestId={detailQuery.error instanceof ApiClientError ? detailQuery.error.requestId : undefined}
           action={
@@ -76,320 +63,183 @@ export const CustomerCampaignDetailPage: React.FC = () => {
         />
       ) : (
         (() => {
-          const journey = getCampaignJourneyState(campaign);
-          const ctaHref = safeLocalNextPath(campaign.next_action?.href, journey.primaryCtaHref);
-          const ctaLabel = campaign.next_action?.label || journey.primaryCtaLabel;
+          const targetDays = detail.human_testing.service_target_days || detail.entitlement?.duration_days || 14;
+          const clockStarted = Boolean(detail.human_testing.service_clock?.started_at);
+          const elapsedDays = clockStarted ? detail.human_testing.observed_days : null;
+          const googleDecision = detail.latest_google_decision;
+          const latestEvent = detail.evidence_rows?.[0] ?? null;
+
+          const isReviewHold =
+            campaign.service_state === "review_hold" ||
+            campaign.payment_state === "disputed" ||
+            campaign.payment_state === "review_required" ||
+            campaign.payment_state === "refunded";
+          const isPaused = campaign.service_state === "paused";
+          const needsSetup =
+            campaign.service_state === "setup_incomplete" ||
+            campaign.setup_state === "missing" ||
+            campaign.setup_state === "review_required";
+          const isCompleted = campaign.service_state === "completed" || campaign.service_state === "ready_for_play_apply";
+          const needsPayment = campaign.service_state === "awaiting_payment";
+
+          let nextTitle = "No action needed right now";
+          let nextBody = "Keep your closed testing track active in Google Play Console. We'll notify you if anything needs your attention.";
+          let nextCta: { label: string; href: string } | null = null;
+
+          if (isReviewHold) {
+            nextTitle = "Billing or setup review in progress";
+            nextBody = "Your campaign is currently held pending billing, refund, or setup review. Check Billing or contact support.";
+            nextCta = { label: "Contact support", href: `/app/support?campaign_id=${encodeURIComponent(campaign.id)}&category=billing` };
+          } else if (needsPayment) {
+            nextTitle = "Plan activation needed";
+            nextBody = "Purchase a testing plan or connect an existing plan to activate this draft app.";
+            nextCta = {
+              label: campaign.next_action?.label || "Choose a plan",
+              href: safeLocalNextPath(campaign.next_action?.href, "/app/plans")
+            };
+          } else if (needsSetup) {
+            nextTitle = "Finish Play Console setup";
+            nextBody = "Add our testing Google Group and submit your closed testing opt-in link so our team can review access.";
+            nextCta = { label: "Complete setup", href: `/app/campaigns/${encodeURIComponent(campaign.id)}/setup` };
+          } else if (isPaused) {
+            nextTitle = "Testing paused";
+            nextBody = "Testing is paused. Check details in Test results or contact support for assistance.";
+            nextCta = { label: "Contact support", href: `/app/support?campaign_id=${encodeURIComponent(campaign.id)}&category=testing` };
+          } else if (isCompleted) {
+            nextTitle = "Results ready";
+            nextBody = "Review your evidence report and check your Google Play Console eligibility independently.";
+            nextCta = { label: "View test results", href: `/app/campaigns/${encodeURIComponent(campaign.id)}/results` };
+          }
+
           return (
-        <div className="gt-stack-lg">
-          <CampaignSubNav detail={detail} activeTab="overview" />
+            <div className="gt-stack-lg">
+              <CampaignSubNav detail={detail} activeTab="overview" />
 
-          <JourneyStepper
-            currentStep={journey.step}
-            completedUpTo={journey.segmentsCompleted}
-            campaignId={campaign.id}
-          />
+              {isReviewHold ? (
+                <AlertBanner
+                  tone="warning"
+                  title="Action held pending review"
+                  message="Testing progression is paused while billing, refund, or setup review is open. Existing records remain preserved."
+                />
+              ) : null}
 
-          {/* NEXT ACTION REQUIRED CARD */}
-          <section className="gt-next-action-card" aria-label="Next action required">
-            <div className="gt-stack-xs">
-              <strong className="gt-small">Next Action · {journey.stepTitle}</strong>
-              <p className="gt-m-0">{journey.summary}</p>
-            </div>
-            <Link to={ctaHref} className="gt-cta-link gt-cta-primary">
-              <span>{ctaLabel}</span>
-              <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-          </section>
+              <div className="gt-grid-2">
+                {/* Single primary progress module */}
+                <Card title="Testing progress">
+                  <div className="gt-stack-md">
+                    {clockStarted && elapsedDays !== null ? (
+                      <>
+                        <div>
+                          <span className="gt-plan-price">Day {elapsedDays}</span>{" "}
+                          <span className="gt-muted">of {targetDays}</span>
+                        </div>
+                        <div
+                          className="gt-day-segments"
+                          role="progressbar"
+                          aria-label={`Service window progress: Day ${elapsedDays} of ${targetDays}`}
+                          aria-valuemin={0}
+                          aria-valuemax={targetDays}
+                          aria-valuenow={elapsedDays}
+                        >
+                          {Array.from({ length: targetDays }, (_, idx) => (
+                            <span
+                              key={idx}
+                              className={`gt-day-segment ${idx < elapsedDays ? "gt-day-segment--on" : ""}`}
+                            />
+                          ))}
+                        </div>
+                        <p className="gt-small gt-muted gt-m-0">
+                          {isPaused
+                            ? "Testing is paused."
+                            : isCompleted
+                              ? "Service testing window completed."
+                              : "Your service window is running."}
+                        </p>
+                      </>
+                    ) : (
+                      <div className="gt-stack-xs">
+                        <strong className="gt-card-title">
+                          {needsSetup
+                            ? "Waiting for setup"
+                            : needsPayment
+                              ? "Waiting for plan"
+                              : isPaused
+                                ? "Testing paused"
+                                : "Waiting for testing team"}
+                        </strong>
+                        <p className="gt-small gt-muted gt-m-0">
+                          {targetDays}-day service window starts only after Play Console setup is reviewed and testing begins (never at purchase).
+                        </p>
+                      </div>
+                    )}
 
-          {/* EVIDENCE GAPS ALERT */}
-          {detail.human_testing.gaps.length > 0 ? (
-            <AlertBanner
-              tone="warning"
-              title="Evidence gaps or attention items detected"
-              message={detail.human_testing.gaps.join(" · ")}
-              action={
-                <Link
-                  to={`/app/support?campaign_id=${encodeURIComponent(campaign.id)}&category=testing`}
-                  className="gt-cta-link gt-cta-secondary"
-                >
-                  Contact support
-                </Link>
-              }
-            />
-          ) : null}
+                    <p className="gt-subtle-box gt-small gt-muted gt-m-0">
+                      <strong>Google Play status:</strong>{" "}
+                      {googleDecision
+                        ? `${getHumanStatus(googleDecision.decision_state).label}${
+                            googleDecision.google_reported_consecutive_days != null
+                              ? ` (${googleDecision.google_reported_consecutive_days} days reported)`
+                              : ""
+                          }`
+                        : "Not reported yet (check Play Console directly). Service progress is separate from Google Play eligibility."}
+                    </p>
+                  </div>
+                </Card>
 
-          {/* DUAL COUNTER 1: ASSIGNED CAPACITY VS CONFIRMED HUMAN OPT-INS */}
-          <DualCounterCard
-            title="Human closed testing coverage (strictly separated)"
-            subtitle="Assigned slots, confirmed human opt-ins, and active participation are independent quantities."
-            leftLabel="Assigned human capacity"
-            leftValue={detail.human_testing.assigned_count}
-            leftDenominator={detail.human_testing.target_testers}
-            leftSource="Roster assignment (not confirmed opt-in)"
-            rightLabel="Confirmed human opt-ins"
-            rightValue={detail.human_testing.confirmed_opt_in_count}
-            rightDenominator={detail.human_testing.target_testers}
-            rightSource={`Confidence: ${detail.human_testing.confidence} · Active participation: ${detail.human_testing.active_participation_count ?? "Not measured"}`}
-            footnote="1 consented person = at most 1 count. Opt-out breaks a tester's continuous interval; replacement testers begin at Day 0 and never inherit prior days."
-          />
+                {/* Latest update */}
+                <Card title="Latest update">
+                  <div className="gt-stack-md">
+                    {latestEvent ? (
+                      <div className="gt-stack-xs">
+                        <strong>{latestEvent.summary || latestEvent.type.replace(/_/g, " ")}</strong>
+                        <p className="gt-small gt-muted gt-m-0">
+                          {formatTimestampUtc(latestEvent.observed_at)} · {latestEvent.provenance.replace(/_/g, " ")}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="gt-stack-xs">
+                        <strong>No testing activity recorded yet</strong>
+                        <p className="gt-small gt-muted gt-m-0">
+                          Verified human observations and automated QA summaries will appear here once recorded.
+                        </p>
+                      </div>
+                    )}
 
-          {/* DUAL COUNTER 2: SERVICE CLOCK VS GOOGLE PLAY COUNTER */}
-          <DualCounterCard
-            title="Service window clock vs. Google Play consecutive days"
-            subtitle="GOOtester's observed service days start after setup readiness and actual recruitment start — never at checkout."
-            leftLabel="Observed service days"
-            leftValue={detail.human_testing.observed_days}
-            leftDenominator={detail.human_testing.service_target_days}
-            leftSource={`Local observed evidence · as of ${formatTimestampUtc(detail.human_testing.as_of)}`}
-            rightLabel="Google Play reported consecutive days"
-            rightValue={detail.human_testing.google_reported_consecutive_days}
-            rightDenominator={14}
-            rightSource={
-              detail.human_testing.google_status_source
-                ? `Source: ${detail.human_testing.google_status_source}`
-                : "Not reported yet (check Play Console directly)"
-            }
-            footnote={
-              detail.human_testing.estimated_end_date
-                ? `Estimated service window end (conditional, not Google's official timer): ${detail.human_testing.estimated_end_date}. Google exclusively controls Production Access eligibility.`
-                : "No estimated end date is shown while testing start or observations are pending."
-            }
-          />
+                    <div>
+                      <Link
+                        to={`/app/campaigns/${encodeURIComponent(campaign.id)}/results`}
+                        className="gt-cta-link gt-cta-secondary"
+                      >
+                        View test results
+                      </Link>
+                    </div>
+                  </div>
+                </Card>
+              </div>
 
-          <div className="gt-grid-2">
-            {/* MILESTONE CHECKLIST */}
-            <Card
-              title="Campaign milestones"
-              subtitle="Derived strictly from authoritative server states."
-            >
-              <StepTracker
-                orientation="vertical"
-                ariaLabel="Campaign progress milestones"
-                steps={[
-                  {
-                    id: "register",
-                    label: "Application registered",
-                    description: campaign.app_package,
-                    status: "complete"
-                  },
-                  {
-                    id: "payment",
-                    label: "One-time payment or authorized entitlement",
-                    description: detail.entitlement
-                      ? `${detail.entitlement.source_type === "admin_waiver" ? "Activated via Promo / Waiver" : "Verified Dodo payment"} · ${getHumanStatus(detail.entitlement.status).label}`
-                      : `Payment: ${getHumanStatus(campaign.payment_state).label}`,
-                    status: isPaymentVerified(campaign.payment_state)
-                      ? "complete"
-                      : campaign.payment_state === "pending" || campaign.payment_state === "awaiting_payment"
-                        ? "current"
-                        : "blocked",
-                    href: isPaymentVerified(campaign.payment_state)
-                      ? undefined
-                      : `/app/campaigns/${encodeURIComponent(campaign.id)}/checkout`
-                  },
-                  {
-                    id: "setup",
-                    label: "Google Play Closed testing setup",
-                    description: `${getHumanStatus(campaign.setup_state).label} · Ops review: ${getHumanStatus(detail.setup.admin_review_state).label}`,
-                    status:
-                      campaign.setup_state === "ready_for_recruitment"
-                        ? "complete"
-                        : campaign.setup_state === "review_required"
-                          ? "blocked"
-                          : isPaymentVerified(campaign.payment_state)
-                            ? "current"
-                            : "pending",
-                    href: `/app/campaigns/${encodeURIComponent(campaign.id)}/setup`
-                  },
-                  {
-                    id: "human",
-                    label: "Human closed testing & evidence",
-                    description: getHumanStatus(campaign.human_testing_state).label,
-                    status:
-                      campaign.human_testing_state === "completed" ||
-                      campaign.human_testing_state === "service_window_ended"
-                        ? "complete"
-                        : campaign.human_testing_state === "insufficient" ||
-                            campaign.human_testing_state === "evidence_missing"
-                          ? "blocked"
-                          : campaign.human_testing_state === "recruiting" ||
-                              campaign.human_testing_state === "opt_in_pending" ||
-                              campaign.human_testing_state === "ongoing"
-                            ? "current"
-                            : "pending",
-                    href: `/app/campaigns/${encodeURIComponent(campaign.id)}/testers`
-                  },
-                  {
-                    id: "production",
-                    label: "Production Access preparation & Google outcome",
-                    description: detail.latest_google_decision
-                      ? `${getHumanStatus(detail.latest_google_decision.decision_state).label} (${getHumanStatus(detail.latest_google_decision.source).label})`
-                      : "Google decision: Not reported yet",
-                    status:
-                      detail.latest_google_decision?.decision_state === "reported_approved" ||
-                      detail.latest_google_decision?.decision_state === "verified_outcome"
-                        ? "complete"
-                        : detail.latest_google_decision?.decision_state === "reported_rejected"
-                          ? "blocked"
-                          : campaign.service_state === "ready_for_play_apply"
-                            ? "current"
-                            : "pending",
-                    href: `/app/campaigns/${encodeURIComponent(campaign.id)}/production`
-                  }
-                ]}
-              />
-            </Card>
-
-            {/* SEPARATE AUTOMATED HARDWARE QA PANEL (Collapsible Technical Diagnostics) */}
-            <details className="gt-disclosure" open>
-              <summary className="gt-disclosure__summary">
-                <span>Automated Device QA (Supplemental)</span>
-                <StatusChip status={detail.qa_summary.last_run_state} />
-              </summary>
-              <div className="gt-disclosure__body gt-stack-md">
+              {/* Single contextual Next step card */}
+              <Card title="Your next step">
                 <div className="gt-row-between">
-                  <p className="gt-small gt-muted gt-m-0">
-                    Optional technical crash/stability diagnostics — NEVER counted as human closed testers.
-                  </p>
-                  <Link
-                    to={`/app/campaigns/${encodeURIComponent(campaign.id)}/activity`}
-                    className="gt-small"
-                  >
-                    View QA runs
-                  </Link>
+                  <div className="gt-stack-xs">
+                    <strong>{nextTitle}</strong>
+                    <p className="gt-small gt-muted gt-m-0">{nextBody}</p>
+                  </div>
+                  {nextCta ? (
+                    <Link to={nextCta.href} className="gt-cta-link gt-cta-primary">
+                      <span>{nextCta.label}</span>
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <Link
+                      to={`/app/campaigns/${encodeURIComponent(campaign.id)}/setup`}
+                      className="gt-small"
+                    >
+                      View setup guide
+                    </Link>
+                  )}
                 </div>
-
-                <div className="gt-row">
-                  <Cpu size={16} aria-hidden="true" />
-                  <span className="gt-small gt-muted">
-                    Runs: {detail.qa_summary.run_count ?? "Not measured"} ({detail.qa_summary.passed_count} passed ·{" "}
-                    {detail.qa_summary.failed_count} failed · {detail.qa_summary.inconclusive_count} inconclusive)
-                  </span>
-                </div>
-
-                <div className="gt-grid-2">
-                  <TruthfulMetric
-                    label="Observed RAM PSS"
-                    value={
-                      detail.qa_summary.ram_status === "measured"
-                        ? detail.qa_summary.measured_ram_mb
-                        : null
-                    }
-                    status={detail.qa_summary.ram_status}
-                    unit="MB"
-                    hint={formatMeasuredMetric(detail.qa_summary.measured_ram_mb, detail.qa_summary.ram_status, "MB")}
-                  />
-                  <TruthfulMetric
-                    label="Observed Frame Jank"
-                    value={
-                      detail.qa_summary.jank_status === "measured"
-                        ? detail.qa_summary.measured_jank_pct
-                        : null
-                    }
-                    status={detail.qa_summary.jank_status}
-                    unit="%"
-                    hint={formatMeasuredMetric(detail.qa_summary.measured_jank_pct, detail.qa_summary.jank_status, "%")}
-                  />
-                  <TruthfulMetric
-                    label="Observed Crashes"
-                    value={
-                      detail.qa_summary.crash_status === "measured"
-                        ? detail.qa_summary.observed_crashes
-                        : null
-                    }
-                    status={detail.qa_summary.crash_status}
-                    hint={
-                      detail.qa_summary.crash_status === "measured"
-                        ? "Measured during QA run"
-                        : "Not measured (unknown ≠ 0)"
-                    }
-                  />
-                  <TruthfulMetric
-                    label="Observed ANRs"
-                    value={
-                      detail.qa_summary.anr_status === "measured"
-                        ? detail.qa_summary.observed_anrs
-                        : null
-                    }
-                    status={detail.qa_summary.anr_status}
-                    hint={
-                      detail.qa_summary.anr_status === "measured"
-                        ? "Measured during QA run"
-                        : "Not measured (unknown ≠ 0)"
-                    }
-                  />
-                </div>
-
-                <p className="gt-small gt-muted gt-m-0">
-                  Coverage: {detail.qa_summary.measurement_coverage || "No automated runs recorded"} · Source:{" "}
-                  {detail.qa_summary.source} · Updated {formatTimestampUtc(detail.qa_summary.as_of)}
-                </p>
-              </div>
-            </details>
-          </div>
-
-          {/* IMMUTABLE RELEASE VERSIONS (Collapsible Technical Details) */}
-          <details className="gt-disclosure">
-            <summary className="gt-disclosure__summary">
-              <span>Immutable release versions ({detail.releases.length})</span>
-              <span className="gt-small gt-muted">Technical version lineage</span>
-            </summary>
-            <div className="gt-disclosure__body gt-stack-md">
-              <div className="gt-row-between">
-                <p className="gt-small gt-muted gt-m-0">
-                  Historical QA runs and tester feedback stay bound to the exact release version observed.
-                </p>
-                <Link to="/app/integrations" className="gt-small">
-                  Optional CI release API
-                </Link>
-              </div>
-              {detail.releases.length === 0 ? (
-                <p className="gt-small gt-muted gt-m-0">
-                  No release versions registered yet. Releases are added when you update app metadata or trigger optional CI release registration.
-                </p>
-              ) : (
-                <div className="gt-table-region" role="region" aria-label="Registered releases" tabIndex={0}>
-                  <table className="gt-table">
-                    <caption className="gt-sr-only">Immutable app release versions</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Version Name</th>
-                        <th scope="col">Version Code</th>
-                        <th scope="col">Package ID</th>
-                        <th scope="col">Origin</th>
-                        <th scope="col">Recorded (UTC)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detail.releases.map((rel) => (
-                        <tr key={rel.id}>
-                          <td className="gt-mono">{rel.version_name}</td>
-                          <td className="gt-mono">{rel.version_code}</td>
-                          <td className="gt-mono">{rel.app_package}</td>
-                          <td><ProvenanceBadge provenance={rel.source_origin} /></td>
-                          <td>{formatTimestampUtc(rel.created_at)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              </Card>
             </div>
-          </details>
-
-          <div className="gt-row">
-            <Link to={`/app/campaigns/${encodeURIComponent(campaign.id)}/testers`} className="gt-cta-link gt-cta-secondary">
-              <Users size={16} aria-hidden="true" />
-              <span>View human testers</span>
-            </Link>
-            <Link to={`/app/campaigns/${encodeURIComponent(campaign.id)}/report`} className="gt-cta-link gt-cta-secondary">
-              Open testing report
-            </Link>
-            <Link to={`/app/campaigns/${encodeURIComponent(campaign.id)}/production`} className="gt-cta-link gt-cta-primary">
-              Production Access kit
-            </Link>
-          </div>
-        </div>
           );
         })()
       )}

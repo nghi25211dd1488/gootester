@@ -15,7 +15,10 @@ import "../../features/customer/customer.css";
 
 export const HowItWorksPage: React.FC = () => {
   const { isAuthenticated, isVerified } = useAuth();
-  const startHref = isAuthenticated && isVerified ? "/app/new" : "/register?plan=standard";
+  const startHref =
+    isAuthenticated && isVerified
+      ? "/app/plans"
+      : `/register?plan=standard&next=${encodeURIComponent("/app/plans?tier=standard&start=1")}`;
 
   return (
     <PublicLayout>

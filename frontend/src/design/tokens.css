@@ -9,17 +9,17 @@
  *   - Nav Muted (#B8C4B9) on Nav (#161E19): 9.7:1
  */
 :root {
-  --gt-color-bg: #F7F6EF;
+  --gt-color-bg: #F6F7F5;
   --gt-color-surface: #FFFFFF;
-  --gt-color-surface-muted: #F0F1E8;
+  --gt-color-surface-muted: #F1F4EE;
   --gt-color-ink: #151A16;
-  --gt-color-muted: #525D54;
-  --gt-color-border: #D5D9CE;
-  --gt-color-border-strong: #B6BDB0;
+  --gt-color-muted: #526057;
+  --gt-color-border: #DFE5DD;
+  --gt-color-border-strong: #B9C6B6;
   --gt-color-lime: #C1FA45;
   --gt-color-lime-hover: #ACE82E;
   --gt-color-lime-active: #9AD61F;
-  --gt-color-lime-tint: #EBF9CC;
+  --gt-color-lime-tint: #EAF9CF;
   --gt-color-nav: #161E19;
   --gt-color-nav-hover: #212D25;
   --gt-color-nav-ink: #F5F7F1;
@@ -34,7 +34,7 @@
   --gt-color-info-bg: #E9F0FF;
   --gt-color-neutral: #4B554D;
   --gt-color-neutral-bg: #ECEDE6;
-  --gt-color-focus: #2456B5;
+  --gt-color-focus: #4263EB;
 
   --gt-space-1: 4px;
   --gt-space-2: 8px;
@@ -72,7 +72,9 @@
 
   --gt-layout-public-max: 1200px;
   --gt-layout-workspace-max: 1440px;
-  --gt-layout-sidebar-customer: 232px;
+  --gt-layout-content-max: 1120px;
+  --gt-layout-checkout-max: 640px;
+  --gt-layout-sidebar-customer: 224px;
   --gt-layout-sidebar-admin: 248px;
   --gt-layout-header-height: 64px;
   --gt-layout-mobile-header-height: 56px;

@@ -108,6 +108,112 @@ export function useCampaignDetail(campaignId: string | undefined) {
   });
 }
 
+export function isPaymentVerified(paymentState: string | null | undefined): boolean {
+  const norm = (paymentState || "").toLowerCase();
+  return norm === "paid" || norm === "paid_verified" || norm === "waived_admin";
+}
+
+export function maskEmailAddress(email: string | null | undefined): string {
+  if (!email || !email.includes("@")) return "your email address";
+  const [localPart, domain] = email.split("@");
+  if (!localPart || !domain) return "your email address";
+  if (localPart.length <= 2) return `${localPart[0] || "*"}***@${domain}`;
+  return `${localPart.slice(0, 2)}***@${domain}`;
+}
+
+export function useCustomerPlans() {
+  const { user } = useAuth();
+  const tenantId = user?.id ?? "anonymous";
+  return useQuery({
+    queryKey: ["customer", tenantId, "plans"],
+    queryFn: ({ signal }) => apiClient.getCustomerPlans(undefined, signal),
+    enabled: Boolean(user?.id),
+    staleTime: 30_000,
+    retry: 1
+  });
+}
+
+export function useCustomerOverview() {
+  const { user } = useAuth();
+  const tenantId = user?.id ?? "anonymous";
+  return useQuery({
+    queryKey: ["customer", tenantId, "overview"],
+    queryFn: ({ signal }) => apiClient.getCustomerOverview(signal),
+    enabled: Boolean(user?.id),
+    staleTime: 10_000,
+    retry: 1
+  });
+}
+
+export function usePurchaseIntent(intentId: string | null | undefined) {
+  const { user } = useAuth();
+  const tenantId = user?.id ?? "anonymous";
+  return useQuery({
+    queryKey: ["customer", tenantId, "purchase-intent", intentId || "missing"],
+    queryFn: ({ signal }) => {
+      if (!intentId) throw new Error("Purchase intent ID is missing.");
+      return apiClient.getPurchaseIntent(intentId, signal);
+    },
+    enabled: Boolean(user?.id && intentId),
+    staleTime: 5_000,
+    retry: 1
+  });
+}
+
+export function useCustomerPurchases(params?: { status?: string; flow?: string; limit?: number; offset?: number }) {
+  const { user } = useAuth();
+  const tenantId = user?.id ?? "anonymous";
+  return useQuery({
+    queryKey: ["customer", tenantId, "purchases", params?.status ?? "", params?.flow ?? "", params?.limit ?? 25, params?.offset ?? 0],
+    queryFn: ({ signal }) => apiClient.listCustomerPurchases(params, signal),
+    enabled: Boolean(user?.id),
+    staleTime: 10_000,
+    retry: 1
+  });
+}
+
+export function useCustomerPurchaseDetail(orderId: string | undefined) {
+  const { user } = useAuth();
+  const tenantId = user?.id ?? "anonymous";
+  return useQuery({
+    queryKey: ["customer", tenantId, "purchase-detail", orderId || "missing"],
+    queryFn: ({ signal }) => {
+      if (!orderId) throw new Error("Order ID is missing.");
+      return apiClient.getCustomerPurchaseDetail(orderId, signal);
+    },
+    enabled: Boolean(user?.id && orderId),
+    staleTime: 10_000,
+    retry: 1
+  });
+}
+
+export function useCustomerEntitlements(params?: { state?: string; limit?: number; offset?: number }) {
+  const { user } = useAuth();
+  const tenantId = user?.id ?? "anonymous";
+  return useQuery({
+    queryKey: ["customer", tenantId, "entitlements", params?.state ?? "", params?.limit ?? 25, params?.offset ?? 0],
+    queryFn: ({ signal }) => apiClient.listCustomerEntitlements(params, signal),
+    enabled: Boolean(user?.id),
+    staleTime: 10_000,
+    retry: 1
+  });
+}
+
+export function useCustomerEntitlementDetail(entitlementId: string | undefined) {
+  const { user } = useAuth();
+  const tenantId = user?.id ?? "anonymous";
+  return useQuery({
+    queryKey: ["customer", tenantId, "entitlement-detail", entitlementId || "missing"],
+    queryFn: ({ signal }) => {
+      if (!entitlementId) throw new Error("Purchased plan ID is missing.");
+      return apiClient.getCustomerEntitlementDetail(entitlementId, signal);
+    },
+    enabled: Boolean(user?.id && entitlementId),
+    staleTime: 10_000,
+    retry: 1
+  });
+}
+
 export function useCampaignArtifacts(campaignId: string | undefined, kind?: string) {
   const { user } = useAuth();
   const tenantId = user?.id ?? "anonymous";
@@ -124,17 +230,4 @@ export function useCampaignArtifacts(campaignId: string | undefined, kind?: stri
     staleTime: 15_000,
     retry: false
   });
-}
-
-export function isPaymentVerified(paymentState: string | null | undefined): boolean {
-  const norm = (paymentState || "").toLowerCase();
-  return norm === "paid" || norm === "paid_verified" || norm === "waived_admin";
-}
-
-export function maskEmailAddress(email: string | null | undefined): string {
-  if (!email || !email.includes("@")) return "your email address";
-  const [localPart, domain] = email.split("@");
-  if (!localPart || !domain) return "your email address";
-  if (localPart.length <= 2) return `${localPart[0] || "*"}***@${domain}`;
-  return `${localPart.slice(0, 2)}***@${domain}`;
 }

@@ -609,18 +609,19 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
     expect(within(chartTable).getByText("2026-11-22")).toBeInTheDocument();
   });
 
-  it("A02 AdminOrdersPage: renders orders, inspects drawer, reconciles via POST, and has zero manual mark-paid control", async () => {
+  it("A02 AdminOrdersPage: renders orders, inspects drawer, reconciles via admin Step-Up POST, and has zero manual mark-paid control", async () => {
     vi.spyOn(apiClient, "getAdminOrders").mockResolvedValue({
       ok: true,
       page: { items: [makeMockOrder()], next_cursor: null, total: 1 },
       as_of: "2026-11-24T12:00:00Z"
     });
-    const verifySpy = vi.spyOn(apiClient, "verifyDodoCheckout").mockResolvedValue({
+    const reconcileSpy = vi.spyOn(apiClient, "adminReconcileOrder").mockResolvedValue({
       ok: true,
       order_id: "ord_demo_01",
-      status: "paid",
-      lifecycle_state: "paid_verified"
+      provider_status: "paid",
+      lifecycle_state: "paid"
     });
+    const customerVerifySpy = vi.spyOn(apiClient, "verifyDodoCheckout");
 
     renderWithProviders(<AdminOrdersPage />, ["/admin/orders"]);
     await screen.findByText("ord_demo_01");
@@ -630,13 +631,19 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
     await user.click(screen.getByRole("button", { name: "Inspect" }));
     await user.click(screen.getByRole("button", { name: /Re-check Provider Status/i }));
 
+    const dialog = await screen.findByRole("dialog", { name: /Re-check Authoritative Provider Status/i });
+    await user.type(within(dialog).getByLabelText(/Audit reason/i), "Verify provider settlement via admin ops queue");
+    await user.type(within(dialog).getByLabelText(/Administrator step-up password/i), "AdminPass123!");
+    await user.click(within(dialog).getByRole("button", { name: /Re-check provider status/i }));
+
     await waitFor(() => {
-      expect(verifySpy).toHaveBeenCalledWith({
+      expect(reconcileSpy).toHaveBeenCalledWith({
         order_id: "ord_demo_01",
-        session_id: "sess_test_123",
-        payment_id: "pay_test_456"
+        reason: "Verify provider settlement via admin ops queue",
+        mode: "provider_recheck"
       });
     });
+    expect(customerVerifySpy).not.toHaveBeenCalled();
   });
 
   it("A03 AdminPipelinePage: supports stage board & table toggle with zero +1 Day actions", async () => {
