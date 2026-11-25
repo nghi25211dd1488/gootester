@@ -1,0 +1,19 @@
+check_id,scope,metric,before_value,after_value,restored_value,status,evidence
+MIG-001,migrations/0001..0006 -> 0010,migration_0010_sha256,not_applied,d112f3515bdee683b46f02a944c150859454843038c8115d18d42175a6fb38fc,d112f3515bdee683b46f02a944c150859454843038c8115d18d42175a6fb38fc,PASS,test/wp_v122_commerce_matrix.test.mjs (DB-001..DB-007)
+MIG-002,payment_orders,total_legacy_rows,5,5,5,PASS,DB-001 exact row preservation
+MIG-003,payment_orders,legacy_basic_14_amount_cents,1400,1400,1400,PASS,DB-001 historical $14 preserved without overwrite
+MIG-004,payment_orders,legacy_standard_24_amount_cents,2400,2400,2400,PASS,DB-001 historical $24 preserved without overwrite
+MIG-005,payment_orders,legacy_premium_49_amount_cents,4900,4900,4900,PASS,DB-001 historical $49 preserved without overwrite
+MIG-006,payment_orders,legacy_refunded_14_amount_cents,1400,1400,1400,PASS,DB-001 historical refunded $14 preserved
+MIG-007,payment_orders,canonical_rows_sha256_equal,matched_baseline,identical_to_before,identical_to_before,PASS,DB-001 & DB-007 cryptographic content hash equality
+MIG-008,service_entitlements,spendable_available_grants_created_by_migration,0,0,0,PASS,DB-003 zero duplicate spendable available entitlements created
+MIG-009,service_entitlements,backfilled_non_spendable_bound_or_active_count,0,3,3,PASS,DB-003 legacy paid campaigns mapped to bound/in_service/completed
+MIG-010,service_entitlements,backfilled_revoked_refunded_count,0,1,1,PASS,DB-003 refunded legacy order mapped to revoked
+MIG-011,order_settlement_receipts,backfilled_unique_receipts_count,0,4,4,PASS,DB-003 global unique settlement receipts populated idempotently
+MIG-012,legacy_reconciliation,ambiguous_paid_orders_quarantined,0,1,1,PASS,DB-004 paid order without campaign_entitlement quarantined (ord_cmp_leg_ambig)
+MIG-013,idempotency,second_rerun_migrations_applied_count,0,0,0,PASS,DB-002 rerun produces zero duplicate grants or rows
+MIG-014,foreign_keys,pragma_foreign_key_check_violations,0,0,0,PASS,DB-006 zero FK violations across all tables
+MIG-015,app_releases,existing_release_rows_preserved,1,1,1,PASS,DB-006 existing release rel_leg_14 preserved intact
+MIG-016,backup_restore,isolated_sqlite_copy_restore_integrity,verified,verified,verified,PASS,DB-007 physical file copy and restore hash & FK check
+MIG-017,v11_legacy_suite,wp1_migrations_full_rehearsal,5_suites_pass,5_suites_pass,5_suites_pass,PASS,test/wp1_migrations.test.mjs (D01..D06)
+MIG-018,remote_staging_d1,actual_remote_d1_staging_migration,BLOCKED,BLOCKED,BLOCKED,BLOCKED,DB-008 blocked: no authorized staging D1 target; --remote prohibited

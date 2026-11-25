@@ -576,7 +576,8 @@ export function errorEnvelope(
   message,
   requestId = null,
   extraHeaders = {},
-  fieldErrors = null
+  fieldErrors = null,
+  safeExtras = null
 ) {
   const reqId = requestId || generateRequestId();
   const safeStatus = Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500;
@@ -624,11 +625,21 @@ export function errorEnvelope(
     }
   }
 
+  const bodyObj = {
+    ok: false,
+    error: errorObj
+  };
+  if (safeExtras && typeof safeExtras === "object" && !Array.isArray(safeExtras)) {
+    const SAFE_EXTRA_KEYS = ["order_id", "current_quote", "current_terms_version", "current_revision", "lifecycle_state", "availability_mode"];
+    for (const k of SAFE_EXTRA_KEYS) {
+      if (safeExtras[k] !== undefined) {
+        bodyObj[k] = safeExtras[k];
+      }
+    }
+  }
+
   return new Response(
-    JSON.stringify({
-      ok: false,
-      error: errorObj
-    }),
+    JSON.stringify(bodyObj),
     { status: safeStatus, headers }
   );
 }

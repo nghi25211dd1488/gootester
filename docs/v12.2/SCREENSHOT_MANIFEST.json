@@ -1,0 +1,532 @@
+{
+  "status": "PASS",
+  "commit_sha": "293f643f58bda6177e8413dbdb4bac23470b9997",
+  "environment": "local-isolated (http://127.0.0.1:4197)",
+  "browser_version": "153.0.8010.12",
+  "synthetic_seed": "scripts/v12b_local_server.mjs (synthetic local demo fixture; zero production data)",
+  "generated_at": "2026-11-25T15:23:01.018Z",
+  "total_captures": 19,
+  "overflow_failures_count": 0,
+  "console_or_page_errors_count": 0,
+  "keyboard_check": {
+    "route": "/app/purchases/checkout?intent=pint_mww9vz3r_3590e981520eb1c8",
+    "tabs_pressed": 8,
+    "distinct_focused_elements": 8,
+    "no_focus_trap": true
+  },
+  "screenshots": [
+    {
+      "screen_id": "S00",
+      "id": "s00_pricing_desktop",
+      "state": "s00_pricing_desktop",
+      "route": "/pricing",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s00_pricing_desktop_1440x900.png",
+      "bytes": 350268,
+      "sha256": "6f8d5dc070b656dfd5d18fd89dd437b5aca029d94b3125aa9a49be6d3bd5e093",
+      "captured_at": "2026-11-25T15:22:36.245Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "One-time per-app pricing",
+        "focusables": 26
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S00",
+      "id": "s00_pricing_mobile",
+      "state": "s00_pricing_mobile",
+      "route": "/pricing",
+      "viewport": [
+        390,
+        844
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s00_pricing_mobile_390x844.png",
+      "bytes": 339559,
+      "sha256": "793ec13e14a842e9defcee55a2290564406f608302c70db516d2d198cc7eb719",
+      "captured_at": "2026-11-25T15:22:37.177Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "One-time per-app pricing",
+        "focusables": 26
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S01",
+      "id": "s01_overview_desktop",
+      "state": "s01_overview_desktop",
+      "route": "/app",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s01_overview_desktop_1440x900.png",
+      "bytes": 123158,
+      "sha256": "fbbd76ac99acaa1a398bb393fc1680ef062ec7c90870a96824b01702984bf252",
+      "captured_at": "2026-11-25T15:22:39.323Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Your testing overview",
+        "focusables": 24
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S01",
+      "id": "s01_overview_laptop",
+      "state": "s01_overview_laptop",
+      "route": "/app",
+      "viewport": [
+        1024,
+        768
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s01_overview_laptop_1024x768.png",
+      "bytes": 108942,
+      "sha256": "6cbdf792c12f9d06134404cb28a1028abdd580bd33244c6def23cfe419efa350",
+      "captured_at": "2026-11-25T15:22:40.505Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1024,
+        "scrollWidth": 1024,
+        "bodyScrollWidth": 1024,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Your testing overview",
+        "focusables": 24
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S01",
+      "id": "s01_overview_tablet",
+      "state": "s01_overview_tablet",
+      "route": "/app",
+      "viewport": [
+        768,
+        1024
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s01_overview_tablet_768x1024.png",
+      "bytes": 107466,
+      "sha256": "6612cb6839da1473d064525ef4f8079c0bb3c1d94368899be62211ffc800d56a",
+      "captured_at": "2026-11-25T15:22:41.755Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 768,
+        "scrollWidth": 768,
+        "bodyScrollWidth": 768,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Your testing overview",
+        "focusables": 24
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S01",
+      "id": "s01_overview_mobile",
+      "state": "s01_overview_mobile",
+      "route": "/app",
+      "viewport": [
+        390,
+        844
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s01_overview_mobile_390x844.png",
+      "bytes": 105264,
+      "sha256": "6af51250fadfc68a54addddd1ad03d28c912f6f8eb9e9aae15283ad2f3a95ab7",
+      "captured_at": "2026-11-25T15:22:42.938Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Your testing overview",
+        "focusables": 24
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S01",
+      "id": "s01_overview_narrow",
+      "state": "s01_overview_narrow",
+      "route": "/app",
+      "viewport": [
+        320,
+        568
+      ],
+      "reduced_motion": true,
+      "file": "docs/v12.2/screenshots/s01_overview_narrow_320x568.png",
+      "bytes": 104396,
+      "sha256": "a587cdb24b7e6ef591d9e2b91d5799086edb68918d37dd7f1ce26ad69617a301",
+      "captured_at": "2026-11-25T15:22:44.101Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Your testing overview",
+        "focusables": 24
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S02",
+      "id": "s02_my_apps_desktop",
+      "state": "s02_my_apps_desktop",
+      "route": "/app/apps",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s02_my_apps_desktop_1440x900.png",
+      "bytes": 118599,
+      "sha256": "5a1a0ff2ed95f32937c2d73c9f424f5fbdd1345df7e79582e0aa12fc55bc44f8",
+      "captured_at": "2026-11-25T15:22:45.290Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "My apps",
+        "focusables": 26
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S03",
+      "id": "s03_plans_desktop",
+      "state": "s03_plans_desktop",
+      "route": "/app/plans",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s03_plans_desktop_1440x900.png",
+      "bytes": 147582,
+      "sha256": "409de9d387f6d464bfaebd0f158399560a15ed6211bfca5fb75254fed872bc21",
+      "captured_at": "2026-11-25T15:22:46.444Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Choose your testing plan",
+        "focusables": 10
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S03",
+      "id": "s03_plans_mobile",
+      "state": "s03_plans_mobile",
+      "route": "/app/plans",
+      "viewport": [
+        390,
+        844
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s03_plans_mobile_390x844.png",
+      "bytes": 127480,
+      "sha256": "d482fa08b4dac1d0762ecf3824871a14c1430d5bfb76a53e1017e6623465089c",
+      "captured_at": "2026-11-25T15:22:47.623Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Choose your testing plan",
+        "focusables": 10
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S12",
+      "id": "s12_billing_desktop",
+      "state": "s12_billing_desktop",
+      "route": "/app/billing",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s12_billing_desktop_1440x900.png",
+      "bytes": 145548,
+      "sha256": "3d4a1c57ad5a6f21158ba38a81e016eaaee762dd0b42e4b9ab857dbd85e83432",
+      "captured_at": "2026-11-25T15:22:48.798Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Billing",
+        "focusables": 21
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S14",
+      "id": "s14_support_desktop",
+      "state": "s14_support_desktop",
+      "route": "/app/support",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s14_support_desktop_1440x900.png",
+      "bytes": 164181,
+      "sha256": "a58010028ec61ce273f978049181917ce67bcf51506b9b5dd5b7d18dde2fcc21",
+      "captured_at": "2026-11-25T15:22:49.995Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Support",
+        "focusables": 23
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S04",
+      "id": "s04_checkout_desktop",
+      "state": "s04_checkout_desktop",
+      "route": "/app/purchases/checkout?intent=pint_mww9vz3r_3590e981520eb1c8",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s04_checkout_desktop_1440x900.png",
+      "bytes": 69370,
+      "sha256": "7395f8b020bd3b7b6b73ce514bc2c0c2dd4328cc8bb7349ef5d85f0519852cce",
+      "captured_at": "2026-11-25T15:22:52.040Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Complete your purchase",
+        "focusables": 12
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S04",
+      "id": "s04_checkout_mobile",
+      "state": "s04_checkout_mobile",
+      "route": "/app/purchases/checkout?intent=pint_mww9vz3r_3590e981520eb1c8",
+      "viewport": [
+        390,
+        844
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s04_checkout_mobile_390x844.png",
+      "bytes": 58028,
+      "sha256": "7b542867388280ab1407e4bea327b1958311b6d6ffbb0f00ca8c90cf2aab5cec",
+      "captured_at": "2026-11-25T15:22:53.214Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Complete your purchase",
+        "focusables": 12
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S04",
+      "id": "s04_checkout_narrow",
+      "state": "s04_checkout_narrow",
+      "route": "/app/purchases/checkout?intent=pint_mww9vz3r_3590e981520eb1c8",
+      "viewport": [
+        320,
+        568
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s04_checkout_narrow_320x568.png",
+      "bytes": 58659,
+      "sha256": "655045a8d7e399d90d711497c50e29536e21507b5bf394f32329dfff13bcb60c",
+      "captured_at": "2026-11-25T15:22:54.380Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Complete your purchase",
+        "focusables": 12
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S09",
+      "id": "s09_campaign_overview",
+      "state": "s09_campaign_overview",
+      "route": "/app/campaigns/cmp_active_01",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s09_campaign_overview_1440x900.png",
+      "bytes": 98933,
+      "sha256": "f8a7987c29f94e7ede74677956ad7dec2108d6a7f05ec0370813829599586e5f",
+      "captured_at": "2026-11-25T15:22:56.527Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "PocketHabit [DEMO]",
+        "focusables": 18
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S10",
+      "id": "s10_campaign_results",
+      "state": "s10_campaign_results",
+      "route": "/app/campaigns/cmp_active_01/results",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s10_campaign_results_1440x900.png",
+      "bytes": 241203,
+      "sha256": "3b2ceeb45db4a1122f75aa7262c4f8cceeb5aeae2adfcb1516e3765cf79fb041",
+      "captured_at": "2026-11-25T15:22:57.719Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Test results",
+        "focusables": 24
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S09",
+      "id": "s09_campaign_mobile",
+      "state": "s09_campaign_mobile",
+      "route": "/app/campaigns/cmp_active_01",
+      "viewport": [
+        390,
+        844
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s09_campaign_mobile_390x844.png",
+      "bytes": 78932,
+      "sha256": "997daee32b18605532cea25611d0fc0413d36b462ed335413be527cc70c7a55c",
+      "captured_at": "2026-11-25T15:22:58.902Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "PocketHabit [DEMO]",
+        "focusables": 18
+      },
+      "console_errors": [],
+      "page_errors": []
+    },
+    {
+      "screen_id": "S17",
+      "id": "s17_admin_orders",
+      "state": "s17_admin_orders",
+      "route": "/admin/orders",
+      "viewport": [
+        1440,
+        900
+      ],
+      "reduced_motion": false,
+      "file": "docs/v12.2/screenshots/s17_admin_orders_1440x900.png",
+      "bytes": 205337,
+      "sha256": "13299c87d15970afcd78594df4c9d51722145c9afe5a7214ddc9c5068e44e064",
+      "captured_at": "2026-11-25T15:23:00.996Z",
+      "status": "PASS",
+      "metrics": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflowPx": 0,
+        "hasHorizontalOverflow": false,
+        "h1": "Orders & Unbound Plan Queue",
+        "focusables": 40
+      },
+      "console_errors": [],
+      "page_errors": []
+    }
+  ]
+}

@@ -153,6 +153,25 @@ import {
 } from "./lib/hardware_queue.js";
 
 import {
+  adminDecideRefundRequestV122,
+  adminReconcileOrderV122,
+  bindEntitlementToAppV122,
+  createPurchaseCheckoutV122,
+  createPurchaseIntentV122,
+  getCustomerEntitlementDetailV122,
+  getCustomerOverviewV122,
+  getCustomerPlansV122,
+  getCustomerPurchaseDetailV122,
+  getPurchaseIntentV122,
+  listCustomerEntitlementsV122,
+  listCustomerPurchasesV122,
+  previewUnboundPromoV122,
+  redeemUnboundPromoV122,
+  requestOrderRefundV122,
+  verifyPurchaseV122
+} from "./lib/commerce_v122.js";
+
+import {
   createV12cQaJob,
   getAdminV12cHardwareOverview,
   getAdminV12dHotCacheOverview,
@@ -309,7 +328,8 @@ function mapResultToResponse(request, res, requestId, corsHeaders, extraHeaders 
       res?.message || res?.error || "Request failed.",
       requestId,
       mergedHeaders,
-      res?.field_errors || null
+      res?.field_errors || null,
+      res || null
     );
   }
   const payload = { ...res };
@@ -1670,7 +1690,7 @@ export default {
           } else if (cbRes.next_path && cbRes.next_path.startsWith("/app")) {
             targetDest = `${targetDashOrigin}${cbRes.next_path}`;
           } else if (VALID_PLAN_PARAMS.has(cbRes.plan_tier)) {
-            targetDest = `${targetDashOrigin}/app?plan=${encodeURIComponent(cbRes.plan_tier)}`;
+            targetDest = `${targetDashOrigin}/app/plans?tier=${encodeURIComponent(cbRes.plan_tier)}&start=1`;
           }
           return buildRedirectResponse(targetDest, 302, cbRes.setCookieHeaders || [], {
             "X-Request-Id": requestId
@@ -2133,6 +2153,169 @@ export default {
         const verified = requireVerifiedCustomer(user);
         if (!verified.ok) {
           return errorEnvelope(request, verified.status, verified.code, verified.message, requestId, corsHeaders);
+        }
+
+        // ===================================================================
+        // V12.2 Commerce-First Purchase, Entitlement & Atomic Bind APIs (API01..API14)
+        // ===================================================================
+        if (url.pathname === "/api/app/plans") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getCustomerPlansV122(env, user, {
+            country: url.searchParams.get("country") || ""
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/overview") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getCustomerOverviewV122(env, user);
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/purchase-intents") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `purchase_intent:${user.id}:${clientIp}`, 30, 300, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await createPurchaseIntentV122(env, user, parsedBody.data, { clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const purchaseIntentMatch = /^\/api\/app\/purchase-intents\/([A-Za-z0-9_-]{4,80})$/.exec(url.pathname);
+        if (purchaseIntentMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getPurchaseIntentV122(env, user, purchaseIntentMatch[1]);
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/purchases/checkout") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `purchase_checkout:${user.id}`, 30, 300, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 16384);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await createPurchaseCheckoutV122(env, user, parsedBody.data, {
+            origin: url.origin,
+            fetchFn,
+            clientIp,
+            requestId,
+            idempotencyKey: headerIdem
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/purchases/promo/preview") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `promo_preview:${user.id}:${clientIp}`, 20, 60, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await previewUnboundPromoV122(env, user, parsedBody.data);
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/purchases/promo/redeem") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `promo_redeem:${user.id}:${clientIp}`, 25, 60, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await redeemUnboundPromoV122(env, user, parsedBody.data, {
+            idempotencyKey: headerIdem,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const purchaseActionMatch = /^\/api\/app\/purchases\/([A-Za-z0-9_-]{4,80})\/(verify|refund-request)$/.exec(url.pathname);
+        if (purchaseActionMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const targetOrderId = purchaseActionMatch[1];
+          const actionKind = purchaseActionMatch[2];
+          if (actionKind === "verify") {
+            const rl = await enforceRateLimit(env, `purchase_verify:${user.id}`, 30, 300, true);
+            if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+            const res = await verifyPurchaseV122(env, user, targetOrderId, { fetchFn, clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await requestOrderRefundV122(env, user, targetOrderId, parsedBody.data, {
+            idempotencyKey: headerIdem,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/purchases") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await listCustomerPurchasesV122(env, user, {
+            status: url.searchParams.get("status") || "",
+            flow: url.searchParams.get("flow") || "",
+            limit: url.searchParams.get("limit") || undefined,
+            offset: url.searchParams.get("offset") || undefined,
+            cursor: url.searchParams.get("cursor") || undefined
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const purchaseDetailMatch = /^\/api\/app\/purchases\/([A-Za-z0-9_-]{4,80})$/.exec(url.pathname);
+        if (purchaseDetailMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getCustomerPurchaseDetailV122(env, user, purchaseDetailMatch[1]);
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/entitlements") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await listCustomerEntitlementsV122(env, user, {
+            state: url.searchParams.get("state") || "",
+            limit: url.searchParams.get("limit") || undefined,
+            offset: url.searchParams.get("offset") || undefined,
+            cursor: url.searchParams.get("cursor") || undefined
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const entitlementBindMatch = /^\/api\/app\/entitlements\/([A-Za-z0-9_-]{4,80})\/bind$/.exec(url.pathname);
+        if (entitlementBindMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `entitlement_bind:${user.id}`, 30, 300, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 16384);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await bindEntitlementToAppV122(env, user, entitlementBindMatch[1], parsedBody.data, {
+            idempotencyKey: headerIdem,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const entitlementDetailMatch = /^\/api\/app\/entitlements\/([A-Za-z0-9_-]{4,80})$/.exec(url.pathname);
+        if (entitlementDetailMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getCustomerEntitlementDetailV122(env, user, entitlementDetailMatch[1]);
+          return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
         if (url.pathname === "/api/app/dashboard") {
@@ -2853,6 +3036,30 @@ export default {
           if (!parsedBody.ok) {
             return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
           }
+          // V12.2 (S08 / BIND-008): Block launch if bound service_entitlement is refunded, disputed, or on refund hold!
+          const launchCampId = String(parsedBody.data?.campaign_id || "").trim();
+          if (launchCampId) {
+            const heldEnt = await env.DB.prepare(
+              `SELECT se.state, se.hold_state, se.hold_reason
+               FROM entitlement_bindings eb
+               INNER JOIN service_entitlements se ON se.id = eb.entitlement_id
+               WHERE eb.campaign_id = ? AND eb.user_id = ?
+               LIMIT 1`
+            )
+              .bind(launchCampId, user.id)
+              .first()
+              .catch(() => null);
+            if (heldEnt && (heldEnt.hold_state !== "none" || heldEnt.state === "revoked" || heldEnt.state === "expired")) {
+              return errorEnvelope(
+                request,
+                409,
+                "ENTITLEMENT_HELD_OR_REVOKED",
+                "Service launch is blocked while this order is refunded, disputed, or under refund review.",
+                requestId,
+                corsHeaders
+              );
+            }
+          }
           const res = await launchCampaignV12(env, user, parsedBody.data, { clientIp, requestId });
           if (res?.ok && parsedBody.data?.campaign_id) {
             await recordSetupPreflightState(env, String(parsedBody.data.campaign_id).trim(), {
@@ -3530,6 +3737,10 @@ export default {
             "default_google_group",
             "sales_capacity_enabled",
             "sales_recruitment_mode",
+            "v122_purchase_first_enabled",
+            "capacity_policy_approved",
+            "managed_backlog_max",
+            "terms_version_current",
             "policy_terms_version",
             "policy_privacy_version",
             "policy_refund_version"
@@ -3537,7 +3748,13 @@ export default {
           const policyKeys = new Set([
             "policy_terms_version",
             "policy_privacy_version",
-            "policy_refund_version"
+            "policy_refund_version",
+            "terms_version_current"
+          ]);
+          const boolKeys = new Set([
+            "sales_capacity_enabled",
+            "v122_purchase_first_enabled",
+            "capacity_policy_approved"
           ]);
           const stmts = [];
           const updatedKeys = [];
@@ -3545,7 +3762,7 @@ export default {
             const rawVal = parsedBody.data?.[key];
             if (rawVal === undefined || rawVal === null) continue;
             let val = "";
-            if (key === "sales_capacity_enabled") {
+            if (boolKeys.has(key)) {
               if (typeof rawVal === "boolean") {
                 val = rawVal ? "true" : "false";
               } else if (typeof rawVal === "string" && (rawVal.trim().toLowerCase() === "true" || rawVal.trim().toLowerCase() === "false")) {
@@ -3554,12 +3771,25 @@ export default {
                 return errorEnvelope(
                   request,
                   400,
-                  "INVALID_SALES_CAPACITY_ENABLED",
-                  "sales_capacity_enabled must be 'true' or 'false'.",
+                  `INVALID_${key.toUpperCase()}`,
+                  `${key} must be 'true' or 'false'.`,
                   requestId,
                   corsHeaders
                 );
               }
+            } else if (key === "managed_backlog_max") {
+              const n = Number(rawVal);
+              if (!Number.isInteger(n) || n < 0 || n > 10000) {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_MANAGED_BACKLOG_MAX",
+                  "managed_backlog_max must be an integer between 0 and 10000.",
+                  requestId,
+                  corsHeaders
+                );
+              }
+              val = String(n);
             } else {
               if (typeof rawVal !== "string" || !rawVal.trim()) continue;
               val = rawVal.trim().slice(0, 160);
@@ -3861,9 +4091,40 @@ export default {
           if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
           const res = await getAdminOrdersV12B(env, {
             status: url.searchParams.get("status") || "",
+            flow: url.searchParams.get("flow") || "",
+            binding_state: url.searchParams.get("binding_state") || "",
+            hold_state: url.searchParams.get("hold_state") || "",
             q: url.searchParams.get("q") || "",
             limit: url.searchParams.get("limit") || 25,
             offset: url.searchParams.get("offset") || 0
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/orders/reconcile") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await adminReconcileOrderV122(env, user, request, parsedBody.data, {
+            fetchFn,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/refunds/decision") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await adminDecideRefundRequestV122(env, user, request, parsedBody.data, {
+            fetchFn,
+            clientIp,
+            requestId
           });
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }

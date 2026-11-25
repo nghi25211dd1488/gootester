@@ -585,6 +585,47 @@ export async function redeemPromoCode(env, user, input = {}, ctx = {}) {
         `promo:${promo.id}`
       ),
       env.DB.prepare(
+        `INSERT OR IGNORE INTO order_settlement_receipts (
+           id, order_id, user_id, order_flow, source_type, provider, environment,
+           provider_payment_id, amount_cents, currency, settled_at
+         ) VALUES (?, ?, ?, 'legacy_campaign', 'promo_100', 'promo_100', ?, NULL, 0, ?, ?)`
+      ).bind(`osr_leg_${orderId}`, orderId, user.id, environment, plan.currency, ts),
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO service_entitlements (
+           id, order_id, settlement_receipt_id, user_id, source_type, plan_snapshot_id,
+           plan_tier, amount_cents, currency, target_testers, service_days, buffer_days,
+           terms_version, state, hold_state, revision, granted_at, updated_at
+         ) VALUES (?, ?, ?, ?, 'promo_100', ?, ?, 0, ?, ?, ?, ?, ?, 'bound', 'none', 1, ?, ?)`
+      ).bind(
+        `sent_leg_${orderId}`,
+        orderId,
+        `osr_leg_${orderId}`,
+        user.id,
+        planSnapshotId,
+        plan.tier,
+        plan.currency,
+        plan.target_testers,
+        plan.service_days,
+        plan.buffer_days,
+        plan.terms_version,
+        ts,
+        ts
+      ),
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO entitlement_bindings (
+           id, entitlement_id, order_id, campaign_id, application_id, user_id, plan_snapshot_id, bound_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        `ebnd_leg_${orderId}`,
+        `sent_leg_${orderId}`,
+        orderId,
+        camp.id,
+        camp.application_id || null,
+        user.id,
+        planSnapshotId,
+        ts
+      ),
+      env.DB.prepare(
         `INSERT INTO credit_ledger (user_id, campaign_id, order_id, plan_tier, delta, balance_after, reason)
          VALUES (
            ?, ?, ?, ?, 1,

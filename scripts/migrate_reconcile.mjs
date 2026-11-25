@@ -63,6 +63,11 @@ export const MIGRATION_FILES = [
     filename: '0009_v12f_webhooks_and_play_sync.sql',
     filePath: path.join(MIGRATIONS_DIR, '0009_v12f_webhooks_and_play_sync.sql'),
   },
+  {
+    version: '0010_v122_purchase_first',
+    filename: '0010_v122_purchase_first.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0010_v122_purchase_first.sql'),
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -137,6 +142,12 @@ export const V12_TABLES = [
   'customer_webhooks',
   'webhook_deliveries',
   'play_track_sync_events',
+  'purchase_intents',
+  'order_settlement_receipts',
+  'service_entitlements',
+  'entitlement_bindings',
+  'order_promo_claims',
+  'order_refund_requests',
 ];
 
 const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({
@@ -1614,6 +1625,189 @@ export function applyMigrationsAndBackfill(db, options = {}) {
         )
         .run().changes
     );
+
+    // 3m. V12.2 (DB-001..DB-004): Idempotently backfill settled legacy orders with valid campaign_entitlements
+    //     into non-spendable order_settlement_receipts + bound/revoked service_entitlements + entitlement_bindings.
+    //     ZERO newly spendable 'available' rights are ever created during migration!
+    backfillStats.v122_settlement_receipts_backfilled = 0;
+    backfillStats.v122_bound_entitlements_backfilled = 0;
+    backfillStats.v122_bindings_backfilled = 0;
+    backfillStats.v122_ambiguous_orders_quarantined = 0;
+
+    const legacyEntitledOrders = rawDb
+      .prepare(
+        `SELECT po.id AS order_id, po.user_id, po.campaign_id, po.order_flow, po.provider,
+                COALESCE(po.environment, 'live') AS environment,
+                NULLIF(trim(COALESCE(po.dodo_payment_id, '')), '') AS dodo_payment_id,
+                COALESCE(po.amount_cents, po.amount_usd * 100, 0) AS amount_cents,
+                COALESCE(NULLIF(po.currency, ''), 'USD') AS currency,
+                po.plan_tier, po.plan_snapshot_id, po.terms_version,
+                po.target_testers_snapshot, po.service_days_snapshot, po.buffer_days_snapshot,
+                po.status AS order_status, po.lifecycle_state, po.paid_at, po.created_at,
+                ce.id AS ce_id, ce.source_type AS ce_source_type, ce.status AS ce_status,
+                ce.plan_snapshot_id AS ce_plan_snapshot_id, ce.testers_target AS ce_testers_target,
+                ce.duration_days AS ce_duration_days, ce.buffer_days AS ce_buffer_days,
+                ce.terms_version AS ce_terms_version,
+                c.application_id AS campaign_application_id
+         FROM payment_orders po
+         INNER JOIN campaign_entitlements ce ON ce.order_id = po.id AND ce.campaign_id = po.campaign_id
+         INNER JOIN campaigns c ON c.id = po.campaign_id
+         INNER JOIN users u ON u.id = po.user_id
+         WHERE po.campaign_id IS NOT NULL
+           AND c.user_id = po.user_id
+         ORDER BY po.created_at ASC, po.id ASC`
+      )
+      .all();
+
+    const insertSettlementReceipt = rawDb.prepare(
+      `INSERT OR IGNORE INTO order_settlement_receipts (
+         id, order_id, user_id, order_flow, source_type, provider, environment,
+         provider_payment_id, amount_cents, currency, settled_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const insertServiceEntitlement = rawDb.prepare(
+      `INSERT OR IGNORE INTO service_entitlements (
+         id, order_id, settlement_receipt_id, user_id, source_type, plan_snapshot_id,
+         plan_tier, amount_cents, currency, target_testers, service_days, buffer_days,
+         terms_version, state, hold_state, hold_reason, granted_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+    );
+    const insertEntitlementBinding = rawDb.prepare(
+      `INSERT OR IGNORE INTO entitlement_bindings (
+         id, entitlement_id, order_id, campaign_id, application_id, user_id, plan_snapshot_id, bound_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    for (const row of legacyEntitledOrders) {
+      const tier = ['basic', 'standard', 'premium'].includes(String(row.plan_tier || '').toLowerCase())
+        ? String(row.plan_tier).toLowerCase()
+        : 'standard';
+      const tierDefaults = PLAN_TERMS_SNAPSHOT_DEFAULTS[tier] || PLAN_TERMS_SNAPSHOT_DEFAULTS.standard;
+      const isPromo = String(row.provider || '').toLowerCase() === 'promo_100';
+      const srcType = isPromo ? 'promo_100' : 'legacy_backfill';
+      const providerPayId = isPromo ? null : row.dodo_payment_id;
+      const receiptId = `osr_leg_${row.order_id}`;
+      const entitlementId = `sent_leg_${row.order_id}`;
+      const bindingId = `ebnd_leg_${row.order_id}`;
+      const settledAt = row.paid_at || row.created_at || new Date().toISOString();
+
+      const recRes = insertSettlementReceipt.run(
+        receiptId,
+        row.order_id,
+        row.user_id,
+        row.order_flow === 'purchase_first_v1' ? 'purchase_first_v1' : 'legacy_campaign',
+        srcType,
+        row.provider || 'dodopayments',
+        row.environment === 'test' ? 'test' : 'live',
+        providerPayId,
+        Math.max(0, Number(row.amount_cents || 0)),
+        row.currency || 'USD',
+        settledAt
+      );
+      backfillStats.v122_settlement_receipts_backfilled += Number(recRes.changes);
+
+      // Only issue non-spendable bound/revoked entitlement if this exact order owns its settlement receipt
+      const ownedReceipt = rawDb
+        .prepare('SELECT id FROM order_settlement_receipts WHERE order_id = ? LIMIT 1')
+        .get(row.order_id);
+      if (!ownedReceipt) {
+        const qRes = insertReconciliation.run(
+          'payment_orders',
+          String(row.order_id),
+          'v122_quarantined_duplicate_provider_payment',
+          null,
+          'Duplicate provider payment ID blocked from receiving a duplicate V12.2 settlement receipt'
+        );
+        backfillStats.v122_ambiguous_orders_quarantined += Number(qRes.changes);
+        continue;
+      }
+
+      const ceStatus = String(row.ce_status || 'active');
+      const ordLifecycle = String(row.lifecycle_state || row.order_status || 'paid');
+      const entState =
+        ceStatus === 'refunded' || ceStatus === 'revoked' || ordLifecycle === 'refunded'
+          ? 'revoked'
+          : 'bound';
+      const holdState =
+        ceStatus === 'disputed' || ordLifecycle === 'disputed'
+          ? 'disputed'
+          : ceStatus === 'partially_refunded' || ordLifecycle === 'partially_refunded'
+            ? 'review_required'
+            : 'none';
+      const holdReason =
+        holdState === 'disputed'
+          ? 'Legacy order disputed'
+          : holdState === 'review_required'
+            ? 'Legacy order partially refunded'
+            : null;
+
+      const snapshotId = row.ce_plan_snapshot_id || row.plan_snapshot_id || null;
+      const targetTesters = Math.max(1, Number(row.ce_testers_target || row.target_testers_snapshot || tierDefaults.target_testers));
+      const serviceDays = Math.max(1, Number(row.ce_duration_days || row.service_days_snapshot || tierDefaults.service_days));
+      const bufferDays = Math.max(0, Number(row.ce_buffer_days ?? row.buffer_days_snapshot ?? tierDefaults.buffer_days));
+      const termsVer = row.ce_terms_version || row.terms_version || 'legacy-v11-pre-snapshot';
+
+      const entRes = insertServiceEntitlement.run(
+        entitlementId,
+        row.order_id,
+        ownedReceipt.id,
+        row.user_id,
+        srcType,
+        snapshotId,
+        tier,
+        Math.max(0, Number(row.amount_cents || 0)),
+        row.currency || 'USD',
+        targetTesters,
+        serviceDays,
+        bufferDays,
+        termsVer,
+        entState,
+        holdState,
+        holdReason,
+        settledAt
+      );
+      backfillStats.v122_bound_entitlements_backfilled += Number(entRes.changes);
+
+      const ownedEntitlement = rawDb
+        .prepare('SELECT id FROM service_entitlements WHERE order_id = ? LIMIT 1')
+        .get(row.order_id);
+      if (ownedEntitlement) {
+        const bindRes = insertEntitlementBinding.run(
+          bindingId,
+          ownedEntitlement.id,
+          row.order_id,
+          row.campaign_id,
+          row.campaign_application_id || null,
+          row.user_id,
+          snapshotId,
+          settledAt
+        );
+        backfillStats.v122_bindings_backfilled += Number(bindRes.changes);
+      }
+    }
+
+    // Quarantine ambiguous paid legacy orders that lack consistent campaign_entitlements (DB-004)
+    const ambiguousPaidOrders = rawDb
+      .prepare(
+        `SELECT po.id
+         FROM payment_orders po
+         LEFT JOIN order_settlement_receipts osr ON osr.order_id = po.id
+         WHERE (po.status = 'paid' OR po.lifecycle_state = 'paid')
+           AND COALESCE(po.order_flow, 'legacy_campaign') = 'legacy_campaign'
+           AND osr.id IS NULL
+         ORDER BY po.id ASC`
+      )
+      .all();
+    for (const row of ambiguousPaidOrders) {
+      const qRes = insertReconciliation.run(
+        'payment_orders',
+        String(row.id),
+        'v122_quarantined_ambiguous_paid_order',
+        null,
+        'Legacy paid order lacks consistent campaign entitlement or valid owner linkage; quarantined without issuing available right'
+      );
+      backfillStats.v122_ambiguous_orders_quarantined += Number(qRes.changes);
+    }
 
     rawDb.exec('COMMIT;');
   } catch (err) {

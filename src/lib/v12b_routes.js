@@ -164,6 +164,18 @@ export function deriveCampaignDimensions(campaign, { entitlement, latestOrder, s
     nextAction = { code: "review_retest", label: "Review retest eligibility", href: `/app/campaigns/${campId}/retest` };
   }
 
+  const serviceDays = Number(
+    entitlement?.duration_days ??
+      entitlement?.service_days ??
+      campaign?.target_days ??
+      tierMeta.duration_days
+  );
+  const targetTesters = Number(
+    entitlement?.testers_target ??
+      entitlement?.target_testers ??
+      tierMeta.testers_target
+  );
+
   return {
     id: campId,
     app_name: campaign.app_name || campaign.app_package,
@@ -172,6 +184,8 @@ export function deriveCampaignDimensions(campaign, { entitlement, latestOrder, s
     version_name: campaign.version_name || null,
     version_code: campaign.version_code != null ? Number(campaign.version_code) : null,
     tier: tierMeta.tier,
+    service_days: serviceDays,
+    target_testers: targetTesters,
     service_state: serviceState,
     payment_state: paymentState,
     setup_state: setupState,
@@ -430,6 +444,8 @@ export async function getCampaignDetailInternal(env, campaignId, { requestingUse
   );
 
   const tierMeta = getTierMeta(campaign.plan_tier);
+  const snapshotTargetTesters = Number(entitlement?.testers_target ?? tierMeta.testers_target);
+  const snapshotDurationDays = Number(entitlement?.duration_days ?? campaign.target_days ?? tierMeta.duration_days);
   const verifiedHumanOptIns = humanEnrollments.filter((h) => h.enrollment_status === "opted_in_verified");
   const activeParticipation = humanEnrollments.filter(
     (h) => h.enrollment_status === "opted_in_verified" || h.enrollment_status === "opted_in_reported"
@@ -443,8 +459,8 @@ export async function getCampaignDetailInternal(env, campaignId, { requestingUse
   const observedDays = nonLegacyDaysSet.size > 0 ? nonLegacyDaysSet.size : null;
 
   const gaps = [];
-  if (verifiedHumanOptIns.length < tierMeta.testers_target) {
-    gaps.push(`Confirmed human opt-ins (${verifiedHumanOptIns.length}) below tier target (${tierMeta.testers_target}).`);
+  if (verifiedHumanOptIns.length < snapshotTargetTesters) {
+    gaps.push(`Confirmed human opt-ins (${verifiedHumanOptIns.length}) below tier target (${snapshotTargetTesters}).`);
   }
   if (observedDays === null) {
     gaps.push("No verified consecutive human observation days recorded yet.");
@@ -459,11 +475,11 @@ export async function getCampaignDetailInternal(env, campaignId, { requestingUse
       : null;
 
   const humanTestingSummary = {
-    target_testers: tierMeta.testers_target,
+    target_testers: snapshotTargetTesters,
     assigned_count: humanEnrollments.length > 0 ? humanEnrollments.length : null,
     confirmed_opt_in_count: verifiedHumanOptIns.length > 0 ? verifiedHumanOptIns.length : null,
     active_participation_count: activeParticipation.length > 0 ? activeParticipation.length : null,
-    service_target_days: tierMeta.duration_days,
+    service_target_days: snapshotDurationDays,
     observed_days: observedDays,
     google_reported_consecutive_days: latestDecision?.google_reported_consecutive_days ?? null,
     google_status_source: latestDecision?.source || null,
@@ -472,7 +488,7 @@ export async function getCampaignDetailInternal(env, campaignId, { requestingUse
     gaps,
     estimated_end_date: null,
     confidence:
-      verifiedHumanOptIns.length >= tierMeta.testers_target && observedDays !== null
+      verifiedHumanOptIns.length >= snapshotTargetTesters && observedDays !== null
         ? "observed"
         : activeParticipation.length > 0
           ? "reported"
@@ -492,7 +508,12 @@ export async function getCampaignDetailInternal(env, campaignId, { requestingUse
   };
 
   const qaSummary = computeQaSummary(qaRuns);
-  const dayCalendar = buildDayCalendar(serviceClockStartedAt, tierMeta, qaRuns, humanEnrollments);
+  const dayCalendar = buildDayCalendar(
+    serviceClockStartedAt,
+    { ...tierMeta, duration_days: snapshotDurationDays, testers_target: snapshotTargetTesters },
+    qaRuns,
+    humanEnrollments
+  );
 
   const evidenceRows = [
     ...humanEnrollments.map((h) => ({
@@ -897,6 +918,7 @@ export async function handleCustomerSupport(env, user, method, body, { clientIp,
       tickets.push({
         id: t.id,
         campaign_id: t.campaign_id || null,
+        order_id: t.order_id || null,
         app_name: t.app_name || null,
         category: t.category,
         priority: t.priority,
@@ -943,11 +965,12 @@ export async function handleCustomerSupport(env, user, method, body, { clientIp,
     };
   }
 
-  // Create new ticket
+  // Create new ticket (supports optional campaign_id and/or unbound order_id per API18 / S14)
   const category = VALID_SUPPORT_CATEGORIES.has(String(body?.category || "")) ? String(body.category) : "other";
   const subject = String(body?.subject || "").trim().slice(0, 160);
   const message = String(body?.message || "").trim().slice(0, 4000);
   const campaignId = body?.campaign_id ? String(body.campaign_id).trim() : null;
+  const orderId = body?.order_id ? String(body.order_id).trim() : null;
 
   if (subject.length < 4 || message.length < 10) {
     return {
@@ -965,13 +988,20 @@ export async function handleCustomerSupport(env, user, method, body, { clientIp,
     }
   }
 
+  if (orderId) {
+    const ord = await env.DB.prepare("SELECT id, user_id FROM payment_orders WHERE id = ? LIMIT 1").bind(orderId).first();
+    if (!ord || ord.user_id !== user.id) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Referenced order does not belong to your account." };
+    }
+  }
+
   const ticketId = randomOpaqueToken("tkt_", 10);
   const msgId = randomOpaqueToken("smsg_", 10);
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO v12b_support_tickets (id, user_id, campaign_id, category, priority, subject, state)
-       VALUES (?, ?, ?, ?, 'normal', ?, 'open')`
-    ).bind(ticketId, user.id, campaignId, category, subject),
+      `INSERT INTO v12b_support_tickets (id, user_id, campaign_id, order_id, category, priority, subject, state)
+       VALUES (?, ?, ?, ?, ?, 'normal', ?, 'open')`
+    ).bind(ticketId, user.id, campaignId, orderId, category, subject),
     env.DB.prepare(
       `INSERT INTO v12b_support_messages (id, ticket_id, author_user_id, author_role, author_alias, visibility, body)
        VALUES (?, ?, ?, 'customer', ?, 'customer_visible', ?)`
@@ -985,7 +1015,7 @@ export async function handleCustomerSupport(env, user, method, body, { clientIp,
     targetId: ticketId,
     ipAddress: clientIp,
     requestId,
-    metadata: { category, campaign_id: campaignId },
+    metadata: { category, campaign_id: campaignId, order_id: orderId },
     outcome: "success"
   });
 
@@ -1131,42 +1161,131 @@ export async function getAdminPipelineV12B(env, { stage = "", q = "", limit = 25
   };
 }
 
-export async function getAdminOrdersV12B(env, { status = "", q = "", limit = 25, offset = 0 } = {}) {
+export async function getAdminOrdersV12B(
+  env,
+  { status = "", flow = "", binding_state = "", hold_state = "", q = "", limit = 25, offset = 0 } = {}
+) {
   const safeLimit = Math.max(1, Math.min(50, Number(limit) || 25));
   const safeOffset = Math.max(0, Number(offset) || 0);
   const queryText = String(q || "").trim().toLowerCase();
+  const flowFilter = String(flow || "").trim().toLowerCase();
+  const bindFilter = String(binding_state || "").trim().toLowerCase();
+  const holdFilter = String(hold_state || "").trim().toLowerCase();
 
-  const [ordersRes, entRes] = await Promise.all([
+  const [ordersRes, campEntRes, servEntRes, bindingsRes, receiptsRes, refundReqsRes] = await Promise.all([
     env.DB.prepare(
       `SELECT o.*, c.app_name, c.app_package
        FROM payment_orders o
        LEFT JOIN campaigns c ON c.id = o.campaign_id
        ORDER BY o.created_at DESC LIMIT 300`
     ).all(),
-    env.DB.prepare("SELECT * FROM campaign_entitlements").all()
+    env.DB.prepare("SELECT * FROM campaign_entitlements").all(),
+    env.DB.prepare("SELECT * FROM service_entitlements").all(),
+    env.DB.prepare("SELECT * FROM entitlement_bindings").all(),
+    env.DB.prepare("SELECT * FROM order_settlement_receipts").all(),
+    env.DB.prepare("SELECT * FROM order_refund_requests ORDER BY created_at DESC LIMIT 200").all()
   ]);
 
-  const entByCamp = new Map((entRes.results || []).map((e) => [e.campaign_id, e]));
-  const filtered = (ordersRes.results || [])
-    .map((o) => buildOrderDto(o, entByCamp.get(o.campaign_id) || null))
-    .filter((dto) => {
-      if (status && status !== "all" && dto.provider_state !== status && dto.reconciliation_state !== status) {
-        return false;
+  const entByCamp = new Map((campEntRes.results || []).map((e) => [e.campaign_id, e]));
+  const servEntByOrder = new Map((servEntRes.results || []).map((e) => [e.order_id, e]));
+  const bindByOrder = new Map((bindingsRes.results || []).map((b) => [b.order_id, b]));
+  const receiptByOrder = new Map((receiptsRes.results || []).map((r) => [r.order_id, r]));
+  const latestRefundByOrder = new Map();
+  for (const r of refundReqsRes.results || []) {
+    if (!latestRefundByOrder.has(r.order_id)) latestRefundByOrder.set(r.order_id, r);
+  }
+
+  let cashPaidMinor = 0;
+  let cashPaidCount = 0;
+  let promoCount = 0;
+  let unboundAvailableCount = 0;
+  let boundCount = 0;
+  let heldCount = 0;
+  let grantDelayedCount = 0;
+  let reviewRequiredCount = 0;
+
+  const enriched = (ordersRes.results || []).map((o) => {
+    const campEnt = o.campaign_id ? entByCamp.get(o.campaign_id) || null : null;
+    const servEnt = servEntByOrder.get(o.id) || null;
+    const binding = bindByOrder.get(o.id) || null;
+    const receipt = receiptByOrder.get(o.id) || null;
+    const refundReq = latestRefundByOrder.get(o.id) || null;
+    const base = buildOrderDto(o, campEnt || (servEnt ? { status: servEnt.state === "revoked" ? "refunded" : "active" } : null));
+    const isPromo = String(o.provider || "").toLowerCase() === "promo_100";
+    const orderFlow = o.order_flow === "purchase_first_v1" ? "purchase_first_v1" : "legacy_campaign";
+    const effectiveBindState = binding || o.campaign_id ? "bound" : servEnt ? "unbound" : "none";
+    const effectiveHoldState = servEnt?.hold_state || o.refund_hold_state || "none";
+    const ageSec = o.created_at ? Math.max(0, Math.floor((Date.now() - Date.parse(o.created_at)) / 1000)) : null;
+
+    if (base.provider_state === "paid") {
+      if (isPromo) {
+        promoCount += 1;
+      } else {
+        cashPaidCount += 1;
+        cashPaidMinor += Number(base.amount_minor || 0);
       }
-      if (
-        queryText &&
-        !dto.id.toLowerCase().includes(queryText) &&
-        !(dto.app_name || "").toLowerCase().includes(queryText) &&
-        !(dto.app_package || "").toLowerCase().includes(queryText)
-      ) {
-        return false;
-      }
-      return true;
-    });
+    }
+    if (servEnt?.state === "available" && effectiveHoldState === "none") unboundAvailableCount += 1;
+    if (effectiveBindState === "bound") boundCount += 1;
+    if (effectiveHoldState !== "none") heldCount += 1;
+    if (receipt && !servEnt) grantDelayedCount += 1;
+    if (base.provider_state === "review_required" || base.reconciliation_state === "review_required") reviewRequiredCount += 1;
+
+    return {
+      ...base,
+      order_flow: orderFlow,
+      is_promo: isPromo,
+      service_entitlement_id: servEnt?.id || null,
+      service_entitlement_state: servEnt?.state || null,
+      binding_state: effectiveBindState,
+      binding_id: binding?.id || null,
+      hold_state: effectiveHoldState,
+      hold_reason: servEnt?.hold_reason || null,
+      settlement_receipt_id: receipt?.id || null,
+      refund_request_id: refundReq?.id || null,
+      refund_request_status: refundReq?.status || null,
+      order_age_seconds: Number.isFinite(ageSec) ? ageSec : null
+    };
+  });
+
+  const filtered = enriched.filter((dto) => {
+    if (status && status !== "all" && dto.provider_state !== status && dto.reconciliation_state !== status) {
+      return false;
+    }
+    if (flowFilter && flowFilter !== "all" && dto.order_flow !== flowFilter) {
+      return false;
+    }
+    if (bindFilter && bindFilter !== "all" && dto.binding_state !== bindFilter) {
+      return false;
+    }
+    if (holdFilter && holdFilter !== "all" && dto.hold_state !== holdFilter) {
+      return false;
+    }
+    if (
+      queryText &&
+      !dto.id.toLowerCase().includes(queryText) &&
+      !(dto.app_name || "").toLowerCase().includes(queryText) &&
+      !(dto.app_package || "").toLowerCase().includes(queryText) &&
+      !(dto.service_entitlement_id || "").toLowerCase().includes(queryText)
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   return {
     ok: true,
     status: 200,
+    backlog_summary: {
+      cash_paid_orders: cashPaidCount,
+      cash_paid_minor: cashPaidMinor,
+      promo_zero_orders: promoCount,
+      unbound_available_liabilities: unboundAvailableCount,
+      bound_orders: boundCount,
+      held_or_disputed_orders: heldCount,
+      verified_without_grant_count: grantDelayedCount,
+      review_required_orders: reviewRequiredCount
+    },
     page: {
       items: filtered.slice(safeOffset, safeOffset + safeLimit),
       total: filtered.length,
@@ -1524,14 +1643,33 @@ export async function handleAdminActivity(env, adminUser, request, method, body,
 export async function handleAdminAlerts(env, adminUser, request, method, body, { stateFilter = "", fetchFn, clientIp, requestId }) {
   if (method === "GET") {
     // Derive real operational alerts from actual D1 records (zero fabricated alerts)
-    const [deadJobsRes, staleLeasesRes, reviewOrdersRes, offlineDevsRes] = await Promise.all([
+    const [deadJobsRes, staleLeasesRes, reviewOrdersRes, offlineDevsRes, grantDelayedRes] = await Promise.all([
       env.DB.prepare("SELECT id, campaign_id, app_package, last_error_code FROM qa_jobs WHERE status = 'dead_letter' LIMIT 20").all(),
       env.DB.prepare("SELECT id, campaign_id, assigned_device_id, leased_until FROM qa_jobs WHERE status IN ('leased', 'running') AND leased_until < datetime('now') LIMIT 20").all(),
       env.DB.prepare("SELECT id, campaign_id, review_reason FROM payment_orders WHERE lifecycle_state = 'review_required' OR status = 'review_required' LIMIT 20").all(),
-      env.DB.prepare("SELECT device_id, label, last_heartbeat_at FROM registered_devices WHERE owner_approved = 1 AND status = 'active' AND (last_heartbeat_at IS NULL OR last_heartbeat_at < datetime('now', '-60 minutes')) LIMIT 20").all()
+      env.DB.prepare("SELECT device_id, label, last_heartbeat_at FROM registered_devices WHERE owner_approved = 1 AND status = 'active' AND (last_heartbeat_at IS NULL OR last_heartbeat_at < datetime('now', '-60 minutes')) LIMIT 20").all(),
+      env.DB.prepare(
+        `SELECT osr.order_id, osr.amount_cents, osr.currency
+         FROM order_settlement_receipts osr
+         LEFT JOIN service_entitlements se ON se.order_id = osr.order_id
+         WHERE se.id IS NULL
+         LIMIT 20`
+      ).all()
     ]);
 
     const derived = [];
+    for (const g of grantDelayedRes.results || []) {
+      derived.push({
+        dedup_key: `grant_delayed:${g.order_id}`,
+        severity: "critical",
+        category: "payment_discrepancy",
+        title: `Verified payment ${g.order_id} missing entitlement grant`,
+        detail: `Durable settlement receipt recorded (${g.amount_cents} ${g.currency}), but service_entitlements row is pending idempotent repair.`,
+        related_entity_type: "order",
+        related_entity_id: g.order_id,
+        href: "/admin/orders"
+      });
+    }
     for (const j of deadJobsRes.results || []) {
       derived.push({
         dedup_key: `dead_letter:${j.id}`,
@@ -1732,6 +1870,7 @@ export async function handleAdminSupport(env, adminUser, method, body, { stateFi
         id: t.id,
         user_id: t.user_id,
         campaign_id: t.campaign_id || null,
+        order_id: t.order_id || null,
         app_name: t.app_name || null,
         category: t.category,
         priority: t.priority,

@@ -957,6 +957,124 @@
         "responses": { "201": { "description": "Promo redeemed and campaign activated" }, "200": { "description": "Idempotent replay receipt" }, "409": { "description": "Exhausted, conflict, or already entitled" }, "410": { "description": "Expired promo code" } }
       }
     },
+    "/api/app/plans": {
+      "get": {
+        "summary": "V12.2 Purchase-first catalog with server-authoritative pricing, currency, terms version, feature flag status, and capacity quote",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Plan catalog and server capacity snapshot" }, "401": { "description": "Unauthenticated" } }
+      }
+    },
+    "/api/app/overview": {
+      "get": {
+        "summary": "V12.2 Customer workspace overview: active apps, deduplicated action_required items, available unbound plans, and recent apps (max 5)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Workspace summary with null distinct from 0" }, "401": { "description": "Unauthenticated" } }
+      }
+    },
+    "/api/app/purchase-intents": {
+      "post": {
+        "summary": "V12.2 Create a server-side purchase intent snapshot for a selected plan tier (zero app/campaign fields required)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "201": { "description": "Purchase intent created" }, "403": { "description": "Purchase-first sales paused or email unverified" }, "409": { "description": "Capacity unavailable or backlog limit reached" }, "422": { "description": "Validation error" } }
+      }
+    },
+    "/api/app/purchase-intents/{id}": {
+      "get": {
+        "summary": "V12.2 Fetch tenant-scoped purchase intent and any associated checkout order",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Purchase intent and order status" }, "404": { "description": "Not found or not owned" } }
+      }
+    },
+    "/api/app/purchases/checkout": {
+      "post": {
+        "summary": "V12.2 Start idempotent Dodo hosted checkout for an unbound purchase intent (zero app/campaign fields; validates quote revision & terms version)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Idempotent replay checkout URL" }, "201": { "description": "Checkout created with allowlisted Dodo host URL" }, "409": { "description": "Quote/terms version mismatch, intent already consumed, or idempotency conflict" }, "410": { "description": "Intent expired" } }
+      }
+    },
+    "/api/app/purchases": {
+      "get": {
+        "summary": "V12.2 List tenant-scoped purchase-first and legacy orders with binding and hold status",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Customer order ledger" } }
+      }
+    },
+    "/api/app/purchases/{id}": {
+      "get": {
+        "summary": "V12.2 Get single tenant-scoped order detail including immutable plan snapshot, settlement receipt, entitlement binding, and refund request",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Order details" }, "404": { "description": "Not found or not owned" } }
+      }
+    },
+    "/api/app/purchases/{id}/verify": {
+      "post": {
+        "summary": "V12.2 Server-authoritative Dodo payment verification for purchase-first or legacy order (never trusts query params)",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Reconciled order and entitlement state" }, "404": { "description": "Order not found" } }
+      }
+    },
+    "/api/app/purchases/{id}/refund-request": {
+      "post": {
+        "summary": "V12.2 Request refund on a settled paid order; atomically places refund_pending hold on unbound entitlement serialized against bind",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Idempotent replay" }, "201": { "description": "Refund request recorded and entitlement placed on hold" }, "409": { "description": "Promo $0 order, already refunded, or concurrent state change" } }
+      }
+    },
+    "/api/app/purchases/promo/preview": {
+      "post": {
+        "summary": "V12.2 Preview a 100% promo code against a purchase intent (no app/campaign required)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Promo breakdown" }, "404": { "description": "Invalid promo or intent" }, "409": { "description": "Exhausted, paused, revoked, or intent consumed" }, "410": { "description": "Expired promo or intent" } }
+      }
+    },
+    "/api/app/purchases/promo/redeem": {
+      "post": {
+        "summary": "V12.2 Atomically redeem a 100% promo code on a purchase intent sharing global promo_codes quota; creates $0 order + unbound service_entitlement",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Idempotent replay" }, "201": { "description": "Promo redeemed and unbound entitlement granted" }, "409": { "description": "Exhausted, conflict, or intent already consumed" }, "410": { "description": "Expired promo or intent" } }
+      }
+    },
+    "/api/app/entitlements": {
+      "get": {
+        "summary": "V12.2 List tenant-scoped service entitlements (available, bound, in_service, completed, revoked, expired)",
+        "security": [{ "SessionCookie": [] }],
+        "responses": { "200": { "description": "Customer entitlements" } }
+      }
+    },
+    "/api/app/entitlements/{id}": {
+      "get": {
+        "summary": "V12.2 Get single tenant-scoped service entitlement with bound app/campaign and plan snapshot",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Entitlement details" }, "404": { "description": "Not found or not owned" } }
+      }
+    },
+    "/api/app/entitlements/{id}/bind": {
+      "post": {
+        "summary": "V12.2 Atomically bind an available unheld entitlement to an Android app & campaign using revision fencing (never starts service clock or QA jobs)",
+        "security": [{ "SessionCookie": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Idempotent replay of identical binding" }, "201": { "description": "Entitlement bound and campaign created in awaiting_setup" }, "409": { "description": "Already bound, held (refund_pending/disputed/review_required), capacity hold expired, or idempotency conflict" }, "422": { "description": "Invalid app name or package ID" } }
+      }
+    },
+    "/api/admin/orders/reconcile": {
+      "post": {
+        "summary": "V12.2 Step-up audited admin repair for paid_ungranted / review_required orders; idempotently grants missing service_entitlement",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Entitlement repaired or already granted" }, "403": { "description": "Admin step-up required" }, "404": { "description": "Order not found" } }
+      }
+    },
+    "/api/admin/refunds/decision": {
+      "post": {
+        "summary": "V12.2 Step-up audited admin decision (approved or denied) on customer refund requests; denying releases refund_pending hold on unused entitlements",
+        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
+        "responses": { "200": { "description": "Refund request decision recorded" }, "403": { "description": "Admin step-up required" }, "404": { "description": "Refund request not found" } }
+      }
+    },
     "/api/admin/promos": {
       "get": {
         "summary": "List promo codes (masked hints only, zero plaintext codes) and recent redemptions",
