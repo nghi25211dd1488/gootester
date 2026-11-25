@@ -13,6 +13,7 @@ import {
   Wrench
 } from "lucide-react";
 import { AlertBanner, Card, PublicLayout, SafeLink } from "../../components";
+import { LANDING_STUDIO_ASSETS } from "../../assets";
 import {
   FREE_TOOLS_CATALOG,
   getToolBySlug
@@ -75,26 +76,39 @@ export const ToolsIndexPage: React.FC = () => {
     <PublicLayout currentPath="/tools">
       <section className="gt-public-hero" aria-labelledby="tools-hub-heading">
         <div className="gt-container-public gt-stack-lg">
-          <div className="gt-section-header">
-            <span className="gt-hero-eyebrow">
-              <Wrench size={15} aria-hidden="true" />
-              <span>6 Free Android Release Utilities · 100% Browser-Based · Zero Login Required</span>
-            </span>
-            <h1 id="tools-hub-heading" className="gt-hero-h1">
-              Free Google Play Closed Testing{" "}
-              <span className="gt-hero-highlight">Developer Tools</span>
-            </h1>
-            <p className="gt-hero-sub">
-              Calculate your 14-day closed testing timeline and dropout risk, check whether the 12-tester rule applies to your Play Console account, validate opt-in URLs, format 500-character release notes, and audit Android 15/16 (API 35/36) + 16 KB page readiness.
-            </p>
-            <div className="gt-row">
-              <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
-                <span>Need 12–25 real testers? ($6–$20 / app)</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </SafeLink>
-              <SafeLink to="/blog" className="gt-cta-link gt-cta-secondary">
-                <span>Explore 54 engineering guides</span>
-              </SafeLink>
+          <div className="gt-vibe-showcase">
+            <div className="gt-stack-md">
+              <span className="gt-hero-eyebrow gt-m-0">
+                <Wrench size={15} aria-hidden="true" />
+                <span>6 Free Android Release Utilities · 100% Browser-Based · Zero Login Required</span>
+              </span>
+              <h1 id="tools-hub-heading" className="gt-hero-h1 gt-m-0">
+                Free Google Play Closed Testing{" "}
+                <span className="gt-hero-highlight">Developer Tools</span>
+              </h1>
+              <p className="gt-hero-sub gt-m-0">
+                Calculate your 14-day closed testing timeline and dropout risk, check whether the 12-tester rule applies to your Play Console account, validate opt-in URLs, format 500-character release notes, and audit Android 15/16 (API 35/36) + 16 KB page readiness.
+              </p>
+              <div className="gt-row">
+                <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
+                  <span>Need 12–25 real testers? ($6–$20 / app)</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </SafeLink>
+                <SafeLink to="/blog" className="gt-cta-link gt-cta-secondary">
+                  <span>Explore 54 engineering guides</span>
+                </SafeLink>
+              </div>
+            </div>
+            <div>
+              <img
+                src={LANDING_STUDIO_ASSETS.hubTools3d.src}
+                alt={LANDING_STUDIO_ASSETS.hubTools3d.alt}
+                width={LANDING_STUDIO_ASSETS.hubTools3d.width}
+                height={LANDING_STUDIO_ASSETS.hubTools3d.height}
+                loading="eager"
+                decoding="async"
+                className="gt-vibe-img"
+              />
             </div>
           </div>
 

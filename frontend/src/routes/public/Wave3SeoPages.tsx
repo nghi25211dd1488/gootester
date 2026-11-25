@@ -17,7 +17,7 @@ import {
   Terminal
 } from "lucide-react";
 import { AlertBanner, Card, PublicLayout, SafeLink } from "../../components";
-import { BLOG_CLUSTER_PNG_COVERS } from "../../assets";
+import { BLOG_CLUSTER_PNG_COVERS, LANDING_STUDIO_ASSETS, resolveBlogArticlePngCover } from "../../assets";
 import {
   BLOG_ARTICLES,
   BLOG_CATEGORIES
@@ -143,15 +143,17 @@ export const BlogTopicHubPage: React.FC = () => {
           </nav>
 
           <div className="gt-grid-3">
-            {clusterArticles.map((article) => (
+            {clusterArticles.map((article) => {
+              const artPng = resolveBlogArticlePngCover(article.slug, article.category);
+              return (
               <article key={article.slug} className="gt-plan-card gt-blog-card">
                 <div className="gt-stack-sm">
                   <SafeLink to={`/blog/${article.slug}`} className="gt-blog-card-thumb-link">
                     <img
-                      src={article.heroImage.src}
-                      alt={article.heroImage.alt}
-                      width={800}
-                      height={450}
+                      src={artPng.src}
+                      alt={article.title}
+                      width={artPng.width}
+                      height={artPng.height}
                       loading="lazy"
                       decoding="async"
                       className="gt-blog-card-img"
@@ -186,7 +188,8 @@ export const BlogTopicHubPage: React.FC = () => {
                   </SafeLink>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
@@ -205,26 +208,39 @@ export const FrameworksIndexPage: React.FC = () => {
     <PublicLayout currentPath="/frameworks">
       <section className="gt-public-hero" aria-labelledby="frameworks-hub-heading">
         <div className="gt-container-public gt-stack-lg">
-          <div className="gt-section-header">
-            <span className="gt-hero-eyebrow">
-              <Code2 size={15} aria-hidden="true" />
-              <span>{FRAMEWORK_PLAYBOOKS.length} Android &amp; Vibe-Coding Stack Playbooks · Signed .aab Configs</span>
-            </span>
-            <h1 id="frameworks-hub-heading" className="gt-hero-h1">
-              Google Play Closed Testing by{" "}
-              <span className="gt-hero-highlight">Framework &amp; Stack</span>
-            </h1>
-            <p className="gt-hero-sub">
-              Exact configuration snippets, <span className="gt-mono">applicationId</span> / <span className="gt-mono">versionCode</span> rules, signed release <span className="gt-mono">.aab</span> build commands, and 14-day closed testing gotchas for every modern mobile framework and AI coding workflow.
-            </p>
-            <div className="gt-row">
-              <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
-                <span>Import your app config ($6–$20)</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </SafeLink>
-              <SafeLink to="/tools/android-15-16kb-bundle-auditor" className="gt-cta-link gt-cta-secondary">
-                <span>Run free API 35 / 16KB config auditor</span>
-              </SafeLink>
+          <div className="gt-vibe-showcase">
+            <div className="gt-stack-md">
+              <span className="gt-hero-eyebrow gt-m-0">
+                <Code2 size={15} aria-hidden="true" />
+                <span>{FRAMEWORK_PLAYBOOKS.length} Android &amp; Vibe-Coding Stack Playbooks · Signed .aab Configs</span>
+              </span>
+              <h1 id="frameworks-hub-heading" className="gt-hero-h1 gt-m-0">
+                Google Play Closed Testing by{" "}
+                <span className="gt-hero-highlight">Framework &amp; Stack</span>
+              </h1>
+              <p className="gt-hero-sub gt-m-0">
+                Exact configuration snippets, <span className="gt-mono">applicationId</span> / <span className="gt-mono">versionCode</span> rules, signed release <span className="gt-mono">.aab</span> build commands, and 14-day closed testing gotchas for every modern mobile framework and AI coding workflow.
+              </p>
+              <div className="gt-row">
+                <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
+                  <span>Import your app config ($6–$20)</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </SafeLink>
+                <SafeLink to="/integrations" className="gt-cta-link gt-cta-secondary">
+                  <span>GitHub Action CI/CD sync</span>
+                </SafeLink>
+              </div>
+            </div>
+            <div>
+              <img
+                src={LANDING_STUDIO_ASSETS.workflowVibeCodingAab.src}
+                alt={LANDING_STUDIO_ASSETS.workflowVibeCodingAab.alt}
+                width={LANDING_STUDIO_ASSETS.workflowVibeCodingAab.width}
+                height={LANDING_STUDIO_ASSETS.workflowVibeCodingAab.height}
+                loading="eager"
+                decoding="async"
+                className="gt-vibe-img"
+              />
             </div>
           </div>
 
@@ -489,18 +505,31 @@ export const ErrorsIndexPage: React.FC = () => {
     <PublicLayout currentPath="/errors">
       <section className="gt-public-hero" aria-labelledby="errors-hub-heading">
         <div className="gt-container-public gt-stack-lg">
-          <div className="gt-section-header">
-            <span className="gt-hero-eyebrow">
-              <AlertTriangle size={15} aria-hidden="true" />
-              <span>{PLAY_CONSOLE_ERRORS.length} Exact-Match Play Console &amp; Closed Testing Error Diagnostics</span>
-            </span>
-            <h1 id="errors-hub-heading" className="gt-hero-h1">
-              Google Play Console{" "}
-              <span className="gt-hero-highlight">Error &amp; Rejection</span> Encyclopedia
-            </h1>
-            <p className="gt-hero-sub">
-              Paste the exact error message from Google Play Console, Play Store opt-in links, or Android ADB logcat to find root causes and step-by-step fixes before your 14-day testing clock stalls.
-            </p>
+          <div className="gt-vibe-showcase">
+            <div className="gt-stack-md">
+              <span className="gt-hero-eyebrow gt-m-0">
+                <AlertTriangle size={15} aria-hidden="true" />
+                <span>{PLAY_CONSOLE_ERRORS.length} Exact-Match Play Console &amp; Closed Testing Error Diagnostics</span>
+              </span>
+              <h1 id="errors-hub-heading" className="gt-hero-h1 gt-m-0">
+                Google Play Console{" "}
+                <span className="gt-hero-highlight">Error &amp; Rejection</span> Encyclopedia
+              </h1>
+              <p className="gt-hero-sub gt-m-0">
+                Paste the exact error message from Google Play Console, Play Store opt-in links, or Android ADB logcat to find root causes and step-by-step fixes before your 14-day testing clock stalls.
+              </p>
+            </div>
+            <div>
+              <img
+                src={BLOG_CLUSTER_PNG_COVERS["play-console-troubleshooting"]!.src}
+                alt={BLOG_CLUSTER_PNG_COVERS["play-console-troubleshooting"]!.alt}
+                width={BLOG_CLUSTER_PNG_COVERS["play-console-troubleshooting"]!.width}
+                height={BLOG_CLUSTER_PNG_COVERS["play-console-troubleshooting"]!.height}
+                loading="eager"
+                decoding="async"
+                className="gt-vibe-img"
+              />
+            </div>
           </div>
 
           <Card>
@@ -774,6 +803,157 @@ export const MethodologyPage: React.FC = () => {
               </Card>
             ))}
           </div>
+        </div>
+      </section>
+    </PublicLayout>
+  );
+};
+
+/* ============================================================================
+ * 5. OFFICIAL GITHUB ACTION & CI/CD INTEGRATIONS HUB (/integrations)
+ * ========================================================================== */
+const GHA_YAML_SNIPPET = `name: Android Closed Testing Release & GOOtester Sync
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release-closed-track:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build Signed Release Android App Bundle (.aab)
+        run: ./gradlew :app:bundleRelease --no-daemon
+
+      - name: Sync Release Lineage & SHA-256 Provenance with GOOtester
+        uses: nghi25211dd1488/gootester-ci-release-action@v1
+        with:
+          api-token: \${{ secrets.GOOTESTER_CI_TOKEN }}
+          app-package: com.example.myapp
+          version-code: "2"
+          version-name: "1.0.1"
+          aab-path: app/build/outputs/bundle/release/app-release.aab
+          release-notes: "Resolved closed tester UI inset & stability feedback."`;
+
+export const IntegrationsHubPage: React.FC = () => {
+  const { isAuthenticated, isVerified } = useAuth();
+  const startHref = isAuthenticated && isVerified ? "/app/integrations" : "/register?plan=standard";
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(GHA_YAML_SNIPPET);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  return (
+    <PublicLayout currentPath="/integrations">
+      <section className="gt-public-hero" aria-labelledby="integrations-hub-heading">
+        <div className="gt-container-public gt-stack-lg">
+          <div className="gt-vibe-showcase">
+            <div className="gt-stack-md">
+              <span className="gt-hero-eyebrow gt-m-0">
+                <Terminal size={15} aria-hidden="true" />
+                <span>Open-Source Node 20 GitHub Action · Scoped CI Bridge (/api/v1/ci/release)</span>
+              </span>
+              <h1 id="integrations-hub-heading" className="gt-hero-h1 gt-m-0">
+                Android Closed Testing{" "}
+                <span className="gt-hero-highlight">CI/CD &amp; GitHub Action</span>
+              </h1>
+              <p className="gt-hero-sub gt-m-0">
+                Automate multi-release <span className="gt-mono">versionCode</span> lineage, deterministic <span className="gt-mono">.aab</span> SHA-256 provenance, and 14-day closed testing status summaries directly from GitHub Actions, Fastlane, or EAS Build — without ever sharing Google Play Console credentials.
+              </p>
+              <div className="gt-row">
+                <a
+                  href="https://github.com/nghi25211dd1488/gootester-ci-release-action"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="gt-cta-link gt-cta-primary"
+                >
+                  <span>View Open-Source Action on GitHub (@v1)</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </a>
+                <SafeLink to={startHref} className="gt-cta-link gt-cta-secondary">
+                  <span>Generate Scoped CI Key</span>
+                </SafeLink>
+              </div>
+            </div>
+            <div>
+              <img
+                src={LANDING_STUDIO_ASSETS.hubCicdIntegrations3d.src}
+                alt={LANDING_STUDIO_ASSETS.hubCicdIntegrations3d.alt}
+                width={LANDING_STUDIO_ASSETS.hubCicdIntegrations3d.width}
+                height={LANDING_STUDIO_ASSETS.hubCicdIntegrations3d.height}
+                loading="eager"
+                decoding="async"
+                className="gt-vibe-img"
+              />
+            </div>
+          </div>
+
+          <div className="gt-grid-3">
+            <Card title="1. Multi-Release Evidence Lineage">
+              <p className="gt-small gt-muted gt-m-0">
+                Shipping 2–3 incremental <span className="gt-mono">.aab</span> builds during your 14-day closed test proves active bug resolution when answering Google Play&apos;s 3 Production Access questions — without resetting existing tester opt-ins.
+              </p>
+            </Card>
+            <Card title="2. Deterministic SHA-256 Provenance">
+              <p className="gt-small gt-muted gt-m-0">
+                Computes the exact 64-character hex <span className="gt-mono">SHA-256</span> digest of your signed <span className="gt-mono">app-release.aab</span> locally on your GitHub runner and binds it to your campaign release record.
+              </p>
+            </Card>
+            <Card title="3. Scoped Zero-Secret Tokens">
+              <p className="gt-small gt-muted gt-m-0">
+                Uses revocable <span className="gt-mono">ci:release</span> and <span className="gt-mono">ci:read</span> tokens issued in <span className="gt-mono">dashboard.gootester.com</span>. Your Google Play service account JSON and upload keystore stay strictly inside your own repo secrets.
+              </p>
+            </Card>
+          </div>
+
+          <div className="gt-blog-code-card">
+            <div className="gt-row-between gt-blog-code-header">
+              <span className="gt-small gt-mono">.github/workflows/closed-testing-sync.yml</span>
+              <button type="button" className="gt-btn gt-btn--ghost gt-btn--sm" onClick={handleCopy}>
+                {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                <span>{copied ? "Copied YAML" : "Copy workflow"}</span>
+              </button>
+            </div>
+            <pre className="gt-code-pre">
+              <code>{GHA_YAML_SNIPPET}</code>
+            </pre>
+          </div>
+
+          <Card
+            title="REST API Endpoints for Fastlane, GitLab CI, Bitrise & Codemagic"
+            subtitle="Zero-dependency HTTP JSON endpoints available on every GOOtester campaign:"
+          >
+            <div className="gt-grid-2">
+              <div className="gt-stack-xs">
+                <strong className="gt-mono gt-small">POST https://gootester.com/api/v1/ci/release</strong>
+                <p className="gt-small gt-muted gt-m-0">
+                  Requires <span className="gt-mono">Authorization: Bearer gt_live_...</span> (<span className="gt-mono">ci:release</span> scope) and <span className="gt-mono">Idempotency-Key</span>. Records <span className="gt-mono">app_package</span>, <span className="gt-mono">version_code</span>, <span className="gt-mono">version_name</span>, <span className="gt-mono">aab_sha256</span>, and <span className="gt-mono">release_notes</span>.
+                </p>
+              </div>
+              <div className="gt-stack-xs">
+                <strong className="gt-mono gt-small">GET https://gootester.com/api/v1/ci/status?app_package=...</strong>
+                <p className="gt-small gt-muted gt-m-0">
+                  Requires <span className="gt-mono">ci:read</span> scope. Returns current observed human tester opt-ins, GOOtester service clock days (distinct from Google Play Console&apos;s counter), and separate physical-device ARM64 ADB QA status.
+                </p>
+              </div>
+            </div>
+          </Card>
         </div>
       </section>
     </PublicLayout>

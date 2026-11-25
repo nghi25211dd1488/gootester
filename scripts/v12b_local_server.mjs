@@ -7,6 +7,7 @@
  * migrated through 0001 + 0002 + (0003 if present) + 0004 and seeded strictly with
  * 100% synthetic labeled demo fixtures (ZERO real PII, ZERO real serials, ZERO live calls).
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -16,13 +17,20 @@ import worker from "../src/worker.js";
 import { createMigratedD1 } from "../test/helpers/local_d1.mjs";
 import { bootstrapInitialAdmin, registerEmailUser, verifyEmailToken } from "../src/lib/auth_security.js";
 import { registerDevice } from "../src/lib/hardware_queue.js";
+import { createInMemoryR2Bucket } from "../src/lib/r2_storage_v12d.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
-const PORT = Number(process.env.V12B_PORT || 4187);
+const PORT = Number(process.env.PORT || process.env.V12B_PORT || 8788);
 const HOST = "127.0.0.1";
 const ORIGIN = `http://${HOST}:${PORT}`;
 const DIST_DIR = path.join(REPO_ROOT, "dist");
+
+// Fallback valid 1x1 PNG (lime pixel) used only if landing studio PNG is absent
+const FALLBACK_VALID_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
 
 function mimeType(rel) {
   if (rel.endsWith(".html")) return "text/html; charset=utf-8";
@@ -31,6 +39,10 @@ function mimeType(rel) {
   if (rel.endsWith(".svg")) return "image/svg+xml";
   if (rel.endsWith(".png")) return "image/png";
   if (rel.endsWith(".webp")) return "image/webp";
+  if (rel.endsWith(".webmanifest")) return "application/manifest+json; charset=utf-8";
+  if (rel.endsWith(".xml")) return "application/xml; charset=utf-8";
+  if (rel.endsWith(".md")) return "text/markdown; charset=utf-8";
+  if (rel.endsWith(".txt")) return "text/plain; charset=utf-8";
   if (rel.endsWith(".json")) return "application/json; charset=utf-8";
   if (rel.endsWith(".ico")) return "image/x-icon";
   return "application/octet-stream";
@@ -409,6 +421,85 @@ async function seedSyntheticFixtures(db, env) {
     )
     .bind(admin.id)
     .run();
+
+  // V12.2 Purchase-First system settings so local preview supports $6/$12/$20 checkout & FREE100 100% promo redeem
+  const demoSettings = [
+    ["v122_purchase_first_enabled", "true"],
+    ["capacity_policy_approved", "true"],
+    ["sales_capacity_enabled", "true"],
+    ["sales_recruitment_mode", "managed_on_demand"],
+    ["managed_backlog_max", "100"],
+    ["default_google_group", "testers@gootester.com"],
+    ["terms_version_current", "v12-2026-11-25"],
+    ["policy_terms_version", "v12-2026-11-25"],
+    ["policy_privacy_version", "v12-2026-11-25"],
+    ["policy_refund_version", "v12-2026-11-25"]
+  ];
+  for (const [k, v] of demoSettings) {
+    await db
+      .prepare(
+        `INSERT INTO system_settings (key, value, updated_at)
+         VALUES (?, ?, datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+      )
+      .bind(k, v)
+      .run();
+  }
+
+  // Working 100% promo code (`FREE100`) stored strictly as SHA-256 hash + masked hint (zero plaintext at rest)
+  const free100Hash = crypto.createHash("sha256").update("FREE100").digest("hex");
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO promo_codes (
+        id, code_hash, code_hint, discount_pct, allowed_tiers_json,
+        max_redemptions, redeemed_count, status, expires_at, note, created_by
+      ) VALUES (
+        'prm_demo_free100', ?, 'FRE***00', 100, '["basic","standard","premium"]',
+        100, 0, 'active', NULL, 'Local synthetic preview 100% promo code', ?
+      )`
+    )
+    .bind(free100Hash, admin.id)
+    .run();
+
+  // Valid PNG screenshot artifact stored in mock R2 bucket attached to PocketHabit [DEMO] (`cmp_active_01` / `run_demo_01`)
+  const samplePngCandidates = [
+    path.join(DIST_DIR, "assets", "landing", "pillar-physical-adb-qa.png"),
+    path.join(REPO_ROOT, "frontend", "public", "assets", "landing", "pillar-physical-adb-qa.png")
+  ];
+  let pngBytes = new Uint8Array(FALLBACK_VALID_PNG);
+  for (const candidate of samplePngCandidates) {
+    if (fs.existsSync(candidate)) {
+      pngBytes = new Uint8Array(fs.readFileSync(candidate));
+      break;
+    }
+  }
+  const pngSha256 = crypto.createHash("sha256").update(pngBytes).digest("hex");
+  const r2Key = "job_demo_01/1/art_p780_demo_01.png";
+  if (env.QA_ARTIFACTS_BUCKET && typeof env.QA_ARTIFACTS_BUCKET.put === "function") {
+    await env.QA_ARTIFACTS_BUCKET.put(r2Key, pngBytes, {
+      httpMetadata: { contentType: "image/png" },
+      customMetadata: {
+        campaign_id: "cmp_active_01",
+        run_id: "run_demo_01",
+        case_id: "launch_home",
+        opaque_id: "p780_demo_acct_01"
+      }
+    });
+  }
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO qa_artifacts (
+        id, run_id, kind, storage_ref, sha256, byte_size, redacted,
+        artifact_status, case_id, opaque_id, retention_days, source,
+        r2_object_key, content_type, storage_backend, created_at
+      ) VALUES (
+        'art_p780_demo_01', 'run_demo_01', 'screenshot', ?, ?, ?, 1,
+        'present', 'launch_home', 'p780_demo_acct_01', 30, 'adb_screencap',
+        ?, 'image/png', 'r2_object', '2026-11-15T12:03:00Z'
+      )`
+    )
+    .bind(`r2://gootester-evidence/${r2Key}`, pngSha256, pngBytes.byteLength, r2Key)
+    .run();
 }
 
 async function main() {
@@ -418,13 +509,17 @@ async function main() {
   }
 
   const db = createMigratedD1();
+  const mockR2Bucket = createInMemoryR2Bucket();
   const env = {
     DB: db,
     ASSETS: createDistAssetsBinding(),
+    QA_ARTIFACTS_BUCKET: mockR2Bucket,
     APP_ENV: "test",
     DODO_ENV: "test",
     DODO_ENVIRONMENT: "test",
     ALLOWED_ORIGINS: `${ORIGIN},http://localhost:${PORT}`,
+    QA_VAULT_MASTER_KEY: "local_synthetic_v12d_vault_key_not_for_production_0123456789abcdef",
+    WORKER_HMAC_SECRET: "local_synthetic_worker_hmac_secret_not_for_prod_0123456789abcdef",
     DODO_PAYMENTS_TEST_API_KEY: "dodo_test_local_synthetic_key",
     DODO_PAYMENTS_TEST_WEBHOOK_KEY: "whsec_" + Buffer.from("synthetic_local_webhook_key").toString("base64"),
     DODO_PRODUCT_BASIC: "pdt_test_basic",
@@ -456,7 +551,10 @@ async function main() {
 
   const server = http.createServer(async (req, res) => {
     try {
-      const fullUrl = new URL(req.url || "/", ORIGIN);
+      const reqHost = String(req.headers.host || "").trim().toLowerCase();
+      const baseOrigin =
+        reqHost === `localhost:${PORT}` || reqHost === `127.0.0.1:${PORT}` ? `http://${reqHost}` : ORIGIN;
+      const fullUrl = new URL(req.url || "/", baseOrigin);
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const bodyBuf = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
@@ -495,7 +593,17 @@ async function main() {
   });
 
   server.listen(PORT, HOST, () => {
-    console.log(JSON.stringify({ ok: true, listening: ORIGIN, fixture_mode: "synthetic_local_only" }));
+    console.log(
+      JSON.stringify({
+        ok: true,
+        listening: ORIGIN,
+        fixture_mode: "synthetic_local_only",
+        demo_customer: "dev_demo@example.test / DemoPass!123",
+        demo_admin: "ops_demo@example.test / AdminPass!123",
+        demo_promo_code: "FREE100",
+        demo_screenshot_artifact: "art_p780_demo_01 (cmp_active_01 PocketHabit [DEMO])"
+      })
+    );
   });
 
   const shutdown = () => {

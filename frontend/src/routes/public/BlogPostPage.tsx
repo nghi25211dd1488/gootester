@@ -17,6 +17,7 @@ import {
   Terminal
 } from "lucide-react";
 import { AlertBanner, Card, PublicLayout, SafeLink } from "../../components";
+import { resolveBlogArticlePngCover } from "../../assets";
 import {
   BLOG_ARTICLES,
   getBlogArticleBySlug,
@@ -163,18 +164,24 @@ export const BlogPostPage: React.FC = () => {
             </div>
           </header>
 
-          {/* HERO ILLUSTRATION */}
-          <figure className="gt-blog-figure">
-            <img
-              src={article.heroImage.src}
-              alt={article.heroImage.alt}
-              width={800}
-              height={450}
-              className="gt-blog-hero-img"
-              decoding="async"
-            />
-            <figcaption className="gt-blog-figcaption">{article.heroImage.caption}</figcaption>
-          </figure>
+          {/* HERO STUDIO 3D PNG ILLUSTRATION */}
+          {(() => {
+            const heroPng = resolveBlogArticlePngCover(article.slug, article.category);
+            return (
+              <figure className="gt-blog-figure">
+                <img
+                  src={heroPng.src}
+                  alt={article.heroImage.alt || heroPng.alt}
+                  width={heroPng.width}
+                  height={heroPng.height}
+                  className="gt-blog-hero-img"
+                  loading="eager"
+                  decoding="async"
+                />
+                <figcaption className="gt-blog-figcaption">{article.heroImage.caption}</figcaption>
+              </figure>
+            );
+          })()}
 
           {/* GEO CITATION-READY TL;DR KEY TAKEAWAYS */}
           <section className="gt-blog-takeaways-box" aria-labelledby="key-takeaways-heading">
@@ -538,15 +545,17 @@ export const BlogPostPage: React.FC = () => {
                 </SafeLink>
               </div>
               <div className="gt-grid-3">
-                {relatedArticles.map((rel: BlogArticle) => (
+                {relatedArticles.map((rel: BlogArticle) => {
+                  const relPng = resolveBlogArticlePngCover(rel.slug, rel.category);
+                  return (
                   <article key={rel.slug} className="gt-plan-card gt-blog-card">
                     <div className="gt-stack-sm">
                       <SafeLink to={`/blog/${rel.slug}`} className="gt-blog-card-thumb-link">
                         <img
-                          src={rel.heroImage.src}
-                          alt={rel.heroImage.alt}
-                          width={800}
-                          height={450}
+                          src={relPng.src}
+                          alt={rel.title}
+                          width={relPng.width}
+                          height={relPng.height}
                           loading="lazy"
                           decoding="async"
                           className="gt-blog-card-img"
@@ -567,7 +576,8 @@ export const BlogPostPage: React.FC = () => {
                       <ArrowRight size={15} aria-hidden="true" />
                     </SafeLink>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </section>

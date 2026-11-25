@@ -414,6 +414,8 @@ async function serveProtectedStaticHtml(
   const effectiveNoIndex = Boolean(noIndex || hostInfo.isDashboardHost || hostInfo.isAdminHost);
   if (effectiveNoIndex) {
     headers.set("X-Robots-Tag", "noindex, nofollow");
+  } else if (normPath === "/" || normPath === "/index.html") {
+    headers.set("Link", "</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image");
   }
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     headers.set(k, v);
@@ -451,6 +453,7 @@ function isPublicMarketingSeoPath(normPath) {
     normPath === "/errors" ||
     normPath.startsWith("/errors/") ||
     normPath === "/methodology" ||
+    normPath === "/integrations" ||
     normPath === "/compare" ||
     normPath.startsWith("/compare/") ||
     normPath === "/sample-reports" ||
@@ -471,6 +474,7 @@ function isPublicSpaRoutePath(normPath) {
     normPath === "/frameworks" ||
     normPath === "/errors" ||
     normPath === "/methodology" ||
+    normPath === "/integrations" ||
     normPath === "/compare" ||
     normPath === "/sample-reports" ||
     normPath === "/glossary"
@@ -956,11 +960,13 @@ export default {
         }
         const mdBody = buildMarkdownMirrorForPath(normPath, { publicOrigin });
         if (mdBody) {
+          const canonicalHtmlUrl = `${publicOrigin}${normPath.slice(0, -3)}`;
           return new Response(method === "HEAD" ? null : mdBody, {
             status: 200,
             headers: {
               "Content-Type": "text/markdown; charset=utf-8",
               "Cache-Control": "public, max-age=3600",
+              Link: `<${canonicalHtmlUrl}>; rel="canonical"`,
               "X-Request-Id": requestId,
               ...SECURITY_HEADERS
             }

@@ -36,7 +36,7 @@ jobs:
       # (manually or via your preferred Play Developer API step), then record
       # version lineage + SHA-256 provenance in GOOtester:
       - name: Sync Release Lineage with GOOtester
-        uses: ./integrations/github-action
+        uses: nghi25211dd1488/gootester-ci-release-action@v1
         with:
           api-token: ${{ secrets.GOOTESTER_CI_TOKEN }}
           app-package: com.example.myapp

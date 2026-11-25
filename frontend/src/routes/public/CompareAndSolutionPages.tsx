@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CheckCircle2, Scale, Sparkles } from "lucide-react";
 import { AlertBanner, Card, PublicLayout, SafeLink } from "../../components";
+import { BLOG_CLUSTER_PNG_COVERS } from "../../assets";
 import {
   BOFU_SOLUTIONS_CATALOG,
   COMPARE_GUIDES_CATALOG,
@@ -19,26 +20,39 @@ export const CompareIndexPage: React.FC = () => {
     <PublicLayout currentPath="/compare">
       <section className="gt-public-hero" aria-labelledby="compare-hub-heading">
         <div className="gt-container-public gt-stack-lg">
-          <div className="gt-section-header">
-            <span className="gt-hero-eyebrow">
-              <Scale size={15} aria-hidden="true" />
-              <span>6 Objective Testing Model Comparisons · Transparent Cost, Churn &amp; Security Matrices</span>
-            </span>
-            <h1 id="compare-hub-heading" className="gt-hero-h1">
-              Google Play Closed Testing{" "}
-              <span className="gt-hero-highlight">Models Compared</span>
-            </h1>
-            <p className="gt-hero-sub">
-              Evaluate every approach to Google Play&apos;s 12-tester, 14-day closed testing requirement — comparing managed per-app cohorts ($6–$20 one-time), free P2P credit-exchange apps, freelance device farms, Reddit DIY recruitment, and D-U-N-S incorporation.
-            </p>
-            <div className="gt-row">
-              <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
-                <span>Start managed campaign ($6–$20)</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </SafeLink>
-              <SafeLink to="/pricing" className="gt-cta-link gt-cta-secondary">
-                <span>View live per-app pricing</span>
-              </SafeLink>
+          <div className="gt-vibe-showcase">
+            <div className="gt-stack-md">
+              <span className="gt-hero-eyebrow gt-m-0">
+                <Scale size={15} aria-hidden="true" />
+                <span>6 Objective Testing Model Comparisons · Transparent Cost, Churn &amp; Security Matrices</span>
+              </span>
+              <h1 id="compare-hub-heading" className="gt-hero-h1 gt-m-0">
+                Google Play Closed Testing{" "}
+                <span className="gt-hero-highlight">Models Compared</span>
+              </h1>
+              <p className="gt-hero-sub gt-m-0">
+                Evaluate every approach to Google Play&apos;s 12-tester, 14-day closed testing requirement — comparing managed per-app cohorts ($6–$20 one-time), free P2P credit-exchange apps, freelance device farms, Reddit DIY recruitment, and D-U-N-S incorporation.
+              </p>
+              <div className="gt-row">
+                <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
+                  <span>Start managed campaign ($6–$20)</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </SafeLink>
+                <SafeLink to="/pricing" className="gt-cta-link gt-cta-secondary">
+                  <span>View live per-app pricing</span>
+                </SafeLink>
+              </div>
+            </div>
+            <div>
+              <img
+                src={BLOG_CLUSTER_PNG_COVERS["strategy-comparisons"]!.src}
+                alt={BLOG_CLUSTER_PNG_COVERS["strategy-comparisons"]!.alt}
+                width={BLOG_CLUSTER_PNG_COVERS["strategy-comparisons"]!.width}
+                height={BLOG_CLUSTER_PNG_COVERS["strategy-comparisons"]!.height}
+                loading="eager"
+                decoding="async"
+                className="gt-vibe-img"
+              />
             </div>
           </div>
 

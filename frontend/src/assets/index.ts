@@ -246,6 +246,34 @@ export const LANDING_STUDIO_ASSETS = {
     width: 900,
     height: 604,
     alt: "Flutter, Expo, Kotlin, Capacitor, and AI-generated code transforming into a signed Android App Bundle (.aab) for Google Play closed testing"
+  },
+  hubTools3d: {
+    id: "hub-tools-3d",
+    src: "/assets/landing/hub-tools-3d.png",
+    width: 840,
+    height: 468,
+    alt: "3D developer workbench with 14-day closed testing timeline slider, dropout calculator, and 16 KB alignment gauge"
+  },
+  hubCicdIntegrations3d: {
+    id: "hub-cicd-integrations-3d",
+    src: "/assets/landing/hub-cicd-integrations-3d.png",
+    width: 840,
+    height: 468,
+    alt: "3D continuous integration pipeline connecting Git commits into an automated Android App Bundle (.aab) release gate"
+  },
+  blogCoverApi36Updates: {
+    id: "blog-cover-api36-updates",
+    src: "/assets/landing/blog-cover-api36-updates.png",
+    width: 840,
+    height: 468,
+    alt: "Android API 35 and API 36 architectural plates with edge-to-edge system bar compliance shield"
+  },
+  blogCoverPostLaunch: {
+    id: "blog-cover-post-launch",
+    src: "/assets/landing/blog-cover-post-launch.png",
+    width: 840,
+    height: 468,
+    alt: "Google Play staged rollout control console showing 10%, 50%, and 100% production release dials and stability radar"
   }
 } as const satisfies Record<string, BrandAssetEntry>;
 
@@ -293,3 +321,38 @@ export const BLOG_CLUSTER_PNG_COVERS: Readonly<Record<string, BrandAssetEntry>> 
     alt: "Engineering comparison scale and strategic decision matrix for Android closed testing models"
   }
 } as const;
+
+export function resolveBlogArticlePngCover(slug: string, category: string): BrandAssetEntry {
+  const s = (slug || "").toLowerCase();
+  if (
+    s.includes("api-35") ||
+    s.includes("api-36") ||
+    s.includes("android-15") ||
+    s.includes("android-16") ||
+    s.includes("16-kb") ||
+    s.includes("16kb") ||
+    s.includes("edge-to-edge") ||
+    s.includes("photo-picker")
+  ) {
+    return LANDING_STUDIO_ASSETS.blogCoverApi36Updates;
+  }
+  if (
+    s.includes("github-actions") ||
+    s.includes("fastlane") ||
+    s.includes("ci-cd") ||
+    s.includes("developer-api") ||
+    s.includes("automated-release")
+  ) {
+    return LANDING_STUDIO_ASSETS.hubCicdIntegrations3d;
+  }
+  if (
+    s.includes("staged-rollout") ||
+    s.includes("in-app-updates") ||
+    s.includes("in-app-feedback") ||
+    s.includes("post-launch") ||
+    s.includes("pre-registration")
+  ) {
+    return LANDING_STUDIO_ASSETS.blogCoverPostLaunch;
+  }
+  return BLOG_CLUSTER_PNG_COVERS[category] ?? BLOG_CLUSTER_PNG_COVERS["policy-compliance"]!;
+}

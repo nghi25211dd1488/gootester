@@ -61,6 +61,9 @@ const ErrorDetailPage = lazy(() =>
 const MethodologyPage = lazy(() =>
   import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.MethodologyPage }))
 );
+const IntegrationsHubPage = lazy(() =>
+  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.IntegrationsHubPage }))
+);
 
 // Auth routes (U01-U04)
 import {
@@ -289,6 +292,7 @@ export function AppRouter() {
         <Route path="/errors" element={<ErrorsIndexPage />} />
         <Route path="/errors/:slug" element={<ErrorDetailPage />} />
         <Route path="/methodology" element={<MethodologyPage />} />
+        <Route path="/integrations" element={<IntegrationsHubPage />} />
         <Route path="/compare" element={<CompareIndexPage />} />
         <Route path="/compare/:slug" element={<CompareDetailPage />} />
         <Route path="/sample-reports" element={<SampleReportsPage />} />

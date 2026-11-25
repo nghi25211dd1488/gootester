@@ -40,6 +40,52 @@ const BLOG_CATEGORY_OG_PNG = Object.freeze({
   "strategy-comparisons": "/assets/og/og-blog-strategy.png"
 });
 
+const BLOG_CATEGORY_HERO_PNG = Object.freeze({
+  "policy-compliance": "/assets/landing/blog-cover-policy.png",
+  "play-console-troubleshooting": "/assets/landing/blog-cover-troubleshooting.png",
+  "rejection-recovery": "/assets/landing/blog-cover-rejection-recovery.png",
+  "frameworks-vibe-coding": "/assets/landing/blog-cover-frameworks.png",
+  "android-vitals-qa": "/assets/landing/blog-cover-vitals.png",
+  "strategy-comparisons": "/assets/landing/blog-cover-strategy.png"
+});
+
+export const GITHUB_ACTION_REPO_URL = "https://github.com/nghi25211dd1488/gootester-ci-release-action";
+
+function resolveArticlePngHeroSrc(article) {
+  const s = String(article?.slug || "").toLowerCase();
+  if (
+    s.includes("api-35") ||
+    s.includes("api-36") ||
+    s.includes("android-15") ||
+    s.includes("android-16") ||
+    s.includes("16-kb") ||
+    s.includes("16kb") ||
+    s.includes("edge-to-edge") ||
+    s.includes("photo-picker")
+  ) {
+    return "/assets/landing/blog-cover-api36-updates.png";
+  }
+  if (
+    s.includes("github-actions") ||
+    s.includes("fastlane") ||
+    s.includes("ci-cd") ||
+    s.includes("developer-api") ||
+    s.includes("automated-release")
+  ) {
+    return "/assets/landing/hub-cicd-integrations-3d.png";
+  }
+  if (
+    s.includes("staged-rollout") ||
+    s.includes("in-app-updates") ||
+    s.includes("in-app-feedback") ||
+    s.includes("post-launch") ||
+    s.includes("pre-registration")
+  ) {
+    return "/assets/landing/blog-cover-post-launch.png";
+  }
+  return BLOG_CATEGORY_HERO_PNG[article?.category] || "/assets/landing/blog-cover-policy.png";
+}
+
 export const SUPPORTED_HREFLANG_HUBS = Object.freeze([
   Object.freeze({ hreflang: "en", path: "/" }),
   Object.freeze({ hreflang: "vi", path: "/vi" }),
@@ -211,6 +257,17 @@ export const PUBLIC_ROUTE_SEO = Object.freeze({
     ogImagePath: "/assets/og/og-sample-reports.png",
     changefreq: "monthly",
     priority: "0.8"
+  }),
+  "/integrations": Object.freeze({
+    title: "Android Closed Testing CI/CD & Official GitHub Action (gootester-ci-release-action) — GOOtester",
+    description:
+      "Sync signed Android App Bundle (.aab) releases, deterministic SHA-256 digests, and 14-day closed testing status from GitHub Actions, Fastlane, or EAS Build using gootester-ci-release-action.",
+    canonicalPath: "/integrations",
+    ogType: "website",
+    ogImagePath: "/assets/og/og-tools.png",
+    markdownMirrorPath: "/integrations.md",
+    changefreq: "weekly",
+    priority: "0.86"
   }),
   "/support": Object.freeze({
     title: "Developer Support & Google Play Closed Testing Help — GOOtester",
@@ -523,8 +580,20 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
     "@id": `${base}/#organization`,
     name: "GOOtester",
     url: `${base}/`,
-    logo: `${base}/assets/brand/favicon.svg`,
+    logo: {
+      "@type": "ImageObject",
+      url: `${base}/assets/brand/logo-512.png`,
+      width: 512,
+      height: 512
+    },
+    sameAs: [GITHUB_ACTION_REPO_URL],
     email: "support@gootester.com",
+    contactPoint: {
+      "@type": "ContactPoint",
+      email: "support@gootester.com",
+      contactType: "customer support",
+      availableLanguage: ["en", "vi", "pt", "es", "id", "tr"]
+    },
     description:
       "Independent Google Play closed testing coordination (12 to 25 real human testers for 14 to 21 consecutive days), Play Console setup guidance, physical-device Android QA, and evidence tracking service for Android developers."
   };
@@ -795,7 +864,7 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
             dateModified: art.updatedAt,
             wordCount: art.wordCount,
             articleSection: art.categoryLabel,
-            image: `${base}${art.heroImage?.src || "/assets/brand/og-card.svg"}`,
+            image: `${base}${resolveArticlePngHeroSrc(art)}`,
             author: {
               "@type": "Organization",
               name: art.author?.name || "GOOtester Android Release Engineering"
@@ -952,7 +1021,7 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
           alternativeHeadline: article.subtitle,
           description: article.metaDescription || article.subtitle,
           image: [
-            `${base}${article.heroImage?.src || "/assets/brand/og-card.svg"}`,
+            `${base}${resolveArticlePngHeroSrc(article)}`,
             ...(article.diagramImage?.src ? [`${base}${article.diagramImage.src}`] : [])
           ],
           datePublished: article.publishedAt,
@@ -1107,6 +1176,38 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
         ]
       };
     }
+  }
+
+  if (normalized === "/integrations") {
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        orgNode,
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+            { "@type": "ListItem", position: 2, name: "CI/CD & GitHub Action", item: `${base}/integrations` }
+          ]
+        },
+        {
+          "@type": "SoftwareSourceCode",
+          name: "gootester-ci-release-action",
+          description: PUBLIC_ROUTE_SEO["/integrations"].description,
+          codeRepository: GITHUB_ACTION_REPO_URL,
+          programmingLanguage: "JavaScript",
+          runtimePlatform: "Node.js 20 / GitHub Actions",
+          version: "1.0.0",
+          license: "https://opensource.org/licenses/MIT",
+          author: { "@id": `${base}/#organization` },
+          targetProduct: {
+            "@type": "SoftwareApplication",
+            name: "GOOtester Developer Console",
+            url: `${base}/`
+          }
+        }
+      ]
+    };
   }
 
   if (normalized === "/glossary") {
@@ -1335,7 +1436,7 @@ function renderPrerenderedBlogArticleHtml(article, { pub, dash }) {
   const relatedHtml = related
     .map(
       (r) =>
-        `<article class="gt-plan-card"><img src="${escapeHtml(r.heroImage.src)}" alt="${escapeHtml(r.heroImage.alt)}" width="800" height="450" loading="lazy" class="gt-blog-card-img" /><h3 class="gt-card-title"><a href="${pub}/blog/${escapeHtml(r.slug)}">${escapeHtml(r.title)}</a></h3><p class="gt-small gt-muted">${escapeHtml(r.subtitle)}</p></article>`
+        `<article class="gt-plan-card"><img src="${escapeHtml(resolveArticlePngHeroSrc(r))}" alt="${escapeHtml(r.title)}" width="840" height="468" loading="lazy" class="gt-blog-card-img" /><h3 class="gt-card-title"><a href="${pub}/blog/${escapeHtml(r.slug)}">${escapeHtml(r.title)}</a></h3><p class="gt-small gt-muted">${escapeHtml(r.subtitle)}</p></article>`
     )
     .join("\n");
 
@@ -1348,7 +1449,7 @@ function renderPrerenderedBlogArticleHtml(article, { pub, dash }) {
     `    <p class="gt-hero-sub">${escapeHtml(article.subtitle)}</p>`,
     `    <p class="gt-small">By <strong>${escapeHtml(article.author?.name || "GOOtester Android Release Engineering")}</strong> (${escapeHtml(article.author?.role || "Play Console Operations")})</p>`,
     `  </header>`,
-    `  <figure class="gt-blog-figure"><img src="${escapeHtml(article.heroImage.src)}" alt="${escapeHtml(article.heroImage.alt)}" width="800" height="450" class="gt-blog-hero-img" /><figcaption class="gt-blog-figcaption">${escapeHtml(article.heroImage.caption)}</figcaption></figure>`,
+    `  <figure class="gt-blog-figure"><img src="${escapeHtml(resolveArticlePngHeroSrc(article))}" alt="${escapeHtml(article.heroImage.alt)}" width="840" height="468" class="gt-blog-hero-img" /><figcaption class="gt-blog-figcaption">${escapeHtml(article.heroImage.caption)}</figcaption></figure>`,
     `  <section class="gt-blog-takeaways-box"><h2 class="gt-card-title">Executive Summary &amp; Citation-Ready Key Takeaways (TL;DR)</h2><ul class="gt-feature-list">${takeawaysHtml}</ul></section>`,
     `  <nav aria-label="Table of contents" class="gt-card"><h2 class="gt-card-title">Table of Contents</h2><ol>${tocHtml}</ol></nav>`,
     `  <article class="gt-blog-article gt-stack-lg">`,
@@ -1698,6 +1799,16 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-page-title">${escapeHtml(compareItem.title)}</h1><p class="gt-hero-sub">${escapeHtml(compareItem.subtitle)}</p><aside class="gt-blog-takeaways-box"><p>${escapeHtml(compareItem.verdictSummary)}</p></aside>${matrixTable}${secs}</div></section>`;
+  } else if (normalized === "/integrations") {
+    mainBody = [
+      `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg">`,
+      `  <h1 class="gt-hero-h1">Android Closed Testing CI/CD &amp; Official GitHub Action</h1>`,
+      `  <p class="gt-hero-sub">${escapeHtml(seo.description)}</p>`,
+      `  <img src="/assets/landing/hub-cicd-integrations-3d.png" alt="GOOtester CI/CD GitHub Action pipeline for Android App Bundles" width="840" height="468" />`,
+      `  <p>Open-source repository: <a href="${GITHUB_ACTION_REPO_URL}">${GITHUB_ACTION_REPO_URL}</a> (<code>uses: nghi25211dd1488/gootester-ci-release-action@v1</code>).</p>`,
+      `  <p class="gt-muted">Syncs <code>versionCode</code>, <code>versionName</code>, and deterministic 64-character <code>SHA-256</code> bundle digests via <code>POST ${pub}/api/v1/ci/release</code> and queries 14-day continuity via <code>GET ${pub}/api/v1/ci/status</code>.</p>`,
+      `</div></section>`
+    ].join("\n");
   } else if (normalized === "/sample-reports") {
     const bps = SAMPLE_REPORTS_BLUEPRINTS.map(
       (bp) =>
@@ -1840,7 +1951,7 @@ export function injectSeoHead(html, { normPath = "/", env = {}, hostInfo = {}, n
 
   if (!effectiveNoIndex && (normPath === "/" || normPath === "/index.html")) {
     extraTags.push(
-      `    <link rel="preload" as="image" href="/assets/brand/hero-phone-checklist.svg" type="image/svg+xml" />`
+      `    <link rel="preload" as="image" href="/assets/landing/hero-closed-testing-console.png" type="image/png" fetchpriority="high" />`
     );
   }
 
@@ -1893,6 +2004,7 @@ export function buildLlmsTxt({
     `- [Sample Deliverable Blueprints](${pub}/sample-reports): Reference blueprints for 14-day human continuity, physical-device ADB QA manifests, and Production Access drafts.`,
     `- [Play Console & Android QA Glossary (45+ Terms)](${pub}/glossary): Authoritative definitions for Play App Signing, SHA-1, Android Vitals, 16 KB page alignment, and closed testing policy.`,
     `- [Verification Methodology & Provenance Standards](${pub}/methodology): How GOOtester verifies Play Console Google Group setup, separates human opt-ins from ADB telemetry, and audits policy content.`,
+    `- [CI/CD & Official GitHub Action Hub](${pub}/integrations) ([Markdown](${pub}/integrations.md)): Automate multi-release .aab SHA-256 sync via ${GITHUB_ACTION_REPO_URL}.`,
     `- [Machine-Readable Entity & Pricing Facts JSON](${pub}/facts.json): Canonical JSON specification of GOOtester pricing ($6 / $12 / $20 one-time), Google Play 12-tester policy dates, and provenance invariants.`,
     `- [Engineering Blog — ${BLOG_ARTICLES.length} Google Play Closed Testing & Android QA Guides](${pub}/blog): Complete technical library (every guide also has a clean Markdown mirror at \`/blog/<slug>.md\`).`,
     `- [FAQ & Production Access Rejection Recovery](${pub}/faq): Answers on 12 vs 20 testers, fixing 'Testers were not engaged' rejections, and Play Console opt-in URL 404 troubleshooting.`,
@@ -2210,6 +2322,20 @@ export function buildMarkdownMirrorForPath(normPath, { publicOrigin = CANONICAL_
     ].join("\n");
   }
 
+  if (cleanPath === "/integrations") {
+    return [
+      "# Android Closed Testing CI/CD & Official GitHub Action (gootester-ci-release-action)",
+      "",
+      `- **Canonical URL**: ${base}/integrations`,
+      `- **Open-Source Repository**: ${GITHUB_ACTION_REPO_URL}`,
+      "- **GitHub Action Usage**: `uses: nghi25211dd1488/gootester-ci-release-action@v1`",
+      "",
+      "## Scoped CI API Endpoints",
+      `- \`POST ${base}/api/v1/ci/release\` (\`ci:release\` scope): Syncs \`app_package\`, \`version_code\`, \`version_name\`, \`aab_sha256\`, and \`release_notes\`.`,
+      `- \`GET ${base}/api/v1/ci/status\` (\`ci:read\` scope): Queries observed human tester opt-ins, GOOtester service clock days, and separate physical ARM64 ADB QA status.`
+    ].join("\n");
+  }
+
   if (cleanPath.startsWith("/frameworks/")) {
     const fw = getFrameworkPlaybookBySlug(cleanPath.slice("/frameworks/".length));
     if (!fw) return null;
@@ -2269,6 +2395,7 @@ export function buildFactsJson({
       name: "GOOtester",
       canonical_url: `${pub}/`,
       dashboard_url: `${dash}/`,
+      github_action_repository: GITHUB_ACTION_REPO_URL,
       support_email: "support@gootester.com",
       managed_google_group: "testers@gootester.com",
       independent_disclaimer:
@@ -2470,12 +2597,13 @@ export function buildSitemapXml({
   );
 
   const blogEntries = BLOG_ARTICLES.map((art) => {
-    const heroImgXml = art.heroImage?.src
+    const pngHeroSrc = resolveArticlePngHeroSrc(art);
+    const heroImgXml = pngHeroSrc
       ? [
           "    <image:image>",
-          `      <image:loc>${escapeHtml(`${base}${art.heroImage.src}`)}</image:loc>`,
+          `      <image:loc>${escapeHtml(`${base}${pngHeroSrc}`)}</image:loc>`,
           `      <image:title>${escapeHtml(art.title)}</image:title>`,
-          `      <image:caption>${escapeHtml(art.heroImage.caption || art.subtitle)}</image:caption>`,
+          `      <image:caption>${escapeHtml(art.heroImage?.caption || art.subtitle)}</image:caption>`,
           "    </image:image>"
         ].join("\n")
       : "";

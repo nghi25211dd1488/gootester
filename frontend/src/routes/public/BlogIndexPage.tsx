@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { ArrowRight, BookOpen, CheckCircle2, Clock, FileText, Search, Sparkles, Tag } from "lucide-react";
 import { Card, PublicLayout, SafeLink } from "../../components";
-import { BLOG_CLUSTER_PNG_COVERS } from "../../assets";
+import { resolveBlogArticlePngCover } from "../../assets";
 import {
   BLOG_ARTICLES,
   BLOG_CATEGORIES,
@@ -258,11 +258,11 @@ interface BlogCardProps {
 }
 
 const BlogCard: React.FC<BlogCardProps> = ({ article, isPillar = false }) => {
-  const pillarCover = isPillar ? BLOG_CLUSTER_PNG_COVERS[article.category] : undefined;
-  const imgSrc = pillarCover ? pillarCover.src : article.heroImage.src;
-  const imgAlt = pillarCover ? pillarCover.alt : article.heroImage.alt;
-  const imgW = pillarCover ? pillarCover.width : 800;
-  const imgH = pillarCover ? pillarCover.height : 450;
+  const pngCover = resolveBlogArticlePngCover(article.slug, article.category);
+  const imgSrc = pngCover.src;
+  const imgAlt = article.title;
+  const imgW = pngCover.width;
+  const imgH = pngCover.height;
 
   return (
     <article className={`gt-plan-card gt-blog-card ${isPillar ? "gt-plan-card-selected" : ""}`}>

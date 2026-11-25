@@ -521,6 +521,10 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     );
     assert.equal(mdResp.status, 200);
     assert.ok((mdResp.headers.get("Content-Type") || "").includes("text/markdown"));
+    assert.equal(
+      mdResp.headers.get("Link"),
+      '<https://gootester.com/blog/google-play-12-testers-14-days-complete-guide>; rel="canonical"'
+    );
     assert.ok((await mdResp.text()).includes("## Executive Summary & Citation-Ready Key Takeaways"));
 
     const toolResp = await worker.fetch(
@@ -582,6 +586,21 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const smIdxResp = await worker.fetch(new Request("https://gootester.com/sitemap-index.xml"), env);
     assert.equal(smIdxResp.status, 200);
     assert.ok((await smIdxResp.text()).includes("<sitemapindex"));
+
+    // 10. Wave 5 Knowledge Graph sameAs, PNG Organization Logo, Early Hints Link & /integrations Hub
+    assert.equal(
+      homeResp.headers.get("Link"),
+      "</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image"
+    );
+    assert.ok(homeHtml.includes("https://github.com/nghi25211dd1488/gootester-ci-release-action"));
+    assert.ok(homeHtml.includes("/assets/brand/logo-512.png"));
+    assert.ok(!homeHtml.includes("hero-phone-checklist.svg"));
+
+    const intResp = await worker.fetch(new Request("https://gootester.com/integrations"), env);
+    assert.equal(intResp.status, 200);
+    const intHtml = await intResp.text();
+    assert.ok(intHtml.includes('"@type":"SoftwareSourceCode"'));
+    assert.ok(intHtml.includes("gootester-ci-release-action"));
   } finally {
     db.close();
   }

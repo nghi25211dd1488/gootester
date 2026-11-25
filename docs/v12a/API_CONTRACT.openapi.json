@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "GOOtester V12-A Revision 2 Edge API",
-    "version": "12.2.0",
+    "title": "GOOtester V12.2 + V12-F Unified Edge API",
+    "version": "12.2.0-v12f-unified",
     "description": "Security-hardened, capacity-gated, payment-reconciled, evidence-driven API for human Google Play closed-testing coordination and optional automated Android device QA. All examples use synthetic identifiers only."
   },
   "servers": [
@@ -51,29 +51,65 @@
     "schemas": {
       "SuccessEnvelope": {
         "type": "object",
-        "required": ["ok", "data", "meta"],
+        "required": [
+          "ok",
+          "data",
+          "meta"
+        ],
         "properties": {
-          "ok": { "type": "boolean", "const": true },
-          "data": { "type": "object" },
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object"
+          },
           "meta": {
             "type": "object",
-            "required": ["request_id", "as_of"],
+            "required": [
+              "request_id",
+              "as_of"
+            ],
             "properties": {
-              "request_id": { "type": "string", "examples": ["req_01j9example0001"] },
-              "as_of": { "type": "string", "format": "date-time" },
-              "next_cursor": { "type": ["string", "integer", "null"] }
+              "request_id": {
+                "type": "string",
+                "examples": [
+                  "req_01j9example0001"
+                ]
+              },
+              "as_of": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "next_cursor": {
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ]
+              }
             }
           }
         }
       },
       "ErrorEnvelope": {
         "type": "object",
-        "required": ["ok", "error"],
+        "required": [
+          "ok",
+          "error"
+        ],
         "properties": {
-          "ok": { "type": "boolean", "const": false },
+          "ok": {
+            "type": "boolean",
+            "const": false
+          },
           "error": {
             "type": "object",
-            "required": ["code", "message", "request_id"],
+            "required": [
+              "code",
+              "message",
+              "request_id"
+            ],
             "properties": {
               "code": {
                 "type": "string",
@@ -86,9 +122,24 @@
                   "STALE_OR_CONFLICTING_COMPLETION"
                 ]
               },
-              "message": { "type": "string", "examples": ["Human-readable safe error message without stack trace or SQL details."] },
-              "request_id": { "type": "string", "examples": ["req_01j9example0001"] },
-              "field_errors": { "type": "object", "additionalProperties": { "type": "string" } }
+              "message": {
+                "type": "string",
+                "examples": [
+                  "Human-readable safe error message without stack trace or SQL details."
+                ]
+              },
+              "request_id": {
+                "type": "string",
+                "examples": [
+                  "req_01j9example0001"
+                ]
+              },
+              "field_errors": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -96,51 +147,207 @@
       "UserSummary": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "examples": ["usr_sim_001"] },
-          "email": { "type": "string", "format": "email", "examples": ["dev1@example.test"] },
-          "name": { "type": "string", "examples": ["Synthetic Developer"] },
-          "role": { "type": "string", "enum": ["customer", "operator", "admin"] },
-          "email_verified": { "type": "integer", "enum": [0, 1] },
-          "stepup_verified": { "type": "boolean" }
+          "id": {
+            "type": "string",
+            "examples": [
+              "usr_sim_001"
+            ]
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "examples": [
+              "dev1@example.test"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "examples": [
+              "Synthetic Developer"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "operator",
+              "admin"
+            ]
+          },
+          "email_verified": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "stepup_verified": {
+            "type": "boolean"
+          }
         }
       },
       "NextAction": {
         "type": "object",
-        "required": ["code", "label", "enabled"],
+        "required": [
+          "code",
+          "label",
+          "enabled"
+        ],
         "properties": {
-          "code": { "type": "string", "examples": ["choose_plan", "complete_setup", "await_setup_review", "launch_campaign", "monitor_delivery", "contact_support"] },
-          "label": { "type": "string" },
-          "href": { "type": ["string", "null"] },
-          "enabled": { "type": "boolean" },
-          "reason": { "type": ["string", "null"] }
+          "code": {
+            "type": "string",
+            "examples": [
+              "choose_plan",
+              "complete_setup",
+              "await_setup_review",
+              "launch_campaign",
+              "monitor_delivery",
+              "contact_support"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "ServiceClockDTO": {
         "type": "object",
-        "required": ["status", "service_days", "buffer_days", "started_at", "elapsed_days", "remaining_days"],
+        "required": [
+          "status",
+          "service_days",
+          "buffer_days",
+          "started_at",
+          "elapsed_days",
+          "remaining_days"
+        ],
         "properties": {
-          "service_window_id": { "type": ["string", "null"] },
-          "attempt_no": { "type": "integer", "minimum": 1 },
-          "status": { "type": "string", "enum": ["pending_start", "active", "review_required", "ended", "completed", "canceled"] },
-          "service_days": { "type": "integer", "enum": [14, 21] },
-          "buffer_days": { "type": "integer", "enum": [0, 2, 3] },
-          "started_at": { "type": ["string", "null"], "format": "date-time" },
-          "service_end_at": { "type": ["string", "null"], "format": "date-time" },
-          "buffer_end_at": { "type": ["string", "null"], "format": "date-time" },
-          "elapsed_days": { "type": ["number", "null"] },
-          "remaining_days": { "type": ["number", "null"] },
-          "delivery_review_required": { "type": "boolean" }
+          "service_window_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attempt_no": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_start",
+              "active",
+              "review_required",
+              "ended",
+              "completed",
+              "canceled"
+            ]
+          },
+          "service_days": {
+            "type": "integer",
+            "enum": [
+              14,
+              21
+            ]
+          },
+          "buffer_days": {
+            "type": "integer",
+            "enum": [
+              0,
+              2,
+              3
+            ]
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "service_end_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "buffer_end_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "elapsed_days": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "remaining_days": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "delivery_review_required": {
+            "type": "boolean"
+          }
         }
       },
       "GoogleOutcomeDTO": {
         "type": "object",
-        "required": ["state"],
+        "required": [
+          "state"
+        ],
         "properties": {
-          "state": { "type": "string", "enum": ["not_reported", "reported_submitted", "reported_approved", "reported_rejected"] },
-          "source": { "type": ["string", "null"] },
-          "reported_at": { "type": ["string", "null"], "format": "date-time" },
-          "rejection_reason": { "type": ["string", "null"] },
-          "independent_from_service_clock": { "type": "boolean", "const": true }
+          "state": {
+            "type": "string",
+            "enum": [
+              "not_reported",
+              "reported_submitted",
+              "reported_approved",
+              "reported_rejected"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reported_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rejection_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "independent_from_service_clock": {
+            "type": "boolean",
+            "const": true
+          }
         }
       },
       "HumanSummary": {
@@ -157,75 +364,316 @@
           "missing_evidence_reason"
         ],
         "properties": {
-          "target_count": { "type": "integer", "enum": [12, 15, 25] },
-          "assigned_count": { "type": ["integer", "null"] },
-          "consented_count": { "type": ["integer", "null"] },
-          "reported_opt_in_count": { "type": ["integer", "null"] },
-          "verified_source_count": { "type": ["integer", "null"] },
-          "participated_count": { "type": ["integer", "null"] },
-          "continuity_gaps_count": { "type": "integer", "minimum": 0 },
-          "coverage": { "type": "string", "enum": ["none", "partial", "target_met_reported", "target_met_verified"] },
-          "missing_evidence_reason": { "type": ["string", "null"] },
-          "participation_window": { "type": ["object", "null"] },
-          "service_clock": { "$ref": "#/components/schemas/ServiceClockDTO" },
-          "google_outcome": { "$ref": "#/components/schemas/GoogleOutcomeDTO" }
+          "target_count": {
+            "type": "integer",
+            "enum": [
+              12,
+              15,
+              25
+            ]
+          },
+          "assigned_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "consented_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reported_opt_in_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "verified_source_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "participated_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "continuity_gaps_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "none",
+              "partial",
+              "target_met_reported",
+              "target_met_verified"
+            ]
+          },
+          "missing_evidence_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "participation_window": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "service_clock": {
+            "$ref": "#/components/schemas/ServiceClockDTO"
+          },
+          "google_outcome": {
+            "$ref": "#/components/schemas/GoogleOutcomeDTO"
+          }
         }
       },
       "MeasurementItem": {
         "type": "object",
-        "required": ["name", "value", "unit", "sample_count", "validity", "reason", "source", "observed_at"],
+        "required": [
+          "name",
+          "value",
+          "unit",
+          "sample_count",
+          "validity",
+          "reason",
+          "source",
+          "observed_at"
+        ],
         "properties": {
-          "name": { "type": "string", "examples": ["ram_pss_mb", "jank_pct", "crash_count", "anr_count"] },
-          "value": { "type": ["number", "null"] },
-          "unit": { "type": ["string", "null"], "examples": ["MB", "%", "count"] },
-          "sample_count": { "type": "integer", "minimum": 0 },
-          "validity": { "type": "string", "enum": ["valid", "invalid", "unknown", "measured", "not_measured", "parse_error", "timeout", "unsupported", "rejected"] },
-          "reason": { "type": ["string", "null"] },
-          "source": { "type": "string", "examples": ["automated_device_qa"] },
-          "observed_at": { "type": ["string", "null"], "format": "date-time" }
+          "name": {
+            "type": "string",
+            "examples": [
+              "ram_pss_mb",
+              "jank_pct",
+              "crash_count",
+              "anr_count"
+            ]
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "examples": [
+              "MB",
+              "%",
+              "count"
+            ]
+          },
+          "sample_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "validity": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "invalid",
+              "unknown",
+              "measured",
+              "not_measured",
+              "parse_error",
+              "timeout",
+              "unsupported",
+              "rejected"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "examples": [
+              "automated_device_qa"
+            ]
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
         }
       },
       "QASummary": {
         "type": "object",
-        "required": ["requested_runs", "completed_runs", "passed_runs", "failed_runs", "inconclusive_runs", "measurements"],
+        "required": [
+          "requested_runs",
+          "completed_runs",
+          "passed_runs",
+          "failed_runs",
+          "inconclusive_runs",
+          "measurements"
+        ],
         "properties": {
-          "requested_runs": { "type": "integer", "minimum": 0 },
-          "completed_runs": { "type": "integer", "minimum": 0 },
-          "passed_runs": { "type": "integer", "minimum": 0 },
-          "failed_runs": { "type": "integer", "minimum": 0 },
-          "inconclusive_runs": { "type": "integer", "minimum": 0 },
-          "last_run_id": { "type": ["string", "null"] },
-          "latest_observed_release": { "type": ["object", "null"] },
-          "sample_coverage": { "type": "string", "enum": ["not_measured", "partial", "measured"] },
+          "requested_runs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "completed_runs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "passed_runs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed_runs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "inconclusive_runs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "last_run_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest_observed_release": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "sample_coverage": {
+            "type": "string",
+            "enum": [
+              "not_measured",
+              "partial",
+              "measured"
+            ]
+          },
           "measurements": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/MeasurementItem" }
+            "items": {
+              "$ref": "#/components/schemas/MeasurementItem"
+            }
           }
         }
       },
       "OrderDetail": {
         "type": "object",
-        "required": ["order_id", "campaign_id", "plan_tier", "amount_cents", "currency", "payment_state", "fulfillment_state", "environment"],
+        "required": [
+          "order_id",
+          "campaign_id",
+          "plan_tier",
+          "amount_cents",
+          "currency",
+          "payment_state",
+          "fulfillment_state",
+          "environment"
+        ],
         "properties": {
-          "order_id": { "type": "string" },
-          "campaign_id": { "type": ["string", "null"] },
-          "plan_tier": { "type": "string", "enum": ["basic", "standard", "premium"] },
-          "plan_snapshot_id": { "type": ["string", "null"] },
+          "order_id": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plan_tier": {
+            "type": "string",
+            "enum": [
+              "basic",
+              "standard",
+              "premium"
+            ]
+          },
+          "plan_snapshot_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "amount_cents": {
             "type": "integer",
-            "enum": [0, 600, 1200, 2000, 1400, 2400, 4900],
+            "enum": [
+              0,
+              600,
+              1200,
+              2000,
+              1400,
+              2400,
+              4900
+            ],
             "description": "Active pricing tiers: 600 ($6 Basic), 1200 ($12 Standard), 2000 ($20 Premium), 0 ($0 100% promo). Historical INV-03 orders retain snapshotted amounts (1400, 2400, 4900)."
           },
-          "currency": { "type": "string", "const": "USD" },
-          "target_testers": { "type": "integer", "enum": [12, 15, 25] },
-          "service_days": { "type": "integer", "enum": [14, 21] },
-          "buffer_days": { "type": "integer", "enum": [0, 2, 3] },
-          "terms_version": { "type": "string" },
-          "payment_state": { "type": "string" },
-          "fulfillment_state": { "type": "string" },
-          "environment": { "type": "string", "enum": ["test", "live"] },
-          "dodo_payment_id": { "type": ["string", "null"] },
-          "created_at": { "type": "string", "format": "date-time" }
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "target_testers": {
+            "type": "integer",
+            "enum": [
+              12,
+              15,
+              25
+            ]
+          },
+          "service_days": {
+            "type": "integer",
+            "enum": [
+              14,
+              21
+            ]
+          },
+          "buffer_days": {
+            "type": "integer",
+            "enum": [
+              0,
+              2,
+              3
+            ]
+          },
+          "terms_version": {
+            "type": "string"
+          },
+          "payment_state": {
+            "type": "string"
+          },
+          "fulfillment_state": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "test",
+              "live"
+            ]
+          },
+          "dodo_payment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "CampaignSummary": {
@@ -244,223 +692,824 @@
           "as_of"
         ],
         "properties": {
-          "id": { "type": "string" },
-          "application_id": { "type": ["string", "null"] },
-          "app_package": { "type": "string" },
-          "app_name": { "type": "string" },
-          "plan_tier": { "type": "string", "enum": ["basic", "standard", "premium"] },
-          "terms_version": { "type": "string" },
-          "payment_state": { "type": "string" },
-          "entitlement_state": { "type": "string" },
-          "setup_state": { "type": "string", "enum": ["missing", "attested", "ready_for_recruitment", "review_required"] },
-          "delivery_state": { "type": "string", "enum": ["draft", "blocked_capacity", "recruiting", "ongoing", "review_required", "service_window_ended", "completed"] },
-          "google_outcome_state": { "type": "string", "enum": ["not_reported", "reported_submitted", "reported_approved", "reported_rejected"] },
-          "human_summary": { "$ref": "#/components/schemas/HumanSummary" },
-          "service_clock": { "$ref": "#/components/schemas/ServiceClockDTO" },
-          "google_outcome": { "$ref": "#/components/schemas/GoogleOutcomeDTO" },
-          "qa_summary": { "$ref": "#/components/schemas/QASummary" },
-          "next_action": { "$ref": "#/components/schemas/NextAction" },
-          "as_of": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string"
+          },
+          "application_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "app_package": {
+            "type": "string"
+          },
+          "app_name": {
+            "type": "string"
+          },
+          "plan_tier": {
+            "type": "string",
+            "enum": [
+              "basic",
+              "standard",
+              "premium"
+            ]
+          },
+          "terms_version": {
+            "type": "string"
+          },
+          "payment_state": {
+            "type": "string"
+          },
+          "entitlement_state": {
+            "type": "string"
+          },
+          "setup_state": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "attested",
+              "ready_for_recruitment",
+              "review_required"
+            ]
+          },
+          "delivery_state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "blocked_capacity",
+              "recruiting",
+              "ongoing",
+              "review_required",
+              "service_window_ended",
+              "completed"
+            ]
+          },
+          "google_outcome_state": {
+            "type": "string",
+            "enum": [
+              "not_reported",
+              "reported_submitted",
+              "reported_approved",
+              "reported_rejected"
+            ]
+          },
+          "human_summary": {
+            "$ref": "#/components/schemas/HumanSummary"
+          },
+          "service_clock": {
+            "$ref": "#/components/schemas/ServiceClockDTO"
+          },
+          "google_outcome": {
+            "$ref": "#/components/schemas/GoogleOutcomeDTO"
+          },
+          "qa_summary": {
+            "$ref": "#/components/schemas/QASummary"
+          },
+          "next_action": {
+            "$ref": "#/components/schemas/NextAction"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "CampaignDetail": {
         "allOf": [
-          { "$ref": "#/components/schemas/CampaignSummary" },
+          {
+            "$ref": "#/components/schemas/CampaignSummary"
+          },
           {
             "type": "object",
             "properties": {
-              "orders": { "type": "array", "items": { "$ref": "#/components/schemas/OrderDetail" } },
-              "service_windows": { "type": "array", "items": { "type": "object" } },
-              "milestones": { "type": "array", "items": { "type": "object" } },
-              "setup_instructions": { "type": "object" },
-              "feedback_count": { "type": "integer", "minimum": 0 },
-              "feedback_cursor": { "type": "string" },
-              "evidence_refs": { "type": "array", "items": { "$ref": "#/components/schemas/EvidenceDTO" } },
-              "support_cases": { "type": "array", "items": { "type": "object" } }
+              "orders": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OrderDetail"
+                }
+              },
+              "service_windows": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "milestones": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "setup_instructions": {
+                "type": "object"
+              },
+              "feedback_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "feedback_cursor": {
+                "type": "string"
+              },
+              "evidence_refs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EvidenceDTO"
+                }
+              },
+              "support_cases": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
             }
           }
         ]
       },
       "EvidenceDTO": {
         "type": "object",
-        "required": ["id", "subject_kind", "subject_id", "source_type", "observed_at", "verification_state"],
+        "required": [
+          "id",
+          "subject_kind",
+          "subject_id",
+          "source_type",
+          "observed_at",
+          "verification_state"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "subject_kind": { "type": "string", "enum": ["qa_run", "tester_observation", "setup_attestation", "google_outcome"] },
-          "subject_id": { "type": "string" },
-          "source_type": { "type": "string" },
-          "observed_at": { "type": ["string", "null"], "format": "date-time" },
-          "received_at": { "type": ["string", "null"], "format": "date-time" },
-          "verification_state": { "type": "string", "enum": ["verified", "not_measured", "rejected", "legacy_unverified", "reported_by_tester", "reported_by_developer"] },
-          "validation_reason": { "type": ["string", "null"] },
-          "release_id": { "type": ["string", "null"] },
-          "manifest_sha256": { "type": ["string", "null"] }
+          "id": {
+            "type": "string"
+          },
+          "subject_kind": {
+            "type": "string",
+            "enum": [
+              "qa_run",
+              "tester_observation",
+              "setup_attestation",
+              "google_outcome"
+            ]
+          },
+          "subject_id": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "received_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "verification_state": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "not_measured",
+              "rejected",
+              "legacy_unverified",
+              "reported_by_tester",
+              "reported_by_developer"
+            ]
+          },
+          "validation_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "release_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "manifest_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "FeedbackDTO": {
         "type": "object",
-        "required": ["id", "campaign_id", "pseudonym_alias", "content", "issue_status", "provenance", "created_at"],
+        "required": [
+          "id",
+          "campaign_id",
+          "pseudonym_alias",
+          "content",
+          "issue_status",
+          "provenance",
+          "created_at"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "campaign_id": { "type": "string" },
-          "assignment_id": { "type": "string" },
-          "pseudonym_alias": { "type": "string" },
-          "release_id": { "type": ["string", "null"] },
-          "severity": { "type": "string", "enum": ["blocker", "major", "minor", "suggestion", "positive"] },
-          "task_attempted": { "type": ["string", "null"] },
-          "observed_behavior": { "type": ["string", "null"] },
-          "expected_vs_actual": { "type": ["string", "null"] },
-          "reproduction_notes": { "type": ["string", "null"] },
-          "suggestion": { "type": ["string", "null"] },
-          "content": { "type": "string" },
-          "issue_status": { "type": "string", "enum": ["open", "acknowledged", "fixed", "wont_fix"] },
-          "fix_release_id": { "type": ["string", "null"] },
-          "developer_note": { "type": ["string", "null"] },
-          "provenance": { "type": "string" },
-          "created_at": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "assignment_id": {
+            "type": "string"
+          },
+          "pseudonym_alias": {
+            "type": "string"
+          },
+          "release_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocker",
+              "major",
+              "minor",
+              "suggestion",
+              "positive"
+            ]
+          },
+          "task_attempted": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_behavior": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_vs_actual": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reproduction_notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suggestion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "issue_status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "acknowledged",
+              "fixed",
+              "wont_fix"
+            ]
+          },
+          "fix_release_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "developer_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provenance": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "ReportDTO": {
         "type": "object",
-        "required": ["id", "campaign_id", "version", "as_of", "source_refs", "sections", "markdown"],
+        "required": [
+          "id",
+          "campaign_id",
+          "version",
+          "as_of",
+          "source_refs",
+          "sections",
+          "markdown"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "campaign_id": { "type": "string" },
-          "version": { "type": "integer", "minimum": 1 },
-          "as_of": { "type": "string", "format": "date-time" },
-          "source_refs": { "type": "object" },
-          "sections": { "type": "object" },
-          "markdown": { "type": "string" },
-          "generated_by": { "type": ["string", "null"] },
-          "generated_at": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source_refs": {
+            "type": "object"
+          },
+          "sections": {
+            "type": "object"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "generated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "AdminDeviceSummary": {
         "type": "object",
-        "required": ["id", "device_id", "status", "owner_approved", "health"],
+        "required": [
+          "id",
+          "device_id",
+          "status",
+          "owner_approved",
+          "health"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "device_id": { "type": "string" },
-          "model": { "type": ["string", "null"] },
-          "os": { "type": ["string", "null"] },
-          "status": { "type": "string", "enum": ["pending_approval", "active", "maintenance", "revoked"] },
-          "owner_approved": { "type": "integer", "enum": [0, 1] },
-          "last_seen": { "type": ["string", "null"], "format": "date-time" },
-          "health": { "type": "string", "enum": ["online", "stale_offline", "never_seen", "maintenance", "revoked"] }
+          "id": {
+            "type": "string"
+          },
+          "device_id": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_approval",
+              "active",
+              "maintenance",
+              "revoked"
+            ]
+          },
+          "owner_approved": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "last_seen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "online",
+              "stale_offline",
+              "never_seen",
+              "maintenance",
+              "revoked"
+            ]
+          }
         }
       },
       "AdminAuditDTO": {
         "type": "object",
-        "required": ["id", "created_at", "actor_type", "event_type", "outcome"],
+        "required": [
+          "id",
+          "created_at",
+          "actor_type",
+          "event_type",
+          "outcome"
+        ],
         "properties": {
-          "id": { "type": ["integer", "string"] },
-          "created_at": { "type": "string", "format": "date-time" },
-          "user_id": { "type": ["string", "null"] },
-          "actor_type": { "type": "string" },
-          "event_type": { "type": "string" },
-          "target_id": { "type": ["string", "null"] },
-          "request_id": { "type": ["string", "null"] },
-          "outcome": { "type": "string" },
-          "metadata_redacted": { "type": "object" }
+          "id": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor_type": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "metadata_redacted": {
+            "type": "object"
+          }
         }
       },
       "NullableMetric": {
         "type": "object",
         "properties": {
-          "value": { "type": ["number", "null"], "examples": [null, 74.2] },
-          "status": { "type": "string", "enum": ["measured", "not_measured", "parse_error", "timeout", "unsupported"] },
-          "sample_count": { "type": "integer", "minimum": 0 }
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "examples": [
+              null,
+              74.2
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "not_measured",
+              "parse_error",
+              "timeout",
+              "unsupported"
+            ]
+          },
+          "sample_count": {
+            "type": "integer",
+            "minimum": 0
+          }
         }
       },
       "HonestEvidenceReport": {
         "type": "object",
-        "required": ["campaign_id", "requires_developer_review", "automated_qa_summary", "human_testing_summary", "missing_prerequisites"],
+        "required": [
+          "campaign_id",
+          "requires_developer_review",
+          "automated_qa_summary",
+          "human_testing_summary",
+          "missing_prerequisites"
+        ],
         "properties": {
-          "campaign_id": { "type": "string", "examples": ["camp_demo_001"] },
+          "campaign_id": {
+            "type": "string",
+            "examples": [
+              "camp_demo_001"
+            ]
+          },
           "observed_window": {
             "type": "object",
             "properties": {
-              "first_verified_run_at": { "type": ["string", "null"] },
-              "last_verified_run_at": { "type": ["string", "null"] }
+              "first_verified_run_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_verified_run_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           },
-          "releases_tested": { "type": "array", "items": { "type": "object" } },
+          "releases_tested": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
           "automated_qa_summary": {
             "type": "object",
             "properties": {
-              "verified_runs_total": { "type": "integer" },
-              "passed_runs": { "type": "integer" },
-              "failed_runs": { "type": "integer" },
-              "inconclusive_runs": { "type": "integer" },
-              "avg_ram_pss_mb": { "$ref": "#/components/schemas/NullableMetric" },
-              "avg_jank_pct": { "$ref": "#/components/schemas/NullableMetric" },
-              "total_crashes": { "$ref": "#/components/schemas/NullableMetric" },
-              "total_anrs": { "$ref": "#/components/schemas/NullableMetric" }
+              "verified_runs_total": {
+                "type": "integer"
+              },
+              "passed_runs": {
+                "type": "integer"
+              },
+              "failed_runs": {
+                "type": "integer"
+              },
+              "inconclusive_runs": {
+                "type": "integer"
+              },
+              "avg_ram_pss_mb": {
+                "$ref": "#/components/schemas/NullableMetric"
+              },
+              "avg_jank_pct": {
+                "$ref": "#/components/schemas/NullableMetric"
+              },
+              "total_crashes": {
+                "$ref": "#/components/schemas/NullableMetric"
+              },
+              "total_anrs": {
+                "$ref": "#/components/schemas/NullableMetric"
+              }
             }
           },
-          "qa_summary": { "$ref": "#/components/schemas/QASummary" },
+          "qa_summary": {
+            "$ref": "#/components/schemas/QASummary"
+          },
           "human_testing_summary": {
             "type": "object",
             "properties": {
-              "verified_human_testers": { "type": "integer" },
-              "assigned_human_testers": { "type": "integer" },
-              "continuity_status": { "type": "string", "enum": ["unknown", "in_progress", "verified_by_play_export"] },
-              "feedback_items": { "type": "array", "items": { "type": "object" } }
+              "verified_human_testers": {
+                "type": "integer"
+              },
+              "assigned_human_testers": {
+                "type": "integer"
+              },
+              "continuity_status": {
+                "type": "string",
+                "enum": [
+                  "unknown",
+                  "in_progress",
+                  "verified_by_play_export"
+                ]
+              },
+              "feedback_items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
             }
           },
-          "legacy_unverified_excluded_count": { "type": "integer" },
-          "missing_prerequisites": { "type": "array", "items": { "type": "string" } },
-          "requires_developer_review": { "type": "boolean", "const": true }
+          "legacy_unverified_excluded_count": {
+            "type": "integer"
+          },
+          "missing_prerequisites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requires_developer_review": {
+            "type": "boolean",
+            "const": true
+          }
         }
       },
       "V12cIdentityCounts": {
         "type": "object",
-        "required": ["requested", "eligible", "excluded", "attempted", "verified", "completed", "anonymous_smoke", "skipped", "failed", "blocked", "cancelled"],
+        "required": [
+          "requested",
+          "eligible",
+          "excluded",
+          "attempted",
+          "verified",
+          "completed",
+          "anonymous_smoke",
+          "skipped",
+          "failed",
+          "blocked",
+          "cancelled"
+        ],
         "properties": {
-          "requested": { "type": "integer", "minimum": 0 },
-          "eligible": { "type": "integer", "minimum": 0 },
-          "excluded": { "type": "integer", "minimum": 0 },
-          "attempted": { "type": "integer", "minimum": 0 },
-          "verified": { "type": "integer", "minimum": 0 },
-          "completed": { "type": "integer", "minimum": 0 },
-          "anonymous_smoke": { "type": "integer", "minimum": 0 },
-          "skipped": { "type": "integer", "minimum": 0 },
-          "failed": { "type": "integer", "minimum": 0 },
-          "blocked": { "type": "integer", "minimum": 0 },
-          "cancelled": { "type": "integer", "minimum": 0 }
+          "requested": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "eligible": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "excluded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attempted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "verified": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "anonymous_smoke": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blocked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cancelled": {
+            "type": "integer",
+            "minimum": 0
+          }
         }
       },
       "V12cDeviceHealth": {
         "type": "object",
-        "required": ["connection_state"],
+        "required": [
+          "connection_state"
+        ],
         "properties": {
-          "connection_state": { "type": "string", "enum": ["ready", "offline", "unauthorized", "disconnected", "unknown"] },
-          "battery_pct": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
-          "thermal_c": { "type": ["number", "null"] },
-          "free_storage_mb": { "type": ["integer", "null"], "minimum": 0 },
-          "connectivity": { "type": ["string", "null"] },
-          "unsafe_halt_reason": { "type": ["string", "null"] },
-          "observed_at": { "type": ["string", "null"], "format": "date-time" }
+          "connection_state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "offline",
+              "unauthorized",
+              "disconnected",
+              "unknown"
+            ]
+          },
+          "battery_pct": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "thermal_c": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "free_storage_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "connectivity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unsafe_halt_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
         }
       },
       "V12cQaJobSummary": {
         "type": "object",
-        "required": ["job_id", "campaign_id", "app_package", "status", "fencing_token", "qa_category", "counts_toward_human_testers"],
+        "required": [
+          "job_id",
+          "campaign_id",
+          "app_package",
+          "status",
+          "fencing_token",
+          "qa_category",
+          "counts_toward_human_testers"
+        ],
         "properties": {
-          "job_id": { "type": "string" },
-          "campaign_id": { "type": "string" },
-          "release_id": { "type": ["string", "null"] },
-          "app_package": { "type": "string" },
-          "operation_type": { "type": "string" },
-          "status": { "type": "string" },
-          "aggregate_outcome": { "type": ["string", "null"], "enum": ["complete", "partial", "failed", "blocked", "cancelled", null] },
-          "selection_mode": { "type": ["string", "null"], "enum": ["explicit_list", "all_approved", "single_identity", "legacy_compat", null] },
-          "max_identities_limit": { "type": "integer", "minimum": 1, "maximum": 20 },
-          "fencing_token": { "type": "integer", "minimum": 0 },
-          "identity_counts": { "$ref": "#/components/schemas/V12cIdentityCounts" },
-          "qa_category": { "type": "string", "const": "automated_device_qa" },
-          "counts_toward_human_testers": { "type": "boolean", "const": false },
-          "counts_toward_google_play_eligibility": { "type": "boolean", "const": false }
+          "job_id": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "release_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "app_package": {
+            "type": "string"
+          },
+          "operation_type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "aggregate_outcome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "complete",
+              "partial",
+              "failed",
+              "blocked",
+              "cancelled",
+              null
+            ]
+          },
+          "selection_mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "explicit_list",
+              "all_approved",
+              "single_identity",
+              "legacy_compat",
+              null
+            ]
+          },
+          "max_identities_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "fencing_token": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "identity_counts": {
+            "$ref": "#/components/schemas/V12cIdentityCounts"
+          },
+          "qa_category": {
+            "type": "string",
+            "const": "automated_device_qa"
+          },
+          "counts_toward_human_testers": {
+            "type": "boolean",
+            "const": false
+          },
+          "counts_toward_google_play_eligibility": {
+            "type": "boolean",
+            "const": false
+          }
         }
       }
     }
@@ -474,7 +1523,9 @@
             "description": "Truthful platform metadata without simulated fleet counts or invented strikethrough discounts",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SuccessEnvelope" }
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
               }
             }
           }
@@ -484,10 +1535,25 @@
     "/api/auth/me": {
       "get": {
         "summary": "Get current authenticated session principal",
-        "security": [{ "SessionCookie": [] }],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "responses": {
-          "200": { "description": "Authenticated user profile" },
-          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+          "200": {
+            "description": "Authenticated user profile"
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -495,10 +1561,18 @@
       "post": {
         "summary": "Register email/password account (pending unverified identity + single-use verification token)",
         "responses": {
-          "201": { "description": "Pending account created (protected operations blocked until email verified)" },
-          "400": { "description": "Validation error" },
-          "429": { "description": "Rate limited" },
-          "503": { "description": "Fail-closed rate limiter unavailable" }
+          "201": {
+            "description": "Pending account created (protected operations blocked until email verified)"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Fail-closed rate limiter unavailable"
+          }
         }
       }
     },
@@ -506,702 +1580,2514 @@
       "post": {
         "summary": "Consume single-use hashed email verification token",
         "responses": {
-          "200": { "description": "Email identity verified" },
-          "400": { "description": "Invalid, expired, or consumed token" }
+          "200": {
+            "description": "Email identity verified"
+          },
+          "400": {
+            "description": "Invalid, expired, or consumed token"
+          }
         }
       }
     },
     "/api/auth/resend-verification": {
       "post": {
         "summary": "Request new email verification token (non-enumerating generic response)",
-        "responses": { "200": { "description": "Generic acknowledgement" } }
+        "responses": {
+          "200": {
+            "description": "Generic acknowledgement"
+          }
+        }
       }
     },
     "/api/auth/password-reset/request": {
       "post": {
         "summary": "Request single-use password reset token (non-enumerating)",
-        "responses": { "200": { "description": "Generic acknowledgement" } }
+        "responses": {
+          "200": {
+            "description": "Generic acknowledgement"
+          }
+        }
       }
     },
     "/api/auth/reset-request": {
       "post": {
         "summary": "Canonical alias for /api/auth/password-reset/request",
-        "responses": { "200": { "description": "Generic acknowledgement" } }
+        "responses": {
+          "200": {
+            "description": "Generic acknowledgement"
+          }
+        }
       }
     },
     "/api/auth/password-reset/confirm": {
       "post": {
         "summary": "Confirm password reset with single-use hashed token and revoke ALL prior sessions",
-        "responses": { "200": { "description": "Password updated and all sessions revoked" }, "400": { "description": "Invalid or expired reset token" } }
+        "responses": {
+          "200": {
+            "description": "Password updated and all sessions revoked"
+          },
+          "400": {
+            "description": "Invalid or expired reset token"
+          }
+        }
       }
     },
     "/api/auth/reset": {
       "post": {
         "summary": "Canonical alias for /api/auth/password-reset/confirm",
-        "responses": { "200": { "description": "Password updated and all sessions revoked" }, "400": { "description": "Invalid or expired reset token" } }
+        "responses": {
+          "200": {
+            "description": "Password updated and all sessions revoked"
+          },
+          "400": {
+            "description": "Invalid or expired reset token"
+          }
+        }
       }
     },
     "/api/auth/login": {
       "post": {
         "summary": "Email/password login with versioned PBKDF2-SHA256 (100k iterations) and hashed session rotation",
-        "responses": { "200": { "description": "Authenticated" }, "401": { "description": "Invalid credentials" }, "403": { "description": "Email verification required" } }
+        "responses": {
+          "200": {
+            "description": "Authenticated"
+          },
+          "401": {
+            "description": "Invalid credentials"
+          },
+          "403": {
+            "description": "Email verification required"
+          }
+        }
       }
     },
     "/api/auth/google/start": {
       "get": {
         "summary": "Initiate Google OAuth 2.0 / OIDC login with PKCE S256 and browser-bound single-use state",
-        "responses": { "302": { "description": "Redirect to Google authorization endpoint" } }
+        "responses": {
+          "302": {
+            "description": "Redirect to Google authorization endpoint"
+          }
+        }
       }
     },
     "/api/auth/google/callback": {
       "get": {
         "summary": "Handle Google OAuth callback; enforces state/PKCE, immutable sub, verified email, and explicit collision linking",
-        "responses": { "302": { "description": "Redirect to safe internal destination or error/link confirmation" } }
+        "responses": {
+          "302": {
+            "description": "Redirect to safe internal destination or error/link confirmation"
+          }
+        }
       }
     },
     "/api/auth/github/start": {
       "get": {
         "summary": "Initiate GitHub OAuth 2.0 login with PKCE S256 and browser-bound single-use state",
-        "responses": { "302": { "description": "Redirect to GitHub authorization endpoint" } }
+        "responses": {
+          "302": {
+            "description": "Redirect to GitHub authorization endpoint"
+          }
+        }
       }
     },
     "/api/auth/github/callback": {
       "get": {
         "summary": "Handle GitHub OAuth callback; enforces immutable numeric user.id, verified primary email (rejects noreply), and explicit collision linking",
-        "responses": { "302": { "description": "Redirect to safe internal destination or error/link confirmation" } }
+        "responses": {
+          "302": {
+            "description": "Redirect to safe internal destination or error/link confirmation"
+          }
+        }
       }
     },
     "/api/auth/link/confirm": {
       "post": {
         "summary": "Explicitly link a pending OAuth identity after fresh authentication and link_identity token verification",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Identity linked and sessions rotated" }, "403": { "description": "Verification failed" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Identity linked and sessions rotated"
+          },
+          "403": {
+            "description": "Verification failed"
+          }
+        }
       }
     },
     "/api/auth/identities/unlink": {
       "post": {
         "summary": "Unlink a secondary auth identity and revoke all prior sessions",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Identity revoked and sessions invalidated" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Identity revoked and sessions invalidated"
+          }
+        }
       }
     },
     "/api/auth/logout": {
       "post": {
         "summary": "Revoke current hashed session and clear cookie",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Logged out" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Logged out"
+          }
+        }
       }
     },
     "/api/auth/logout-all": {
       "post": {
         "summary": "Revoke all active sessions for current user",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "All sessions revoked" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All sessions revoked"
+          }
+        }
       }
     },
     "/api/webhooks/dodopayments": {
       "post": {
         "summary": "Dodo Payments Standard Webhooks receiver (raw-byte HMAC, append-only payment_events, payload digest verification, maintenance pause retry-safe 503, canonical reconciliation)",
-        "security": [{ "DodoStandardWebhook": [] }],
+        "security": [
+          {
+            "DodoStandardWebhook": []
+          }
+        ],
         "responses": {
-          "200": { "description": "Event persisted and reconciled idempotently" },
-          "400": { "description": "Invalid signature, stale timestamp, or malformed payload" },
-          "409": { "description": "Conflicting payload digest or duplicate payment ID routed to review_required" },
-          "503": { "description": "Transient failure or fulfillment paused (retryable by provider)" }
+          "200": {
+            "description": "Event persisted and reconciled idempotently"
+          },
+          "400": {
+            "description": "Invalid signature, stale timestamp, or malformed payload"
+          },
+          "409": {
+            "description": "Conflicting payload digest or duplicate payment ID routed to review_required"
+          },
+          "503": {
+            "description": "Transient failure or fulfillment paused (retryable by provider)"
+          }
         }
       }
     },
     "/api/v1/ci/release": {
       "post": {
         "summary": "Create or sync an immutable app release via scoped gt_live_ API key (requires ci:release scope)",
-        "security": [{ "DeveloperApiKey": [] }],
-        "parameters": [{ "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "DeveloperApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": { "description": "Release recorded (or idempotent replay returned)" },
-          "403": { "description": "Missing ci:release scope or tenant/campaign mismatch" },
-          "409": { "description": "Idempotency conflict or version downgrade" }
+          "200": {
+            "description": "Release recorded (or idempotent replay returned)"
+          },
+          "403": {
+            "description": "Missing ci:release scope or tenant/campaign mismatch"
+          },
+          "409": {
+            "description": "Idempotency conflict or version downgrade"
+          }
         }
       }
     },
     "/api/v1/ci/status": {
       "get": {
         "summary": "Retrieve evidence-driven release and campaign status via scoped gt_live_ API key (requires ci:read scope)",
-        "security": [{ "DeveloperApiKey": [] }],
+        "security": [
+          {
+            "DeveloperApiKey": []
+          }
+        ],
         "parameters": [
-          { "name": "campaign_id", "in": "query", "schema": { "type": "string" } },
-          { "name": "app_package", "in": "query", "schema": { "type": "string" } }
+          {
+            "name": "campaign_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "app_package",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Scoped campaign status and honest evidence report" },
-          "403": { "description": "Insufficient scope or tenant mismatch" },
-          "404": { "description": "Campaign not found for key owner" }
+          "200": {
+            "description": "Scoped campaign status and honest evidence report"
+          },
+          "403": {
+            "description": "Insufficient scope or tenant mismatch"
+          },
+          "404": {
+            "description": "Campaign not found for key owner"
+          }
         }
       }
     },
     "/api/app/dashboard": {
       "get": {
         "summary": "Tenant-isolated developer dashboard returning typed CampaignSummary, CampaignDetail, HumanSummary (service_clock vs google_outcome), QASummary, OrderDetail[], support cases, and real per-plan availability",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [
-          { "name": "campaign_id", "in": "query", "schema": { "type": "string" } },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } },
-          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
         ],
-        "responses": { "200": { "description": "Truthful tenant dashboard state" } }
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Truthful tenant dashboard state"
+          }
+        }
       }
     },
     "/api/app/parse-config": {
       "post": {
         "summary": "Parse Android package ID and metadata from Capacitor/Expo/Gradle/Play URL input",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Parsed config metadata" }, "400": { "description": "Invalid package" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Parsed config metadata"
+          },
+          "400": {
+            "description": "Invalid package"
+          }
+        }
       }
     },
     "/api/app/campaigns": {
       "post": {
         "summary": "Idempotently create or update an unpaid campaign draft and owner-scoped application (optional target_countries; NO forced all-countries)",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string" } }],
-        "responses": { "201": { "description": "Campaign draft saved" }, "403": { "description": "Email verification required" }, "409": { "description": "Idempotency conflict" }, "422": { "description": "Invalid country code or domain input" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Campaign draft saved"
+          },
+          "403": {
+            "description": "Email verification required"
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          },
+          "422": {
+            "description": "Invalid country code or domain input"
+          }
+        }
       }
     },
     "/api/app/campaigns/{id}/setup-attestation": {
       "post": {
         "summary": "Record customer Google Play closed-track setup attestation with developer-selected target countries (entitlement required)",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Setup attestation recorded pending operator review" }, "402": { "description": "Active entitlement required" }, "422": { "description": "Invalid Play URL or missing confirmation" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Setup attestation recorded pending operator review"
+          },
+          "402": {
+            "description": "Active entitlement required"
+          },
+          "422": {
+            "description": "Invalid Play URL or missing confirmation"
+          }
+        }
       }
     },
     "/api/app/campaigns/{id}/feedback": {
       "get": {
         "summary": "List authorized real tester feedback items for the customer's own campaign (excludes legacy_unverified)",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Array of FeedbackDTO" }, "404": { "description": "Campaign not found" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of FeedbackDTO"
+          },
+          "404": {
+            "description": "Campaign not found"
+          }
+        }
       },
       "post": {
         "summary": "Update developer issue status / fix_release_id / developer_note on a feedback item (preserves original tester text)",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Developer fix linkage recorded" }, "404": { "description": "Feedback or campaign not found" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Developer fix linkage recorded"
+          },
+          "404": {
+            "description": "Feedback or campaign not found"
+          }
+        }
       }
     },
     "/api/app/campaigns/{id}/report": {
       "get": {
         "summary": "Retrieve evidence-linked report, version history, explicit data gaps, and separated human vs automated QA summaries",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "ReportDTO versions + HonestEvidenceReport + QASummary + HumanSummary" }, "404": { "description": "Campaign not found" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReportDTO versions + HonestEvidenceReport + QASummary + HumanSummary"
+          },
+          "404": {
+            "description": "Campaign not found"
+          }
+        }
       },
       "post": {
         "summary": "Generate a new immutable ReportDTO snapshot version preserving all prior versions",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "201": { "description": "New immutable report version generated" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "New immutable report version generated"
+          }
+        }
       }
     },
     "/api/app/campaigns/{id}/google-outcome": {
       "post": {
         "summary": "Record customer-reported Google Play outcome independently from the service clock; reported_rejected auto-opens a linked support case",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "201": { "description": "Reported Google outcome recorded" }, "422": { "description": "Invalid outcome state or source" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Reported Google outcome recorded"
+          },
+          "422": {
+            "description": "Invalid outcome state or source"
+          }
+        }
       }
     },
     "/api/app/artifacts/{id}": {
       "get": {
         "summary": "Fetch tenant-isolated QA artifact metadata (denies cross-tenant reads)",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "EvidenceDTO artifact metadata" }, "404": { "description": "Artifact not found for tenant" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "EvidenceDTO artifact metadata"
+          },
+          "404": {
+            "description": "Artifact not found for tenant"
+          }
+        }
       }
     },
     "/api/app/support": {
       "get": {
         "summary": "List customer's own support cases and refund/retest requests",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Tenant-scoped support and refund/retest cases" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped support and refund/retest cases"
+          }
+        }
       },
       "post": {
         "summary": "Open a support case, reply to an existing case, or request a refund/retest (preserves all evidence)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "201": { "description": "Support or refund/retest case created" }, "404": { "description": "Order or campaign not found for tenant" }, "422": { "description": "Validation error" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Support or refund/retest case created"
+          },
+          "404": {
+            "description": "Order or campaign not found for tenant"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
       }
     },
     "/api/app/checkout/dodo": {
       "post": {
         "summary": "Create immutable pending payment_order + plan_snapshot + atomic human capacity reservation before initializing Dodo Checkout Session (INV-03, INV-05)",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "201": { "description": "Checkout URL, order_id, plan_snapshot_id, and reservation returned" },
-          "409": { "description": "Campaign already entitled, idempotency conflict, or INSUFFICIENT_VERIFIED_TESTER_CAPACITY" },
-          "422": { "description": "Client attempted to override price/currency/quantity" },
-          "503": { "description": "SALES_PAUSED or SALES_CAPACITY_PAUSED" }
+          "201": {
+            "description": "Checkout URL, order_id, plan_snapshot_id, and reservation returned"
+          },
+          "409": {
+            "description": "Campaign already entitled, idempotency conflict, or INSUFFICIENT_VERIFIED_TESTER_CAPACITY"
+          },
+          "422": {
+            "description": "Client attempted to override price/currency/quantity"
+          },
+          "503": {
+            "description": "SALES_PAUSED or SALES_CAPACITY_PAUSED"
+          }
         }
       }
     },
     "/api/app/checkout/verify": {
       "post": {
         "summary": "Trigger authoritative server-to-server Dodo reconciliation for user's own order (never trusts browser params)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Reconciled order state" }, "404": { "description": "Order not found for tenant" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reconciled order state"
+          },
+          "404": {
+            "description": "Order not found for tenant"
+          }
+        }
       }
     },
     "/api/app/preflight": {
       "post": {
         "summary": "Observe Google Play public listing reachability only (HTTP 404 reports reachability=not_publicly_reachable and eligibility=unknown)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Honest reachability observation" }, "400": { "description": "Invalid or mismatched Play URL" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Honest reachability observation"
+          },
+          "400": {
+            "description": "Invalid or mismatched Play URL"
+          }
+        }
       }
     },
     "/api/app/launch": {
       "post": {
         "summary": "Idempotently launch entitled, setup-ready campaign into recruiting/queued state (service_window_started stays false until real recruitment begins)",
-        "security": [{ "SessionCookie": [] }],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "responses": {
-          "200": { "description": "Campaign launched idempotently" },
-          "402": { "description": "Active payment or admin waiver entitlement required" },
-          "409": { "description": "Setup prerequisites missing" },
-          "503": { "description": "LAUNCH_PAUSED" }
+          "200": {
+            "description": "Campaign launched idempotently"
+          },
+          "402": {
+            "description": "Active payment or admin waiver entitlement required"
+          },
+          "409": {
+            "description": "Setup prerequisites missing"
+          },
+          "503": {
+            "description": "LAUNCH_PAUSED"
+          }
         }
       }
     },
     "/api/app/qa-jobs": {
       "get": {
         "summary": "List tenant-owned V12-C automated device QA jobs (strictly labeled automated_device_qa; never counts as human testers)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Owner QA jobs list" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner QA jobs list"
+          }
+        }
       },
       "post": {
         "summary": "Create a V12-C sequential hardware QA job with server-side opaque identity scope validation (1..20, no silent truncation, ALL_8_ACCOUNTS migration guard)",
-        "security": [{ "SessionCookie": [] }],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
         "responses": {
-          "201": { "description": "QA job queued" },
-          "200": { "description": "Empty inventory blocked job (completed=0) or idempotent replay" },
-          "422": { "description": "IDENTITY_LIMIT_EXCEEDED, DUPLICATE_IDENTITY_IDS, INVALID_OR_DISABLED_IDENTITIES, or LEGACY_SCOPE_REQUIRES_MIGRATION" },
-          "503": { "description": "V12C_ENGINE_DISABLED" }
+          "201": {
+            "description": "QA job queued"
+          },
+          "200": {
+            "description": "Empty inventory blocked job (completed=0) or idempotent replay"
+          },
+          "422": {
+            "description": "IDENTITY_LIMIT_EXCEEDED, DUPLICATE_IDENTITY_IDS, INVALID_OR_DISABLED_IDENTITIES, or LEGACY_SCOPE_REQUIRES_MIGRATION"
+          },
+          "503": {
+            "description": "V12C_ENGINE_DISABLED"
+          }
         }
       }
     },
     "/api/app/qa-jobs/{jobId}": {
       "get": {
         "summary": "Tenant-isolated V12-C QA job detail including per-identity checkpoints, case results, and artifact integrity statuses",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "jobId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": { "description": "Owner QA job detail" },
-          "403": { "description": "Cross-tenant access denied" },
-          "404": { "description": "Job not found" }
+          "200": {
+            "description": "Owner QA job detail"
+          },
+          "403": {
+            "description": "Cross-tenant access denied"
+          },
+          "404": {
+            "description": "Job not found"
+          }
         }
       }
     },
     "/api/app/api-keys": {
       "post": {
         "summary": "Mint scoped developer API key (raw value shown once, hashed in D1)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "201": { "description": "Key created" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Key created"
+          }
+        }
       },
       "delete": {
         "summary": "Revoke an existing developer API key",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "query", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Key revoked" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Key revoked"
+          }
+        }
       }
     },
     "/api/admin/stepup": {
       "post": {
         "summary": "Obtain short-lived single-use admin step-up token via fresh password verification or verified Cloudflare Access JWT",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Step-up token issued" }, "403": { "description": "Forbidden or step-up failed" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Step-up token issued"
+          },
+          "403": {
+            "description": "Forbidden or step-up failed"
+          }
+        }
       }
     },
     "/api/admin/overview": {
       "get": {
         "summary": "Paginated admin overview with human capacity, operator queues, registered devices, qa_jobs, payment discrepancy report, legacy quarantine, redacted audit log, and boolean secret status",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Redacted admin overview" }, "403": { "description": "Admin role required" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Redacted admin overview"
+          },
+          "403": {
+            "description": "Admin role required"
+          }
+        }
       }
     },
     "/api/admin/users/role": {
       "post": {
         "summary": "Update user role (requires step-up, blocks self-elevation & last-admin demotion, revokes all target sessions)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Role updated and target sessions revoked" }, "403": { "description": "Step-up required or guard triggered" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Role updated and target sessions revoked"
+          },
+          "403": {
+            "description": "Step-up required or guard triggered"
+          }
+        }
       }
     },
     "/api/admin/campaigns/action": {
       "post": {
         "summary": "Execute audited admin campaign actions (waive_payment creates separate admin_waiver entitlement; advance_day permanently retired -> 403)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Audited action completed" }, "403": { "description": "Step-up missing or retired synthetic action (advance_day)" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audited action completed"
+          },
+          "403": {
+            "description": "Step-up missing or retired synthetic action (advance_day)"
+          }
+        }
       }
     },
     "/api/admin/testers": {
       "get": {
         "summary": "List consented real human tester roster and per-plan Gale-Ryser availability",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Roster and availability projection" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Roster and availability projection"
+          }
+        }
       },
       "post": {
         "summary": "Register or update status/consent/regions of a consented human tester (rejects synthetic provenance in non-local/non-test environments)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "201": { "description": "Tester registered" }, "200": { "description": "Tester updated" }, "422": { "description": "Consent or region validation error" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Tester registered"
+          },
+          "200": {
+            "description": "Tester updated"
+          },
+          "422": {
+            "description": "Consent or region validation error"
+          }
+        }
       }
     },
     "/api/admin/assignments": {
       "get": {
         "summary": "List human tester assignments (filterable by campaign_id)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Paginated tester assignments" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated tester assignments"
+          }
+        }
       },
       "post": {
         "summary": "Assign consented region-matched testers (atomic CAS, 1 person = max 1 count), withdraw/replace tester, review setup, or start/extend/evaluate service window",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Assignment or service window command applied" }, "409": { "description": "Duplicate person, capacity exhausted, or illegal transition" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assignment or service window command applied"
+          },
+          "409": {
+            "description": "Duplicate person, capacity exhausted, or illegal transition"
+          }
+        }
       }
     },
     "/api/admin/observations": {
       "get": {
         "summary": "List append-only tester opt-in / opt-out / participation observations",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Paginated observations" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated observations"
+          }
+        }
       },
       "post": {
         "summary": "Append immutable tester opt-in, opt-out, rejoin, feedback, or participation observation (supports supersedes_event_id and Idempotency-Key)",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string" } }],
-        "responses": { "201": { "description": "Observation appended" }, "422": { "description": "Invalid event type or source" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Observation appended"
+          },
+          "422": {
+            "description": "Invalid event type or source"
+          }
+        }
       }
     },
     "/api/admin/refunds": {
       "get": {
         "summary": "List refund and retest cases",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Paginated refund and retest cases" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated refund and retest cases"
+          }
+        }
       },
       "post": {
         "summary": "Review, approve, execute (refund_pending), confirm (with authoritative provider_refund_id), or schedule linked retest attempt (step-up + Idempotency-Key supported for refunds; preserves all evidence)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "parameters": [{ "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": { "description": "Refund or retest case transitioned" },
-          "403": { "description": "Step-up required" },
-          "409": { "description": "Illegal transition, duplicate provider_refund_id, or idempotency conflict" },
-          "503": { "description": "REFUND_EXECUTION_GATED" }
+          "200": {
+            "description": "Refund or retest case transitioned"
+          },
+          "403": {
+            "description": "Step-up required"
+          },
+          "409": {
+            "description": "Illegal transition, duplicate provider_refund_id, or idempotency conflict"
+          },
+          "503": {
+            "description": "REFUND_EXECUTION_GATED"
+          }
         }
       }
     },
     "/api/admin/devices": {
       "get": {
         "summary": "List registered hardware QA devices as AdminDeviceSummary[] (observed devices only)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "AdminDeviceSummary list" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AdminDeviceSummary list"
+          }
+        }
       },
       "post": {
         "summary": "Approve, revoke, or place registered hardware devices into maintenance (step-up required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Device status updated" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Device status updated"
+          }
+        }
       }
     },
     "/api/admin/evidence": {
       "get": {
         "summary": "List QA runs and artifacts as EvidenceDTO[] for operator audit review",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "EvidenceDTO list" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "EvidenceDTO list"
+          }
+        }
       },
       "post": {
         "summary": "Append an audited review note on an evidence record without overwriting outcomes or promoting legacy_unverified records",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Append-only review note recorded" }, "403": { "description": "Attempted legacy promotion or outcome overwrite denied" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Append-only review note recorded"
+          },
+          "403": {
+            "description": "Attempted legacy promotion or outcome overwrite denied"
+          }
+        }
       }
     },
     "/api/admin/support": {
       "get": {
         "summary": "List customer support cases",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Paginated support cases" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated support cases"
+          }
+        }
       },
       "post": {
         "summary": "Reply to or resolve a customer support case (supports internal_only operator notes)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Support reply recorded" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Support reply recorded"
+          }
+        }
       }
     },
     "/api/admin/jobs/action": {
       "post": {
         "summary": "Run queue watchdog or safely requeue dead-letter QA jobs (step-up required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Job action completed" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job action completed"
+          }
+        }
       }
     },
     "/api/admin/settings": {
       "post": {
         "summary": "Update allowlisted non-secret Dodo product mappings and defaults (step-up required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Settings saved" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Settings saved"
+          }
+        }
       }
     },
     "/api/app/promo/preview": {
       "post": {
         "summary": "Validate a promo code against a customer-owned campaign and return exact server-computed discount breakdown",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Valid promo breakdown" }, "404": { "description": "Promo or campaign not found" }, "409": { "description": "Exhausted, paused, revoked, or already entitled" }, "410": { "description": "Expired promo code" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Valid promo breakdown"
+          },
+          "404": {
+            "description": "Promo or campaign not found"
+          },
+          "409": {
+            "description": "Exhausted, paused, revoked, or already entitled"
+          },
+          "410": {
+            "description": "Expired promo code"
+          }
+        }
       }
     },
     "/api/app/promo/redeem": {
       "post": {
         "summary": "Atomically and idempotently redeem a 100% promo code to activate a campaign at $0.00 without inflating payment_fulfillments",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "201": { "description": "Promo redeemed and campaign activated" }, "200": { "description": "Idempotent replay receipt" }, "409": { "description": "Exhausted, conflict, or already entitled" }, "410": { "description": "Expired promo code" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Promo redeemed and campaign activated"
+          },
+          "200": {
+            "description": "Idempotent replay receipt"
+          },
+          "409": {
+            "description": "Exhausted, conflict, or already entitled"
+          },
+          "410": {
+            "description": "Expired promo code"
+          }
+        }
       }
     },
     "/api/app/plans": {
       "get": {
         "summary": "V12.2 Purchase-first catalog with server-authoritative pricing, currency, terms version, feature flag status, and capacity quote",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Plan catalog and server capacity snapshot" }, "401": { "description": "Unauthenticated" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plan catalog and server capacity snapshot"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
       }
     },
     "/api/app/overview": {
       "get": {
         "summary": "V12.2 Customer workspace overview: active apps, deduplicated action_required items, available unbound plans, and recent apps (max 5)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Workspace summary with null distinct from 0" }, "401": { "description": "Unauthenticated" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace summary with null distinct from 0"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
       }
     },
     "/api/app/purchase-intents": {
       "post": {
         "summary": "V12.2 Create a server-side purchase intent snapshot for a selected plan tier (zero app/campaign fields required)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "201": { "description": "Purchase intent created" }, "403": { "description": "Purchase-first sales paused or email unverified" }, "409": { "description": "Capacity unavailable or backlog limit reached" }, "422": { "description": "Validation error" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Purchase intent created"
+          },
+          "403": {
+            "description": "Purchase-first sales paused or email unverified"
+          },
+          "409": {
+            "description": "Capacity unavailable or backlog limit reached"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
       }
     },
     "/api/app/purchase-intents/{id}": {
       "get": {
         "summary": "V12.2 Fetch tenant-scoped purchase intent and any associated checkout order",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Purchase intent and order status" }, "404": { "description": "Not found or not owned" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase intent and order status"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          }
+        }
       }
     },
     "/api/app/purchases/checkout": {
       "post": {
         "summary": "V12.2 Start idempotent Dodo hosted checkout for an unbound purchase intent (zero app/campaign fields; validates quote revision & terms version)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Idempotent replay checkout URL" }, "201": { "description": "Checkout created with allowlisted Dodo host URL" }, "409": { "description": "Quote/terms version mismatch, intent already consumed, or idempotency conflict" }, "410": { "description": "Intent expired" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Idempotent replay checkout URL"
+          },
+          "201": {
+            "description": "Checkout created with allowlisted Dodo host URL"
+          },
+          "409": {
+            "description": "Quote/terms version mismatch, intent already consumed, or idempotency conflict"
+          },
+          "410": {
+            "description": "Intent expired"
+          }
+        }
       }
     },
     "/api/app/purchases": {
       "get": {
         "summary": "V12.2 List tenant-scoped purchase-first and legacy orders with binding and hold status",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Customer order ledger" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer order ledger"
+          }
+        }
       }
     },
     "/api/app/purchases/{id}": {
       "get": {
         "summary": "V12.2 Get single tenant-scoped order detail including immutable plan snapshot, settlement receipt, entitlement binding, and refund request",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Order details" }, "404": { "description": "Not found or not owned" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order details"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          }
+        }
       }
     },
     "/api/app/purchases/{id}/verify": {
       "post": {
         "summary": "V12.2 Server-authoritative Dodo payment verification for purchase-first or legacy order (never trusts query params)",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Reconciled order and entitlement state" }, "404": { "description": "Order not found" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reconciled order and entitlement state"
+          },
+          "404": {
+            "description": "Order not found"
+          }
+        }
       }
     },
     "/api/app/purchases/{id}/refund-request": {
       "post": {
         "summary": "V12.2 Request refund on a settled paid order; atomically places refund_pending hold on unbound entitlement serialized against bind",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Idempotent replay" }, "201": { "description": "Refund request recorded and entitlement placed on hold" }, "409": { "description": "Promo $0 order, already refunded, or concurrent state change" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Idempotent replay"
+          },
+          "201": {
+            "description": "Refund request recorded and entitlement placed on hold"
+          },
+          "409": {
+            "description": "Promo $0 order, already refunded, or concurrent state change"
+          }
+        }
       }
     },
     "/api/app/purchases/promo/preview": {
       "post": {
         "summary": "V12.2 Preview a 100% promo code against a purchase intent (no app/campaign required)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Promo breakdown" }, "404": { "description": "Invalid promo or intent" }, "409": { "description": "Exhausted, paused, revoked, or intent consumed" }, "410": { "description": "Expired promo or intent" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promo breakdown"
+          },
+          "404": {
+            "description": "Invalid promo or intent"
+          },
+          "409": {
+            "description": "Exhausted, paused, revoked, or intent consumed"
+          },
+          "410": {
+            "description": "Expired promo or intent"
+          }
+        }
       }
     },
     "/api/app/purchases/promo/redeem": {
       "post": {
         "summary": "V12.2 Atomically redeem a 100% promo code on a purchase intent sharing global promo_codes quota; creates $0 order + unbound service_entitlement",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Idempotent replay" }, "201": { "description": "Promo redeemed and unbound entitlement granted" }, "409": { "description": "Exhausted, conflict, or intent already consumed" }, "410": { "description": "Expired promo or intent" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Idempotent replay"
+          },
+          "201": {
+            "description": "Promo redeemed and unbound entitlement granted"
+          },
+          "409": {
+            "description": "Exhausted, conflict, or intent already consumed"
+          },
+          "410": {
+            "description": "Expired promo or intent"
+          }
+        }
       }
     },
     "/api/app/entitlements": {
       "get": {
         "summary": "V12.2 List tenant-scoped service entitlements (available, bound, in_service, completed, revoked, expired)",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Customer entitlements" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer entitlements"
+          }
+        }
       }
     },
     "/api/app/entitlements/{id}": {
       "get": {
         "summary": "V12.2 Get single tenant-scoped service entitlement with bound app/campaign and plan snapshot",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Entitlement details" }, "404": { "description": "Not found or not owned" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entitlement details"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          }
+        }
       }
     },
     "/api/app/entitlements/{id}/bind": {
       "post": {
         "summary": "V12.2 Atomically bind an available unheld entitlement to an Android app & campaign using revision fencing (never starts service clock or QA jobs)",
-        "security": [{ "SessionCookie": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Idempotent replay of identical binding" }, "201": { "description": "Entitlement bound and campaign created in awaiting_setup" }, "409": { "description": "Already bound, held (refund_pending/disputed/review_required), capacity hold expired, or idempotency conflict" }, "422": { "description": "Invalid app name or package ID" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Idempotent replay of identical binding"
+          },
+          "201": {
+            "description": "Entitlement bound and campaign created in awaiting_setup"
+          },
+          "409": {
+            "description": "Already bound, held (refund_pending/disputed/review_required), capacity hold expired, or idempotency conflict"
+          },
+          "422": {
+            "description": "Invalid app name or package ID"
+          }
+        }
       }
     },
     "/api/admin/orders/reconcile": {
       "post": {
         "summary": "V12.2 Step-up audited admin repair for paid_ungranted / review_required orders; idempotently grants missing service_entitlement",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Entitlement repaired or already granted" }, "403": { "description": "Admin step-up required" }, "404": { "description": "Order not found" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entitlement repaired or already granted"
+          },
+          "403": {
+            "description": "Admin step-up required"
+          },
+          "404": {
+            "description": "Order not found"
+          }
+        }
       }
     },
     "/api/admin/refunds/decision": {
       "post": {
         "summary": "V12.2 Step-up audited admin decision (approved or denied) on customer refund requests; denying releases refund_pending hold on unused entitlements",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Refund request decision recorded" }, "403": { "description": "Admin step-up required" }, "404": { "description": "Refund request not found" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Refund request decision recorded"
+          },
+          "403": {
+            "description": "Admin step-up required"
+          },
+          "404": {
+            "description": "Refund request not found"
+          }
+        }
       }
     },
     "/api/admin/promos": {
       "get": {
         "summary": "List promo codes (masked hints only, zero plaintext codes) and recent redemptions",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "Promo catalog and recent redemptions" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promo catalog and recent redemptions"
+          }
+        }
       },
       "post": {
         "summary": "Create a promo code (auto-generates GOO-XXXX-XXXX if omitted, returns issued_code once, stores hash + hint only; step-up required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "201": { "description": "Promo code created and issued_code returned once" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Promo code created and issued_code returned once"
+          }
+        }
       }
     },
     "/api/admin/promos/{id}/action": {
       "post": {
         "summary": "Pause, activate, or revoke an existing promo code with mandatory audit reason (step-up required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Promo code state updated" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promo code state updated"
+          }
+        }
       }
     },
     "/api/admin/dodo/sync": {
       "post": {
         "summary": "Verify Dodo Payments API connectivity, reuse or create $6/$12/$20 USD products, and persist non-secret product ID mappings (step-up required; never exposes secret values)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Product IDs synced" }, "400": { "description": "Missing key or provider error" }, "403": { "description": "Admin step-up required" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Product IDs synced"
+          },
+          "400": {
+            "description": "Missing key or provider error"
+          },
+          "403": {
+            "description": "Admin step-up required"
+          }
+        }
       }
     },
     "/api/admin/hardware-v12c/overview": {
       "get": {
         "summary": "V12-C hardware monitoring overview: device health telemetry, queue depth, approved opaque identities, jobs, per-case outcomes, artifacts, and engine config",
-        "security": [{ "SessionCookie": [] }],
-        "responses": { "200": { "description": "V12-C hardware monitoring overview" }, "403": { "description": "Admin role required" } }
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "V12-C hardware monitoring overview"
+          },
+          "403": {
+            "description": "Admin role required"
+          }
+        }
       }
     },
     "/api/admin/hardware-v12c/identities": {
       "post": {
         "summary": "Upsert or enable/disable/revoke operator-approved opaque QA identities (zero emails/credentials; step-up + audit required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Opaque identities updated" }, "422": { "description": "Disallowed PII or invalid opaque ID" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opaque identities updated"
+          },
+          "422": {
+            "description": "Disallowed PII or invalid opaque ID"
+          }
+        }
       }
     },
     "/api/admin/hardware-v12c/config": {
       "post": {
         "summary": "Update validated qa_max_identities_limit (1..20) with audit logging (step-up required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Limit updated" }, "422": { "description": "Limit outside 1..20" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Limit updated"
+          },
+          "422": {
+            "description": "Limit outside 1..20"
+          }
+        }
       }
     },
     "/api/admin/hardware-v12c/engine-toggle": {
       "post": {
         "summary": "Toggle V12-C engine dispatch feature flag; disabling safely drains/cancels active jobs without deleting results or legacy data (step-up required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "200": { "description": "Engine flag updated and active jobs drained/cancelled safely" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Engine flag updated and active jobs drained/cancelled safely"
+          }
+        }
       }
     },
     "/api/admin/hardware-v12c/jobs": {
       "post": {
         "summary": "Create/enqueue a V12-C sequential hardware QA job as operator (step-up required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "responses": { "201": { "description": "QA job queued" }, "422": { "description": "Scope validation failed" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "QA job queued"
+          },
+          "422": {
+            "description": "Scope validation failed"
+          }
+        }
       }
     },
     "/api/admin/hardware-v12c/jobs/{jobId}/action": {
       "post": {
         "summary": "Execute audited operator control on a V12-C QA job: pause, resume, cancel, or retry_eligible (blocks auto-retry of security challenges/assertions; step-up required)",
-        "security": [{ "SessionCookie": [] }, { "AdminStepUp": [] }],
-        "parameters": [{ "name": "jobId", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Job action applied" }, "409": { "description": "Job not eligible for requested transition" } }
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "AdminStepUp": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job action applied"
+          },
+          "409": {
+            "description": "Job not eligible for requested transition"
+          }
+        }
       }
     },
     "/api/worker/poll": {
       "get": {
         "deprecated": true,
-        "summary": "Legacy V1 worker poll — permanently disabled in V12",
-        "responses": { "426": { "description": "Upgrade Required: use signed POST /api/worker/v2/poll" } }
+        "summary": "Legacy V1 worker poll \u2014 permanently disabled in V12",
+        "responses": {
+          "426": {
+            "description": "Upgrade Required: use signed POST /api/worker/v2/poll"
+          }
+        }
       }
     },
     "/api/worker/complete": {
       "post": {
         "deprecated": true,
-        "summary": "Legacy V1 worker complete — permanently disabled in V12",
-        "responses": { "426": { "description": "Upgrade Required: use signed POST /api/worker/v2/complete" } }
+        "summary": "Legacy V1 worker complete \u2014 permanently disabled in V12",
+        "responses": {
+          "426": {
+            "description": "Upgrade Required: use signed POST /api/worker/v2/complete"
+          }
+        }
       }
     },
     "/api/worker/heartbeat": {
       "post": {
         "deprecated": true,
-        "summary": "Legacy V1 worker heartbeat — permanently disabled in V12",
-        "responses": { "426": { "description": "Upgrade Required: use signed POST /api/worker/v2/heartbeat" } }
+        "summary": "Legacy V1 worker heartbeat \u2014 permanently disabled in V12",
+        "responses": {
+          "426": {
+            "description": "Upgrade Required: use signed POST /api/worker/v2/heartbeat"
+          }
+        }
       }
     },
     "/api/worker/v2/heartbeat": {
       "post": {
         "summary": "Signed Protocol v2 device heartbeat (records observed model/OS/capabilities; rejects account email lists)",
-        "security": [{ "WorkerHmacV2": [] }],
-        "responses": { "200": { "description": "Heartbeat recorded" }, "403": { "description": "Invalid signature or revoked device" }, "409": { "description": "Nonce replay" } }
+        "security": [
+          {
+            "WorkerHmacV2": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Heartbeat recorded"
+          },
+          "403": {
+            "description": "Invalid signature or revoked device"
+          },
+          "409": {
+            "description": "Nonce replay"
+          }
+        }
       }
     },
     "/api/worker/v2/poll": {
       "post": {
         "summary": "Signed Protocol v2 atomic single-lease job claim with device capability compatibility check",
-        "security": [{ "WorkerHmacV2": [] }],
-        "responses": { "200": { "description": "Leased job with one-time lease_token or null" }, "409": { "description": "Nonce replay" } }
+        "security": [
+          {
+            "WorkerHmacV2": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Leased job with one-time lease_token or null"
+          },
+          "409": {
+            "description": "Nonce replay"
+          }
+        }
       }
     },
     "/api/worker/v2/renew": {
       "post": {
         "summary": "Signed Protocol v2 bounded lease renewal for active attempt owner with optional monotonic fencing_token verification",
-        "security": [{ "WorkerHmacV2": [] }],
-        "responses": { "200": { "description": "Lease extended within max runtime cap" }, "409": { "description": "STALE_FENCING_TOKEN, stale lease, or max runtime exceeded" } }
+        "security": [
+          {
+            "WorkerHmacV2": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lease extended within max runtime cap"
+          },
+          "409": {
+            "description": "STALE_FENCING_TOKEN, stale lease, or max runtime exceeded"
+          }
+        }
       }
     },
     "/api/worker/v2/checkpoint": {
       "post": {
         "summary": "Signed Protocol v2 per-identity durable checkpoint (persists qa_attempt_identities + qa_case_results with strict fencing_token validation for crash recovery)",
-        "security": [{ "WorkerHmacV2": [] }],
+        "security": [
+          {
+            "WorkerHmacV2": []
+          }
+        ],
         "responses": {
-          "200": { "description": "Identity checkpoint persisted" },
-          "409": { "description": "STALE_FENCING_TOKEN (expired, paused, cancelled, or superseded lease)" },
-          "422": { "description": "UNVERIFIED_IDENTITY_COMPLETION or invalid scope/case payload" }
+          "200": {
+            "description": "Identity checkpoint persisted"
+          },
+          "409": {
+            "description": "STALE_FENCING_TOKEN (expired, paused, cancelled, or superseded lease)"
+          },
+          "422": {
+            "description": "UNVERIFIED_IDENTITY_COMPLETION or invalid scope/case payload"
+          }
         }
       }
     },
     "/api/worker/v2/complete": {
       "post": {
         "summary": "Signed Protocol v2 bound completion (validates job/device/campaign/release/attempt/lease_token/fencing_token and artifact digests/missing statuses; computes V12-C aggregate_outcome without touching human tester counts)",
-        "security": [{ "WorkerHmacV2": [] }],
-        "responses": { "200": { "description": "Evidence recorded and validated" }, "409": { "description": "STALE_FENCING_TOKEN or STALE_OR_CONFLICTING_COMPLETION" } }
+        "security": [
+          {
+            "WorkerHmacV2": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Evidence recorded and validated"
+          },
+          "409": {
+            "description": "STALE_FENCING_TOKEN or STALE_OR_CONFLICTING_COMPLETION"
+          }
+        }
+      }
+    },
+    "/api/public/blog": {
+      "get": {
+        "summary": "List all 54 public engineering blog guides and categories",
+        "tags": [
+          "Public SEO"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/public/blog/{slug}": {
+      "get": {
+        "summary": "Get a single engineering blog guide by slug",
+        "tags": [
+          "Public SEO"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/public/facts": {
+      "get": {
+        "summary": "Machine-readable canonical entity & pricing facts JSON",
+        "tags": [
+          "Public SEO"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/mcp": {
+      "post": {
+        "summary": "Native HTTP JSON-RPC Model Context Protocol (MCP) server (12 tools, 4 prompts)",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/pair/start": {
+      "post": {
+        "summary": "Start 1-click RFC-8628 style device code pairing for CLI/IDE/MCP agents",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/agent/pair/poll": {
+      "post": {
+        "summary": "Poll pending agent device pairing for one-time scoped API key exchange",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/agent/whoami": {
+      "get": {
+        "summary": "Inspect scoped agent token identity, scopes, and daily quota usage",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/campaigns/bootstrap": {
+      "post": {
+        "summary": "Idempotently bootstrap or retrieve a campaign for an Android package",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/accounts/upsert": {
+      "post": {
+        "summary": "Upsert AES-256-GCM encrypted test accounts into campaign qa_account_pool",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/releases/upload-binary": {
+      "put": {
+        "summary": "Stream raw binary APK (<= 150 MiB) directly to R2 and optionally trigger P780 QA run",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/releases/upload-and-run": {
+      "post": {
+        "summary": "Upload release metadata/APK and enqueue P780 hardware QA job",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/ide-bundle": {
+      "get": {
+        "summary": "Generate Android Studio Gradle task, RunConfig XML & autopilot command bundle",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/campaigns/{id}/play-track-synced": {
+      "post": {
+        "summary": "Record local delegated Google Play Developer API v3 track & testers@gootester.com sync",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/campaigns/{id}/events-feed": {
+      "get": {
+        "summary": "Unified campaign timeline & QA events feed (JSON or Server-Sent Events via Accept: text/event-stream)",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/campaigns/{id}/production-answers": {
+      "get": {
+        "summary": "Export truthful evidence-backed Google Play Production Access questionnaire drafts",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/campaigns/{id}/artifacts": {
+      "get": {
+        "summary": "List tenant-scoped R2 visual screenshots and diagnostic QA artifacts for a campaign",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/artifacts/{id}/raw": {
+      "get": {
+        "summary": "Stream raw tenant-scoped R2 PNG screenshot or diagnostic artifact with nosniff headers",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/qa-jobs/{jobId}/diagnostics": {
+      "get": {
+        "summary": "Fetch structured AI-ready P780 QA diagnostics including screenshot URLs and crash summaries",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/webhooks": {
+      "get": {
+        "summary": "List SSRF-safe signed outbound customer webhooks",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create an SSRF-safe HMAC-SHA256 signed outbound webhook",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/webhooks/{id}": {
+      "delete": {
+        "summary": "Delete/revoke a customer outbound webhook",
+        "tags": [
+          "V12-E/F Agentic & MCP"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/app/agent-pair/approve": {
+      "post": {
+        "summary": "Approve an agent device pairing code from the verified customer browser session",
+        "tags": [
+          "Customer Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/app/webhooks": {
+      "get": {
+        "summary": "List customer outbound webhooks and delivery status",
+        "tags": [
+          "Customer Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Register an SSRF-safe signed outbound webhook from the web console",
+        "tags": [
+          "Customer Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/app/webhooks/{id}": {
+      "delete": {
+        "summary": "Delete a customer outbound webhook",
+        "tags": [
+          "Customer Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/app/campaigns/{id}/play-auto-sync": {
+      "post": {
+        "summary": "Ephemeral 1-click Google Play Developer API v3 track discovery & testers@gootester.com sync (zero key persistence)",
+        "tags": [
+          "Customer Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/app/campaigns/{id}/artifacts": {
+      "get": {
+        "summary": "List tenant-scoped P780 visual screenshots and QA artifacts for a campaign",
+        "tags": [
+          "Customer Visual Evidence"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/app/artifacts/{id}/raw": {
+      "get": {
+        "summary": "Stream raw tenant-scoped PNG screenshot artifact from R2 for inline gallery preview",
+        "tags": [
+          "Customer Visual Evidence"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/app/campaigns/{id}/releases/upload-binary": {
+      "put": {
+        "summary": "Stream raw binary APK (<= 150 MiB) from browser directly to R2 for P780 QA",
+        "tags": [
+          "Customer Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/app/campaigns/{id}/ide-bundle": {
+      "get": {
+        "summary": "Download Android Studio Gradle & RunConfig bundle for a campaign",
+        "tags": [
+          "Customer Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/app/campaigns/{id}/production-answers": {
+      "get": {
+        "summary": "Generate evidence-backed Google Play Production Access questionnaire drafts",
+        "tags": [
+          "Customer Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/admin/hardware-v12d/account-pool": {
+      "get": {
+        "summary": "Inspect encrypted V12-D test account pool status (zero plaintext secrets)",
+        "tags": [
+          "Admin Hardware V12-D"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Upsert or unquarantine V12-D test account pool entries (step-up required)",
+        "tags": [
+          "Admin Hardware V12-D"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/admin/hardware-v12d/hot-cache": {
+      "get": {
+        "summary": "Inspect V12-D 15-app hybrid hot-cache telemetry and eviction snapshots",
+        "tags": [
+          "Admin Hardware V12-D"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     }
   }
