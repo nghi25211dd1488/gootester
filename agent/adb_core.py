@@ -840,14 +840,16 @@ FORBIDDEN_COMMAND_PATTERNS = (
     (re.compile(r"\bdd\s+if=", re.IGNORECASE), "destructive_dd_write"),
     (re.compile(r"\b(?:reboot|shutdown)\b", re.IGNORECASE), "forbidden_device_power_control"),
     (re.compile(r"\bsvc\s+power\s+shutdown\b", re.IGNORECASE), "forbidden_device_power_control"),
-    (re.compile(r"\bpm\s+(?:uninstall|disable(?:-user)?|hide)\b", re.IGNORECASE), "forbidden_package_mutation"),
-    (re.compile(r"\bcmd\s+package\s+(?:uninstall|disable(?:-user)?|hide)\b", re.IGNORECASE), "forbidden_package_mutation"),
+    (re.compile(r"\bpm\s+(?:disable(?:-user)?|hide)\b", re.IGNORECASE), "forbidden_package_mutation"),
+    (re.compile(r"\bcmd\s+package\s+(?:disable(?:-user)?|hide)\b", re.IGNORECASE), "forbidden_package_mutation"),
     (re.compile(r"\blogcat\s+[^\n]*-c\b", re.IGNORECASE), "forbidden_global_logcat_clear"),
     (re.compile(r"\bdumpsys\s+account\b", re.IGNORECASE), "forbidden_account_scrape"),
     (re.compile(r"\b(?:locksettings|sqlite3|accounts\.db|/data/system)\b", re.IGNORECASE), "forbidden_credential_or_system_access"),
     (re.compile(r"(?:market://|com\.android\.vending|inappbilling|AddAccount|AccountSync)", re.IGNORECASE), "forbidden_play_or_account_automation"),
     (re.compile(r"\b(?:billing|checkout|purchase)\b", re.IGNORECASE), "forbidden_billing_intent"),
 )
+
+ALLOWED_ADB_INSTALL_FLAGS = frozenset({"-r", "-g", "--fastdeploy", "-t"})
 
 
 class ForbiddenAdbCommandError(ValueError):
@@ -858,17 +860,61 @@ class ForbiddenAdbCommandError(ValueError):
         self.reason_code = reason_code
 
 
+def _extract_uninstall_target(arg_list: list[str]) -> Optional[str]:
+    """Extract target package from `adb uninstall`, `shell pm uninstall`, or `shell cmd package uninstall`."""
+    lower = [a.strip().lower() for a in arg_list]
+    if not lower:
+        return None
+
+    start_idx: Optional[int] = None
+    if lower[0] == "uninstall":
+        start_idx = 1
+    elif len(lower) >= 3 and lower[0] == "shell" and lower[1] == "pm" and lower[2] == "uninstall":
+        start_idx = 3
+    elif (
+        len(lower) >= 4
+        and lower[0] == "shell"
+        and lower[1] == "cmd"
+        and lower[2] == "package"
+        and lower[3] == "uninstall"
+    ):
+        start_idx = 4
+
+    if start_idx is None:
+        return None
+
+    idx = start_idx
+    while idx < len(arg_list):
+        tok = arg_list[idx].strip()
+        if tok in ("-k", "--keep-data"):
+            idx += 1
+            continue
+        if tok in ("--user", "-u") and idx + 1 < len(arg_list):
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        return tok
+    return ""
+
+
 def validate_adb_command_safety(
     args: Sequence[str],
     *,
     allow_app_data_isolation: bool = False,
+    allow_ephemeral_apk_lifecycle: bool = False,
     authorized_packages: Optional[Iterable[str]] = None,
 ) -> tuple[bool, Optional[str]]:
     """
     C-016 / V12-D — Validate ADB argv tokens before execution.
-    Rejects destructive wipes, account/credential commands, Play Store automation, billing intents,
-    global logcat clears, device reboots, shell metacharacters, unauthorized `pm clear`, and ANY
-    `pm clear` / mutation against `PROTECTED_RESIDENT_PACKAGES`.
+    - Rejects destructive wipes, account/credential commands, Play Store automation, billing intents,
+      global logcat clears, device reboots, shell metacharacters, and unauthorized package mutations.
+    - STRICTLY FORBIDS `uninstall` or `pm clear` on ANY package in `PROTECTED_RESIDENT_PACKAGES`
+      under ALL circumstances.
+    - Allows `install -r -g [--fastdeploy]`, `cmd package uninstall <pkg>`, and `pm clear <pkg>`
+      ONLY for non-protected, allowlisted customer AUT packages when explicitly opted in via
+      `allow_app_data_isolation=True` / `allow_ephemeral_apk_lifecycle=True`.
     """
     if not args:
         return False, "empty_adb_command"
@@ -879,11 +925,42 @@ def validate_adb_command_safety(
             return False, "forbidden_shell_metacharacter"
 
     joined = " ".join(arg_list)
+    auth_set = set(authorized_packages or [])
 
     # Direct top-level ADB destructive subcommands
     first_sub = arg_list[0].strip().lower()
-    if first_sub in ("reboot", "root", "remount", "sideload", "uninstall", "disable-verity"):
+    if first_sub in ("reboot", "root", "remount", "sideload", "disable-verity"):
         return False, f"forbidden_adb_subcommand:{first_sub}"
+
+    # Top-level `adb install ... <apk_path>` (V12-D closed-loop customer AUT install)
+    if first_sub == "install":
+        if not allow_ephemeral_apk_lifecycle:
+            return False, "forbidden_adb_subcommand:install"
+        if not auth_set:
+            return False, "forbidden_unauthorized_apk_install"
+        if any(is_protected_resident_package(p) for p in auth_set):
+            return False, "forbidden_protected_resident_package"
+        rest = arg_list[1:]
+        if not rest:
+            return False, "invalid_apk_install_args"
+        apk_arg = rest[-1].strip()
+        flags = [t.strip() for t in rest[:-1]]
+        if not apk_arg.lower().endswith(".apk") or any(f not in ALLOWED_ADB_INSTALL_FLAGS for f in flags):
+            return False, "invalid_apk_install_args"
+
+    # Check uninstall (`adb uninstall`, `shell pm uninstall`, `shell cmd package uninstall`)
+    uninstall_target = _extract_uninstall_target(arg_list)
+    if uninstall_target is not None:
+        if is_protected_resident_package(uninstall_target):
+            return False, "forbidden_protected_resident_package"
+        if not allow_ephemeral_apk_lifecycle:
+            if first_sub == "uninstall":
+                return False, "forbidden_adb_subcommand:uninstall"
+            return False, "forbidden_package_mutation"
+        if not is_valid_android_package(uninstall_target) or uninstall_target not in auth_set:
+            return False, "forbidden_unauthorized_uninstall"
+    elif re.search(r"\b(?:pm|cmd\s+package)\s+uninstall\b", joined, re.IGNORECASE):
+        return False, "forbidden_package_mutation"
 
     # Check `pm clear <pkg>` carefully: NEVER allowed on protected resident packages;
     # otherwise allowed only when explicitly authorized for an allowlisted customer AUT.
@@ -892,7 +969,6 @@ def validate_adb_command_safety(
         target_pkg = m_clear.group(1).strip()
         if is_protected_resident_package(target_pkg):
             return False, "forbidden_protected_resident_package"
-        auth_set = set(authorized_packages or [])
         if not allow_app_data_isolation or target_pkg not in auth_set:
             return False, "forbidden_unauthorized_pm_clear"
 
@@ -909,12 +985,14 @@ def safe_adb_exec(
     timeout: int = 15,
     runner_fn: Optional[RunnerFn] = None,
     allow_app_data_isolation: bool = False,
+    allow_ephemeral_apk_lifecycle: bool = False,
     authorized_packages: Optional[Iterable[str]] = None,
 ) -> tuple[int, str, str]:
-    """Execute an ADB command ONLY after passing `validate_adb_command_safety` (C-016)."""
+    """Execute an ADB command ONLY after passing `validate_adb_command_safety` (C-016 / V12-D)."""
     safe, reason = validate_adb_command_safety(
         args,
         allow_app_data_isolation=allow_app_data_isolation,
+        allow_ephemeral_apk_lifecycle=allow_ephemeral_apk_lifecycle,
         authorized_packages=authorized_packages,
     )
     if not safe:

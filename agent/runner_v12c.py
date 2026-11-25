@@ -63,6 +63,7 @@ from agent.adb_core import (
     tap_xy,
     validate_adb_command_safety,
 )
+from agent.apk_lifecycle import DeviceHotCacheManager
 from agent.app_runner import compute_manifest_sha256, is_ui_node_safe
 from agent.ram_governor import (
     P780RamGovernor,
@@ -1020,6 +1021,10 @@ def run_v12c_qa_job(
     ram_governor: Optional[P780RamGovernor] = None,
     use_compound_vitals: bool = False,
     runtime_permissions: Optional[Sequence[str]] = None,
+    apk_lifecycle_manager: Optional[DeviceHotCacheManager] = None,
+    apk_path: Optional[Union[str, Path]] = None,
+    expected_apk_sha256: Optional[str] = None,
+    lifecycle_policy: str = "patrol_hot_cache",
 ) -> dict[str, Any]:
     """
     Execute a full V12-C sequential multi-identity hardware QA job following `02_RUNNER.md`.
@@ -1127,6 +1132,8 @@ def run_v12c_qa_job(
     }
     previous_aut_pss_mb: Optional[float] = None
     device_was_ready = False
+    apk_lifecycle_report: Optional[dict[str, Any]] = None
+    apk_prepared = False
 
     try:
         # 4. Collect device preflight & check readiness / thermal / battery / storage (C-009, C-012, C-015)
@@ -1230,6 +1237,52 @@ def run_v12c_qa_job(
             if init_snap.pressure_state == "critical_reclaim_required":
                 pre_hyg = ram_governor.on_app_complete(serial, None, runner_fn=runner_fn)
                 ram_telemetry["pre_job_reclaim"] = pre_hyg
+
+        # V12-D Phases 1-3: Closed-Loop APK Lifecycle & 15-App Hybrid Hot-Cache Preparation
+        if apk_lifecycle_manager is not None:
+            prep_res = apk_lifecycle_manager.prepare_app_for_job(
+                serial,
+                package_name,
+                apk_path=apk_path,
+                expected_apk_sha256=expected_apk_sha256,
+                expected_version_code=expected_version_code,
+                lifecycle_policy=lifecycle_policy,
+                authorized_packages=authorized_packages,
+                runtime_permissions=runtime_permissions,
+                runner_fn=runner_fn,
+            )
+            apk_lifecycle_report = {"prepare": prep_res, "teardown": None}
+            if not prep_res.get("ok"):
+                top_reason = str(prep_res.get("reason_code") or "APK_PREPARE_FAILED")
+                top_error = prep_res.get("error_message") or f"APK lifecycle prepare failed ({top_reason})"
+                for rec in ledger.records:
+                    rec.transition("blocked", reason_code=top_reason, error_message=top_error, timestamp=_iso(now_fn()))
+                return _finalize_v12c_result(
+                    job_id=job_id,
+                    attempt_no=attempt_no,
+                    fencing_token=fencing_token,
+                    run_id=run_id,
+                    package_name=package_name,
+                    observed_package=None,
+                    observed_version_code=None,
+                    observed_version_name=None,
+                    plan=plan,
+                    ledger=ledger,
+                    preflight=preflight,
+                    artifacts=all_artifacts,
+                    aggregate_outcome="blocked",
+                    reason_code=top_reason,
+                    error_message=top_error,
+                    resumed_identities=resumed_identities,
+                    started_dt=started_dt,
+                    now_fn=now_fn,
+                    serial=serial,
+                    extra_secrets=extra_secrets,
+                    duty_cycle=duty_cycle_report,
+                    ram_telemetry=ram_telemetry if ram_governor is not None else None,
+                    apk_lifecycle=apk_lifecycle_report,
+                )
+            apk_prepared = True
 
         # 5. Verify target package installed & expected version_code BEFORE testing (C-011)
         pkg_info = get_installed_package_info(serial, package_name, runner_fn=runner_fn)
@@ -1721,6 +1774,19 @@ def run_v12c_qa_job(
                         rem.transition("cancelled", reason_code=top_reason, timestamp=_iso(now_fn()))
                 break
 
+        # V12-D Phase 7: Closed-Loop APK Teardown (clear data; uninstall if one_off_uninstall; preserve protected pkgs)
+        if apk_lifecycle_manager is not None and apk_prepared:
+            teardown_res = apk_lifecycle_manager.teardown_app_after_job(
+                serial,
+                package_name,
+                lifecycle_policy=lifecycle_policy,
+                authorized_packages=authorized_packages,
+                runner_fn=runner_fn,
+            )
+            if apk_lifecycle_report is None:
+                apk_lifecycle_report = {}
+            apk_lifecycle_report["teardown"] = teardown_res
+
         # V12-D Tier 2 Inter-App Hygiene (+ Tier 3 deep maintenance every 50 apps or on low RAM)
         if ram_governor is not None and device_was_ready:
             app_hygiene = ram_governor.on_app_complete(serial, package_name, runner_fn=runner_fn)
@@ -1764,6 +1830,7 @@ def run_v12c_qa_job(
             extra_secrets=extra_secrets,
             duty_cycle=duty_cycle_report,
             ram_telemetry=ram_telemetry if ram_governor is not None else None,
+            apk_lifecycle=apk_lifecycle_report,
         )
     finally:
         lock.release(serial, job_id)
@@ -1894,6 +1961,7 @@ def _finalize_v12c_result(
     extra_secrets: Sequence[str],
     duty_cycle: Optional[dict[str, Any]] = None,
     ram_telemetry: Optional[dict[str, Any]] = None,
+    apk_lifecycle: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     completed_dt = now_fn()
     completed_iso = _iso(completed_dt)
@@ -1987,4 +2055,6 @@ def _finalize_v12c_result(
         result_payload["duty_cycle"] = _redact_obj(duty_cycle, serials=[serial], extra_secrets=extra_secrets)
     if ram_telemetry is not None:
         result_payload["ram_telemetry"] = _redact_obj(ram_telemetry, serials=[serial], extra_secrets=extra_secrets)
+    if apk_lifecycle is not None:
+        result_payload["apk_lifecycle"] = _redact_obj(apk_lifecycle, serials=[serial], extra_secrets=extra_secrets)
     return result_payload
