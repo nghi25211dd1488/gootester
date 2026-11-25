@@ -1,11 +1,13 @@
 import React, { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { ArrowRight, CheckCircle2, Globe } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, Globe } from "lucide-react";
 import { Card, PublicLayout, SafeLink } from "../../components";
+import { LANDING_STUDIO_ASSETS } from "../../assets";
 import {
   I18N_LANDING_HUBS,
   getI18nHubByLang
 } from "../../../../src/lib/seo_hubs_data.js";
+import { getI18nGuidesByLang } from "../../../../src/lib/seo_wave6_i18n.js";
 import { useAuth } from "../../hooks/useAuth";
 import "../../features/customer/customer.css";
 
@@ -15,7 +17,12 @@ const LOCALE_LINKS = [
   { path: "/pt", label: "Português (BR)" },
   { path: "/es", label: "Español" },
   { path: "/id", label: "Bahasa Indonesia" },
-  { path: "/tr", label: "Türkçe" }
+  { path: "/tr", label: "Türkçe" },
+  { path: "/ko", label: "한국어" },
+  { path: "/ja", label: "日本語" },
+  { path: "/de", label: "Deutsch" },
+  { path: "/fr", label: "Français" },
+  { path: "/hi", label: "हिन्दी" }
 ] as const;
 
 export const LocalizedLandingPage: React.FC = () => {
@@ -41,6 +48,7 @@ export const LocalizedLandingPage: React.FC = () => {
   }, [hub]);
 
   const primaryHref = isAuthenticated && isVerified ? "/app/new" : "/register?plan=standard";
+  const nativeGuides = getI18nGuidesByLang(hub.langCode);
 
   return (
     <PublicLayout currentPath={hub.canonicalPath}>
@@ -63,33 +71,77 @@ export const LocalizedLandingPage: React.FC = () => {
             ))}
           </nav>
 
-          {/* LOCALIZED HERO */}
-          <header className="gt-blog-post-header gt-stack-md">
-            <span className="gt-hero-eyebrow gt-m-0">{hub.eyebrow}</span>
-            <h1 id="i18n-hero-heading" className="gt-hero-h1 gt-m-0">
-              {hub.heroTitle}
-            </h1>
-            <p className="gt-hero-sub gt-m-0">{hub.heroSubtitle}</p>
+          {/* LOCALIZED HERO WITH 3D STUDIO SHOWCASE */}
+          <div className="gt-vibe-showcase">
+            <header className="gt-stack-md">
+              <span className="gt-hero-eyebrow gt-m-0">{hub.eyebrow}</span>
+              <h1 id="i18n-hero-heading" className="gt-hero-h1 gt-m-0">
+                {hub.heroTitle}
+              </h1>
+              <p className="gt-hero-sub gt-m-0">{hub.heroSubtitle}</p>
 
-            <ul className="gt-pill-list gt-m-0">
-              {hub.trustPills.map((pill, idx) => (
-                <li key={idx} className="gt-pill-item">
-                  <CheckCircle2 size={15} className="gt-pill-icon" aria-hidden="true" />
-                  <span>{pill}</span>
-                </li>
-              ))}
-            </ul>
+              <ul className="gt-pill-list gt-m-0">
+                {hub.trustPills.map((pill, idx) => (
+                  <li key={idx} className="gt-pill-item">
+                    <CheckCircle2 size={15} className="gt-pill-icon" aria-hidden="true" />
+                    <span>{pill}</span>
+                  </li>
+                ))}
+              </ul>
 
-            <div className="gt-row">
-              <SafeLink to={primaryHref} className="gt-cta-link gt-cta-primary">
-                <span>{hub.ctaPrimary}</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </SafeLink>
-              <SafeLink to="/blog" className="gt-cta-link gt-cta-secondary">
-                <span>{hub.ctaSecondary}</span>
-              </SafeLink>
+              <div className="gt-row">
+                <SafeLink to={primaryHref} className="gt-cta-link gt-cta-primary">
+                  <span>{hub.ctaPrimary}</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </SafeLink>
+                <SafeLink to="/blog" className="gt-cta-link gt-cta-secondary">
+                  <span>{hub.ctaSecondary}</span>
+                </SafeLink>
+              </div>
+            </header>
+            <div>
+              <img
+                src={LANDING_STUDIO_ASSETS.hubGlobalI18n3d.src}
+                alt={LANDING_STUDIO_ASSETS.hubGlobalI18n3d.alt}
+                width={LANDING_STUDIO_ASSETS.hubGlobalI18n3d.width}
+                height={LANDING_STUDIO_ASSETS.hubGlobalI18n3d.height}
+                loading="eager"
+                decoding="async"
+                className="gt-vibe-img"
+              />
             </div>
-          </header>
+          </div>
+
+          {/* 3 NATIVE TECHNICAL PILLAR GUIDES */}
+          {nativeGuides.length > 0 ? (
+            <section className="gt-stack-md" aria-label={`${hub.nativeName} Guides`}>
+              <div className="gt-grid-3">
+                {nativeGuides.map((g) => (
+                  <article key={g.canonicalPath} className="gt-plan-card gt-blog-card">
+                    <div className="gt-stack-sm">
+                      <span className="gt-preview-badge">
+                        <BookOpen size={13} aria-hidden="true" />
+                        <span>{g.nativeLangName}</span>
+                      </span>
+                      <h2 className="gt-card-title">
+                        <SafeLink to={g.canonicalPath} className="gt-blog-card-title-link">
+                          {g.title}
+                        </SafeLink>
+                      </h2>
+                      <p className="gt-small gt-muted gt-m-0">{g.subtitle}</p>
+                    </div>
+                    <SafeLink
+                      to={g.canonicalPath}
+                      className="gt-cta-link gt-cta-secondary gt-cta-full"
+                    >
+                      <span>{g.title.slice(0, 38)}…</span>
+                      <ArrowRight size={15} aria-hidden="true" />
+                    </SafeLink>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           {/* LOCALIZED PER-APP PRICING */}
           <section className="gt-stack-md" aria-labelledby="i18n-plans-heading">

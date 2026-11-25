@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
+import { BLOG_ARTICLES } from "../src/lib/blog_articles.js";
 
 const OUT_DIR = path.resolve(process.cwd(), "frontend/public/assets/blog");
 const OG_OUT_DIR = path.resolve(process.cwd(), "frontend/public/assets/og");
@@ -964,6 +965,50 @@ const ARTICLE_VISUAL_SPECS = [
   }
 ];
 
+const CATEGORY_TO_CLUSTER = {
+  "policy-compliance": "policy",
+  "play-console-troubleshooting": "troubleshooting",
+  "rejection-recovery": "rejection",
+  "frameworks-vibe-coding": "frameworks",
+  "android-vitals-qa": "vitals",
+  "strategy-comparisons": "strategy"
+};
+
+const existingSlugs = new Set(ARTICLE_VISUAL_SPECS.map((s) => s.slug));
+for (const art of BLOG_ARTICLES) {
+  if (existingSlugs.has(art.slug)) continue;
+  const cluster = CATEGORY_TO_CLUSTER[art.category] || "policy";
+  const shortHeadline = String(art.title).split(":")[0].slice(0, 44);
+  const stepSource =
+    art.sections?.find((sec) => Array.isArray(sec.numberedSteps) && sec.numberedSteps.length >= 4)
+      ?.numberedSteps || [];
+  const stages = [0, 1, 2, 3].map((idx) => {
+    const st = stepSource[idx];
+    const cleanSub = st
+      ? String(st.detail)
+          .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+/g, "testers group")
+          .slice(0, 24)
+      : "Verified Play Rule";
+    return {
+      step: String(idx + 1).padStart(2, "0"),
+      title: st ? String(st.title).slice(0, 22) : `Checkpoint ${idx + 1}`,
+      sub: cleanSub
+    };
+  });
+  ARTICLE_VISUAL_SPECS.push({
+    num: String(art.guideNumber).padStart(2, "0"),
+    slug: art.slug,
+    cluster,
+    badge: `GUIDE #${String(art.guideNumber).padStart(2, "0")} · 2026 PLAYBOOK`,
+    headline: shortHeadline,
+    subline: String(art.categoryLabel || "Google Play Closed Testing").slice(0, 52),
+    metricA: { label: "Minimum Opt-Ins", value: "12+ Humans", tone: "lime" },
+    metricB: { label: "Continuity Window", value: "14-24 Days", tone: "green" },
+    metricC: { label: "Play Credentials", value: "Zero Shared", tone: "blue" },
+    stages
+  });
+}
+
 const TONE_PALETTE = {
   lime: { bg: "#C1FA45", border: "#151A16", text: "#151A16", dot: "#151A16" },
   green: { bg: "#E9F5E4", border: "#237A2A", text: "#151A16", dot: "#237A2A" },
@@ -1346,8 +1391,9 @@ for (const card of OG_CARDS) {
   }
 }
 
-if (fs.existsSync(fallbackBrandPng)) {
-  fs.copyFileSync(fallbackBrandPng, path.join(OG_OUT_DIR, "og-default.png"));
+const ogDefaultDest = path.join(OG_OUT_DIR, "og-default.png");
+if (!fs.existsSync(ogDefaultDest) && fs.existsSync(fallbackBrandPng)) {
+  fs.copyFileSync(fallbackBrandPng, ogDefaultDest);
   ogPngCount++;
 }
 

@@ -39,14 +39,23 @@ export default defineConfig({
           if (id.includes("cluster_4_") || id.includes("cluster_5_") || id.includes("cluster_6_")) {
             return "chunk-blog-c4-6";
           }
-          if (id.includes("cluster_7_") || id.includes("cluster_8_") || id.includes("cluster_9_") || id.includes("/blog_articles")) {
+          if (id.includes("cluster_7_") || id.includes("cluster_8_") || id.includes("cluster_9_")) {
             return "chunk-blog-c7-9";
+          }
+          if (id.includes("cluster_10_") || id.includes("cluster_11_") || id.includes("/blog_articles")) {
+            return "chunk-blog-c10-11";
           }
           if (id.includes("/seo_hubs_data")) {
             return "chunk-seo-hubs-data";
           }
           if (id.includes("/seo_wave3_data")) {
             return "chunk-seo-wave3-data";
+          }
+          if (id.includes("/seo_wave6_hubs")) {
+            return "chunk-seo-wave6-hubs";
+          }
+          if (id.includes("/seo_wave6_i18n")) {
+            return "chunk-seo-wave6-i18n";
           }
           if (id.includes("/routes/admin/") || id.includes("/features/ops/")) {
             return "chunk-admin";

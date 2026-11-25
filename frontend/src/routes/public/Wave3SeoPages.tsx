@@ -603,7 +603,7 @@ export const ErrorDetailPage: React.FC = () => {
             <AlertBanner
               tone="warning"
               title="Error reference not found"
-              message="Browse all 12 Google Play Console & closed testing error diagnostics below."
+              message={`Browse all ${PLAY_CONSOLE_ERRORS.length} Google Play Console & closed testing error diagnostics below.`}
             />
             <SafeLink to="/errors" className="gt-cta-link gt-cta-primary">
               <ArrowLeft size={16} aria-hidden="true" />
@@ -638,6 +638,14 @@ export const ErrorDetailPage: React.FC = () => {
               {errItem.title}
             </h1>
             <p className="gt-hero-sub gt-m-0">{errItem.subtitle}</p>
+            {(errItem as { directAnswer?: string }).directAnswer ? (
+              <div className="gt-callout-card">
+                <strong className="gt-small">Direct Answer Summary: </strong>
+                <span className="gt-small gt-muted">
+                  {(errItem as { directAnswer?: string }).directAnswer}
+                </span>
+              </div>
+            ) : null}
             <div className="gt-blog-code-card">
               <div className="gt-blog-code-header">
                 <span className="gt-small gt-mono">Exact Play Console / Runtime Error String</span>
@@ -725,7 +733,7 @@ export const ErrorDetailPage: React.FC = () => {
                 </div>
               </Card>
 
-              <Card title="All 12 Error Diagnostics">
+              <Card title={`All ${PLAY_CONSOLE_ERRORS.length} Error Diagnostics`}>
                 <ul className="gt-legal-toc">
                   {PLAY_CONSOLE_ERRORS.map((e) => (
                     <li key={e.slug}>
@@ -765,12 +773,15 @@ export const MethodologyPage: React.FC = () => {
               <span className="gt-hero-highlight">Zero-Conflation</span> Methodology
             </h1>
             <p className="gt-hero-sub">
-              How GOOtester verifies Play Console setups, separates consented human closed testers from physical-device ADB hardware telemetry, protects developer credentials, and maintains our 54-guide Android engineering library.
+              How GOOtester verifies Play Console setups, separates consented human closed testers from physical-device ADB hardware telemetry, protects developer credentials, and maintains our 66-guide Android engineering library and 2026 statistical benchmark dataset.
             </p>
             <div className="gt-row">
               <SafeLink to="/sample-reports" className="gt-cta-link gt-cta-primary">
                 <span>Inspect sample deliverable blueprints</span>
                 <ArrowRight size={16} aria-hidden="true" />
+              </SafeLink>
+              <SafeLink to="/benchmarks/google-play-closed-testing-2026" className="gt-cta-link gt-cta-secondary">
+                <span>2026 Closed Testing Benchmark Dataset</span>
               </SafeLink>
               <SafeLink to={startHref} className="gt-cta-link gt-cta-secondary">
                 <span>Launch a campaign ($6–$20)</span>
@@ -842,10 +853,13 @@ jobs:
           aab-path: app/build/outputs/bundle/release/app-release.aab
           release-notes: "Resolved closed tester UI inset & stability feedback."`;
 
+const BADGE_MARKDOWN_SNIPPET = `[![Google Play Closed Testing](https://gootester.com/badge/closed-testing.svg)](https://gootester.com)`;
+
 export const IntegrationsHubPage: React.FC = () => {
   const { isAuthenticated, isVerified } = useAuth();
   const startHref = isAuthenticated && isVerified ? "/app/integrations" : "/register?plan=standard";
   const [copied, setCopied] = useState(false);
+  const [copiedBadge, setCopiedBadge] = useState(false);
 
   const handleCopy = async () => {
     try {
@@ -853,6 +867,18 @@ export const IntegrationsHubPage: React.FC = () => {
         await navigator.clipboard.writeText(GHA_YAML_SNIPPET);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
+      }
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  const handleCopyBadge = async () => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(BADGE_MARKDOWN_SNIPPET);
+        setCopiedBadge(true);
+        setTimeout(() => setCopiedBadge(false), 2000);
       }
     } catch {
       // Clipboard unavailable
@@ -951,6 +977,38 @@ export const IntegrationsHubPage: React.FC = () => {
                 <p className="gt-small gt-muted gt-m-0">
                   Requires <span className="gt-mono">ci:read</span> scope. Returns current observed human tester opt-ins, GOOtester service clock days (distinct from Google Play Console&apos;s counter), and separate physical-device ARM64 ADB QA status.
                 </p>
+              </div>
+            </div>
+          </Card>
+
+          <Card
+            title="Embeddable GitHub README Badge & OpenAPI 3.1.0 Spec"
+            subtitle="Add a zero-tracking SVG closed testing badge to your Android repository README or import our OpenAPI 3.1.0 schema into AI agents & MCP tools:"
+          >
+            <div className="gt-stack-md">
+              <div className="gt-row">
+                <img
+                  src="/badge/closed-testing.svg"
+                  alt="Google Play Closed Testing — 12+ Testers · 14 Days"
+                  width={268}
+                  height={20}
+                  loading="lazy"
+                />
+                <a href="/openapi.json" className="gt-cta-link gt-cta-secondary">
+                  <span>OpenAPI 3.1.0 (/openapi.json)</span>
+                </a>
+              </div>
+              <div className="gt-blog-code-card">
+                <div className="gt-row-between gt-blog-code-header">
+                  <span className="gt-small gt-mono">README.md</span>
+                  <button type="button" className="gt-btn gt-btn--ghost gt-btn--sm" onClick={handleCopyBadge}>
+                    {copiedBadge ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                    <span>{copiedBadge ? "Copied Badge" : "Copy Markdown"}</span>
+                  </button>
+                </div>
+                <pre className="gt-code-pre">
+                  <code>{BADGE_MARKDOWN_SNIPPET}</code>
+                </pre>
               </div>
             </div>
           </Card>

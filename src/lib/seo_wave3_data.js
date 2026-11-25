@@ -19,6 +19,8 @@
  *   Premium ($20: 25 testers / 24d incl. 3 buffer days + ADB QA + multi-release lineage).
  */
 
+import { WAVE6_PLAY_ERRORS } from "./seo_wave6_hubs.js";
+
 function deepFreeze(obj) {
   if (!obj || typeof obj !== "object" || Object.isFrozen(obj)) {
     return obj;
@@ -1361,6 +1363,7 @@ package/signed=true`
 ]);
 
 export const PLAY_CONSOLE_ERRORS = deepFreeze([
+  ...WAVE6_PLAY_ERRORS,
   {
     slug: "item-not-found-testing-url",
     errorBannerText: "We're sorry, the requested URL was not found on this server. / Item not found",

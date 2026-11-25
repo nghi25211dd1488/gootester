@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CheckCircle2, Scale, Sparkles } from "lucide-react";
 import { AlertBanner, Card, PublicLayout, SafeLink } from "../../components";
-import { BLOG_CLUSTER_PNG_COVERS } from "../../assets";
+import { BLOG_CLUSTER_PNG_COVERS, LANDING_STUDIO_ASSETS } from "../../assets";
 import {
   BOFU_SOLUTIONS_CATALOG,
   COMPARE_GUIDES_CATALOG,
@@ -299,40 +299,70 @@ export const BofuSolutionPage: React.FC = () => {
     );
   }
 
+  const bofuHeroImg = (() => {
+    if (page.slug.includes("agencies")) return LANDING_STUDIO_ASSETS.bofuAgencies3d;
+    if (page.slug.includes("game")) return LANDING_STUDIO_ASSETS.bofuGamestudios3d;
+    if (page.slug.includes("ai-agent") || page.slug.includes("vibe-coding")) return LANDING_STUDIO_ASSETS.hubCicdIntegrations3d;
+    if (page.slug.includes("cost")) return LANDING_STUDIO_ASSETS.hubTools3d;
+    if (page.slug.includes("physical-device")) return LANDING_STUDIO_ASSETS.pillarPhysicalAdbQa;
+    if (page.slug.includes("rejection")) return BLOG_CLUSTER_PNG_COVERS["rejection-recovery"]!;
+    return LANDING_STUDIO_ASSETS.pillarHumanTesters;
+  })();
+
   return (
     <PublicLayout currentPath={page.canonicalPath}>
       <section className="gt-public-hero" aria-labelledby="bofu-hero-heading">
         <div className="gt-container-public gt-stack-lg">
-          <header className="gt-blog-post-header gt-stack-md">
-            <span className="gt-hero-eyebrow gt-m-0">
-              <Sparkles size={15} aria-hidden="true" />
-              <span>{page.eyebrow}</span>
-            </span>
-            <h1 id="bofu-hero-heading" className="gt-hero-h1 gt-m-0">
-              {page.title}
-            </h1>
-            <p className="gt-hero-sub gt-m-0">{page.subtitle}</p>
+          <header className="gt-vibe-showcase">
+            <div className="gt-stack-md">
+              <span className="gt-hero-eyebrow gt-m-0">
+                <Sparkles size={15} aria-hidden="true" />
+                <span>{page.eyebrow}</span>
+              </span>
+              <h1 id="bofu-hero-heading" className="gt-hero-h1 gt-m-0">
+                {page.title}
+              </h1>
+              <p className="gt-hero-sub gt-m-0">{page.subtitle}</p>
 
-            <ul className="gt-pill-list gt-m-0">
-              {page.heroBullets.map((b, idx) => (
-                <li key={idx} className="gt-pill-item">
-                  <CheckCircle2 size={15} className="gt-pill-icon" aria-hidden="true" />
-                  <span>{b}</span>
-                </li>
-              ))}
-            </ul>
+              {"directAnswer" in page && typeof (page as { directAnswer?: string }).directAnswer === "string" ? (
+                <aside className="gt-blog-takeaways-box">
+                  <strong className="gt-small">Direct Answer Summary: </strong>
+                  <span className="gt-small">{(page as { directAnswer: string }).directAnswer}</span>
+                </aside>
+              ) : null}
 
-            <div className="gt-row">
-              <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
-                <span>Launch campaign ($6–$20 / app)</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </SafeLink>
-              <SafeLink to="/sample-reports" className="gt-cta-link gt-cta-secondary">
-                <span>Inspect sample deliverable blueprints</span>
-              </SafeLink>
-              <SafeLink to="/tools" className="gt-cta-link gt-cta-secondary">
-                <span>Try free readiness tools</span>
-              </SafeLink>
+              <ul className="gt-pill-list gt-m-0">
+                {page.heroBullets.map((b, idx) => (
+                  <li key={idx} className="gt-pill-item">
+                    <CheckCircle2 size={15} className="gt-pill-icon" aria-hidden="true" />
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="gt-row">
+                <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
+                  <span>Launch campaign ($6–$20 / app)</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </SafeLink>
+                <SafeLink to="/sample-reports" className="gt-cta-link gt-cta-secondary">
+                  <span>Sample blueprints</span>
+                </SafeLink>
+                <SafeLink to="/tools" className="gt-cta-link gt-cta-secondary">
+                  <span>Free tools</span>
+                </SafeLink>
+              </div>
+            </div>
+            <div>
+              <img
+                src={bofuHeroImg.src}
+                alt={bofuHeroImg.alt}
+                width={bofuHeroImg.width}
+                height={bofuHeroImg.height}
+                loading="eager"
+                decoding="async"
+                className="gt-vibe-img"
+              />
             </div>
           </header>
 

@@ -64,6 +64,12 @@ const MethodologyPage = lazy(() =>
 const IntegrationsHubPage = lazy(() =>
   import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.IntegrationsHubPage }))
 );
+const Benchmarks2026Page = lazy(() =>
+  import("../routes/public/Wave6Pages").then((m) => ({ default: m.Benchmarks2026Page }))
+);
+const LocalizedPillarGuidePage = lazy(() =>
+  import("../routes/public/Wave6Pages").then((m) => ({ default: m.LocalizedPillarGuidePage }))
+);
 
 // Auth routes (U01-U04)
 import {
@@ -293,6 +299,7 @@ export function AppRouter() {
         <Route path="/errors/:slug" element={<ErrorDetailPage />} />
         <Route path="/methodology" element={<MethodologyPage />} />
         <Route path="/integrations" element={<IntegrationsHubPage />} />
+        <Route path="/benchmarks/google-play-closed-testing-2026" element={<Benchmarks2026Page />} />
         <Route path="/compare" element={<CompareIndexPage />} />
         <Route path="/compare/:slug" element={<CompareDetailPage />} />
         <Route path="/sample-reports" element={<SampleReportsPage />} />
@@ -302,11 +309,21 @@ export function AppRouter() {
         <Route path="/production-access-rejection-recovery" element={<BofuSolutionPage />} />
         <Route path="/physical-device-android-qa" element={<BofuSolutionPage />} />
         <Route path="/vibe-coding-android-publishing" element={<BofuSolutionPage />} />
+        <Route path="/google-play-closed-testing-cost" element={<BofuSolutionPage />} />
+        <Route path="/for-agencies-and-freelancers" element={<BofuSolutionPage />} />
+        <Route path="/for-indie-game-studios" element={<BofuSolutionPage />} />
+        <Route path="/for-ai-agent-and-mcp-workflows" element={<BofuSolutionPage />} />
         <Route path="/vi" element={<LocalizedLandingPage />} />
         <Route path="/pt" element={<LocalizedLandingPage />} />
         <Route path="/es" element={<LocalizedLandingPage />} />
         <Route path="/id" element={<LocalizedLandingPage />} />
         <Route path="/tr" element={<LocalizedLandingPage />} />
+        <Route path="/ko" element={<LocalizedLandingPage />} />
+        <Route path="/ja" element={<LocalizedLandingPage />} />
+        <Route path="/de" element={<LocalizedLandingPage />} />
+        <Route path="/fr" element={<LocalizedLandingPage />} />
+        <Route path="/hi" element={<LocalizedLandingPage />} />
+        <Route path="/:lang/guides/:topicSlug" element={<LocalizedPillarGuidePage />} />
         <Route path="/support" element={<PublicSupportPage />} />
         <Route path="/legal/:document" element={<LegalDocumentPage />} />
 

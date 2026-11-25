@@ -274,6 +274,34 @@ export const LANDING_STUDIO_ASSETS = {
     width: 840,
     height: 468,
     alt: "Google Play staged rollout control console showing 10%, 50%, and 100% production release dials and stability radar"
+  },
+  hubBenchmarks3d: {
+    id: "hub-benchmarks-3d",
+    src: "/assets/landing/hub-benchmarks-3d.png",
+    width: 840,
+    height: 468,
+    alt: "3D scientific benchmark console showing 14-day survival probability curve for 12, 15, and 25 tester cohorts"
+  },
+  bofuAgencies3d: {
+    id: "bofu-agencies-3d",
+    src: "/assets/landing/bofu-agencies-3d.png",
+    width: 840,
+    height: 468,
+    alt: "3D multi-project agency portfolio dock managing client Android closed testing campaigns with zero password sharing"
+  },
+  bofuGamestudios3d: {
+    id: "bofu-gamestudios-3d",
+    src: "/assets/landing/bofu-gamestudios-3d.png",
+    width: 840,
+    height: 468,
+    alt: "3D mobile gaming handheld performance rig displaying 60 FPS gauge and ARM64 thermal telemetry"
+  },
+  hubGlobalI18n3d: {
+    id: "hub-global-i18n-3d",
+    src: "/assets/landing/hub-global-i18n-3d.png",
+    width: 840,
+    height: 468,
+    alt: "3D architectural developer globe connecting 11 international Google Play closed testing language hubs"
   }
 } as const satisfies Record<string, BrandAssetEntry>;
 

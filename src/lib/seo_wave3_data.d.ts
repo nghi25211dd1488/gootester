@@ -24,7 +24,13 @@ export type PlayConsoleErrorSlug =
   | "foreground-service-type-missing-or-rejected"
   | "advertising-id-manifest-declaration-mismatch"
   | "data-safety-policy-non-compliant"
-  | "package-conflicts-with-existing-package";
+  | "package-conflicts-with-existing-package"
+  | "closed-testing-days-counter-not-updating"
+  | "app-access-login-credentials-rejected"
+  | "account-deletion-url-policy-violation"
+  | "developer-account-scheduled-for-closure-inactivity"
+  | "eu-digital-services-act-trader-verification-rejected"
+  | "broken-functionality-pre-launch-crash-rejection";
 
 export type PlayConsoleErrorSeverity =
   | "Blocker"
@@ -89,6 +95,7 @@ export interface PlayConsoleErrorItem {
   readonly metaTitle: string;
   readonly metaDescription: string;
   readonly canonicalPath: `/errors/${PlayConsoleErrorSlug}`;
+  readonly directAnswer?: string;
   readonly rootCauses: readonly Wave3TitledDetail[];
   readonly fixSteps: readonly Wave3TitledDetail[];
   readonly diagnosticSnippet: Wave3CodeSnippet;

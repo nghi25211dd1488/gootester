@@ -141,6 +141,15 @@ export const BlogPostPage: React.FC = () => {
 
             <p className="gt-hero-sub gt-m-0">{article.subtitle}</p>
 
+            {(article as { directAnswer?: string }).directAnswer ? (
+              <div className="gt-callout-card">
+                <strong className="gt-small">Direct Answer Summary: </strong>
+                <span className="gt-small gt-muted">
+                  {(article as { directAnswer?: string }).directAnswer}
+                </span>
+              </div>
+            ) : null}
+
             <div className="gt-row-between gt-blog-author-bar">
               <div className="gt-row">
                 <div className="gt-app-monogram" aria-hidden="true">

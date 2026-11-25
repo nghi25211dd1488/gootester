@@ -4,14 +4,24 @@ export type FreeToolSlug =
   | "play-testing-link-validator"
   | "production-access-questionnaire-builder"
   | "release-notes-changelog-generator"
-  | "android-15-16kb-bundle-auditor";
+  | "android-15-16kb-bundle-auditor"
+  | "google-play-privacy-policy-data-deletion-generator"
+  | "play-store-data-safety-sdk-mapper"
+  | "digital-asset-links-assetlinks-generator"
+  | "app-ads-txt-admob-validator"
+  | "closed-testing-cost-roi-calculator"
+  | "play-store-metadata-character-policy-checker";
 
 export type BofuSolutionSlug =
   | "google-play-12-testers"
   | "google-play-closed-testing-service"
   | "production-access-rejection-recovery"
   | "physical-device-android-qa"
-  | "vibe-coding-android-publishing";
+  | "vibe-coding-android-publishing"
+  | "google-play-closed-testing-cost"
+  | "for-agencies-and-freelancers"
+  | "for-indie-game-studios"
+  | "for-ai-agent-and-mcp-workflows";
 
 export type CompareGuideSlug =
   | "best-google-play-closed-testing-services-2026"
@@ -26,7 +36,17 @@ export type SampleReportBlueprintId =
   | "physical-device-adb-qa-blueprint"
   | "production-access-questionnaire-blueprint";
 
-export type I18nLangCode = "vi" | "pt" | "es" | "id" | "tr";
+export type I18nLangCode =
+  | "vi"
+  | "pt"
+  | "es"
+  | "id"
+  | "tr"
+  | "ko"
+  | "ja"
+  | "de"
+  | "fr"
+  | "hi";
 
 export interface HubFaqItem {
   readonly question: string;
@@ -58,6 +78,7 @@ export interface FreeToolItem {
   readonly metaDescription: string;
   readonly badge: string;
   readonly canonicalPath: `/tools/${FreeToolSlug}`;
+  readonly directAnswer?: string;
   readonly howToSteps: readonly FreeToolStep[];
   readonly guideSections: readonly FreeToolGuideSection[];
   readonly faqs: readonly HubFaqItem[];
@@ -79,6 +100,7 @@ export interface BofuSolutionItem {
   readonly subtitle: string;
   readonly metaTitle: string;
   readonly metaDescription: string;
+  readonly directAnswer?: string;
   readonly heroBullets: readonly string[];
   readonly sections: readonly BofuSolutionSection[];
   readonly faqs: readonly HubFaqItem[];
