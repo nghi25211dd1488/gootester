@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "GOOtester V12.2 + V12-F Unified Edge API",
-    "version": "12.2.0-v12f-unified",
+    "version": "13.0.0-g2-workspace",
     "description": "Security-hardened, capacity-gated, payment-reconciled, evidence-driven API for human Google Play closed-testing coordination and optional automated Android device QA. All examples use synthetic identifiers only."
   },
   "servers": [
@@ -1511,6 +1511,469 @@
             "const": false
           }
         }
+      },
+      "WorkspaceActionDescriptor": {
+        "type": "object",
+        "required": [
+          "id",
+          "action_type",
+          "entity_kind",
+          "entity_id",
+          "expected_revision",
+          "confirmation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action_type": {
+            "type": "string"
+          },
+          "entity_kind": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "confirmation": {
+            "enum": [
+              "none",
+              "explicit",
+              "step_up"
+            ]
+          },
+          "enabled_hint": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceMessageEnvelope": {
+        "type": "object",
+        "required": [
+          "id",
+          "thread_id",
+          "seq",
+          "kind",
+          "author_kind",
+          "created_at",
+          "schema_version",
+          "safe_text",
+          "payload",
+          "revision",
+          "actions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string"
+          },
+          "author_kind": {
+            "enum": [
+              "system",
+              "assistant",
+              "customer",
+              "support_agent",
+              "client"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "schema_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "template_key": {
+            "type": "string"
+          },
+          "safe_text": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "payload": {
+            "type": "object"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "source_event_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supersedes_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actions": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceActionDescriptor"
+            }
+          }
+        }
+      },
+      "WorkspaceThreadDTO": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "scope_id",
+          "title",
+          "revision",
+          "last_seq",
+          "last_read_seq",
+          "unread_count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "account_guide",
+              "campaign",
+              "support"
+            ]
+          },
+          "scope_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "status_label": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "last_seq": {
+            "type": "integer"
+          },
+          "last_read_seq": {
+            "type": "integer"
+          },
+          "unread_count": {
+            "type": "integer"
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "last_activity_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WorkspaceEventDTO": {
+        "type": "object",
+        "required": [
+          "cursor",
+          "id",
+          "source_kind",
+          "source_id",
+          "source_revision",
+          "event_type",
+          "payload",
+          "created_at"
+        ],
+        "properties": {
+          "cursor": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_kind": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "source_revision": {
+            "type": "integer"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WorkspaceActionReceiptDTO": {
+        "type": "object",
+        "required": [
+          "id",
+          "action_id",
+          "action_type",
+          "entity_kind",
+          "request_key",
+          "state",
+          "expected_revision",
+          "confirmation_mode",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action_id": {
+            "type": "string"
+          },
+          "action_type": {
+            "type": "string"
+          },
+          "entity_kind": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_key": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "offered",
+              "editing",
+              "review",
+              "submitted",
+              "pending_external",
+              "reconciling",
+              "succeeded",
+              "rejected",
+              "failed",
+              "needs_review",
+              "expired",
+              "cancelled"
+            ]
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "confirmation_mode": {
+            "enum": [
+              "none",
+              "explicit",
+              "step_up"
+            ]
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "WorkspaceDraftDTO": {
+        "type": "object",
+        "required": [
+          "id",
+          "draft_type",
+          "safe_fields",
+          "revision",
+          "expires_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft_type": {
+            "type": "string"
+          },
+          "safe_fields": {
+            "type": "object"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WorkspacePreferencesDTO": {
+        "type": "object",
+        "required": [
+          "theme",
+          "reduced_motion",
+          "inspector_open",
+          "sidebar_pins",
+          "ai_opt_in",
+          "revision"
+        ],
+        "properties": {
+          "theme": {
+            "enum": [
+              "dark",
+              "light",
+              "system"
+            ]
+          },
+          "reduced_motion": {
+            "type": "boolean"
+          },
+          "inspector_open": {
+            "type": "boolean"
+          },
+          "sidebar_pins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ai_opt_in": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "WorkspaceBootstrapDTO": {
+        "type": "object",
+        "required": [
+          "as_of",
+          "schema_version",
+          "flags",
+          "preferences",
+          "threads",
+          "next_action",
+          "watermark",
+          "partial"
+        ],
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "schema_version": {
+            "type": "integer"
+          },
+          "flags": {
+            "type": "object"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/WorkspacePreferencesDTO"
+          },
+          "threads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceThreadDTO"
+            }
+          },
+          "active_thread_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "initial_messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceMessageEnvelope"
+            }
+          },
+          "next_action": {
+            "type": "object"
+          },
+          "watermark": {
+            "type": "object"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "degraded_sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       }
     }
   },
@@ -2293,11 +2756,11 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "QA job queued"
-          },
           "200": {
             "description": "Empty inventory blocked job (completed=0) or idempotent replay"
+          },
+          "201": {
+            "description": "QA job queued"
           },
           "422": {
             "description": "IDENTITY_LIMIT_EXCEEDED, DUPLICATE_IDENTITY_IDS, INVALID_OR_DISABLED_IDENTITIES, or LEGACY_SCOPE_REQUIRES_MIGRATION"
@@ -2477,11 +2940,11 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Tester registered"
-          },
           "200": {
             "description": "Tester updated"
+          },
+          "201": {
+            "description": "Tester registered"
           },
           "422": {
             "description": "Consent or region validation error"
@@ -2770,11 +3233,11 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Promo redeemed and campaign activated"
-          },
           "200": {
             "description": "Idempotent replay receipt"
+          },
+          "201": {
+            "description": "Promo redeemed and campaign activated"
           },
           "409": {
             "description": "Exhausted, conflict, or already entitled"
@@ -3378,7 +3841,7 @@
     "/api/worker/poll": {
       "get": {
         "deprecated": true,
-        "summary": "Legacy V1 worker poll \u2014 permanently disabled in V12",
+        "summary": "Legacy V1 worker poll — permanently disabled in V12",
         "responses": {
           "426": {
             "description": "Upgrade Required: use signed POST /api/worker/v2/poll"
@@ -3389,7 +3852,7 @@
     "/api/worker/complete": {
       "post": {
         "deprecated": true,
-        "summary": "Legacy V1 worker complete \u2014 permanently disabled in V12",
+        "summary": "Legacy V1 worker complete — permanently disabled in V12",
         "responses": {
           "426": {
             "description": "Upgrade Required: use signed POST /api/worker/v2/complete"
@@ -3400,7 +3863,7 @@
     "/api/worker/heartbeat": {
       "post": {
         "deprecated": true,
-        "summary": "Legacy V1 worker heartbeat \u2014 permanently disabled in V12",
+        "summary": "Legacy V1 worker heartbeat — permanently disabled in V12",
         "responses": {
           "426": {
             "description": "Upgrade Required: use signed POST /api/worker/v2/heartbeat"
@@ -4000,6 +4463,22 @@
             "cookieAuth": []
           }
         ]
+      },
+      "post": {
+        "summary": "V13 E19 POST alias for streaming binary APK upload (identical guards to PUT)",
+        "tags": [
+          "Customer Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/app/campaigns/{id}/ide-bundle": {
@@ -4088,6 +4567,323 @@
             "cookieAuth": []
           }
         ]
+      }
+    },
+    "/api/app/workspace/bootstrap": {
+      "get": {
+        "operationId": "workspaceBootstrapW01",
+        "summary": "V13 W01: Bootstrap conversational workspace threads, prioritized next action, preferences, feature flags, and event watermark",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace bootstrap snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBootstrapDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Workspace disabled (fallback to classic /app?view=classic)"
+          },
+          "503": {
+            "description": "Fail-closed config error (fallback to classic /app?view=classic)"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/threads": {
+      "get": {
+        "operationId": "workspaceListThreadsW02",
+        "summary": "V13 W02: List tenant-scoped workspace threads (account_guide, campaign, support) with cursor pagination",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded thread list"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/threads/{id}/messages": {
+      "get": {
+        "operationId": "workspaceGetThreadMessagesW03",
+        "summary": "V13 W03: Fetch paginated message envelopes (before/after seq cursor) for an owned thread",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ordered message envelopes"
+          },
+          "404": {
+            "description": "Thread not found or foreign"
+          },
+          "422": {
+            "description": "Invalid cursor"
+          }
+        }
+      },
+      "post": {
+        "operationId": "workspacePostMessageW04",
+        "summary": "V13 W04: Send escaped customer text/command with client_message_id deduplication, secret rejection (422) and deterministic routing",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Idempotent client_message_id replay"
+          },
+          "201": {
+            "description": "Persisted customer message and optional assistant guidance reply"
+          },
+          "422": {
+            "description": "Empty text or SECRET_MATERIAL_REJECTED"
+          },
+          "429": {
+            "description": "Rate limit exceeded with Retry-After"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/events": {
+      "get": {
+        "operationId": "workspaceGetEventsW05",
+        "summary": "V13 W05: Fetch monotonic tenant-scoped durable event journal with explicit cursor gap detection (CURSOR_RESET_REQUIRED) and partial degraded indicator",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Incremental journal events and watermark"
+          },
+          "403": {
+            "description": "Foreign cursor rejected"
+          },
+          "410": {
+            "description": "CURSOR_RESET_REQUIRED"
+          },
+          "422": {
+            "description": "Invalid cursor"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/actions/preview": {
+      "post": {
+        "operationId": "workspaceActionPreviewW06",
+        "summary": "V13 W06: Read-only ActionRegistry preview validating ownership, revision, eligibility and issuing single-use confirmation_nonce",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Validated preview context and confirmation requirements"
+          },
+          "404": {
+            "description": "Entity not found or foreign"
+          },
+          "422": {
+            "description": "Invalid action or secret material rejected"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/actions/execute": {
+      "post": {
+        "operationId": "workspaceActionExecuteW07",
+        "summary": "V13 W07: Authoritative ActionRegistry execution with revision fencing (409), single-use nonce consumption, idempotent receipts, and V12 domain delegation",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authoritative action receipt and domain result"
+          },
+          "409": {
+            "description": "STALE_ACTION_REVISION, IDEMPOTENCY_CONFLICT, or CONFIRMATION_NONCE_INVALID"
+          },
+          "422": {
+            "description": "Validation, confirmation, or secret rejection"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/actions/{id}": {
+      "get": {
+        "operationId": "workspaceGetActionReceiptW08",
+        "summary": "V13 W08: Retrieve authoritative action receipt status for timeout reconciliation",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Action receipt DTO"
+          },
+          "404": {
+            "description": "Receipt not found or foreign"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/threads/{id}/read": {
+      "post": {
+        "operationId": "workspaceMarkReadW09",
+        "summary": "V13 W09: Monotonic MAX(last_read_seq) thread read marker update",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated monotonic read state"
+          },
+          "404": {
+            "description": "Thread not found"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/drafts/{id}": {
+      "put": {
+        "operationId": "workspacePutDraftW10",
+        "summary": "V13 W10: Upsert short-lived safe workflow draft with field whitelist, secret scanner, and optimistic revision check",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved safe draft"
+          },
+          "409": {
+            "description": "DRAFT_REVISION_CONFLICT"
+          },
+          "422": {
+            "description": "Invalid draft type or SECRET_MATERIAL_REJECTED"
+          }
+        }
+      },
+      "get": {
+        "operationId": "workspaceGetDraftW11",
+        "summary": "V13 W11: Retrieve tenant-owned safe workflow draft",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Safe draft DTO"
+          },
+          "404": {
+            "description": "Draft not found"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "workspaceDeleteDraftW12",
+        "summary": "V13 W12: Delete tenant-owned safe workflow draft",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "Draft not found"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/preferences": {
+      "get": {
+        "operationId": "workspaceGetPreferencesW13Read",
+        "summary": "V13 W13: Read server-persisted workspace preferences (theme, reduced_motion, inspector_open, sidebar_pins, ai_opt_in)",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace preferences DTO"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "workspacePatchPreferencesW13",
+        "summary": "V13 W13: Update server-persisted workspace preferences with optimistic revision check",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated preferences DTO"
+          },
+          "409": {
+            "description": "PREFERENCES_REVISION_CONFLICT"
+          },
+          "422": {
+            "description": "Invalid preference value"
+          }
+        }
+      }
+    },
+    "/api/app/workspace/search": {
+      "get": {
+        "operationId": "workspaceSearchW14",
+        "summary": "V13 W14: Bounded tenant-scoped redacted search across threads, safe messages, campaigns, orders, and support tickets",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded redacted search results"
+          },
+          "422": {
+            "description": "Query too long"
+          }
+        }
       }
     }
   }

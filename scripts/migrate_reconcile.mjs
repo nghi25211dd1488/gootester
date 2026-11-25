@@ -68,6 +68,11 @@ export const MIGRATION_FILES = [
     filename: '0010_v122_purchase_first.sql',
     filePath: path.join(MIGRATIONS_DIR, '0010_v122_purchase_first.sql'),
   },
+  {
+    version: '0011_v13_conversational_workspace',
+    filename: '0011_v13_conversational_workspace.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0011_v13_conversational_workspace.sql'),
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -148,6 +153,13 @@ export const V12_TABLES = [
   'entitlement_bindings',
   'order_promo_claims',
   'order_refund_requests',
+  'workspace_threads',
+  'workspace_messages',
+  'workspace_events',
+  'workspace_action_receipts',
+  'workspace_read_states',
+  'workspace_drafts',
+  'workspace_preferences',
 ];
 
 const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({

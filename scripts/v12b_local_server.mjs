@@ -85,6 +85,7 @@ async function seedSyntheticFixtures(db, env) {
 
   const devA = await makeUser("dev_demo@example.test", "DemoPass!123", "Demo Indie Dev");
   const devB = await makeUser("dev_other@example.test", "DemoPass!123", "Other Indie Dev");
+  await makeUser("dev_fresh@example.test", "DemoPass!123", "Fresh Indie Dev");
   const admin = await makeUser("ops_demo@example.test", "AdminPass!123", "Ops Lead");
   await bootstrapInitialAdmin(env, { userId: admin.id, approvalRef: "LOCAL-SYNTHETIC-DEMO" });
 
@@ -517,6 +518,7 @@ async function main() {
     APP_ENV: "test",
     DODO_ENV: "test",
     DODO_ENVIRONMENT: "test",
+    V13_WORKSPACE_ENABLED: process.env.V13_WORKSPACE_ENABLED ?? "true",
     ALLOWED_ORIGINS: `${ORIGIN},http://localhost:${PORT}`,
     QA_VAULT_MASTER_KEY: "local_synthetic_v12d_vault_key_not_for_production_0123456789abcdef",
     WORKER_HMAC_SECRET: "local_synthetic_worker_hmac_secret_not_for_prod_0123456789abcdef",

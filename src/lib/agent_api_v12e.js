@@ -1772,10 +1772,39 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
     if (!rotCheck.ok) return rotCheck;
   }
 
+  const ctRaw = String(request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+  if (
+    ctRaw &&
+    ctRaw !== "application/vnd.android.package-archive" &&
+    ctRaw !== "application/octet-stream" &&
+    ctRaw !== "application/zip"
+  ) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_CONTENT_TYPE",
+      error: `Unsupported Content-Type '${ctRaw}' for APK binary upload.`
+    };
+  }
+
   const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
   const bodyRes = await readBoundedBinaryBody(request, maxBytes);
   if (!bodyRes.ok) return bodyRes;
   const apkBytes = bodyRes.bytes;
+
+  if (
+    apkBytes.byteLength < 4 ||
+    apkBytes[0] !== 0x50 ||
+    apkBytes[1] !== 0x4b ||
+    !((apkBytes[2] === 0x03 && apkBytes[3] === 0x04) || (apkBytes[2] === 0x05 && apkBytes[3] === 0x06) || (apkBytes[2] === 0x07 && apkBytes[3] === 0x08))
+  ) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_BINARY",
+      error: "Uploaded binary must be a valid Android APK archive (ZIP/PK header required)."
+    };
+  }
 
   const observedSha = await sha256BytesHex(apkBytes);
   if (declaredSha && declaredSha !== observedSha) {
@@ -1986,10 +2015,39 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
     };
   }
 
+  const ctRaw = String(request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+  if (
+    ctRaw &&
+    ctRaw !== "application/vnd.android.package-archive" &&
+    ctRaw !== "application/octet-stream" &&
+    ctRaw !== "application/zip"
+  ) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_CONTENT_TYPE",
+      error: `Unsupported Content-Type '${ctRaw}' for APK binary upload.`
+    };
+  }
+
   const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
   const bodyRes = await readBoundedBinaryBody(request, maxBytes);
   if (!bodyRes.ok) return bodyRes;
   const apkBytes = bodyRes.bytes;
+
+  if (
+    apkBytes.byteLength < 4 ||
+    apkBytes[0] !== 0x50 ||
+    apkBytes[1] !== 0x4b ||
+    !((apkBytes[2] === 0x03 && apkBytes[3] === 0x04) || (apkBytes[2] === 0x05 && apkBytes[3] === 0x06) || (apkBytes[2] === 0x07 && apkBytes[3] === 0x08))
+  ) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_BINARY",
+      error: "Uploaded binary must be a valid Android APK archive (ZIP/PK header required)."
+    };
+  }
 
   const observedSha = await sha256BytesHex(apkBytes);
   if (declaredSha && declaredSha !== observedSha) {
