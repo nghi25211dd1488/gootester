@@ -45,10 +45,11 @@ export const CustomerAddAppPage: React.FC = () => {
   const [playOptInUrl, setPlayOptInUrl] = useState("");
   const [planTier, setPlanTier] = useState<PlanTier>(initialPlan);
 
-  // Zero-Typing binary APK parser state (runs 100% locally in browser)
+  // Zero-Typing binary APK parser state (runs 100% locally in browser, then streams directly to R2 on save)
   const [apkParsing, setApkParsing] = useState(false);
   const [apkDragActive, setApkDragActive] = useState(false);
   const [apkParsed, setApkParsed] = useState<ParsedApkManifest | null>(null);
+  const [apkFile, setApkFile] = useState<File | null>(null);
   const [apkFileName, setApkFileName] = useState<string>("");
   const [apkError, setApkError] = useState<string | null>(null);
 
@@ -96,15 +97,18 @@ export const CustomerAddAppPage: React.FC = () => {
       const parsed = await parseApkFileLocally(file);
       setApkParsed(parsed);
       if (!parsed.is_valid) {
+        setApkFile(null);
         setApkError(parsed.error || "Could not decode AndroidManifest.xml from this .apk file.");
         return;
       }
+      setApkFile(file);
       if (parsed.app_name) setAppName(parsed.app_name);
       if (parsed.app_package) setAppPackage(parsed.app_package);
       if (parsed.version_name) setVersionName(parsed.version_name);
       if (parsed.version_code !== null) setVersionCode(String(parsed.version_code));
     } catch {
       setApkParsed(null);
+      setApkFile(null);
       setApkError("Unable to read this .apk file locally. You can still paste config text or fill the form below.");
     } finally {
       setApkParsing(false);
@@ -234,9 +238,26 @@ export const CustomerAddAppPage: React.FC = () => {
       );
       const createdId =
         res.campaign_id || res.id || (typeof res.campaign?.id === "string" ? res.campaign.id : "");
+
+      // V12-F (F-05): Automatically stream dropped .apk binary directly to Cloudflare R2 on draft save
+      let apkUploadWarning = false;
+      if (createdId && apkFile) {
+        try {
+          await apiClient.uploadCampaignReleaseBinary(createdId, apkFile, {
+            version_code: parsed.data.version_code,
+            version_name: parsed.data.version_name || undefined,
+            apk_sha256: apkParsed?.apk_sha256 || undefined
+          });
+        } catch {
+          // Non-blocking: draft was saved successfully; user can still proceed to plan/checkout
+          apkUploadWarning = true;
+        }
+      }
+
       await queryClient.invalidateQueries({ queryKey: ["customer"] });
       if (createdId) {
-        navigate(`/app/campaigns/${encodeURIComponent(createdId)}/plan`, { replace: true });
+        const dest = `/app/campaigns/${encodeURIComponent(createdId)}/plan${apkUploadWarning ? "?apk_upload=deferred" : ""}`;
+        navigate(dest, { replace: true });
       } else {
         navigate("/app", { replace: true });
       }

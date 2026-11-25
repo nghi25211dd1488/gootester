@@ -176,8 +176,8 @@ export function buildGradleBridgeKts({
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.security.MessageDigest
-import java.util.Base64
 import java.util.Properties
 
 val gootesterApiUrl = providers.gradleProperty("gootester.apiUrl").orNull
@@ -228,6 +228,35 @@ fun gootesterHttp(method: String, path: String, apiKey: String, jsonBody: String
     }
     if (jsonBody != null) {
         conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+    }
+    val status = conn.responseCode
+    val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+    val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+    return status to text
+}
+
+fun gootesterHttpBinary(
+    method: String,
+    path: String,
+    apiKey: String,
+    file: File,
+    extraHeaders: Map<String, String> = emptyMap()
+): Pair<Int, String> {
+    val conn = (URL("\${gootesterApiUrl.trimEnd('/')}$path").openConnection() as HttpURLConnection).apply {
+        requestMethod = method
+        connectTimeout = 20_000
+        readTimeout = 180_000
+        doOutput = true
+        setFixedLengthStreamingMode(file.length())
+        setRequestProperty("Authorization", "Bearer $apiKey")
+        setRequestProperty("Accept", "application/json")
+        setRequestProperty("Content-Type", "application/vnd.android.package-archive")
+        extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
+    }
+    file.inputStream().use { input ->
+        conn.outputStream.use { output ->
+            input.copyTo(output, bufferSize = 65_536)
+        }
     }
     val status = conn.responseCode
     val stream = if (status in 200..299) conn.inputStream else conn.errorStream
@@ -303,34 +332,35 @@ tasks.register("gootesterSyncRelease") {
 
 tasks.register("gootesterVerifyOnP780") {
     group = "gootester"
-    description = "Upload APK to Cloudflare R2, enqueue L0_express verification on physical TINNO P780, and print Android Studio clickable stacktraces & RAM/Jank vitals."
+    description = "Stream raw binary APK (<= 150 MB, zero Base64 bloat) to Cloudflare R2, enqueue L0_express verification on physical TINNO P780, and print Android Studio clickable stacktraces & RAM/Jank vitals."
     doLast {
         val apiKey = resolveGootesterApiKey()
         val apk = findBuiltApk(rootProject.projectDir)
-        val apkBytes = apk.readBytes()
         val apkSha256 = sha256HexFile(apk)
-        val apkBase64 = Base64.getEncoder().encodeToString(apkBytes)
         val versionCode = providers.gradleProperty("gootester.versionCode").orNull?.toIntOrNull() ?: ${vCode}
         val versionName = providers.gradleProperty("gootester.versionName").orNull ?: "${vName}"
         val lane = providers.gradleProperty("gootester.lane").orNull ?: "L0_express"
+        val enc = { s: String -> URLEncoder.encode(s, "UTF-8") }
 
-        println("[GOOtester] Uploading \${apk.name} (\${apkBytes.size} bytes, SHA-256=\${apkSha256.take(12)}...) to TINNO P780 ($lane)...")
-        val payload = """
-            {
-              "campaign_id": "$gootesterCampaignId",
-              "app_package": "$gootesterAppPackage",
-              "version_code": $versionCode,
-              "version_name": "$versionName",
-              "apk_sha256": "$apkSha256",
-              "apk_base64": "$apkBase64",
-              "queue_lane": "$lane",
-              "rotation_count": 1
-            }
-        """.trimIndent()
+        println("[GOOtester] Streaming binary \${apk.name} (\${apk.length()} bytes, SHA-256=\${apkSha256.take(12)}...) to TINNO P780 ($lane)...")
+        val uploadPath = "/api/v1/agent/releases/upload-binary" +
+            "?campaign_id=\${enc(gootesterCampaignId)}" +
+            "&app_package=\${enc(gootesterAppPackage)}" +
+            "&version_code=$versionCode" +
+            "&version_name=\${enc(versionName)}" +
+            "&queue_lane=\${enc(lane)}" +
+            "&rotation_count=1" +
+            "&run_qa=1"
 
-        val (status, body) = gootesterHttp("POST", "/api/v1/agent/releases/upload-and-run", apiKey, payload)
+        val (status, body) = gootesterHttpBinary(
+            "PUT",
+            uploadPath,
+            apiKey,
+            apk,
+            mapOf("X-Apk-Sha256" to apkSha256)
+        )
         if (status !in 200..299) {
-            throw GradleException("GOOtester upload-and-run failed (HTTP $status): $body")
+            throw GradleException("GOOtester binary upload-and-run failed (HTTP $status): $body")
         }
 
         val jobId = jsonStringField(body, "job_id") ?: jsonStringField(body, "id")

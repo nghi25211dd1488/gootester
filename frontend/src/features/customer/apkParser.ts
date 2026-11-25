@@ -386,6 +386,29 @@ function decodePlaintextOrFallbackManifest(manifestBytes: Uint8Array): DecodedMa
   };
 }
 
+function containsAsciiPattern(haystack: Uint8Array, needle: string): boolean {
+  const nLen = needle.length;
+  if (nLen === 0 || haystack.byteLength < nLen) return false;
+  const target = new Uint8Array(nLen);
+  for (let i = 0; i < nLen; i++) {
+    target[i] = needle.charCodeAt(i) & 0xff;
+  }
+  const first = target[0];
+  const limit = haystack.byteLength - nLen;
+  for (let i = 0; i <= limit; i++) {
+    if (haystack[i] !== first) continue;
+    let matched = true;
+    for (let j = 1; j < nLen; j++) {
+      if (haystack[i + j] !== target[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
+}
+
 /**
  * Parse raw `.apk` binary bytes completely in-browser (no server upload, zero external npm packages).
  */
@@ -443,9 +466,29 @@ export async function parseApkBytesLocally(input: Uint8Array | ArrayBuffer): Pro
 
   const decoded = decodeAndroidBinaryXml(manifestBytes) ?? decodePlaintextOrFallbackManifest(manifestBytes);
 
-  // Also check raw archive bytes for QA hook marker when present in classes.dex or manifest
-  const hasQaHook =
-    decoded.has_gootester_qa_hook || UTF8_DECODER.decode(manifestBytes).includes("gootester_qa_identity");
+  // V12-F (F-05): Scan manifestBytes, full raw .apk archive bytes (uncompressed classes.dex),
+  // AND deflate-compressed classes.dex when present so hooks compiled in Kotlin/Java are always detected.
+  let hasQaHook =
+    decoded.has_gootester_qa_hook ||
+    containsAsciiPattern(manifestBytes, "gootester_qa_identity") ||
+    containsAsciiPattern(bytes, "gootester_qa_identity");
+
+  if (!hasQaHook) {
+    const dexEntry =
+      findZipEntryFromCentralDirectory(bytes, view, "classes.dex") ||
+      findZipEntryFromLocalHeaders(bytes, view, "classes.dex");
+    if (dexEntry && dexEntry.compressionMethod === 8 && dexEntry.compressedSize <= 16 * 1024 * 1024) {
+      try {
+        const dexSlice = bytes.subarray(dexEntry.dataOffset, dexEntry.dataOffset + dexEntry.compressedSize);
+        const dexBytes = await inflateRawBytes(dexSlice);
+        if (containsAsciiPattern(dexBytes, "gootester_qa_identity")) {
+          hasQaHook = true;
+        }
+      } catch {
+        // non-fatal if classes.dex cannot be decompressed in browser
+      }
+    }
+  }
 
   const isValid = PACKAGE_ID_RE.test(decoded.app_package);
   return {

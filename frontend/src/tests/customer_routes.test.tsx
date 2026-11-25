@@ -1472,6 +1472,26 @@ describe("V12-E: Browser Binary APK Auto-Parser, AI/MCP Integration Hub & Produc
     const bad = await parseApkBytesLocally(new TextEncoder().encode("NOT_A_VALID_APK_BINARY_PAYLOAD_123456"));
     expect(bad.is_valid).toBe(false);
     expect(bad.apk_sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    // V12-F (F-05): QA hook present ONLY in classes.dex (NOT in AndroidManifest.xml) is detected
+    const manifestNoHook = buildSyntheticBinaryAxml({
+      pkg: "com.vibe.dexhook",
+      appName: "DexHook App",
+      versionName: "1.0.1",
+      versionCode: 2,
+      minSdk: 24,
+      targetSdk: 35,
+      includeQaHook: false
+    });
+    const baseZip = buildStoredZipSingleEntry("AndroidManifest.xml", manifestNoHook);
+    const dexPayload = new TextEncoder().encode("dex\n035\0...intent.getStringExtra(\"gootester_qa_identity\")...");
+    const combinedApk = new Uint8Array(baseZip.byteLength + dexPayload.byteLength);
+    combinedApk.set(baseZip, 0);
+    combinedApk.set(dexPayload, baseZip.byteLength);
+    const dexParsed = await parseApkBytesLocally(combinedApk);
+    expect(dexParsed.is_valid).toBe(true);
+    expect(dexParsed.app_package).toBe("com.vibe.dexhook");
+    expect(dexParsed.has_gootester_qa_hook).toBe(true);
   });
 
   it("CustomerAddAppPage Drop-APK dropzone auto-fills form fields and shows SHA-256 & QA hook badge", async () => {

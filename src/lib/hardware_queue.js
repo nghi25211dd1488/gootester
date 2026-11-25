@@ -31,6 +31,13 @@ import {
   verifyV12cArtifacts,
 } from "./hardware_v12c.js";
 import {
+  DEFAULT_ACCOUNT_COOLDOWN_SEC,
+  V12D_QUARANTINE_REASONS,
+  leaseAccountsForJob,
+  quarantineAccountAndFailover,
+  releaseAccountLease,
+} from "./account_pool_v12d.js";
+import {
   MAX_R2_ARTIFACT_BYTES,
   downloadVerifiedApkFromR2,
   fetchApkMetadataForWorker,
@@ -1120,6 +1127,47 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
       const completedSet = new Set(alreadyCompleted);
       const remainingIdentities = requestedIdentities.filter((id) => !completedSet.has(id));
 
+      // V12-F (F-03): Bridge qa_account_pool -> signed /poll response (`leased_account_recipes`)
+      let leasedAccountRecipes = null;
+      try {
+        const poolCountRow = await env.DB.prepare(
+          `SELECT COUNT(*) AS cnt FROM qa_account_pool
+           WHERE campaign_id = ? AND status IN ('available', 'cooldown')`
+        )
+          .bind(cand.campaign_id)
+          .first();
+        if (Number(poolCountRow?.cnt || 0) > 0) {
+          const wantPrimary = Math.max(
+            1,
+            Math.min(
+              20,
+              Number(cand.rotation_count || remainingIdentities.length || requestedIdentities.length || 1)
+            )
+          );
+          const leaseRes = await leaseAccountsForJob(env, {
+            campaignId: cand.campaign_id,
+            jobId: cand.id,
+            deviceId: auth.device_id,
+            fencingToken: nextFencingToken,
+            rotationCount: wantPrimary,
+            standbyCount: 2,
+            leaseTtlSec: leaseDurationSec,
+            includeDecryptedForWorker: true,
+            nowMs: auth.nowMs,
+          });
+          if (leaseRes.ok && (leaseRes.primary_accounts.length > 0 || leaseRes.standby_accounts.length > 0)) {
+            leasedAccountRecipes = {
+              primary: leaseRes.primary_accounts,
+              standby: leaseRes.standby_accounts,
+              expires_at: leaseRes.expires_at,
+            };
+          }
+        }
+      } catch {
+        // Non-fatal on pre-0007 DBs or environments without vault master key configured
+        leasedAccountRecipes = null;
+      }
+
       return {
         ok: true,
         status: 200,
@@ -1135,6 +1183,7 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
           rotation_count: cand.rotation_count !== null && cand.rotation_count !== undefined ? Number(cand.rotation_count) : null,
           lifecycle_policy: cand.lifecycle_policy || "patrol_hot_cache",
           login_recipe_mode: cand.login_recipe_mode || "intent_qa_fixture",
+          ...(leasedAccountRecipes ? { leased_account_recipes: leasedAccountRecipes } : {}),
           apk_r2_key: cand.apk_r2_key || release?.apk_r2_key || null,
           apk_sha256: cand.apk_sha256 || release?.apk_sha256 || null,
           apk_size_bytes: release?.apk_size_bytes ?? null,
@@ -2187,6 +2236,91 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
 
   await env.DB.batch(stmts);
 
+  // V12-F (F-03): Settle leased qa_account_pool accounts (release with cooldown OR quarantine failing accounts)
+  let accountLeasesSettled = null;
+  try {
+    const activeLeasesRes = await env.DB.prepare(
+      `SELECT l.id AS lease_id, l.account_id, l.lease_role, p.opaque_id
+       FROM qa_account_leases l
+       JOIN qa_account_pool p ON p.id = l.account_id
+       WHERE l.job_id = ? AND l.fencing_token = ? AND l.status IN ('leased', 'active_verified')`
+    )
+      .bind(job.id, expectedFencing)
+      .all();
+    const activeLeases = activeLeasesRes.results || [];
+    if (activeLeases.length > 0) {
+      const quarantinedMap = new Map();
+      const outcomeByOpaqueId = new Map();
+
+      if (Array.isArray(body.account_rotation_summary?.quarantined_accounts)) {
+        for (const qEntry of body.account_rotation_summary.quarantined_accounts) {
+          const oid = typeof qEntry?.opaque_id === "string" ? qEntry.opaque_id.trim() : "";
+          const qReason = typeof qEntry?.quarantine_reason === "string" ? qEntry.quarantine_reason.trim() : "";
+          if (oid && V12D_QUARANTINE_REASONS.has(qReason)) {
+            quarantinedMap.set(oid, qReason);
+          }
+        }
+      }
+      if (Array.isArray(body.identity_results)) {
+        for (const ir of body.identity_results) {
+          const oid = typeof ir?.opaque_id === "string" ? ir.opaque_id.trim() : "";
+          if (!oid) continue;
+          const lcState = String(ir?.lifecycle_state || "").trim();
+          const rc = String(ir?.reason_code || "").trim();
+          outcomeByOpaqueId.set(oid, lcState || evalRes.outcome || "completed");
+          if (V12D_QUARANTINE_REASONS.has(rc)) {
+            quarantinedMap.set(oid, rc);
+          }
+        }
+      }
+
+      const settledReleased = [];
+      const settledQuarantined = [];
+      for (const lease of activeLeases) {
+        const oid = lease.opaque_id;
+        if (quarantinedMap.has(oid)) {
+          const qReason = quarantinedMap.get(oid);
+          const qRes = await quarantineAccountAndFailover(env, {
+            jobId: job.id,
+            opaqueId: oid,
+            reasonCode: qReason,
+            deviceId: auth.device_id,
+            fencingToken: expectedFencing,
+            includeDecryptedForWorker: false,
+            promoteStandby: false,
+            nowMs: auth.nowMs,
+          });
+          if (qRes.ok) {
+            settledQuarantined.push({ opaque_id: oid, reason_code: qReason });
+          }
+        } else {
+          const wasExecuted = outcomeByOpaqueId.has(oid) || lease.lease_role === "primary";
+          const mappedOutcome = outcomeByOpaqueId.get(oid) || (evalRes.outcome === "passed" ? "completed" : evalRes.outcome);
+          const rRes = await releaseAccountLease(env, {
+            jobId: job.id,
+            opaqueId: oid,
+            fencingToken: expectedFencing,
+            outcome: wasExecuted ? mappedOutcome : "released",
+            cooldownSec: wasExecuted ? DEFAULT_ACCOUNT_COOLDOWN_SEC : 0,
+            releaseReason: wasExecuted ? mappedOutcome : "unused_standby_released",
+            nowMs: auth.nowMs,
+          });
+          if (rRes.ok) {
+            settledReleased.push({ opaque_id: oid, status: rRes.account_status });
+          }
+        }
+      }
+      accountLeasesSettled = {
+        released_count: settledReleased.length,
+        quarantined_count: settledQuarantined.length,
+        released: settledReleased,
+        quarantined: settledQuarantined,
+      };
+    }
+  } catch {
+    // Non-fatal on pre-0007 databases
+  }
+
   // V12-D: Optional post-job on-device 15-app hot-cache state sync -> qa_hot_cache_packages
   let hotCacheSync = null;
   const rawHotCache =
@@ -2216,6 +2350,7 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     aggregate_outcome: aggregateOutcome,
     identity_counts: identityCounts,
     ...(hotCacheSync ? { hot_cache_sync: hotCacheSync } : {}),
+    ...(accountLeasesSettled ? { account_leases_settled: accountLeasesSettled } : {}),
     artifacts_summary: {
       total: v12cArtCheck.artifacts.length,
       missing: v12cArtCheck.artifacts.filter((a) => a.artifact_status === "missing").length,

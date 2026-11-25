@@ -632,7 +632,10 @@ export async function validateIdentitySelection(env, input = {}) {
     };
   }
 
+  const targetCampaignId = typeof input.campaign_id === "string" && input.campaign_id.trim() ? input.campaign_id.trim() : null;
   const inventory = await loadDeviceIdentityInventory(env, targetDeviceId);
+  const poolInventory = targetCampaignId ? await loadCampaignAccountPoolInventory(env, targetCampaignId) : [];
+
   const invMap = new Map();
   for (const row of inventory) {
     // If no device pinned, prefer enabled status if same opaque_id exists across devices
@@ -641,6 +644,28 @@ export async function validateIdentitySelection(env, input = {}) {
       invMap.set(row.opaque_id, row);
     }
   }
+  for (const prow of poolInventory) {
+    // Campaign-scoped qa_account_pool accounts are eligible alongside static device qa_approved_identities
+    const mappedStatus =
+      prow.status === "available" || prow.status === "cooldown" || prow.status === "leased"
+        ? "enabled"
+        : prow.status === "revoked"
+          ? "revoked"
+          : "disabled";
+    const prev = invMap.get(prow.opaque_id);
+    if (!prev || (prev.status !== "enabled" && mappedStatus === "enabled")) {
+      invMap.set(prow.opaque_id, {
+        id: prow.id,
+        device_id: targetDeviceId || "pool",
+        opaque_id: prow.opaque_id,
+        display_label: prow.display_label,
+        status: mappedStatus,
+        source: "qa_account_pool",
+        login_recipe_mode: prow.login_recipe_mode,
+      });
+    }
+  }
+
   const enabledList = [...invMap.values()]
     .filter((r) => r.status === "enabled")
     .sort((a, b) => a.opaque_id.localeCompare(b.opaque_id));
@@ -824,6 +849,24 @@ export async function validateIdentitySelection(env, input = {}) {
     excluded_count: 0,
     legacy_compat_applied: false,
   };
+}
+
+async function loadCampaignAccountPoolInventory(env, campaignId) {
+  if (!campaignId) return [];
+  try {
+    const res = await env.DB.prepare(
+      `SELECT id, campaign_id, opaque_id, display_label, status, login_recipe_mode
+       FROM qa_account_pool
+       WHERE campaign_id = ?
+       ORDER BY (last_used_at IS NOT NULL) ASC, last_used_at ASC, successful_runs DESC, opaque_id ASC`
+    )
+      .bind(campaignId)
+      .all();
+    return res.results || [];
+  } catch {
+    // Graceful fallback on pre-0007 databases
+    return [];
+  }
 }
 
 async function loadDeviceIdentityInventory(env, deviceId) {
@@ -1060,11 +1103,39 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
     }
   }
 
-  // Validate account scope (C-001..C-005)
+  // Smart campaign pool selection when caller didn't explicitly specify selection_mode or requested_identities
+  let effectiveSelectionMode = input.selection_mode;
+  let effectiveRequestedIdentities = input.requested_identities;
+  let effectiveLoginRecipeMode = loginRecipeMode;
+  if (
+    !effectiveSelectionMode &&
+    !Array.isArray(effectiveRequestedIdentities) &&
+    !input.identity_id &&
+    !input.legacy_scope
+  ) {
+    const poolRows = await loadCampaignAccountPoolInventory(env, camp.id);
+    const availablePool = poolRows.filter((r) => r.status === "available");
+    if (availablePool.length > 0) {
+      const cap = Math.max(1, Math.min(cfg.qa_max_identities_limit, Number(rotationCount || cfg.qa_max_identities_limit)));
+      const chosen = availablePool.slice(0, cap);
+      effectiveSelectionMode = "explicit_list";
+      effectiveRequestedIdentities = chosen.map((r) => r.opaque_id);
+      if (
+        (input.login_recipe_mode === undefined || input.login_recipe_mode === null) &&
+        chosen[0]?.login_recipe_mode &&
+        V12D_LOGIN_RECIPE_MODES.includes(chosen[0].login_recipe_mode)
+      ) {
+        effectiveLoginRecipeMode = chosen[0].login_recipe_mode;
+      }
+    }
+  }
+
+  // Validate account scope (C-001..C-005 + campaign qa_account_pool)
   const scope = await validateIdentitySelection(env, {
+    campaign_id: camp.id,
     device_id: pinnedDeviceId,
-    selection_mode: input.selection_mode,
-    requested_identities: input.requested_identities,
+    selection_mode: effectiveSelectionMode,
+    requested_identities: effectiveRequestedIdentities,
     identity_id: input.identity_id,
     legacy_scope: input.legacy_scope,
     allow_legacy_compat: input.allow_legacy_compat,
@@ -1173,7 +1244,7 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
       lifecyclePolicy,
       apkR2Key,
       apkSha256,
-      loginRecipeMode,
+      effectiveLoginRecipeMode,
       ramBudgetJson,
       nowIso,
       nowIso

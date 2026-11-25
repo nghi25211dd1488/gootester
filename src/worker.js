@@ -188,8 +188,10 @@ import {
   agentGetQaJobDiagnostics,
   agentUpsertTestAccounts,
   agentUploadReleaseAndRun,
+  agentUploadReleaseBinary,
   agentWhoAmI,
   approveAgentDevicePairing,
+  customerUploadReleaseBinary,
   pollAgentDevicePairing,
   startAgentDevicePairing
 } from "./lib/agent_api_v12e.js";
@@ -1732,6 +1734,20 @@ export default {
           return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
         }
 
+        if (url.pathname === "/api/v1/agent/releases/upload-binary") {
+          if (method !== "PUT") return methodNotAllowed(request, ["PUT"], requestId, corsHeaders);
+          const runQaParam = (url.searchParams.get("run_qa") || "").trim().toLowerCase();
+          const wantsQa = runQaParam === "1" || runQaParam === "true";
+          const authRes = await authenticateApiKeyV12(request, env, {
+            requiredScopes: wantsQa ? ["agent:release:write", "agent:qa:trigger"] : ["agent:release:write"]
+          });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const res = await agentUploadReleaseBinary(env, authRes.apiKey, request, { clientIp, requestId });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
         if (url.pathname === "/api/v1/agent/releases/upload-and-run") {
           if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
           const authRes = await authenticateApiKeyV12(request, env, {
@@ -2557,6 +2573,15 @@ export default {
               countriesSavedAttested: Boolean(parsedBody.data?.countries_saved_attested ?? false)
             }).catch(() => {});
           }
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // V12-F Streaming Binary APK Upload for Customer Web Console (`PUT /api/app/campaigns/:id/releases/upload-binary`)
+        const custBinaryApkMatch = /^\/api\/app\/campaigns\/([^/]+)\/releases\/upload-binary$/.exec(url.pathname);
+        if (custBinaryApkMatch) {
+          if (method !== "PUT") return methodNotAllowed(request, ["PUT"], requestId, corsHeaders);
+          const campaignId = decodeURIComponent(custBinaryApkMatch[1]);
+          const res = await customerUploadReleaseBinary(env, user, campaignId, request, { clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 

@@ -15,6 +15,7 @@ import { isValidOpaqueId, redactV12cText } from "./hardware_v12c.js";
 
 export const R2_EVIDENCE_BUCKET_URI_PREFIX = "r2://gootester-evidence/";
 export const MAX_R2_ARTIFACT_BYTES = 15 * 1024 * 1024; // 15 MiB per uploaded artifact
+export const MAX_BINARY_APK_BYTES = 150 * 1024 * 1024; // 150 MiB max streaming binary APK upload
 const HEX64_RE = /^[0-9a-f]{64}$/;
 
 const fallbackBucketsByEnv = new WeakMap();
@@ -128,6 +129,87 @@ export async function sha256BytesHex(bytes) {
   return Array.from(new Uint8Array(buf))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+/**
+ * Stream-read raw binary request body up to `maxBytes` (default 150 MiB) without Base64/JSON overhead.
+ * Rejects oversized payloads early with HTTP 413 `APK_TOO_LARGE` before unbounded buffering.
+ */
+export async function readBoundedBinaryBody(request, maxBytes = MAX_BINARY_APK_BYTES) {
+  const clHeader = request?.headers?.get("Content-Length");
+  if (clHeader !== null && clHeader !== undefined && String(clHeader).trim() !== "") {
+    const declared = Number(clHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        code: "APK_TOO_LARGE",
+        error: `Binary APK payload exceeds limit of ${maxBytes} bytes.`,
+      };
+    }
+  }
+
+  if (!request?.body) {
+    return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "Non-empty binary APK body is required." };
+  }
+
+  if (typeof request.body.getReader === "function") {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+        totalBytes += chunk.byteLength;
+        if (totalBytes > maxBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            // ignore
+          }
+          return {
+            ok: false,
+            status: 413,
+            code: "APK_TOO_LARGE",
+            error: `Binary APK payload exceeds limit of ${maxBytes} bytes.`,
+          };
+        }
+        chunks.push(chunk);
+      }
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // ignore
+      }
+    }
+    if (totalBytes === 0) {
+      return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "APK binary payload cannot be empty." };
+    }
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return { ok: true, bytes: merged };
+  }
+
+  const ab = await request.arrayBuffer();
+  if (ab.byteLength === 0) {
+    return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "APK binary payload cannot be empty." };
+  }
+  if (ab.byteLength > maxBytes) {
+    return {
+      ok: false,
+      status: 413,
+      code: "APK_TOO_LARGE",
+      error: `Binary APK payload exceeds limit of ${maxBytes} bytes.`,
+    };
+  }
+  return { ok: true, bytes: new Uint8Array(ab) };
 }
 
 function sanitizeKeySegment(raw, fallback = "item") {

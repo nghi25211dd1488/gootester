@@ -54,6 +54,8 @@ import {
   resolveRotationProfile
 } from "./account_pool_v12d.js";
 import {
+  MAX_BINARY_APK_BYTES,
+  readBoundedBinaryBody,
   resolveR2Bucket,
   sha256BytesHex,
   storeReleaseApkInR2
@@ -1481,26 +1483,16 @@ export async function agentUploadReleaseAndRun(env, apiKeyCtx, input = {}, ctx =
       .first();
   }
 
-  // Smart default identity selection when agent doesn't pass explicit requested_identities
+  // Smart default identity selection: prefer campaign `qa_account_pool` (available) before falling back to static `qa_approved_identities`
   let selectionMode = input.selection_mode;
   let requestedIdentities = input.requested_identities;
+  let effectiveLoginRecipeMode = input.login_recipe_mode || null;
   if (!selectionMode && !Array.isArray(requestedIdentities)) {
-    const enabledIdents = await env.DB.prepare(
-      `SELECT DISTINCT q.opaque_id
-       FROM qa_approved_identities q
-       JOIN registered_devices d ON d.device_id = q.device_id
-       WHERE d.status = 'active' AND d.owner_approved = 1 AND q.status = 'enabled'
-       ORDER BY q.opaque_id ASC
-       LIMIT ?`
-    )
-      .bind(rotCheck.rotation_count)
-      .all();
-    const picked = (enabledIdents.results || []).map((r) => r.opaque_id);
-    if (picked.length > 0) {
-      selectionMode = "explicit_list";
-      requestedIdentities = picked;
-    } else {
-      selectionMode = "all_approved";
+    const pickedPool = await pickDefaultIdentitiesForCampaign(env, camp.id, rotCheck.rotation_count);
+    selectionMode = pickedPool.selectionMode;
+    requestedIdentities = pickedPool.requestedIdentities;
+    if (!effectiveLoginRecipeMode && pickedPool.defaultLoginRecipeMode) {
+      effectiveLoginRecipeMode = pickedPool.defaultLoginRecipeMode;
     }
   }
 
@@ -1519,7 +1511,7 @@ export async function agentUploadReleaseAndRun(env, apiKeyCtx, input = {}, ctx =
       queue_lane: rotCheck.queue_lane,
       rotation_count: rotCheck.rotation_count,
       lifecycle_policy: input.lifecycle_policy || "patrol_hot_cache",
-      login_recipe_mode: input.login_recipe_mode || "intent_qa_fixture",
+      login_recipe_mode: effectiveLoginRecipeMode || "intent_qa_fixture",
       apk_r2_key: release.apk_r2_key || null,
       apk_sha256: release.apk_sha256 || declaredSha || null,
       allow_anonymous_smoke: input.allow_anonymous_smoke === true,
@@ -1555,6 +1547,460 @@ export async function agentUploadReleaseAndRun(env, apiKeyCtx, input = {}, ctx =
     qa_category: "automated_device_qa",
     counts_toward_human_testers: false,
     counts_toward_google_play_eligibility: false
+  };
+}
+
+async function pickDefaultIdentitiesForCampaign(env, campaignId, rotationCount) {
+  const limit = Math.max(1, Math.min(20, Number(rotationCount) || 1));
+  try {
+    const poolRes = await env.DB.prepare(
+      `SELECT opaque_id, login_recipe_mode
+       FROM qa_account_pool
+       WHERE campaign_id = ? AND status = 'available'
+       ORDER BY (last_used_at IS NOT NULL) ASC, last_used_at ASC, successful_runs DESC, opaque_id ASC
+       LIMIT ?`
+    )
+      .bind(campaignId, limit)
+      .all();
+    const poolRows = poolRes.results || [];
+    if (poolRows.length > 0) {
+      return {
+        selectionMode: "explicit_list",
+        requestedIdentities: poolRows.map((r) => r.opaque_id),
+        defaultLoginRecipeMode: poolRows[0]?.login_recipe_mode || null
+      };
+    }
+  } catch {
+    // fallback if qa_account_pool is unavailable
+  }
+
+  const enabledIdents = await env.DB.prepare(
+    `SELECT DISTINCT q.opaque_id
+     FROM qa_approved_identities q
+     JOIN registered_devices d ON d.device_id = q.device_id
+     WHERE d.status = 'active' AND d.owner_approved = 1 AND q.status = 'enabled'
+     ORDER BY q.opaque_id ASC
+     LIMIT ?`
+  )
+    .bind(limit)
+    .all();
+  const picked = (enabledIdents.results || []).map((r) => r.opaque_id);
+  if (picked.length > 0) {
+    return {
+      selectionMode: "explicit_list",
+      requestedIdentities: picked,
+      defaultLoginRecipeMode: null
+    };
+  }
+  return { selectionMode: "all_approved", requestedIdentities: undefined, defaultLoginRecipeMode: null };
+}
+
+/**
+ * V12-F (F-04): Streaming Binary APK Upload (`PUT /api/v1/agent/releases/upload-binary`, <= 150 MiB).
+ * Zero Base64 / JSON wrapping; verifies optional `X-Apk-Sha256`, stores directly into Cloudflare R2,
+ * registers/updates `app_releases`, and optionally triggers V12-D P780 QA when `?run_qa=1`.
+ */
+export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}) {
+  const url = new URL(request.url);
+  const runQaParam = (url.searchParams.get("run_qa") || "").trim().toLowerCase();
+  const shouldRunQa = runQaParam === "1" || runQaParam === "true";
+
+  const reqScopes = shouldRunQa ? ["agent:release:write", "agent:qa:trigger"] : ["agent:release:write"];
+  const scopeCheck = assertApiKeyScopes(apiKeyCtx, reqScopes);
+  if (!scopeCheck.ok) return scopeCheck;
+
+  const campaignIdParam = (url.searchParams.get("campaign_id") || request.headers.get("X-Campaign-Id") || "").trim();
+  const appPackageParam = (url.searchParams.get("app_package") || request.headers.get("X-App-Package") || "").trim();
+
+  const resolved = await resolveCampaignForApiKey(env, apiKeyCtx, {
+    campaign_id: campaignIdParam,
+    app_package: appPackageParam
+  });
+  if (!resolved.ok) return resolved;
+  const camp = resolved.campaign;
+
+  const appPackage = appPackageParam || camp.app_package;
+  if (!isValidAndroidPackage(appPackage) || appPackage !== camp.app_package) {
+    return {
+      ok: false,
+      status: 400,
+      code: "PACKAGE_MISMATCH",
+      error: `app_package '${appPackage}' does not match campaign package '${camp.app_package}'.`
+    };
+  }
+
+  const rawVCode = url.searchParams.get("version_code") || request.headers.get("X-Version-Code");
+  const rawVName = url.searchParams.get("version_name") || request.headers.get("X-Version-Name");
+  const vCode = rawVCode !== null && String(rawVCode).trim() !== "" ? Number(rawVCode) : Number(camp.version_code || 1);
+  const vName =
+    rawVName !== null && String(rawVName).trim() !== ""
+      ? String(rawVName).trim()
+      : String(camp.version_name || "1.0.0");
+
+  if (!isValidVersionCode(vCode)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_VERSION_CODE",
+      error: `version_code must be a positive integer <= ${MAX_VERSION_CODE}.`
+    };
+  }
+  if (!isValidVersionName(vName)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_VERSION_NAME",
+      error: `version_name must be a non-empty string up to ${MAX_VERSION_NAME_LEN} chars.`
+    };
+  }
+
+  let declaredSha = (request.headers.get("X-Apk-Sha256") || url.searchParams.get("apk_sha256") || "")
+    .trim()
+    .toLowerCase();
+  if (declaredSha && !HEX64_RE.test(declaredSha)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_SHA256",
+      error: "X-Apk-Sha256 must be a valid 64-character hex SHA-256 digest."
+    };
+  }
+
+  // Validate entitlement & lane BEFORE reading binary body when run_qa=1
+  let entitlement = null;
+  let effectiveTier = camp.plan_tier || "standard";
+  let rotCheck = null;
+  if (shouldRunQa) {
+    entitlement = await env.DB.prepare(
+      `SELECT id, plan_tier, source_type
+       FROM campaign_entitlements
+       WHERE campaign_id = ? AND status = 'active' AND source_type IN ('dodo_paid', 'admin_waiver')
+       LIMIT 1`
+    )
+      .bind(camp.id)
+      .first();
+    if (!entitlement) {
+      return {
+        ok: false,
+        status: 402,
+        code: "ENTITLEMENT_REQUIRED",
+        error: "Active paid or admin-waived campaign entitlement is required before triggering P780 hardware QA."
+      };
+    }
+    effectiveTier = entitlement.plan_tier || camp.plan_tier || "standard";
+    const tierQuotaCfg = resolvePlanQuotaConfig(effectiveTier);
+    const requestedLane = (url.searchParams.get("queue_lane") || "L0_express").trim();
+    if (!V12D_QUEUE_LANES.includes(requestedLane)) {
+      return {
+        ok: false,
+        status: 422,
+        code: "INVALID_QUEUE_LANE",
+        error: `queue_lane must be one of: ${V12D_QUEUE_LANES.join(", ")}.`
+      };
+    }
+    if (!tierQuotaCfg.allowed_lanes.includes(requestedLane)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "AGENT_LANE_EXCEEDS_PLAN_TIER",
+        error: `Plan tier '${tierQuotaCfg.plan_tier}' permits agent lanes [${tierQuotaCfg.allowed_lanes.join(", ")}] (requested '${requestedLane}').`,
+        allowed_lanes: [...tierQuotaCfg.allowed_lanes]
+      };
+    }
+    const rawRot = url.searchParams.get("rotation_count");
+    rotCheck = resolveRotationProfile({
+      planTier: effectiveTier,
+      requestedRotationCount: rawRot !== null && rawRot.trim() !== "" ? Number(rawRot) : null,
+      queueLane: requestedLane,
+      isAdmin: false
+    });
+    if (!rotCheck.ok) return rotCheck;
+  }
+
+  const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
+  const bodyRes = await readBoundedBinaryBody(request, maxBytes);
+  if (!bodyRes.ok) return bodyRes;
+  const apkBytes = bodyRes.bytes;
+
+  const observedSha = await sha256BytesHex(apkBytes);
+  if (declaredSha && declaredSha !== observedSha) {
+    return {
+      ok: false,
+      status: 422,
+      code: "APK_SHA256_MISMATCH",
+      error: `APK SHA-256 mismatch: expected ${declaredSha}, computed ${observedSha}.`,
+      expected_sha256: declaredSha,
+      observed_sha256: observedSha
+    };
+  }
+  declaredSha = observedSha;
+
+  const nowMs = typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const headerIdem = (request.headers.get("Idempotency-Key") || url.searchParams.get("idempotency_key") || "").trim();
+
+  let quotaRes = null;
+  if (shouldRunQa) {
+    quotaRes = await consumeCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
+    if (!quotaRes.ok) return quotaRes;
+  }
+
+  // Register or reuse `app_releases` row
+  let release = await env.DB.prepare(
+    `SELECT * FROM app_releases
+     WHERE campaign_id = ? AND version_code = ? AND version_name = ?
+     LIMIT 1`
+  )
+    .bind(camp.id, vCode, vName)
+    .first();
+
+  if (!release) {
+    const releaseId = randomId("rel_", 10);
+    await env.DB.prepare(
+      `INSERT INTO app_releases (
+         id, campaign_id, app_package, version_name, version_code,
+         source_origin, idempotency_key, payload_sha256, created_by,
+         apk_r2_key, apk_sha256, apk_size_bytes, created_at
+       ) VALUES (?, ?, ?, ?, ?, 'agent_binary_upload_v12f', ?, ?, ?, NULL, ?, ?, ?)`
+    )
+      .bind(
+        releaseId,
+        camp.id,
+        appPackage,
+        vName,
+        vCode,
+        headerIdem ? headerIdem.slice(0, 128) : null,
+        declaredSha,
+        apiKeyCtx.user_id,
+        declaredSha,
+        apkBytes.byteLength,
+        nowIso
+      )
+      .run();
+
+    release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(releaseId).first();
+    if (vCode > Number(camp.version_code || 0)) {
+      await env.DB.prepare(
+        "UPDATE campaigns SET version_code = ?, version_name = ?, updated_at = ? WHERE id = ?"
+      )
+        .bind(vCode, vName, nowIso, camp.id)
+        .run();
+    }
+  }
+
+  const r2Res = await storeReleaseApkInR2(env, {
+    releaseId: release.id,
+    bytes: apkBytes,
+    contentType: "application/vnd.android.package-archive"
+  });
+  if (!r2Res.ok) {
+    if (shouldRunQa) await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
+    return r2Res;
+  }
+  release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(release.id).first();
+
+  if (!shouldRunQa) {
+    return {
+      ok: true,
+      status: 201,
+      campaign_id: camp.id,
+      app_package: appPackage,
+      qa_triggered: false,
+      release: {
+        id: release.id,
+        version_code: release.version_code,
+        version_name: release.version_name,
+        apk_r2_key: release.apk_r2_key || null,
+        apk_sha256: release.apk_sha256 || null,
+        apk_size_bytes: release.apk_size_bytes ?? null
+      },
+      r2_storage: r2Res,
+      qa_category: "automated_device_qa",
+      counts_toward_human_testers: false,
+      counts_toward_google_play_eligibility: false
+    };
+  }
+
+  const pickedPool = await pickDefaultIdentitiesForCampaign(env, camp.id, rotCheck.rotation_count);
+  const explicitRecipe = (url.searchParams.get("login_recipe_mode") || "").trim() || null;
+  const actorUser = buildApiKeyCustomerActor(apiKeyCtx);
+  const jobRes = await createV12cQaJob(
+    env,
+    actorUser,
+    {
+      campaign_id: camp.id,
+      release_id: release.id,
+      app_package: appPackage,
+      device_id: (url.searchParams.get("device_id") || "").trim() || undefined,
+      selection_mode: pickedPool.selectionMode,
+      requested_identities: pickedPool.requestedIdentities,
+      queue_lane: rotCheck.queue_lane,
+      rotation_count: rotCheck.rotation_count,
+      lifecycle_policy: (url.searchParams.get("lifecycle_policy") || "patrol_hot_cache").trim(),
+      login_recipe_mode: explicitRecipe || pickedPool.defaultLoginRecipeMode || "intent_qa_fixture",
+      apk_r2_key: release.apk_r2_key || null,
+      apk_sha256: release.apk_sha256 || declaredSha,
+      allow_anonymous_smoke: (url.searchParams.get("allow_anonymous_smoke") || "").trim() === "1",
+      idempotency_key: headerIdem || undefined
+    },
+    { clientIp: ctx.clientIp, requestId: ctx.requestId, nowMs }
+  );
+
+  if (!jobRes.ok) {
+    await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
+    return jobRes;
+  }
+
+  return {
+    ok: true,
+    status: jobRes.idempotent_replay ? 200 : 201,
+    idempotent_replay: Boolean(jobRes.idempotent_replay),
+    blocked: Boolean(jobRes.blocked),
+    qa_triggered: true,
+    campaign_id: camp.id,
+    app_package: appPackage,
+    release: {
+      id: release.id,
+      version_code: release.version_code,
+      version_name: release.version_name,
+      apk_r2_key: release.apk_r2_key || null,
+      apk_sha256: release.apk_sha256 || null,
+      apk_size_bytes: release.apk_size_bytes ?? null
+    },
+    r2_storage: r2Res,
+    job: jobRes.job,
+    counts: jobRes.counts,
+    quota: quotaRes.quota,
+    qa_category: "automated_device_qa",
+    counts_toward_human_testers: false,
+    counts_toward_google_play_eligibility: false
+  };
+}
+
+/**
+ * V12-F (F-04/F-05): Customer Web Console Streaming Binary APK Upload
+ * (`PUT /api/app/campaigns/:id/releases/upload-binary`, <= 150 MiB).
+ */
+export async function customerUploadReleaseBinary(env, user, campaignId, request, ctx = {}) {
+  if (!user || !user.id) {
+    return { ok: false, status: 401, code: "AUTHENTICATION_REQUIRED", error: "Authentication required." };
+  }
+  const camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? LIMIT 1").bind(campaignId).first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+  }
+  if (user.role !== "admin" && camp.user_id !== user.id) {
+    return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
+  }
+
+  const url = new URL(request.url);
+  const rawVCode = url.searchParams.get("version_code") || request.headers.get("X-Version-Code");
+  const rawVName = url.searchParams.get("version_name") || request.headers.get("X-Version-Name");
+  const vCode = rawVCode !== null && String(rawVCode).trim() !== "" ? Number(rawVCode) : Number(camp.version_code || 1);
+  const vName =
+    rawVName !== null && String(rawVName).trim() !== ""
+      ? String(rawVName).trim()
+      : String(camp.version_name || "1.0.0");
+
+  if (!isValidVersionCode(vCode)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_VERSION_CODE",
+      error: `version_code must be a positive integer <= ${MAX_VERSION_CODE}.`
+    };
+  }
+  if (!isValidVersionName(vName)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_VERSION_NAME",
+      error: `version_name must be a non-empty string up to ${MAX_VERSION_NAME_LEN} chars.`
+    };
+  }
+
+  let declaredSha = (request.headers.get("X-Apk-Sha256") || url.searchParams.get("apk_sha256") || "")
+    .trim()
+    .toLowerCase();
+  if (declaredSha && !HEX64_RE.test(declaredSha)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_SHA256",
+      error: "X-Apk-Sha256 must be a valid 64-character hex SHA-256 digest."
+    };
+  }
+
+  const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
+  const bodyRes = await readBoundedBinaryBody(request, maxBytes);
+  if (!bodyRes.ok) return bodyRes;
+  const apkBytes = bodyRes.bytes;
+
+  const observedSha = await sha256BytesHex(apkBytes);
+  if (declaredSha && declaredSha !== observedSha) {
+    return {
+      ok: false,
+      status: 422,
+      code: "APK_SHA256_MISMATCH",
+      error: `APK SHA-256 mismatch: expected ${declaredSha}, computed ${observedSha}.`,
+      expected_sha256: declaredSha,
+      observed_sha256: observedSha
+    };
+  }
+  declaredSha = observedSha;
+
+  const nowIso = new Date(typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now()).toISOString();
+  let release = await env.DB.prepare(
+    `SELECT * FROM app_releases
+     WHERE campaign_id = ? AND version_code = ? AND version_name = ?
+     LIMIT 1`
+  )
+    .bind(camp.id, vCode, vName)
+    .first();
+
+  if (!release) {
+    const releaseId = randomId("rel_", 10);
+    await env.DB.prepare(
+      `INSERT INTO app_releases (
+         id, campaign_id, app_package, version_name, version_code,
+         source_origin, payload_sha256, created_by,
+         apk_r2_key, apk_sha256, apk_size_bytes, created_at
+       ) VALUES (?, ?, ?, ?, ?, 'customer_web_binary_v12f', ?, ?, NULL, ?, ?, ?)`
+    )
+      .bind(releaseId, camp.id, camp.app_package, vName, vCode, declaredSha, user.id, declaredSha, apkBytes.byteLength, nowIso)
+      .run();
+    release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(releaseId).first();
+    if (vCode > Number(camp.version_code || 0)) {
+      await env.DB.prepare(
+        "UPDATE campaigns SET version_code = ?, version_name = ?, updated_at = ? WHERE id = ?"
+      )
+        .bind(vCode, vName, nowIso, camp.id)
+        .run();
+    }
+  }
+
+  const r2Res = await storeReleaseApkInR2(env, {
+    releaseId: release.id,
+    bytes: apkBytes,
+    contentType: "application/vnd.android.package-archive"
+  });
+  if (!r2Res.ok) return r2Res;
+  release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(release.id).first();
+
+  return {
+    ok: true,
+    status: 201,
+    campaign_id: camp.id,
+    app_package: camp.app_package,
+    release: {
+      id: release.id,
+      version_code: release.version_code,
+      version_name: release.version_name,
+      apk_r2_key: release.apk_r2_key || null,
+      apk_sha256: release.apk_sha256 || null,
+      apk_size_bytes: release.apk_size_bytes ?? null
+    },
+    r2_storage: r2Res
   };
 }
 

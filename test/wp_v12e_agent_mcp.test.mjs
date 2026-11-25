@@ -885,7 +885,8 @@ test("WP-E3.1: Android Studio IDE Bundle (/api/v1/agent/ide-bundle & /api/app/ca
     assert.ok(gradleKts.includes('tasks.register("gootesterSyncRelease")'));
     assert.ok(gradleKts.includes('tasks.register("gootesterVerifyOnP780")'));
     assert.ok(gradleKts.includes("SHA-256"));
-    assert.ok(gradleKts.includes("/api/v1/agent/releases/upload-and-run"));
+    assert.ok(gradleKts.includes("/api/v1/agent/releases/upload-binary"));
+    assert.ok(!gradleKts.includes("Base64.getEncoder()"), "Gradle streaming upload must not Base64-encode APKs");
     assert.ok(gradleKts.includes("/api/v1/agent/qa-jobs/"));
     assert.ok(!gradleKts.includes(keyA.raw_key), "Gradle script must never embed plaintext API key");
 

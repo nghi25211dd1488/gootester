@@ -296,6 +296,75 @@ export const apiClient = {
     });
   },
 
+  async uploadCampaignReleaseBinary(
+    campaignId: string,
+    file: File | Blob,
+    opts?: { version_code?: number; version_name?: string; apk_sha256?: string; signal?: AbortSignal }
+  ): Promise<{
+    ok: true;
+    campaign_id: string;
+    app_package: string;
+    release: {
+      id: string;
+      version_code: number;
+      version_name: string;
+      apk_r2_key: string | null;
+      apk_sha256: string | null;
+      apk_size_bytes: number | null;
+    };
+  }> {
+    const qs = new URLSearchParams();
+    if (opts?.version_code !== undefined) qs.set("version_code", String(opts.version_code));
+    if (opts?.version_name) qs.set("version_name", opts.version_name);
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      "Content-Type": "application/vnd.android.package-archive"
+    };
+    if (opts?.apk_sha256) {
+      headers["X-Apk-Sha256"] = opts.apk_sha256;
+    }
+    const resp = await fetch(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/releases/upload-binary${qs.toString() ? `?${qs.toString()}` : ""}`,
+      {
+        method: "PUT",
+        credentials: "same-origin",
+        headers,
+        body: file,
+        signal: opts?.signal
+      }
+    );
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const errInfo = extractSafeApiError(
+        resp.status,
+        data,
+        resp.headers.get("X-Request-Id"),
+        resp.headers.get("Retry-After")
+      );
+      throw new ApiClientError({
+        status: resp.status,
+        code: errInfo.code,
+        message: errInfo.message,
+        requestId: errInfo.requestId,
+        fieldErrors: errInfo.fieldErrors,
+        retryAfterSec: errInfo.retryAfterSec
+      });
+    }
+    return data as {
+      ok: true;
+      campaign_id: string;
+      app_package: string;
+      release: {
+        id: string;
+        version_code: number;
+        version_name: string;
+        apk_r2_key: string | null;
+        apk_sha256: string | null;
+        apk_size_bytes: number | null;
+      };
+    };
+  },
+
   startDodoCheckout(payload: { campaign_id: string; plan_tier?: PlanTier }, idempotencyKey?: string) {
     return apiFetch<{
       ok: true;

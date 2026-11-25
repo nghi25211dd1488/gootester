@@ -32,11 +32,14 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from agent.account_contract import ApprovedIdentity, DEFAULT_MAX_IDENTITIES
+from agent.account_rotation import AccountLeaseCredential, AccountRotationManager
 from agent.adb_core import (
     RunnerFn,
     SleepFn,
     collect_device_preflight,
     get_device_telemetry,
+    is_protected_resident_package,
+    is_valid_android_package,
     redact_log_text,
 )
 from agent.apk_lifecycle import DeviceHotCacheManager, HostApkCache
@@ -1014,6 +1017,75 @@ def fetch_verified_apk_v2(
     )
 
 
+def build_default_v12d_controllers(
+    config: DaemonConfig,
+) -> tuple[P780RamGovernor, DeviceHotCacheManager, HostApkCache]:
+    """Instantiate default V12-D P780 hardware controllers (RAM governor, 15-app hot cache, host APK cache)."""
+    return (
+        P780RamGovernor(),
+        DeviceHotCacheManager(state_dir=config.state_dir),
+        HostApkCache(config.state_dir / "apk_cache"),
+    )
+
+
+def _build_account_rotation_manager_from_job(job: Mapping[str, Any]) -> Optional[AccountRotationManager]:
+    """
+    Construct an in-memory `AccountRotationManager` from server-leased `leased_account_recipes`
+    returned by signed `POST /api/worker/v2/poll`. Never persists plaintext credentials to disk.
+    """
+    raw_recipes = job.get("leased_account_recipes")
+    if not raw_recipes:
+        return None
+
+    default_mode = str(job.get("login_recipe_mode") or "intent_qa_fixture")
+    primary_raw: list[Mapping[str, Any]] = []
+    standby_raw: list[Mapping[str, Any]] = []
+
+    if isinstance(raw_recipes, Mapping):
+        if isinstance(raw_recipes.get("primary"), list):
+            primary_raw.extend(r for r in raw_recipes["primary"] if isinstance(r, Mapping))
+        if isinstance(raw_recipes.get("standby"), list):
+            standby_raw.extend(r for r in raw_recipes["standby"] if isinstance(r, Mapping))
+    elif isinstance(raw_recipes, list):
+        for entry in raw_recipes:
+            if not isinstance(entry, Mapping):
+                continue
+            if str(entry.get("lease_role") or "primary") == "standby":
+                standby_raw.append(entry)
+            else:
+                primary_raw.append(entry)
+
+    def _to_cred(entry: Mapping[str, Any], role: str) -> Optional[AccountLeaseCredential]:
+        oid = str(entry.get("opaque_id") or "").strip()
+        if not oid:
+            return None
+        creds = entry.get("credentials") if isinstance(entry.get("credentials"), Mapping) else {}
+        mode = str(entry.get("login_recipe_mode") or default_mode).strip() or "intent_qa_fixture"
+        try:
+            return AccountLeaseCredential(
+                opaque_id=oid,
+                login_recipe_mode=mode,
+                lease_role=role,
+                username=creds.get("username") if creds.get("username") is not None else entry.get("username"),
+                password=creds.get("password") if creds.get("password") is not None else entry.get("password"),
+                auth_token=creds.get("auth_token") if creds.get("auth_token") is not None else entry.get("auth_token"),
+                deeplink_uri=creds.get("deeplink_uri") if creds.get("deeplink_uri") is not None else entry.get("deeplink_uri"),
+                username_res_id=creds.get("username_res_id") or entry.get("username_res_id"),
+                password_res_id=creds.get("password_res_id") or entry.get("password_res_id"),
+                submit_res_id=creds.get("submit_res_id") or entry.get("submit_res_id"),
+                submit_text=creds.get("submit_text") or entry.get("submit_text"),
+                guest_button_text=creds.get("guest_button_text") or entry.get("guest_button_text"),
+            )
+        except ValueError:
+            return None
+
+    primary_creds = [c for c in (_to_cred(r, "primary") for r in primary_raw) if c is not None]
+    standby_creds = [c for c in (_to_cred(r, "standby") for r in standby_raw) if c is not None]
+    if not primary_creds and not standby_creds:
+        return None
+    return AccountRotationManager(primary_creds, standby_creds)
+
+
 def run_v12c_daemon_cycle(
     config: DaemonConfig,
     *,
@@ -1034,6 +1106,9 @@ def run_v12c_daemon_cycle(
     ram_governor: Optional[P780RamGovernor] = None,
     apk_lifecycle_manager: Optional[DeviceHotCacheManager] = None,
     apk_cache: Optional[HostApkCache] = None,
+    account_rotation_manager: Optional[AccountRotationManager] = None,
+    enable_v12d_defaults: bool = False,
+    allow_app_data_isolation: Optional[bool] = None,
 ) -> dict[str, Any]:
     """
     Execute one V12-C hardware daemon cycle aligned with `/api/worker/v2/*`:
@@ -1046,6 +1121,15 @@ def run_v12c_daemon_cycle(
       durable per-identity checkpoints (`IdentityCheckpointStore`, `C-019`) so interrupted runs resume
       only uncompleted identities without duplicating completed work.
     """
+    if enable_v12d_defaults:
+        default_ram, default_hot_cache, default_apk_cache = build_default_v12d_controllers(config)
+        if ram_governor is None:
+            ram_governor = default_ram
+        if apk_lifecycle_manager is None:
+            apk_lifecycle_manager = default_hot_cache
+        if apk_cache is None:
+            apk_cache = default_apk_cache
+
     pending_store = PendingCompletionStore(config.state_dir, config.device_secret)
     ckpt_store = IdentityCheckpointStore(config.state_dir)
 
@@ -1212,19 +1296,54 @@ def run_v12c_daemon_cycle(
             "flush": flush_summary,
         }
 
-    # Build effective identity inventory from caller inventory or job requested_identities
+    effective_rotation_mgr = account_rotation_manager or _build_account_rotation_manager_from_job(job)
+    effective_extra_secrets: list[str] = list(extra_secrets_to_redact or [])
+    if effective_rotation_mgr is not None:
+        for sec in effective_rotation_mgr.all_secrets_to_redact():
+            if sec not in effective_extra_secrets:
+                effective_extra_secrets.append(sec)
+
+    # Build effective identity inventory from caller inventory, leased recipes, or job requested_identities
     req_identities = job.get("requested_identities")
     if inventory is not None:
         effective_inventory = list(inventory)
-    elif isinstance(req_identities, list):
+    elif isinstance(req_identities, list) and len(req_identities) > 0:
         effective_inventory = [ApprovedIdentity(id=str(oid), enabled=True) for oid in req_identities]
+    elif effective_rotation_mgr is not None and effective_rotation_mgr.primary_order:
+        effective_inventory = [ApprovedIdentity(id=str(oid), enabled=True) for oid in effective_rotation_mgr.primary_order]
     else:
         effective_inventory = []
 
-    selection_mode = str(job.get("selection_mode") or ("explicit_list" if isinstance(req_identities, list) else "all_approved"))
+    if effective_rotation_mgr is not None:
+        existing_ids = {i.id for i in effective_inventory}
+        for oid in effective_rotation_mgr.primary_order:
+            if oid not in existing_ids:
+                effective_inventory.append(ApprovedIdentity(id=oid, enabled=True))
+                existing_ids.add(oid)
+
+    selection_mode = str(job.get("selection_mode") or ("explicit_list" if isinstance(req_identities, list) and len(req_identities) > 0 else "all_approved"))
     max_limit = int(job.get("max_identities_limit") or DEFAULT_MAX_IDENTITIES)
     already_done = job.get("already_completed_identities") or []
     allow_anon = bool(job.get("allow_anonymous_smoke", False))
+
+    # Merge server-signed `job["app_package"]` into effective authorized_packages so newly uploaded
+    # customer packages are permitted while PROTECTED_RESIDENT_PACKAGES remains strictly inviolable
+    # against destructive pm clear / uninstall inside adb_core, ram_governor, apk_lifecycle, account_rotation.
+    if config.authorized_packages is not None:
+        merged_auth = set(config.authorized_packages)
+        if is_valid_android_package(app_package):
+            merged_auth.add(app_package)
+        effective_authorized_packages: Optional[frozenset[str]] = frozenset(merged_auth)
+    elif is_valid_android_package(app_package):
+        effective_authorized_packages = frozenset({app_package})
+    else:
+        effective_authorized_packages = None
+
+    effective_data_isolation = (
+        bool(allow_app_data_isolation)
+        if allow_app_data_isolation is not None
+        else bool(effective_rotation_mgr is not None and not is_protected_resident_package(app_package))
+    )
 
     checkpoint_halted_status: list[int] = []
     yield_requested: list[bool] = [bool((renew_res.get("data") or {}).get("yield_for_express"))]
@@ -1324,9 +1443,10 @@ def run_v12c_daemon_cycle(
         fencing_token=fencing_token,
         expected_version_code=job.get("expected_version_code"),
         expected_version_name=job.get("expected_version_name"),
-        authorized_packages=config.authorized_packages,
+        authorized_packages=effective_authorized_packages,
         test_cases=test_cases,
         allow_anonymous_smoke=allow_anon,
+        allow_app_data_isolation=effective_data_isolation,
         runner_fn=runner_fn,
         sleep_fn=sleep_fn,
         session_verifier_fn=session_verifier_fn,
@@ -1336,12 +1456,13 @@ def run_v12c_daemon_cycle(
         already_completed_identities=already_done,
         on_checkpoint_fn=_send_remote_checkpoint,
         lease_lock=lease_lock,
-        extra_secrets_to_redact=extra_secrets_to_redact,
+        extra_secrets_to_redact=effective_extra_secrets,
         ram_governor=ram_governor,
         apk_lifecycle_manager=apk_lifecycle_manager,
         apk_path=resolved_apk_path,
         expected_apk_sha256=job.get("apk_sha256"),
         lifecycle_policy=str(job.get("lifecycle_policy") or "patrol_hot_cache"),
+        account_rotation_manager=effective_rotation_mgr,
     )
 
     # V12-D Express Preemption Yield: cleanly yield L2_deep back to queue so next poll serves L0_express!
@@ -1441,6 +1562,8 @@ def run_v12c_daemon_cycle(
     }
     if apk_lifecycle_manager is not None:
         completion_without_token["hot_cache_packages"] = apk_lifecycle_manager.get_hot_cache_summary()["entries"]
+    if effective_rotation_mgr is not None:
+        completion_without_token["account_rotation_summary"] = effective_rotation_mgr.to_public_summary()
 
     pending_store.save(completion_without_token, lease_token)
     outgoing_complete = dict(completion_without_token)
@@ -1528,7 +1651,15 @@ def main(argv: Optional[list[str]] = None) -> int:
         bool(args.qa_intent_switch) or (os.environ.get("GOOTESTER_QA_INTENT_SWITCH") or "").strip() == "1"
     )
     if use_v12c:
-        cycle_fn = lambda cfg: run_v12c_daemon_cycle(cfg, qa_intent_switch=use_qa_intent_switch)
+        ram_governor, apk_lifecycle_manager, apk_cache = build_default_v12d_controllers(config)
+        cycle_fn = lambda cfg: run_v12c_daemon_cycle(
+            cfg,
+            qa_intent_switch=use_qa_intent_switch,
+            ram_governor=ram_governor,
+            apk_lifecycle_manager=apk_lifecycle_manager,
+            apk_cache=apk_cache,
+            enable_v12d_defaults=True,
+        )
     else:
         cycle_fn = run_single_cycle
 

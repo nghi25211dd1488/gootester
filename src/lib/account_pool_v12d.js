@@ -654,6 +654,8 @@ export async function allocateAccountLeasesForJob(
   };
 }
 
+export const leaseAccountsForJob = allocateAccountLeasesForJob;
+
 /**
  * Release an account lease on completion and transition account into anti-rate-limit cooldown.
  */
@@ -734,6 +736,7 @@ export async function quarantineAccountAndFailover(
     deviceId = null,
     fencingToken = null,
     includeDecryptedForWorker = false,
+    promoteStandby = true,
     nowMs = Date.now(),
   }
 ) {
@@ -784,61 +787,65 @@ export async function quarantineAccountAndFailover(
     ).bind(normalizedReason, quarantineCooldownUntil, nowIso, leaseRow.account_id),
   ]);
 
-  // 2. Promote an already-reserved standby lease for this (job_id, fencing_token) first
-  let promotedRow = await env.DB.prepare(
-    `SELECT l.id AS lease_id, l.expires_at, p.*
-     FROM qa_account_leases l
-     JOIN qa_account_pool p ON p.id = l.account_id
-     WHERE l.job_id = ?
-       AND l.fencing_token = ?
-       AND l.lease_role = 'standby'
-       AND l.status = 'leased'
-     ORDER BY l.leased_at ASC
-     LIMIT 1`
-  )
-    .bind(jobId, effFence)
-    .first();
-
+  // 2. Promote an already-reserved standby lease for this (job_id, fencing_token) first (unless disabled on completion teardown)
+  let promotedRow = null;
   let failoverSource = null;
-  if (promotedRow) {
-    await env.DB.prepare(
-      `UPDATE qa_account_leases SET lease_role = 'primary' WHERE id = ?`
-    )
-      .bind(promotedRow.lease_id)
-      .run();
-    failoverSource = "reserved_standby_lease";
-  } else {
-    // Fallback: allocate a fresh spare account directly from campaign pool
-    const spare = await env.DB.prepare(
-      `SELECT * FROM qa_account_pool
-       WHERE campaign_id = ?
-         AND status = 'available'
-         AND (cooldown_until IS NULL OR cooldown_until <= ?)
-         AND consecutive_failures < 3
-         AND id != ?
-       ORDER BY (last_used_at IS NOT NULL) ASC, last_used_at ASC, successful_runs DESC, opaque_id ASC
+
+  if (promoteStandby) {
+    promotedRow = await env.DB.prepare(
+      `SELECT l.id AS lease_id, l.expires_at, p.*
+       FROM qa_account_leases l
+       JOIN qa_account_pool p ON p.id = l.account_id
+       WHERE l.job_id = ?
+         AND l.fencing_token = ?
+         AND l.lease_role = 'standby'
+         AND l.status = 'leased'
+       ORDER BY l.leased_at ASC
        LIMIT 1`
     )
-      .bind(leaseRow.campaign_id, nowIso, leaseRow.account_id)
+      .bind(jobId, effFence)
       .first();
 
-    if (spare) {
-      const newLeaseId = randomId("qal_", 10);
-      const expiresAtIso = new Date(nowMs + DEFAULT_ACCOUNT_LEASE_TTL_SEC * 1000).toISOString();
-      await env.DB.batch([
-        env.DB.prepare(
-          `INSERT INTO qa_account_leases (
-             id, account_id, campaign_id, job_id, device_id, fencing_token,
-             lease_role, status, leased_at, expires_at
-           ) VALUES (?, ?, ?, ?, ?, ?, 'primary', 'leased', ?, ?)`
-        ).bind(newLeaseId, spare.id, leaseRow.campaign_id, jobId, effDeviceId, effFence, nowIso, expiresAtIso),
-        env.DB.prepare(
-          `UPDATE qa_account_pool SET status = 'leased', last_used_at = ?, updated_at = ?
-           WHERE id = ? AND status = 'available'`
-        ).bind(nowIso, nowIso, spare.id),
-      ]);
-      promotedRow = { ...spare, lease_id: newLeaseId, expires_at: expiresAtIso };
-      failoverSource = "pool_spare_allocated";
+    if (promotedRow) {
+      await env.DB.prepare(
+        `UPDATE qa_account_leases SET lease_role = 'primary' WHERE id = ?`
+      )
+        .bind(promotedRow.lease_id)
+        .run();
+      failoverSource = "reserved_standby_lease";
+    } else {
+      // Fallback: allocate a fresh spare account directly from campaign pool
+      const spare = await env.DB.prepare(
+        `SELECT * FROM qa_account_pool
+         WHERE campaign_id = ?
+           AND status = 'available'
+           AND (cooldown_until IS NULL OR cooldown_until <= ?)
+           AND consecutive_failures < 3
+           AND id != ?
+         ORDER BY (last_used_at IS NOT NULL) ASC, last_used_at ASC, successful_runs DESC, opaque_id ASC
+         LIMIT 1`
+      )
+        .bind(leaseRow.campaign_id, nowIso, leaseRow.account_id)
+        .first();
+
+      if (spare) {
+        const newLeaseId = randomId("qal_", 10);
+        const expiresAtIso = new Date(nowMs + DEFAULT_ACCOUNT_LEASE_TTL_SEC * 1000).toISOString();
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO qa_account_leases (
+               id, account_id, campaign_id, job_id, device_id, fencing_token,
+               lease_role, status, leased_at, expires_at
+             ) VALUES (?, ?, ?, ?, ?, ?, 'primary', 'leased', ?, ?)`
+          ).bind(newLeaseId, spare.id, leaseRow.campaign_id, jobId, effDeviceId, effFence, nowIso, expiresAtIso),
+          env.DB.prepare(
+            `UPDATE qa_account_pool SET status = 'leased', last_used_at = ?, updated_at = ?
+             WHERE id = ? AND status = 'available'`
+          ).bind(nowIso, nowIso, spare.id),
+        ]);
+        promotedRow = { ...spare, lease_id: newLeaseId, expires_at: expiresAtIso };
+        failoverSource = "pool_spare_allocated";
+      }
     }
   }
 
