@@ -1,223 +1,223 @@
 id,status,sha,environment,command,actual,evidence,timestamp,blocker
-V13-001,NOT_RUN,,,,,,,
-V13-002,NOT_RUN,,,,,,,
-V13-003,NOT_RUN,,,,,,,
-V13-004,NOT_RUN,,,,,,,
-V13-005,NOT_RUN,,,,,,,
-V13-006,NOT_RUN,,,,,,,
-V13-007,NOT_RUN,,,,,,,
-V13-008,NOT_RUN,,,,,,,
-V13-009,NOT_RUN,,,,,,,
-V13-010,NOT_RUN,,,,,,,
-V13-011,NOT_RUN,,,,,,,
-V13-012,NOT_RUN,,,,,,,
-V13-013,NOT_RUN,,,,,,,
-V13-014,NOT_RUN,,,,,,,
-V13-015,NOT_RUN,,,,,,,
-V13-016,NOT_RUN,,,,,,,
-V13-017,NOT_RUN,,,,,,,
-V13-018,NOT_RUN,,,,,,,
-V13-019,NOT_RUN,,,,,,,
-V13-020,NOT_RUN,,,,,,,
-V13-021,NOT_RUN,,,,,,,
-V13-022,NOT_RUN,,,,,,,
-V13-023,NOT_RUN,,,,,,,
-V13-024,NOT_RUN,,,,,,,
-V13-025,NOT_RUN,,,,,,,
-V13-026,NOT_RUN,,,,,,,
-V13-027,NOT_RUN,,,,,,,
-V13-028,NOT_RUN,,,,,,,
-V13-029,NOT_RUN,,,,,,,
-V13-030,NOT_RUN,,,,,,,
-V13-031,NOT_RUN,,,,,,,
-V13-032,NOT_RUN,,,,,,,
-V13-033,NOT_RUN,,,,,,,
-V13-034,NOT_RUN,,,,,,,
-V13-035,NOT_RUN,,,,,,,
-V13-036,NOT_RUN,,,,,,,
-V13-037,NOT_RUN,,,,,,,
-V13-038,NOT_RUN,,,,,,,
-V13-039,NOT_RUN,,,,,,,
-V13-040,NOT_RUN,,,,,,,
-V13-041,NOT_RUN,,,,,,,
-V13-042,NOT_RUN,,,,,,,
-V13-043,NOT_RUN,,,,,,,
-V13-044,NOT_RUN,,,,,,,
-V13-045,NOT_RUN,,,,,,,
-V13-046,NOT_RUN,,,,,,,
-V13-047,NOT_RUN,,,,,,,
-V13-048,NOT_RUN,,,,,,,
-V13-049,NOT_RUN,,,,,,,
-V13-050,NOT_RUN,,,,,,,
-V13-051,NOT_RUN,,,,,,,
-V13-052,NOT_RUN,,,,,,,
-V13-053,NOT_RUN,,,,,,,
-V13-054,NOT_RUN,,,,,,,
-V13-055,NOT_RUN,,,,,,,
-V13-056,NOT_RUN,,,,,,,
-V13-057,NOT_RUN,,,,,,,
-V13-058,NOT_RUN,,,,,,,
-V13-059,NOT_RUN,,,,,,,
-V13-060,NOT_RUN,,,,,,,
-V13-061,NOT_RUN,,,,,,,
-V13-062,NOT_RUN,,,,,,,
-V13-063,NOT_RUN,,,,,,,
-V13-064,NOT_RUN,,,,,,,
-V13-065,NOT_RUN,,,,,,,
-V13-066,NOT_RUN,,,,,,,
-V13-067,NOT_RUN,,,,,,,
-V13-068,NOT_RUN,,,,,,,
-V13-069,NOT_RUN,,,,,,,
-V13-070,NOT_RUN,,,,,,,
-V13-071,NOT_RUN,,,,,,,
-V13-072,NOT_RUN,,,,,,,
-V13-073,NOT_RUN,,,,,,,
-V13-074,NOT_RUN,,,,,,,
-V13-075,NOT_RUN,,,,,,,
-V13-076,NOT_RUN,,,,,,,
-V13-077,NOT_RUN,,,,,,,
-V13-078,NOT_RUN,,,,,,,
-V13-079,NOT_RUN,,,,,,,
-V13-080,NOT_RUN,,,,,,,
-V13-081,NOT_RUN,,,,,,,
-V13-082,NOT_RUN,,,,,,,
-V13-083,NOT_RUN,,,,,,,
-V13-084,NOT_RUN,,,,,,,
-V13-085,NOT_RUN,,,,,,,
-V13-086,NOT_RUN,,,,,,,
-V13-087,NOT_RUN,,,,,,,
-V13-088,NOT_RUN,,,,,,,
-V13-089,NOT_RUN,,,,,,,
-V13-090,NOT_RUN,,,,,,,
-V13-091,NOT_RUN,,,,,,,
-V13-092,NOT_RUN,,,,,,,
-V13-093,NOT_RUN,,,,,,,
-V13-094,NOT_RUN,,,,,,,
-V13-095,NOT_RUN,,,,,,,
-V13-096,NOT_RUN,,,,,,,
-V13-097,NOT_RUN,,,,,,,
-V13-098,NOT_RUN,,,,,,,
-V13-099,NOT_RUN,,,,,,,
-V13-100,NOT_RUN,,,,,,,
-V13-101,NOT_RUN,,,,,,,
-V13-102,NOT_RUN,,,,,,,
-V13-103,NOT_RUN,,,,,,,
-V13-104,NOT_RUN,,,,,,,
-V13-105,NOT_RUN,,,,,,,
-V13-106,NOT_RUN,,,,,,,
-V13-107,NOT_RUN,,,,,,,
-V13-108,NOT_RUN,,,,,,,
-V13-109,NOT_RUN,,,,,,,
-V13-110,NOT_RUN,,,,,,,
-V13-111,NOT_RUN,,,,,,,
-V13-112,NOT_RUN,,,,,,,
-V13-113,NOT_RUN,,,,,,,
-V13-114,NOT_RUN,,,,,,,
-V13-115,NOT_RUN,,,,,,,
-V13-116,NOT_RUN,,,,,,,
-V13-117,NOT_RUN,,,,,,,
-V13-118,NOT_RUN,,,,,,,
-V13-119,NOT_RUN,,,,,,,
-V13-120,NOT_RUN,,,,,,,
-V13-121,NOT_RUN,,,,,,,
-V13-122,NOT_RUN,,,,,,,
-V13-123,NOT_RUN,,,,,,,
-V13-124,NOT_RUN,,,,,,,
-V13-125,NOT_RUN,,,,,,,
-V13-126,NOT_RUN,,,,,,,
-V13-127,NOT_RUN,,,,,,,
-V13-128,NOT_RUN,,,,,,,
-V13-129,NOT_RUN,,,,,,,
-V13-130,NOT_RUN,,,,,,,
-V13-131,NOT_RUN,,,,,,,
-V13-132,NOT_RUN,,,,,,,
-V13-133,NOT_RUN,,,,,,,
-V13-134,NOT_RUN,,,,,,,
-V13-135,NOT_RUN,,,,,,,
-V13-136,NOT_RUN,,,,,,,
-V13-137,NOT_RUN,,,,,,,
-V13-138,NOT_RUN,,,,,,,
-V13-139,NOT_RUN,,,,,,,
-V13-140,NOT_RUN,,,,,,,
-V13-141,NOT_RUN,,,,,,,
-V13-142,NOT_RUN,,,,,,,
-V13-143,NOT_RUN,,,,,,,
-V13-144,NOT_RUN,,,,,,,
-V13-145,NOT_RUN,,,,,,,
-V13-146,NOT_RUN,,,,,,,
-V13-147,NOT_RUN,,,,,,,
-V13-148,NOT_RUN,,,,,,,
-V13-149,NOT_RUN,,,,,,,
-V13-150,NOT_RUN,,,,,,,
-V13-151,NOT_RUN,,,,,,,
-V13-152,NOT_RUN,,,,,,,
-V13-153,NOT_RUN,,,,,,,
-V13-154,NOT_RUN,,,,,,,
-V13-155,NOT_RUN,,,,,,,
-V13-156,NOT_RUN,,,,,,,
-V13-157,NOT_RUN,,,,,,,
-V13-158,NOT_RUN,,,,,,,
-V13-159,NOT_RUN,,,,,,,
-V13-160,NOT_RUN,,,,,,,
-V13-161,NOT_RUN,,,,,,,
-V13-162,NOT_RUN,,,,,,,
-V13-163,NOT_RUN,,,,,,,
-V13-164,NOT_RUN,,,,,,,
-V13-165,NOT_RUN,,,,,,,
-V13-166,NOT_RUN,,,,,,,
-V13-167,NOT_RUN,,,,,,,
-V13-168,NOT_RUN,,,,,,,
-V13-169,NOT_RUN,,,,,,,
-V13-170,NOT_RUN,,,,,,,
-V13-171,NOT_RUN,,,,,,,
-V13-172,NOT_RUN,,,,,,,
-V13-173,NOT_RUN,,,,,,,
-V13-174,NOT_RUN,,,,,,,
-V13-175,NOT_RUN,,,,,,,
-V13-176,NOT_RUN,,,,,,,
-V13-177,NOT_RUN,,,,,,,
-V13-178,NOT_RUN,,,,,,,
-V13-179,NOT_RUN,,,,,,,
-V13-180,NOT_RUN,,,,,,,
-V13-181,NOT_RUN,,,,,,,
-V13-182,NOT_RUN,,,,,,,
-V13-183,NOT_RUN,,,,,,,
-V13-184,NOT_RUN,,,,,,,
-V13-185,NOT_RUN,,,,,,,
-V13-186,NOT_RUN,,,,,,,
-V13-187,NOT_RUN,,,,,,,
-V13-188,NOT_RUN,,,,,,,
-V13-189,NOT_RUN,,,,,,,
-V13-190,NOT_RUN,,,,,,,
-V13-191,NOT_RUN,,,,,,,
-V13-192,NOT_RUN,,,,,,,
-V13-193,NOT_RUN,,,,,,,
-V13-194,NOT_RUN,,,,,,,
-V13-195,NOT_RUN,,,,,,,
-V13-196,NOT_RUN,,,,,,,
-V13-197,NOT_RUN,,,,,,,
-V13-198,NOT_RUN,,,,,,,
-V13-199,NOT_RUN,,,,,,,
-V13-200,NOT_RUN,,,,,,,
-V13-201,PASS,b4b8749fbec249faeff5f5f98c7fac0a1c9cf3ba,local-isolated,npm run test:seo (without dist/ and with dist/) && npm run test:all,Reproduced SUBDOMAIN-3 at c73a127; fixed fallback OG/SSR injection in src/lib/seo_meta.js & build order in .github/workflows/ci.yml with 0 assertions removed; 3/3 PASS pre-build & post-build,docs/v13/CI_FAILURES.md,2026-11-26T00:00:00Z,
-V13-202,NOT_RUN,,,,,,,
-V13-203,NOT_RUN,,,,,,,
-V13-204,NOT_RUN,,,,,,,
-V13-205,NOT_RUN,,,,,,,
-V13-206,NOT_RUN,,,,,,,
-V13-207,NOT_RUN,,,,,,,
-V13-208,NOT_RUN,,,,,,,
-V13-209,NOT_RUN,,,,,,,
-V13-210,NOT_RUN,,,,,,,
-V13-211,NOT_RUN,,,,,,,
-V13-212,NOT_RUN,,,,,,,
-V13-213,NOT_RUN,,,,,,,
-V13-214,NOT_RUN,,,,,,,
-V13-215,NOT_RUN,,,,,,,
-V13-216,NOT_RUN,,,,,,,
-V13-217,NOT_RUN,,,,,,,
-V13-218,NOT_RUN,,,,,,,
-V13-219,PASS,aa5a968ba8816a1c998a8bab2fdc96efd41001d6,local-isolated,docs/v13/COST_MODEL.md review + npm run lint,Published Workers/D1/R2 query budget & 100-50k MAU sensitivity model with AI=OFF and DO=OFF; owner approval O02/O04 pending,docs/v13/COST_MODEL.md,2026-11-26T00:10:00Z,O02/O04 owner approval pending for production
-V13-220,NOT_RUN,,,,,,,
-V13-221,NOT_RUN,,,,,,,
-V13-222,NOT_RUN,,,,,,,
+V13-001,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-002,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-003,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-004,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-005,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-006,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-007,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-008,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-009,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-010,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-011,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-012,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-013,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-014,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-015,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-016,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-017,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-018,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-019,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-020,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-021,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-022,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-023,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-024,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-025,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-026,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-027,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-028,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-029,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-030,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-031,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-032,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-033,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-034,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-035,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-036,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-037,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-038,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-039,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-040,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-041,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-042,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-043,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-044,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-045,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-046,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-047,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-048,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-049,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-050,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-051,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-052,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-053,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-054,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-055,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-056,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-057,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-058,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-059,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-060,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-061,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-062,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-063,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-064,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-065,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-066,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-067,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-068,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-069,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-070,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-071,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-072,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-073,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-074,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-075,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-076,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-077,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-078,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-079,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-080,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-081,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-082,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-083,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-084,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-085,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-086,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-087,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-088,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-089,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-090,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-091,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-092,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-093,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-094,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-095,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-096,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-097,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-01/02 + PAY-001: A01 choose_plan creates intent with 0 app fields and 0 campaigns prior to bind,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-098,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + PAY-005/008: stale terms_version rejected 409; changed quote requires explicit confirmation,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-099,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122,PAY-005/007: expired quote rejected without charge; requires explicit fresh intent,test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-100,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + PAY-009: untrusted redirect/verify before signed webhook grants 0 entitlements,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-101,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + PAY-003/004: pending order resumes same order/checkout URL without duplicate payment,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-102,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-03 + PAY-003/004: 20-parallel x3 A03 checkout -> strictly 1 order & 1 Dodo call,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-103,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122,PAY-006: provider timeout fault injection reuses exact same order & provider idempotency key,test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-104,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + PAY-016 (20x3): duplicate signed payment.succeeded webhook yields strictly 1 fulfillment & 1 entitlement,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-105,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122,PAY-010..015: out-of-order failed/pending webhooks never downgrade verified paid settlement,test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-106,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122 && npm run test:unit,PAY-017/P04: provider amount/currency mismatch routed to review_required with 0 false grant,test/wp_v122_commerce_matrix.test.mjs; test/wp2_wp3_auth_payments.test.mjs,2026-11-25T22:39:11Z,
+V13-107,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122,PAY-022: fault after settlement before grant marks paid_ungranted/grant_pending cleanly for repair,test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-108,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + PROMO-001..003: invalid/expired A04 promo preview returns 404/422 with 0 DB mutations,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-109,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-03 + PROMO-004: 20-parallel x3 A05 redeem_promo on 1-use promo -> strictly 1 claim & 0 Dodo calls,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-110,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-03 + PROMO-006: 20-parallel x3 promo vs checkout race on same intent -> strictly 1 winning order,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-111,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-06 + V12.2-20 + DB-001: legacy bound $14/$24/$49 orders & rights preserved untouched,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-112,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + BIND-001..004: purchase-first unbound grant stays available; service clock not started before launch,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-113,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122,CAP-001/002 (20x3): strict mode capacity shortage blocks checkout with deterministic policy & 0 oversell,test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-114,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122,CAP-003..007: capacity changes after payment preserve paid obligation without fabricating tester supply,test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-115,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122 && npm run test:unit,PAY-015/P04: sandbox vs live Dodo environment IDs isolated; cross-environment webhooks rejected,test/wp_v122_commerce_matrix.test.mjs; test/wp2_wp3_auth_payments.test.mjs,2026-11-25T22:39:11Z,
+V13-116,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122,"PAY-009/014: canceled/abandoned hosted checkout remains authoritative pending/terminal, never forged refund",test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-117,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + SEC-001: foreign account cannot verify or view another customer's order (404),test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-118,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-03 + BIND-013: 20-parallel x3 refund-vs-bind race -> strictly coherent outcome (never held AND bound),test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-119,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + REF-001: A17 refund before bind places refund_hold on unused order with 0 dummy campaigns,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-120,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122,REF-004..008: refund after bind preserves bound evidence & authoritative server status,test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-121,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-03 + BIND-005: 20-parallel x3 A08 bind_app -> strictly 1 binding/campaign per grant,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-122,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + BIND-006: reusing same request_key with changed package returns 409 IDEMPOTENCY_CONFLICT,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-123,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v122,BIND-008/SEC-001: binding foreign existing app rejected 403/404 with 0 mutation,test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-124,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + REF-002: binding refund-held entitlement blocked cleanly with authoritative state,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-125,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v122,V13-G2-02 + BIND-003: invalid Android package rejected 400/422 with 0 DB writes,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-126,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-02: end-to-end A01->A03->webhook->A08 bind->A09 preflight->A10 launch->E19 POST+PUT upload verified,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-127,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: 20-parallel x3 source event reconciliation creates strictly 1 workspace_events & 1 message per revision,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-128,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: 35 QA runs + 25 webhook deliveries sharing identical timestamps produce stable monotonic cursors with 0 loss,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-129,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: all 35 QA runs (>30) and 25 webhook deliveries (>20) paginate completely via W05 with 0 truncation,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-130,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: cursor older than earliest_cursor returns 410 CURSOR_RESET_REQUIRED with reset_required=true,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-131,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: cursor belonging to another tenant returns 403 FOREIGN_CURSOR_FORBIDDEN with 0 events,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-132,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: injected projector fault preserves committed grant (projection_degraded=true); later reconcile projects once,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-133,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: simulated qa_runs read outage returns partial=true with degraded_sources and never fabricates empty welcome,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-134,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: incremental W05 replay after cursor returns strictly ascending unseen events with 0 duplicates,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-135,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-01/04: W01 snapshot watermark cursor transitions cleanly into W05 incremental replay without gaps or dupes,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-136,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: atomic workspace_threads.last_seq allocation enforces monotonic seq ordering,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-137,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: 20-parallel x3 duplicate client_message_id on W04 persists strictly 1 customer message,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-138,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04: 20-parallel x3 unordered W09 mark-read requests converge monotonically to MAX(last_read_seq),test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-139,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-140,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-141,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-142,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-143,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-144,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-145,NOT_RUN,,,,Backend 10k-message D1 pagination verified in V13-G2-04; browser DOM/memory virtualization pending Stage 2 Frontend,,,Stage 2 Frontend / Browser QA pending
+V13-146,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-147,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-04/05: unredacted/missing artifacts excluded from M13 gallery AND blocked on /api/app/artifacts/:id/raw,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-148,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-149,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:migrations,V13-G2-06 + D04: interrupted Migration 0011 resumes cleanly and idempotently with 0 data loss,test/wp_v13_workspace_matrix.test.mjs; test/wp1_migrations.test.mjs,2026-11-25T22:39:11Z,
+V13-150,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-02/05: completed action receipts & consumed single-use confirmation_nonces cannot replay mutations,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-151,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: user_id tampering in W04 payload rejected 403 TENANT_SCOPE_VIOLATION,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-152,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: foreign thread read/post/mark-read rejected 404,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-153,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: foreign W08 action receipt rejected 404 with 0 state leak,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-154,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: foreign intent/draft/order rejected 404 with 0 access or mutation,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-155,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v12f,V13-G2-05 + WP-F2: foreign GET /api/app/artifacts/:id/raw blocked 403,test/wp_v13_workspace_matrix.test.mjs; test/wp_v12f_full_automation.test.mjs,2026-11-25T22:39:11Z,
+V13-156,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run lint,V13-G2-05 + lint_and_scan: text stored plain without HTML execution & dangerouslySetInnerHTML banned by linter,test/wp_v13_workspace_matrix.test.mjs; scripts/lint_and_scan.mjs,2026-11-25T22:39:11Z,
+V13-157,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run lint,V13-G2-05 + message.schema.json: structured JSON payloads disallow raw HTML rendering,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-158,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,"V13-G2-05: sanitizeWorkspaceUrl blocks javascript:, data:, and protocol-relative //evil URLs",test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-159,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: sanitizeWorkspaceUrl allows only relative /app paths and allowlisted Dodo checkout origins,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-160,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: cross-origin POST to workspace rejected 403 by strict Origin/CSRF guard,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-161,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: revoked session immediately blocked 401 on workspace action execution,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-162,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: stale expected_revision returns 409 STALE_ACTION_REVISION with 0 mutation,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-163,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: mismatched action_id/action_type/scope rejected 422 INVALID_ACTION,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-164,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: prompt injection attempt returns intent=prompt_injection_blocked with 0 role escalation or tool dispatch,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-165,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,"V13-G2-05: all 8 secret categories (PEM, SA JSON, keys, Luhn card, password=) rejected 422 SECRET_MATERIAL_REJECTED on W04 with 0 persistence/raw echo",test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-166,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: all 8 secret categories rejected 422 SECRET_MATERIAL_REJECTED on W10 draft save with 0 persistence,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-167,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: all 8 secret categories rejected 422 SECRET_MATERIAL_REJECTED on E20 /api/app/support with 0 persistence/raw logs,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-168,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-169,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-170,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: A22 API key creation marks raw_key_ephemeral_only=true and persists 0 raw token in workspace_action_receipts,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-171,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: expired agent_device_pairings row rejected 410 PAIRING_EXPIRED via A24,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-172,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v12f,V13-G2-05 + WP-F4: private IP 169.254.169.254 webhook blocked 400/422 by SSRF guard,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-173,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:v12f,V13-G2-02 + WP-F1: non-ZIP APK rejected 422 INVALID_APK_BINARY & >150MiB rejected 413 with 0 partial app_releases row,test/wp_v13_workspace_matrix.test.mjs; src/lib/agent_api_v12e.js,2026-11-25T22:39:11Z,
+V13-174,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: unredacted (403) and revoked/missing artifact_status (404 ARTIFACT_UNAVAILABLE) blocked on /api/app/artifacts/:id/raw,test/wp_v13_workspace_matrix.test.mjs; src/lib/r2_storage_v12d.js,2026-11-25T22:39:11Z,
+V13-175,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: abusive W04 burst returns 429 RATE_LIMITED with numeric Retry-After header,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-176,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: visibility='internal_only' support notes excluded from both workspace_messages projection and W14 search,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-177,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-05: replaying consumed single-use confirmation_nonce returns 409 CONFIRMATION_NONCE_INVALID with 0 mutation,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-178,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-06: optional AI adapter returning unknown tool/intent is ignored with 0 dispatch & safe fallback,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-179,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-180,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-181,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-182,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-183,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-184,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-185,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-186,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-187,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-188,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-189,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-190,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-191,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-192,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-193,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-194,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-195,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-196,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-197,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-198,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-199,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-200,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-201,PASS,b4b8749fbec249faeff5f5f98c7fac0a1c9cf3ba,local-isolated,npm run test:seo && npm run test:all,Reproduced SUBDOMAIN-3 at c73a127; fixed fallback OG/SSR in src/lib/seo_meta.js & CI build order; 3/3 PASS pre-build & post-build (re-verified at e2420f4),docs/v13/CI_FAILURES.md,2026-11-25T22:39:11Z,
+V13-202,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run lint && npm run typecheck:frontend && npm run build && npm run test:all && npm run test:v12b:api && npm run test:v12b:ui,"328/328 PASS (test:all 221 + test:v12b:api 3 + test:v12b:ui 104); 0 failures, 0 regressions",docs/v13/CHECKPOINT-G2-e2420f4.md,2026-11-25T22:39:11Z,
+V13-203,NOT_RUN,,,,Backend V12.2 test:v122 (20/20 PASS) & classic test:v12b:ui (104/104 PASS) green at e2420f4; full 125-row V13 UI mapping pending Stage 2 Frontend,,,Stage 2 Frontend / Browser QA pending
+V13-204,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:seo,"3/3 PASS: public SEO host, robots, canonical & localized metadata contract unchanged",test/subdomain_seo_oauth.test.mjs,2026-11-25T22:39:11Z,
+V13-205,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:unit && npm run test:seo,"Admin host routing, RBAC & customer/admin path isolation verified with 0 auth leak",test/wp2_wp3_auth_payments.test.mjs; test/subdomain_seo_oauth.test.mjs,2026-11-25T22:39:11Z,
+V13-206,NOT_RUN,,,,Classic deep-link checkout query verified in test:v12b:ui (104/104 PASS); V13 conversational router parity pending Stage 2 Frontend,,,Stage 2 Frontend / Browser QA pending
+V13-207,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-06: V13_WORKSPACE_ENABLED='false' returns 403 WORKSPACE_DISABLED with fallback_route while classic /api/app/* serves same orders,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-208,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-06: disabling V13 mid-checkout allows Dodo webhook to settle & classic routes to resume seamlessly,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-209,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-06: DB config error on feature flag lookup fails closed 503 WORKSPACE_CONFIG_UNAVAILABLE with 0 unauth access,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-210,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:migrations,V13-G2-06 + migrate_reconcile rehearsal: legacy $14/$24/$49 orders & canonical checksum unchanged (legacy_checksum_equal=true),docs/v13/handoff/MIGRATION_RECONCILIATION.csv,2026-11-25T22:39:11Z,
+V13-211,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13 && npm run test:migrations,"V13-G2-06 + D04/D06: interrupted 0011 resumes cleanly, rerun idempotent, backup/restore SHA-256 verified",docs/v13/handoff/MIGRATION_RECONCILIATION.csv,2026-11-25T22:39:11Z,
+V13-212,BLOCKED,e2420f45ec25c6a85801966335a9b5c4b9006669,external-blocked,,,docs/v13/handoff/DECISIONS.csv,2026-11-25T22:39:11Z,Blocked pending authorized staging environment & owner approval O05 (no wrangler deploy / remote mutation permitted locally)
+V13-213,BLOCKED,e2420f45ec25c6a85801966335a9b5c4b9006669,external-blocked,,,docs/v13/handoff/DECISIONS.csv,2026-11-25T22:39:11Z,Blocked pending authorized Dodo sandbox credentials & owner approval O07 (no live/sandbox external charge permitted)
+V13-214,BLOCKED,e2420f45ec25c6a85801966335a9b5c4b9006669,external-blocked,,,docs/v13/handoff/DECISIONS.csv,2026-11-25T22:39:11Z,Blocked pending authorized physical P780 QA run approval O07 (strictly non-interference guardrail on host cloud_daemon)
+V13-215,BLOCKED,e2420f45ec25c6a85801966335a9b5c4b9006669,external-blocked,,,docs/v13/handoff/DECISIONS.csv,2026-11-25T22:39:11Z,Blocked pending real elapsed 24h browser soak environment & Stage 2 frontend completion (O07)
+V13-216,BLOCKED,e2420f45ec25c6a85801966335a9b5c4b9006669,external-blocked,,,docs/v13/handoff/DECISIONS.csv,2026-11-25T22:39:11Z,Blocked pending real elapsed 72h browser soak environment & Stage 2 frontend completion (O07)
+V13-217,NOT_RUN,,,,,,,Stage 2 Frontend / Browser QA pending
+V13-218,BLOCKED,e2420f45ec25c6a85801966335a9b5c4b9006669,external-blocked,,,docs/v13/handoff/DECISIONS.csv,2026-11-25T22:39:11Z,Blocked pending physical iOS/Android mobile devices & Stage 2 frontend completion (O07)
+V13-219,PASS,aa5a968ba8816a1c998a8bab2fdc96efd41001d6,local-isolated,docs/v13/COST_MODEL.md review + npm run lint,Workers/D1/R2 query budget & 100-50k MAU sensitivity published with AI=OFF and DO=OFF; O02/O04 owner signoff pending for prod,docs/v13/COST_MODEL.md,2026-11-25T22:39:11Z,O02/O04 owner approval pending for production
+V13-220,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,"V13-G2-06: with AI OFF by default, deterministic EN/VI/JA commands and full commerce/ops actions operate completely",test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-221,PASS,e2420f45ec25c6a85801966335a9b5c4b9006669,local-isolated,npm run test:v13,V13-G2-06: opt-in AI adapter enforces bounded allowlisted intents and rejects unknown/privileged tools,test/wp_v13_workspace_matrix.test.mjs,2026-11-25T22:39:11Z,
+V13-222,BLOCKED,e2420f45ec25c6a85801966335a9b5c4b9006669,external-blocked,,,docs/v13/handoff/DECISIONS.csv,2026-11-25T22:39:11Z,Blocked pending explicit owner decisions O01..O07 in docs/v13/handoff/DECISIONS.csv

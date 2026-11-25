@@ -1,6 +1,6 @@
 {
   "baseline": "c73a12725a44f8a835449389858a7106101cac4e",
-  "current_gate": "G1_DONE_NEXT_G2",
+  "current_gate": "G2_DONE_READY_FOR_STAGE2_FRONTEND",
   "packages": [
     {
       "id": "V13-A",
@@ -26,50 +26,84 @@
       "id": "V13-B",
       "status": "NOT_STARTED",
       "sha": null,
-      "next_action": "Stage 2 Frontend after G2",
+      "next_action": "Stage 2 Frontend: Build conversational shell, theme tokens, WAAPI motion (M01..M15) & responsive inspector against frozen G1/G2 contracts",
       "evidence": []
     },
     {
       "id": "V13-C",
-      "status": "IN_PROGRESS",
-      "sha": null,
-      "next_action": "Implement Migration 0011, workspace_v13.js, worker routes, OpenAPI & tests (Gate G2)",
-      "evidence": []
+      "status": "COMPLETE",
+      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
+      "next_action": "Stage 2 Frontend consumes W01..W14 endpoints & OpenAPI schemas",
+      "evidence": [
+        "migrations/0011_v13_conversational_workspace.sql",
+        "schema.sql",
+        "scripts/migrate_reconcile.mjs",
+        "src/lib/workspace_v13.js",
+        "src/lib/crypto_utils.js",
+        "src/worker.js",
+        "scripts/v12b_local_server.mjs",
+        "docs/openapi.v12.json",
+        "docs/v12a/API_CONTRACT.openapi.json",
+        "docs/v13/API_REALITY.csv",
+        "test/wp_v13_workspace_matrix.test.mjs",
+        "docs/v13/CHECKPOINT-G2-e2420f4.md"
+      ]
     },
     {
       "id": "V13-D",
-      "status": "IN_PROGRESS",
-      "sha": null,
-      "next_action": "Wire ActionRegistry commerce adapters & 20-parallel x3 commerce matrix (Gate G2)",
-      "evidence": []
+      "status": "BACKEND_COMPLETE_UI_PENDING",
+      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
+      "next_action": "Stage 2 Frontend builds conversational commerce cards (M01..M08, S01..S09) wired to W06/W07 ActionRegistry A01..A08 & A17",
+      "evidence": [
+        "src/lib/workspace_v13.js",
+        "test/wp_v13_workspace_matrix.test.mjs",
+        "test/wp_v122_commerce_matrix.test.mjs",
+        "docs/v13/CHECKPOINT-G2-e2420f4.md"
+      ]
     },
     {
       "id": "V13-E",
-      "status": "NOT_STARTED",
-      "sha": null,
-      "next_action": "Stage 2 Frontend after G2",
-      "evidence": []
+      "status": "BACKEND_COMPAT_COMPLETE_UI_PENDING",
+      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
+      "next_action": "Stage 2 Frontend builds operational cards (M09..M22, S10..S32); E19 PUT+POST APK binary upload & E18 revoked-artifact guard ready in G2",
+      "evidence": [
+        "src/lib/workspace_v13.js",
+        "src/lib/agent_api_v12e.js",
+        "src/lib/r2_storage_v12d.js",
+        "src/worker.js",
+        "test/wp_v13_workspace_matrix.test.mjs"
+      ]
     },
     {
       "id": "V13-F",
-      "status": "IN_PROGRESS",
-      "sha": null,
-      "next_action": "Implement durable workspace_events journal, reconciliation & cursor gap handling (Gate G2)",
-      "evidence": []
+      "status": "BACKEND_COMPLETE_CLIENT_SYNC_PENDING",
+      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
+      "next_action": "Stage 2 Frontend wires incremental W05 event polling, visibility backoff, multi-tab BroadcastChannel invalidation & virtualized transcript",
+      "evidence": [
+        "migrations/0011_v13_conversational_workspace.sql",
+        "src/lib/workspace_v13.js",
+        "test/wp_v13_workspace_matrix.test.mjs",
+        "docs/v13/CHECKPOINT-G2-e2420f4.md"
+      ]
     },
     {
       "id": "V13-G",
       "status": "NOT_STARTED",
       "sha": null,
-      "next_action": "Stage 2 Frontend after G2",
+      "next_action": "Stage 2 Frontend: CSP-safe WAAPI motion (M01..M15), reduced-motion compliance, WCAG 2.1 AA, keyboard & IME tests",
       "evidence": []
     },
     {
       "id": "V13-H",
-      "status": "NOT_STARTED",
-      "sha": null,
-      "next_action": "Stage 2 & Independent Reviewer",
-      "evidence": []
+      "status": "IN_PROGRESS",
+      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
+      "next_action": "Stage 2 Frontend E2E, browser matrix, V12.2 125-row full mapping & Independent Reviewer audit; staging/sandbox/hardware/soak blocked pending O05/O07",
+      "evidence": [
+        "docs/v13/handoff/TEST_RESULTS.csv",
+        "docs/v13/handoff/MIGRATION_RECONCILIATION.csv",
+        "docs/v13/handoff/TRACEABILITY.csv",
+        "docs/v13/CHECKPOINT-G2-e2420f4.md"
+      ]
     }
   ]
 }

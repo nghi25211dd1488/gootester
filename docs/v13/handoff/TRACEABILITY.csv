@@ -1,3 +1,84 @@
 requirement,file,test_id,sha,status,evidence
+V13-097,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-098,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-099,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs
+V13-100,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-101,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-102,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-103,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs
+V13-104,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-105,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs
+V13-106,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs; test/wp2_wp3_auth_payments.test.mjs
+V13-107,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs
+V13-108,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-109,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-110,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-111,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-112,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-113,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs
+V13-114,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs
+V13-115,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs; test/wp2_wp3_auth_payments.test.mjs
+V13-116,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs
+V13-117,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-118,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-119,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-120,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs
+V13-121,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-122,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-123,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v122_commerce_matrix.test.mjs
+V13-124,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-125,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v122_commerce_matrix.test.mjs
+V13-126,src/lib/workspace_v13.js; src/lib/commerce_v122.js; src/worker.js,V13-G2-02/03; test:v122,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-127,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-128,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-129,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-130,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-131,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-132,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-133,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-134,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-135,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-136,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-137,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-138,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-147,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-149,migrations/0011_v13_conversational_workspace.sql; schema.sql; scripts/migrate_reconcile.mjs,V13-G2-06; D01..D06,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp1_migrations.test.mjs
+V13-150,migrations/0011_v13_conversational_workspace.sql; src/lib/workspace_v13.js,V13-G2-04,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-151,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-152,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-153,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-154,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-155,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; test/wp_v12f_full_automation.test.mjs
+V13-156,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; scripts/lint_and_scan.mjs
+V13-157,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-158,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-159,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-160,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-161,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-162,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-163,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-164,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-165,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-166,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-167,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-170,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-171,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-172,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-173,src/lib/agent_api_v12e.js; src/worker.js,V13-G2-02,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; src/lib/agent_api_v12e.js
+V13-174,src/lib/r2_storage_v12d.js; src/lib/workspace_v13.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs; src/lib/r2_storage_v12d.js
+V13-175,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-176,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-177,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-178,src/lib/workspace_v13.js; src/worker.js; src/lib/crypto_utils.js,V13-G2-05,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
 V13-201,src/lib/seo_meta.js; .github/workflows/ci.yml,SUBDOMAIN-3,b4b8749fbec249faeff5f5f98c7fac0a1c9cf3ba,PASS,docs/v13/CI_FAILURES.md
+V13-202,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,docs/v13/CHECKPOINT-G2-e2420f4.md
+V13-204,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/subdomain_seo_oauth.test.mjs
+V13-205,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp2_wp3_auth_payments.test.mjs; test/subdomain_seo_oauth.test.mjs
+V13-207,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-208,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-209,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-210,migrations/0011_v13_conversational_workspace.sql; schema.sql; scripts/migrate_reconcile.mjs,V13-G2-06; D01..D06,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,docs/v13/handoff/MIGRATION_RECONCILIATION.csv
+V13-211,migrations/0011_v13_conversational_workspace.sql; schema.sql; scripts/migrate_reconcile.mjs,V13-G2-06; D01..D06,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,docs/v13/handoff/MIGRATION_RECONCILIATION.csv
 V13-219,docs/v13/COST_MODEL.md; docs/v13/ADR-001-CONVERSATION-AND-JOURNAL.md,COST-MODEL-G1,aa5a968ba8816a1c998a8bab2fdc96efd41001d6,PASS,docs/v13/COST_MODEL.md
+V13-220,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
+V13-221,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
