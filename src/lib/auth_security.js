@@ -36,7 +36,50 @@ export const LOCAL_TEST_ALLOWED_ORIGINS = Object.freeze([
   "http://127.0.0.1:3000"
 ]);
 
-export const ALLOWED_API_KEY_SCOPES = Object.freeze(["ci:release", "ci:read"]);
+export const AGENT_API_KEY_SCOPES = Object.freeze([
+  "agent:campaign:read",
+  "agent:campaign:write",
+  "agent:release:write",
+  "agent:qa:trigger",
+  "agent:packet:export"
+]);
+
+export const ALLOWED_API_KEY_SCOPES = Object.freeze([
+  "ci:release",
+  "ci:read",
+  "ci:release:write",
+  "ci:status:read",
+  ...AGENT_API_KEY_SCOPES
+]);
+
+const API_KEY_SCOPE_EQUIVALENTS = Object.freeze({
+  "agent:campaign:read": Object.freeze(["agent:campaign:read", "ci:status:read", "ci:read"]),
+  "ci:read": Object.freeze(["ci:read", "ci:status:read", "agent:campaign:read"]),
+  "ci:status:read": Object.freeze(["ci:status:read", "ci:read", "agent:campaign:read"]),
+  "agent:release:write": Object.freeze(["agent:release:write", "ci:release:write", "ci:release"]),
+  "ci:release": Object.freeze(["ci:release", "ci:release:write", "agent:release:write"]),
+  "ci:release:write": Object.freeze(["ci:release:write", "ci:release", "agent:release:write"]),
+  "agent:campaign:write": Object.freeze(["agent:campaign:write"]),
+  "agent:qa:trigger": Object.freeze(["agent:qa:trigger"]),
+  "agent:packet:export": Object.freeze(["agent:packet:export"])
+});
+
+export function hasApiKeyScope(grantedScopes, requiredScope) {
+  if (!requiredScope) return true;
+  if (!Array.isArray(grantedScopes) || grantedScopes.length === 0) return false;
+  if (grantedScopes.includes(requiredScope)) return true;
+  const equiv = API_KEY_SCOPE_EQUIVALENTS[requiredScope];
+  if (!equiv) return false;
+  return equiv.some((s) => grantedScopes.includes(s));
+}
+
+export function hasAllApiKeyScopes(grantedScopes, requiredScopes = []) {
+  const list = Array.isArray(requiredScopes) ? requiredScopes : [requiredScopes];
+  for (const req of list) {
+    if (req && !hasApiKeyScope(grantedScopes, req)) return false;
+  }
+  return true;
+}
 export const SESSION_COOKIE_NAME = "gootester_session";
 export const OAUTH_BIND_COOKIE_NAME = "gootester_oauth_bind";
 export const CSRF_COOKIE_NAME = "gootester_csrf";
@@ -2726,7 +2769,7 @@ export async function createScopedApiKey(
 export async function authenticateApiKeyV12(
   request,
   env,
-  { requiredScope = null, targetCampaignId = null } = {}
+  { requiredScope = null, requiredScopes = null, targetCampaignId = null } = {}
 ) {
   const authHeader = (request?.headers?.get("Authorization") || "").trim();
   if (!authHeader.startsWith("Bearer gt_live_")) {
@@ -2784,13 +2827,23 @@ export async function authenticateApiKeyV12(
     scopes = [];
   }
 
-  if (requiredScope && !scopes.includes(requiredScope)) {
-    return {
-      ok: false,
-      status: 403,
-      code: "INSUFFICIENT_SCOPE",
-      message: `API key lacks required scope '${requiredScope}'.`
-    };
+  const requiredList = [];
+  if (requiredScope) requiredList.push(requiredScope);
+  if (Array.isArray(requiredScopes)) {
+    for (const s of requiredScopes) {
+      if (s && !requiredList.includes(s)) requiredList.push(s);
+    }
+  }
+
+  for (const reqScope of requiredList) {
+    if (!hasApiKeyScope(scopes, reqScope)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "INSUFFICIENT_SCOPE",
+        message: `API key lacks required scope '${reqScope}'.`
+      };
+    }
   }
 
   if (targetCampaignId && row.scoped_campaign_id && row.scoped_campaign_id !== targetCampaignId) {

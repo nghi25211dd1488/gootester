@@ -53,6 +53,11 @@ export const MIGRATION_FILES = [
     filename: '0007_v12d_high_throughput_qa.sql',
     filePath: path.join(MIGRATIONS_DIR, '0007_v12d_high_throughput_qa.sql'),
   },
+  {
+    version: '0008_v12e_agent_mcp_pairing',
+    filename: '0008_v12e_agent_mcp_pairing.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0008_v12e_agent_mcp_pairing.sql'),
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -122,6 +127,8 @@ export const V12_TABLES = [
   'qa_account_pool',
   'qa_account_leases',
   'qa_hot_cache_packages',
+  'agent_device_pairings',
+  'agent_trigger_quotas',
 ];
 
 const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({

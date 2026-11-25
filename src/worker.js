@@ -166,6 +166,17 @@ import {
   redeemPromoCode
 } from "./lib/promo_codes.js";
 
+import {
+  agentBootstrapCampaign,
+  agentGetQaJobDiagnostics,
+  agentUpsertTestAccounts,
+  agentUploadReleaseAndRun,
+  agentWhoAmI,
+  approveAgentDevicePairing,
+  pollAgentDevicePairing,
+  startAgentDevicePairing
+} from "./lib/agent_api_v12e.js";
+
 const VALID_PLAN_PARAMS = new Set(["basic", "standard", "premium"]);
 
 function normalizeEnv(env) {
@@ -252,6 +263,24 @@ function mapResultToResponse(request, res, requestId, corsHeaders, extraHeaders 
   delete payload.reset_token_for_delivery;
   delete payload.link_token_for_confirmation;
   return jsonEnvelope(request, payload, res.status || 200, requestId, mergedHeaders);
+}
+
+function mapAgentEnvelopeResponse(request, res, requestId, corsHeaders) {
+  if (!res || !res.ok) {
+    return mapResultToResponse(request, res, requestId, corsHeaders);
+  }
+  const httpStatus = Number.isInteger(res.http_status)
+    ? res.http_status
+    : Number.isInteger(res.status)
+      ? res.status
+      : 200;
+  const payload = { ...res };
+  delete payload.ok;
+  delete payload.http_status;
+  if (typeof payload.status === "number") {
+    delete payload.status;
+  }
+  return jsonEnvelope(request, payload, httpStatus, requestId, corsHeaders);
 }
 
 function methodNotAllowed(request, allowedMethods, requestId, corsHeaders) {
@@ -1254,6 +1283,113 @@ export default {
       }
 
       // =====================================================================
+      // 4b. V12-E SCOPED AGENTIC API V2 (/api/v1/agent/*)
+      // =====================================================================
+      if (url.pathname.startsWith("/api/v1/agent/")) {
+        const rl = await enforceRateLimit(env, `agent_api:${clientIp}`, 120, 60, true);
+        if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+
+        if (url.pathname === "/api/v1/agent/pair/start") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const pairRl = await enforceRateLimit(env, `agent_pair_start:${clientIp}`, 20, 300, true);
+          if (!pairRl.allowed) return errorEnvelope(request, pairRl.status, pairRl.code, pairRl.message, requestId, corsHeaders);
+
+          const parsed = await readValidatedJson(request, 8192);
+          if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+          const res = await startAgentDevicePairing(env, parsed.data, {
+            origin: url.origin,
+            clientIp,
+            requestId
+          });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/v1/agent/pair/poll") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const pollRl = await enforceRateLimit(env, `agent_pair_poll:${clientIp}`, 60, 60, true);
+          if (!pollRl.allowed) return errorEnvelope(request, pollRl.status, pollRl.code, pollRl.message, requestId, corsHeaders);
+
+          const parsed = await readValidatedJson(request, 4096);
+          if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+          const res = await pollAgentDevicePairing(env, parsed.data, { clientIp, requestId });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/v1/agent/whoami") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:read" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const res = await agentWhoAmI(env, authRes.apiKey, { clientIp, requestId });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/v1/agent/campaigns/bootstrap") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:write" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const parsed = await readValidatedJson(request, 32768);
+          if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await agentBootstrapCampaign(
+            env,
+            authRes.apiKey,
+            { ...parsed.data, idempotency_key: headerIdem || parsed.data?.idempotency_key },
+            { clientIp, requestId }
+          );
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/v1/agent/accounts/upsert") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:release:write" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const parsed = await readValidatedJson(request, 65536);
+          if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+          const res = await agentUpsertTestAccounts(env, authRes.apiKey, parsed.data, { clientIp, requestId });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/v1/agent/releases/upload-and-run") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, {
+            requiredScopes: ["agent:release:write", "agent:qa:trigger"]
+          });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const parsed = await readValidatedJson(request, 24 * 1024 * 1024);
+          if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await agentUploadReleaseAndRun(
+            env,
+            authRes.apiKey,
+            { ...parsed.data, idempotency_key: headerIdem || parsed.data?.idempotency_key },
+            { clientIp, requestId }
+          );
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        const diagMatch = url.pathname.match(/^\/api\/v1\/agent\/qa-jobs\/([A-Za-z0-9_-]{3,80})\/diagnostics$/);
+        if (diagMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:read" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const res = await agentGetQaJobDiagnostics(env, authRes.apiKey, diagMatch[1], { clientIp, requestId });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        return errorEnvelope(request, 404, "API_ROUTE_NOT_FOUND", "Unknown Agent API v2 endpoint.", requestId, corsHeaders);
+      }
+
+      // =====================================================================
       // 5. AUTHENTICATED DEVELOPER CONSOLE API (/api/app/*)
       // =====================================================================
       if (url.pathname.startsWith("/api/app/")) {
@@ -2049,6 +2185,16 @@ export default {
           }
           const res = await handleCustomerAccountUpdate(env, user, parsedBody.data, { clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/agent-pair/approve") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await approveAgentDevicePairing(env, user, parsedBody.data, { clientIp, requestId });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
         }
 
         if (url.pathname === "/api/app/api-keys") {
