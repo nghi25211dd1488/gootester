@@ -1,69 +1,74 @@
 {
   "baseline": "c73a12725a44f8a835449389858a7106101cac4e",
-  "current_gate": "G0_DONE_NEXT_G1",
+  "current_gate": "G1_DONE_NEXT_G2",
   "packages": [
     {
       "id": "V13-A",
-      "status": "IN_PROGRESS",
-      "sha": "b4b8749fbec249faeff5f5f98c7fac0a1c9cf3ba",
-      "next_action": "Complete G1 storyboards (S01..S32), ADR-001, ADR-002, COST_MODEL.md, original brand SVGs & ASSET_MANIFEST.json",
+      "status": "COMPLETE",
+      "sha": "aa5a968ba8816a1c998a8bab2fdc96efd41001d6",
+      "next_action": "Owner signoff on O01 (brand assets) & O02/O04 (retention/cost); Stage 2 frontend builds against frozen G1 specs",
       "evidence": [
         "docs/v13/BASELINE.md",
         "docs/v13/CI_FAILURES.md",
         "docs/v13/ROUTE_PARITY.csv",
         "docs/v13/API_REALITY.csv",
         "docs/v13/RISK_REGISTER.md",
-        "docs/v13/baseline_screenshots/manifest.json",
-        "docs/v13/CHECKPOINT-G0-b4b8749.md"
+        "docs/v13/SCREEN_STORYBOARDS_S01_S32.md",
+        "docs/v13/ADR-001-CONVERSATION-AND-JOURNAL.md",
+        "docs/v13/ADR-002-CSP-SAFE-MOTION-AND-VIRTUALIZATION.md",
+        "docs/v13/COST_MODEL.md",
+        "docs/v13/ASSET_MANIFEST.json",
+        "docs/v13/CHECKPOINT-G0-b4b8749.md",
+        "docs/v13/CHECKPOINT-G1-aa5a968.md"
       ]
     },
     {
       "id": "V13-B",
       "status": "NOT_STARTED",
       "sha": null,
-      "next_action": "Await G2 backend & G1 design freeze (Stage 2 Frontend)",
+      "next_action": "Stage 2 Frontend after G2",
       "evidence": []
     },
     {
       "id": "V13-C",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "sha": null,
-      "next_action": "Start at Gate G2 after G1 commit",
+      "next_action": "Implement Migration 0011, workspace_v13.js, worker routes, OpenAPI & tests (Gate G2)",
       "evidence": []
     },
     {
       "id": "V13-D",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "sha": null,
-      "next_action": "Start at Gate G2 after G1 commit",
+      "next_action": "Wire ActionRegistry commerce adapters & 20-parallel x3 commerce matrix (Gate G2)",
       "evidence": []
     },
     {
       "id": "V13-E",
       "status": "NOT_STARTED",
       "sha": null,
-      "next_action": "Await G2 backend (Stage 2 Frontend)",
+      "next_action": "Stage 2 Frontend after G2",
       "evidence": []
     },
     {
       "id": "V13-F",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "sha": null,
-      "next_action": "Start server durable journal at Gate G2",
+      "next_action": "Implement durable workspace_events journal, reconciliation & cursor gap handling (Gate G2)",
       "evidence": []
     },
     {
       "id": "V13-G",
       "status": "NOT_STARTED",
       "sha": null,
-      "next_action": "Await G1 assets & Stage 2 Frontend",
+      "next_action": "Stage 2 Frontend after G2",
       "evidence": []
     },
     {
       "id": "V13-H",
       "status": "NOT_STARTED",
       "sha": null,
-      "next_action": "Await Stage 2 & independent review",
+      "next_action": "Stage 2 & Independent Reviewer",
       "evidence": []
     }
   ]

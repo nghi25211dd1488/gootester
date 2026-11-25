@@ -217,7 +217,7 @@ V13-215,NOT_RUN,,,,,,,
 V13-216,NOT_RUN,,,,,,,
 V13-217,NOT_RUN,,,,,,,
 V13-218,NOT_RUN,,,,,,,
-V13-219,NOT_RUN,,,,,,,
+V13-219,PASS,aa5a968ba8816a1c998a8bab2fdc96efd41001d6,local-isolated,docs/v13/COST_MODEL.md review + npm run lint,Published Workers/D1/R2 query budget & 100-50k MAU sensitivity model with AI=OFF and DO=OFF; owner approval O02/O04 pending,docs/v13/COST_MODEL.md,2026-11-26T00:10:00Z,O02/O04 owner approval pending for production
 V13-220,NOT_RUN,,,,,,,
 V13-221,NOT_RUN,,,,,,,
 V13-222,NOT_RUN,,,,,,,
