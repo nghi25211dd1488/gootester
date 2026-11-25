@@ -486,9 +486,11 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     );
     assert.ok(
       blogArticleHtml.includes(
-        '<meta property="og:image" content="https://gootester.com/assets/blog/google-play-12-testers-14-days-complete-guide.svg" />'
+        '<meta property="og:image" content="https://gootester.com/assets/og/og-blog-policy.png" />'
       )
     );
+    assert.ok(blogArticleHtml.includes('<meta property="og:image:type" content="image/png" />'));
+    assert.ok(blogArticleHtml.includes('<meta property="og:image:width" content="1200" />'));
     assert.ok(blogArticleHtml.includes('"BlogPosting"'));
     assert.ok(blogArticleHtml.includes('"@type":"FAQPage"'));
     assert.ok(blogArticleHtml.includes("/assets/blog/google-play-12-testers-14-days-complete-guide-diagram.svg"));
@@ -503,8 +505,83 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const blogApiResp = await worker.fetch(new Request("https://gootester.com/api/public/blog"), env);
     assert.equal(blogApiResp.status, 200);
     const blogApiJson = await blogApiResp.json();
-    assert.equal(blogApiJson.data.total_articles, 36);
+    assert.equal(blogApiJson.data.total_articles, 54);
     assert.equal(blogApiJson.data.categories.length, 6);
+
+    // 8. Phase 2 SEO/GEO v2: RSS 2.0, .md Markdown Mirrors, Tools, Compare, Glossary, BOFU & 5 Hreflang Hubs
+    const rssResp = await worker.fetch(new Request("https://gootester.com/blog/rss.xml"), env);
+    assert.equal(rssResp.status, 200);
+    assert.ok((rssResp.headers.get("Content-Type") || "").includes("application/rss+xml"));
+    const rssXml = await rssResp.text();
+    assert.ok(rssXml.includes('<rss version="2.0"'));
+
+    const mdResp = await worker.fetch(
+      new Request("https://gootester.com/blog/google-play-12-testers-14-days-complete-guide.md"),
+      env
+    );
+    assert.equal(mdResp.status, 200);
+    assert.ok((mdResp.headers.get("Content-Type") || "").includes("text/markdown"));
+    assert.ok((await mdResp.text()).includes("## Executive Summary & Citation-Ready Key Takeaways"));
+
+    const toolResp = await worker.fetch(
+      new Request("https://gootester.com/tools/closed-testing-timeline-calculator"),
+      env
+    );
+    assert.equal(toolResp.status, 200);
+    const toolHtml = await toolResp.text();
+    assert.ok(toolHtml.includes('"@type":"WebApplication"'));
+
+    const compResp = await worker.fetch(
+      new Request("https://gootester.com/compare/best-google-play-closed-testing-services-2026"),
+      env
+    );
+    assert.equal(compResp.status, 200);
+
+    const glossaryResp = await worker.fetch(new Request("https://gootester.com/glossary"), env);
+    assert.equal(glossaryResp.status, 200);
+    assert.ok((await glossaryResp.text()).includes('"@type":"DefinedTermSet"'));
+
+    const viResp = await worker.fetch(new Request("https://gootester.com/vi"), env);
+    assert.equal(viResp.status, 200);
+    const viHtml = await viResp.text();
+    assert.ok(viHtml.includes('<html lang="vi"'));
+    assert.ok(viHtml.includes('hreflang="vi" href="https://gootester.com/vi"'));
+    assert.ok(viHtml.includes('hreflang="pt" href="https://gootester.com/pt"'));
+    assert.ok(viHtml.includes('hreflang="x-default" href="https://gootester.com/"'));
+
+    assert.ok(sitemapXml.includes("xmlns:image="));
+    assert.ok(sitemapXml.includes("<image:loc>https://gootester.com/assets/blog/"));
+    assert.ok(sitemapXml.includes('hreflang="vi" href="https://gootester.com/vi"'));
+
+    // 9. Wave 3 Silo Hubs, 12 Framework Playbooks, 12 Error Guides, /facts.json & /sitemap-index.xml
+    const topicResp = await worker.fetch(
+      new Request("https://gootester.com/blog/topic/policy-compliance"),
+      env
+    );
+    assert.equal(topicResp.status, 200);
+    assert.ok((await topicResp.text()).includes('"@type":"CollectionPage"'));
+
+    const fwResp = await worker.fetch(new Request("https://gootester.com/frameworks/flutter"), env);
+    assert.equal(fwResp.status, 200);
+    assert.ok((await fwResp.text()).includes('"@type":"TechArticle"'));
+
+    const errResp = await worker.fetch(
+      new Request("https://gootester.com/errors/google-sign-in-api-exception-10"),
+      env
+    );
+    assert.equal(errResp.status, 200);
+    assert.ok((await errResp.text()).includes('"@type":"HowTo"'));
+
+    const factsResp = await worker.fetch(new Request("https://gootester.com/facts.json"), env);
+    assert.equal(factsResp.status, 200);
+    const factsJson = await factsResp.json();
+    assert.equal(factsJson.knowledge_hubs.blog_guides_count, 54);
+    assert.equal(factsJson.knowledge_hubs.framework_playbooks_count, 12);
+    assert.equal(factsJson.knowledge_hubs.error_diagnostics_count, 12);
+
+    const smIdxResp = await worker.fetch(new Request("https://gootester.com/sitemap-index.xml"), env);
+    assert.equal(smIdxResp.status, 200);
+    assert.ok((await smIdxResp.text()).includes("<sitemapindex"));
   } finally {
     db.close();
   }

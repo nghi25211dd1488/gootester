@@ -33,17 +33,26 @@ export default defineConfig({
               return "vendor-icons";
             }
           }
-          if (id.includes("/blog_articles") || id.includes("/src/lib/blog/")) {
-            return "chunk-blog-data";
+          if (id.includes("cluster_1_") || id.includes("cluster_2_") || id.includes("cluster_3_")) {
+            return "chunk-blog-c1-3";
           }
-          if (id.includes("/routes/public/Blog")) {
-            return "chunk-blog-ui";
+          if (id.includes("cluster_4_") || id.includes("cluster_5_") || id.includes("cluster_6_")) {
+            return "chunk-blog-c4-6";
+          }
+          if (id.includes("cluster_7_") || id.includes("cluster_8_") || id.includes("cluster_9_") || id.includes("/blog_articles")) {
+            return "chunk-blog-c7-9";
+          }
+          if (id.includes("/seo_hubs_data")) {
+            return "chunk-seo-hubs-data";
+          }
+          if (id.includes("/seo_wave3_data")) {
+            return "chunk-seo-wave3-data";
           }
           if (id.includes("/routes/admin/") || id.includes("/features/ops/")) {
             return "chunk-admin";
           }
-          if (id.includes("/routes/customer/") || id.includes("/features/customer/")) {
-            return "chunk-customer";
+          if (id.includes("/routes/customer/")) {
+            return "chunk-customer-routes";
           }
           return undefined;
         }

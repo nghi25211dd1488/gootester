@@ -10,9 +10,13 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { execFileSync } from "node:child_process";
 
 const OUT_DIR = path.resolve(process.cwd(), "frontend/public/assets/blog");
+const OG_OUT_DIR = path.resolve(process.cwd(), "frontend/public/assets/og");
 fs.mkdirSync(OUT_DIR, { recursive: true });
+fs.mkdirSync(OG_OUT_DIR, { recursive: true });
 
 function esc(str) {
   return String(str || "")
@@ -645,6 +649,318 @@ const ARTICLE_VISUAL_SPECS = [
       { step: "03", title: "Group & 170+ Countries", sub: "Publishing Overview Sent" },
       { step: "04", title: "Launch 14-Day Window", sub: "GOOtester Clock Starts" }
     ]
+  },
+
+  // Cluster 7: 2026 Platform Updates & Multi-App Rules (#37-#42)
+  {
+    num: "37",
+    slug: "target-api-36-android-16-google-play-closed-testing",
+    cluster: "vitals",
+    badge: "TARGET API 36 · ANDROID 16",
+    headline: "Target API 36 (Android 16) Readiness",
+    subline: "Adaptive Layouts, Predictive Back & Edge-to-Edge Enforcement",
+    metricA: { label: "Target SDK", value: "API 36 (Android 16)", tone: "blue" },
+    metricB: { label: "Large Screens", value: "Adaptive Orientation", tone: "lime" },
+    metricC: { label: "Hardware QA", value: "Real Device Verified", tone: "green" },
+    stages: [
+      { step: "01", title: "Upgrade targetSdk 36", sub: "Gradle / AGP Update" },
+      { step: "02", title: "Adaptive Resizing", sub: "Foldables & Tablets" },
+      { step: "03", title: "Predictive Back", sub: "OnBackInvokedCallback" },
+      { step: "04", title: "14-Day Closed Test", sub: "Zero API 36 Regressions" }
+    ]
+  },
+  {
+    num: "38",
+    slug: "do-i-need-12-testers-for-every-app-google-play",
+    cluster: "policy",
+    badge: "MULTI-APP PORTFOLIO RULE",
+    headline: "12 Testers Required for Every New App?",
+    subline: "Per-App Closed Testing Evaluation on Personal Play Accounts",
+    metricA: { label: "Evaluation Scope", value: "Per Individual App", tone: "amber" },
+    metricB: { label: "App #2 & App #3", value: "12 Testers / 14d Each", tone: "lime" },
+    metricC: { label: "Per-App Cost", value: "$6 - $20 One-Time", tone: "green" },
+    stages: [
+      { step: "01", title: "Create New App ID", sub: "Play Console Draft" },
+      { step: "02", title: "Per-App Gate", sub: "12 Testers Triggered" },
+      { step: "03", title: "14-Day Cohort", sub: "testers@gootester.com" },
+      { step: "04", title: "Unlock App Production", sub: "Independent Approval" }
+    ]
+  },
+  {
+    num: "39",
+    slug: "twa-bubblewrap-pwa-google-play-closed-testing",
+    cluster: "frameworks",
+    badge: "TWA & BUBBLEWRAP PWAs",
+    headline: "Trusted Web Activity (TWA) Closed Testing",
+    subline: "Fixing URL Bar Leaks, assetlinks.json & Offline States",
+    metricA: { label: "Digital Asset Links", value: "Play Signing SHA-256", tone: "blue" },
+    metricB: { label: "URL Bar Leak", value: "0 Chrome Header Flash", tone: "green" },
+    metricC: { label: "Offline Guard", value: "ServiceWorker Fallback", tone: "lime" },
+    stages: [
+      { step: "01", title: "Bubblewrap Build", sub: "twa-manifest.json" },
+      { step: "02", title: "Publish assetlinks", sub: "App Signing SHA-256" },
+      { step: "03", title: "Verify Fullscreen", sub: "Physical Device Check" },
+      { step: "04", title: "14-Day Human Test", sub: "Pass Minimum UX Rule" }
+    ]
+  },
+  {
+    num: "40",
+    slug: "install-aab-locally-bundletool-android-testing",
+    cluster: "troubleshooting",
+    badge: "LOCAL AAB PRE-FLIGHT",
+    headline: "Testing .aab Locally With bundletool",
+    subline: "Catching Split-APK & R8 Bugs Before Play Console Upload",
+    metricA: { label: "CLI Tool", value: "bundletool build-apks", tone: "blue" },
+    metricB: { label: "Device Spec", value: "--connected-device", tone: "lime" },
+    metricC: { label: "R8 Crash Catch", value: "Pre-Upload Verified", tone: "green" },
+    stages: [
+      { step: "01", title: "Build Release AAB", sub: "Signed Release Mode" },
+      { step: "02", title: "Generate .apks", sub: "bundletool build-apks" },
+      { step: "03", title: "Install via ADB", sub: "bundletool install-apks" },
+      { step: "04", title: "Upload to Play", sub: "Zero Day-1 Crashes" }
+    ]
+  },
+  {
+    num: "41",
+    slug: "how-to-end-or-remove-closed-testing-after-production-access",
+    cluster: "policy",
+    badge: "POST-APPROVAL LIFECYCLE",
+    headline: "Pausing Closed Testing After Approval",
+    subline: "Transitioning Testers Cleanly Once Production Unlocks",
+    metricA: { label: "Production Track", value: "Higher versionCode", tone: "green" },
+    metricB: { label: "Closed Track State", value: "Safe Pause / Staging", tone: "blue" },
+    metricC: { label: "Live Store Users", value: "Zero Disruption", tone: "lime" },
+    stages: [
+      { step: "01", title: "Approval Granted", sub: "Production Unlocked" },
+      { step: "02", title: "Promote Release", sub: "Rollout to Production" },
+      { step: "03", title: "Pause Closed Track", sub: "Or Keep Beta Channel" },
+      { step: "04", title: "Public Store Live", sub: "Seamless Upgrade" }
+    ]
+  },
+  {
+    num: "42",
+    slug: "wear-os-android-tv-tablet-closed-testing-guide",
+    cluster: "frameworks",
+    badge: "MULTI-FORM-FACTOR QA",
+    headline: "Wear OS, Android TV & Tablet Testing",
+    subline: "Form-Factor Tracks, Opt-In Rules & Quality Checklists",
+    metricA: { label: "Form Factors", value: "Wear / TV / Tablet", tone: "blue" },
+    metricB: { label: "Track Binding", value: "Form-Factor Opt-In", tone: "lime" },
+    metricC: { label: "UI Audit", value: "DPad / Watch Rotary", tone: "green" },
+    stages: [
+      { step: "01", title: "Enable Form Factor", sub: "Play Console Advanced" },
+      { step: "02", title: "Upload Screenshots", sub: "Device-Specific Assets" },
+      { step: "03", title: "Closed Track Test", sub: "14-Day Continuity" },
+      { step: "04", title: "Form-Factor Review", sub: "Pass Dedicated Gate" }
+    ]
+  },
+
+  // Cluster 8: Advanced Builds, Signing & Restricted Categories (#43-#48)
+  {
+    num: "43",
+    slug: "restricted-categories-health-finance-vpn-closed-testing",
+    cluster: "policy",
+    badge: "RESTRICTED APP CATEGORIES",
+    headline: "Health, Finance & VPN Closed Testing",
+    subline: "Clearing High-Scrutiny Play Console Declarations Before Day 1",
+    metricA: { label: "Health Connect", value: "Granular Scopes Form", tone: "blue" },
+    metricB: { label: "Financial Apps", value: "Policy Declaration", tone: "amber" },
+    metricC: { label: "VPNService", value: "Encrypted Tunnel Only", tone: "green" },
+    stages: [
+      { step: "01", title: "App Content Forms", sub: "Health / Finance / VPN" },
+      { step: "02", title: "Submit Demo Video", sub: "Permission Walkthrough" },
+      { step: "03", title: "Pass Track Review", sub: "3-7d Extended Check" },
+      { step: "04", title: "Run 14-Day Cohort", sub: "12-25 Human Testers" }
+    ]
+  },
+  {
+    num: "44",
+    slug: "kotlin-compose-multiplatform-google-play-closed-testing",
+    cluster: "frameworks",
+    badge: "KMP & COMPOSE MULTIPLATFORM",
+    headline: "Kotlin & Compose Multiplatform Guide",
+    subline: "Gradle Conventions, R8 Serialization Rules & Frame Profiling",
+    metricA: { label: "Shared Module", value: "commonMain + Android", tone: "blue" },
+    metricB: { label: "R8 Keep Rules", value: "kotlinx.serialization", tone: "lime" },
+    metricC: { label: "Compose UI Jank", value: "Baseline Profiles", tone: "green" },
+    stages: [
+      { step: "01", title: "Configure androidApp", sub: "applicationId & Sign" },
+      { step: "02", title: "Add Baseline Profile", sub: "Eliminate JIT Jank" },
+      { step: "03", title: "Bundle Release AAB", sub: "./gradlew bundleRelease" },
+      { step: "04", title: "14-Day Closed Test", sub: "Human + Physical ADB" }
+    ]
+  },
+  {
+    num: "45",
+    slug: "google-play-developer-api-automated-track-uploads",
+    cluster: "frameworks",
+    badge: "PLAY DEVELOPER API v3",
+    headline: "Automating edits.tracks & Fastlane",
+    subline: "Zero-Click Closed Track Uploads + Scoped CI Lineage Sync",
+    metricA: { label: "Google API", value: "androidpublisher v3", tone: "blue" },
+    metricB: { label: "GOOtester Sync", value: "/api/v1/ci/release", tone: "lime" },
+    metricC: { label: "Key Isolation", value: "Developer Owned CI", tone: "green" },
+    stages: [
+      { step: "01", title: "First Manual AAB", sub: "Initialize Package ID" },
+      { step: "02", title: "Fastlane / Edits API", sub: "Upload to Closed Track" },
+      { step: "03", title: "Sync CI Bridge", sub: "Record SHA-256 & Code" },
+      { step: "04", title: "Collect Feedback", sub: "Version-Bound Triage" }
+    ]
+  },
+  {
+    num: "46",
+    slug: "fix-google-sign-in-firebase-auth-sha1-mismatch-play-signing",
+    cluster: "troubleshooting",
+    badge: "OAUTH SHA-1 DIAGNOSTICS",
+    headline: "Fixing Google Sign-In Code 10 Error",
+    subline: "Why Play App Signing Breaks OAuth Unless Both SHA-1s Are Added",
+    metricA: { label: "Failure Symptom", value: "ApiException: 10", tone: "red" },
+    metricB: { label: "Missing Cert", value: "App Signing SHA-1", tone: "amber" },
+    metricC: { label: "Fix Time", value: "5-Min Console Update", tone: "green" },
+    stages: [
+      { step: "01", title: "Open Play Signing", sub: "Copy App Signing SHA-1" },
+      { step: "02", title: "Add to Firebase/GCP", sub: "Keep Upload SHA-1 Too" },
+      { step: "03", title: "Refresh google-services", sub: "Verify OAuth Client" },
+      { step: "04", title: "Testers Sign In", sub: "100% Login Success" }
+    ]
+  },
+  {
+    num: "47",
+    slug: "testing-android-app-links-assetlinks-json-closed-testing",
+    cluster: "troubleshooting",
+    badge: "DEEP LINKS & APP LINKS",
+    headline: "Verifying assetlinks.json on Google Play",
+    subline: "Preventing Disambiguation Dialogs Under Play App Signing",
+    metricA: { label: "Well-Known Path", value: "/.well-known/assetlinks", tone: "blue" },
+    metricB: { label: "Fingerprint Source", value: "Play Signing SHA-256", tone: "lime" },
+    metricC: { label: "ADB Verification", value: "pm get-app-links", tone: "green" },
+    stages: [
+      { step: "01", title: "Set autoVerify=true", sub: "AndroidManifest Intent" },
+      { step: "02", title: "Serve assetlinks.json", sub: "HTTPS 200 JSON Array" },
+      { step: "03", title: "Verify via ADB", sub: "Domain State: verified" },
+      { step: "04", title: "Closed Tester Flows", sub: "Direct Deep-Link Open" }
+    ]
+  },
+  {
+    num: "48",
+    slug: "android-app-bundle-size-r8-shrinking-play-feature-delivery",
+    cluster: "vitals",
+    badge: "BUNDLE SIZE OPTIMIZATION",
+    headline: "Shrinking .aab Size Below 200 MB",
+    subline: "R8 Full Mode, WebP Conversion & Play Feature Delivery",
+    metricA: { label: "Base Limit", value: "< 200 MB Download", tone: "blue" },
+    metricB: { label: "Code Shrinker", value: "R8 + shrinkResources", tone: "lime" },
+    metricC: { label: "Install Conversion", value: "+25% Faster Opt-Ins", tone: "green" },
+    stages: [
+      { step: "01", title: "Enable R8 Full Mode", sub: "isMinifyEnabled = true" },
+      { step: "02", title: "Convert PNG to WebP", sub: "Strip Unused Locales" },
+      { step: "03", title: "Split ABI & Density", sub: "Automatic Play Delivery" },
+      { step: "04", title: "Upload Mapping.txt", sub: "Readable Crash Traces" }
+    ]
+  },
+
+  // Cluster 9: Post-Launch Rollouts, Monetization & AI Security (#49-#54)
+  {
+    num: "49",
+    slug: "google-play-staged-rollout-after-closed-testing",
+    cluster: "rejection",
+    badge: "PRODUCTION ROLLOUT PLAYBOOK",
+    headline: "Mastering Production Staged Rollouts",
+    subline: "10% → 50% → 100% Ramp-Up & Emergency Halt Protocols",
+    metricA: { label: "Day 1 Production", value: "10% Staged Cohort", tone: "blue" },
+    metricB: { label: "Vitals Gate", value: "< 1.09% Crash Rate", tone: "green" },
+    metricC: { label: "Full Launch", value: "100% Global Markets", tone: "lime" },
+    stages: [
+      { step: "01", title: "Start 10% Rollout", sub: "Monitor Live Vitals" },
+      { step: "02", title: "Expand to 50%", sub: "Check Device Matrix" },
+      { step: "03", title: "Halt & Patch Ready", sub: "If Regression Appears" },
+      { step: "04", title: "100% Full Release", sub: "Protected Store Rating" }
+    ]
+  },
+  {
+    num: "50",
+    slug: "fix-google-play-store-listing-metadata-screenshot-rejections",
+    cluster: "troubleshooting",
+    badge: "STORE LISTING COMPLIANCE",
+    headline: "Preventing Store Metadata Rejections",
+    subline: "Avoiding Keyword Spam, Superlative Claims & Asset Blocks",
+    metricA: { label: "App Title Limit", value: "30 Characters Clean", tone: "blue" },
+    metricB: { label: "Feature Graphic", value: "1024 x 500 px Required", tone: "lime" },
+    metricC: { label: "Policy Cleanliness", value: "Zero '#1/Best' Claims", tone: "green" },
+    stages: [
+      { step: "01", title: "Audit Title & Short", sub: "No Competitor Brands" },
+      { step: "02", title: "Prepare 4-8 Screens", sub: "16:9 or 9:16 Clean UI" },
+      { step: "03", title: "Match App Content", sub: "Consistent Screenshots" },
+      { step: "04", title: "Approve Store Listing", sub: "Zero Metadata Delays" }
+    ]
+  },
+  {
+    num: "51",
+    slug: "advertising-id-admob-families-policy-closed-testing",
+    cluster: "policy",
+    badge: "ADMOB & AD_ID POLICY",
+    headline: "Advertising ID & Target Audience Rules",
+    subline: "Preventing Accidental Families Policy Locks & AD_ID Errors",
+    metricA: { label: "Safe Age Target", value: "18+ (Unless Kids App)", tone: "green" },
+    metricB: { label: "AD_ID Declaration", value: "Match Merged Manifest", tone: "blue" },
+    metricC: { label: "AdMob Verification", value: "app-ads.txt Hosted", tone: "lime" },
+    stages: [
+      { step: "01", title: "Declare AD_ID Usage", sub: "Analytics / Ads SDKs" },
+      { step: "02", title: "Set Target Age 18+", sub: "Avoid Kids SDK Bans" },
+      { step: "03", title: "Host app-ads.txt", sub: "Root Domain Verified" },
+      { step: "04", title: "Test Ads in Closed", sub: "Test Device IDs Active" }
+    ]
+  },
+  {
+    num: "52",
+    slug: "in-app-updates-api-immediate-vs-flexible-closed-testing",
+    cluster: "rejection",
+    badge: "IN-APP UPDATES API",
+    headline: "Keeping All 12+ Testers on Latest Build",
+    subline: "Using Play Core In-App Updates During 14-Day Closed Testing",
+    metricA: { label: "Play Library", value: "app-update-ktx v2.1+", tone: "blue" },
+    metricB: { label: "Upgrade Speed", value: "24h Cohort Convergence", tone: "lime" },
+    metricC: { label: "Telemetry Proof", value: "Active Version Adoption", tone: "green" },
+    stages: [
+      { step: "01", title: "Integrate AppUpdate", sub: "Flexible / Immediate" },
+      { step: "02", title: "Push versionCode + 1", sub: "Closed Testing Track" },
+      { step: "03", title: "Prompt Active Testers", sub: "Seamless Upgrade Flow" },
+      { step: "04", title: "Verify Version Shift", sub: "Strong Play Telemetry" }
+    ]
+  },
+  {
+    num: "53",
+    slug: "collecting-high-signal-in-app-feedback-during-closed-testing",
+    cluster: "rejection",
+    badge: "HIGH-SIGNAL FEEDBACK UX",
+    headline: "Capturing Structured Tester Feedback",
+    subline: "Turning Tester Notes Into Audit-Ready Production Access Answers",
+    metricA: { label: "Feedback Fields", value: "Task + Expected/Actual", tone: "lime" },
+    metricB: { label: "Version Binding", value: "Linked to versionCode", tone: "blue" },
+    metricC: { label: "Resolution Proof", value: "Verified in Next Build", tone: "green" },
+    stages: [
+      { step: "01", title: "Define 3 Test Tasks", sub: "Onboarding & Core Flow" },
+      { step: "02", title: "Log Severity & Device", sub: "Structured Bug Reports" },
+      { step: "03", title: "Ship Targeted Fixes", sub: "Bind Fix Release ID" },
+      { step: "04", title: "Export Evidence Kit", sub: "Answer Prompt #2 Fast" }
+    ]
+  },
+  {
+    num: "54",
+    slug: "securing-ai-api-keys-play-integrity-firebase-app-check",
+    cluster: "strategy",
+    badge: "AI APP SECURITY",
+    headline: "Securing AI Keys With Play Integrity",
+    subline: "Protecting Gemini & OpenAI Endpoints in Vibe-Coded Android Apps",
+    metricA: { label: "APK Secret Rule", value: "Zero Embedded Keys", tone: "red" },
+    metricB: { label: "Edge Proxy", value: "Cloudflare Worker Gate", tone: "blue" },
+    metricC: { label: "Device Proof", value: "Play Integrity Token", tone: "green" },
+    stages: [
+      { step: "01", title: "Remove Client Keys", sub: "Never Ship in .aab" },
+      { step: "02", title: "Enable Play Integrity", sub: "Link GCP Project" },
+      { step: "03", title: "Verify at Edge Proxy", sub: "Attest Real App + User" },
+      { step: "04", title: "Safe 14-Day Testing", sub: "Zero Quota Abuse" }
+    ]
   }
 ];
 
@@ -892,4 +1208,156 @@ for (const spec of ARTICLE_VISUAL_SPECS) {
   generatedCount += 2;
 }
 
-console.log(JSON.stringify({ ok: true, articles: ARTICLE_VISUAL_SPECS.length, svg_files_generated: generatedCount }));
+// Generate 1200x630 OpenGraph SVG templates & rasterize to 1200x630 PNGs for social/Discover compatibility
+const OG_CARDS = [
+  {
+    id: "og-blog-policy",
+    eyebrow: "GOOTESTER ENGINEERING BLOG · POLICY & COMPLIANCE",
+    title: "Google Play 12 Testers for 14 Days",
+    subtitle: "2026 Personal Account Compliance, Track Rules & 14-Day Continuity Guides",
+    pills: ["12-25 Consented Humans", "14+ Consecutive Days", "$6-$20 One-Time / App"]
+  },
+  {
+    id: "og-blog-troubleshooting",
+    eyebrow: "GOOTESTER DIAGNOSTICS · PLAY CONSOLE SETUP",
+    title: "Fix Opt-In HTTP 404 & Play Signing Errors",
+    subtitle: "Step-by-Step Playbooks for Google Groups, Publishing Overview & SHA-1 Certs",
+    pills: ["testers@gootester.com", "170+ Global Regions", "Zero Credentials Shared"]
+  },
+  {
+    id: "og-blog-rejection",
+    eyebrow: "GOOTESTER RECOVERY · PRODUCTION ACCESS",
+    title: "Fix 'More Testing Required' Rejections",
+    subtitle: "3-Question Evidence Templates, Multi-Release Lineage & Second-Attempt Audits",
+    pills: ["15-25 Tester Buffer", "2-3 Iterative AABs", "Audit-Ready Report Kit"]
+  },
+  {
+    id: "og-blog-frameworks",
+    eyebrow: "GOOTESTER BUILD LAB · VIBE CODING & CI/CD",
+    title: "AI Studio, Expo, Flutter, Capacitor & KMP",
+    subtitle: "Packaging Modern Cross-Platform & AI-Built Apps Into Compliant Signed AABs",
+    pills: ["Smart Config Importer", "Scoped CI Release API", "Target API 35 & 36"]
+  },
+  {
+    id: "og-blog-vitals",
+    eyebrow: "GOOTESTER HARDWARE LAB · ANDROID VITALS",
+    title: "Physical-Device ADB QA & Android Vitals",
+    subtitle: "RAM PSS Memory Profiling, UI Frame Jank, 16 KB Page Alignment & Crash Gates",
+    pills: ["Real Android Hardware", "Separate From Human Count", "SHA-256 QA Manifests"]
+  },
+  {
+    id: "og-blog-strategy",
+    eyebrow: "GOOTESTER STRATEGY · SECURITY & ECONOMICS",
+    title: "Indie Android Testing Strategy & Security",
+    subtitle: "Comparing Free P2P Pools vs. Managed Cohorts & Zero-Credential Account Safety",
+    pills: ["Zero Subscriptions", "No P2P Day-9 Churn", "100% Account Isolation"]
+  },
+  {
+    id: "og-tools",
+    eyebrow: "GOOTESTER FREE DEVELOPER TOOLS",
+    title: "6 Free Google Play Closed Testing Tools",
+    subtitle: "14-Day Calculator · Eligibility Checker · Opt-In Validator · 3-Question Builder · API 35/16KB Auditor",
+    pills: ["100% Free · Zero Login", "Instant Browser Audit", "gootester.com/tools"]
+  },
+  {
+    id: "og-compare",
+    eyebrow: "GOOTESTER TRANSPARENT COMPARISONS",
+    title: "Google Play Closed Testing Models Compared",
+    subtitle: "Managed Per-App ($6-$20) vs. P2P Exchange Apps, Freelance Farms, Reddit DIY & D-U-N-S",
+    pills: ["$6 Basic · $12 Standard", "Truthful Evidence Tracking", "gootester.com/compare"]
+  },
+  {
+    id: "og-sample-reports",
+    eyebrow: "GOOTESTER DELIVERABLE BLUEPRINTS",
+    title: "Sample Closed Testing & ADB QA Reports",
+    subtitle: "Inspect Reference 14-Day Human Continuity, Physical ADB QA & Production Access Kits",
+    pills: ["Human vs Hardware Split", "Release Feedback Lineage", "gootester.com/sample-reports"]
+  },
+  {
+    id: "og-glossary",
+    eyebrow: "GOOTESTER TECHNICAL REFERENCE",
+    title: "Google Play Closed Testing & QA Glossary",
+    subtitle: "45 Authoritative Play Console Policy, App Signing, Android Vitals & AAB Definitions",
+    pills: ["45+ Technical Terms", "Citation-Ready Reference", "gootester.com/glossary"]
+  },
+  {
+    id: "og-i18n",
+    eyebrow: "GOOTESTER GLOBAL DEVELOPER HUB",
+    title: "12 Testers · 14 Days — Worldwide Support",
+    subtitle: "English · Tiếng Việt · Português · Español · Bahasa Indonesia · Türkçe",
+    pills: ["$6 Basic · $12 Standard · $20 Premium", "170+ Play Store Regions", "Zero Credentials Shared"]
+  }
+];
+
+function buildOgSvg1200x630(card) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" fill="none">
+  <rect width="1200" height="630" fill="#F7F6EF"/>
+  <rect x="28" y="28" width="1144" height="574" rx="32" fill="#161E19" stroke="#151A16" stroke-width="4"/>
+  <circle cx="1040" cy="130" r="180" fill="#C1FA45" opacity="0.14"/>
+  <circle cx="980" cy="500" r="150" fill="#237A2A" opacity="0.22"/>
+
+  <rect x="76" y="76" width="520" height="42" rx="21" fill="#212D25" stroke="#C1FA45" stroke-width="1.5"/>
+  <circle cx="102" cy="97" r="7" fill="#C1FA45"/>
+  <text x="122" y="103" fill="#C1FA45" font-family="JetBrains Mono, monospace" font-size="15" font-weight="700">${esc(card.eyebrow)}</text>
+
+  <text x="76" y="215" fill="#F5F7F1" font-family="Inter, system-ui, sans-serif" font-size="52" font-weight="800">${esc(card.title)}</text>
+  <text x="76" y="278" fill="#B8C4B9" font-family="Inter, system-ui, sans-serif" font-size="24" font-weight="500">${esc(card.subtitle)}</text>
+
+  <rect x="76" y="340" width="320" height="64" rx="16" fill="#C1FA45"/>
+  <text x="236" y="380" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="20" font-weight="800">${esc(card.pills[0])}</text>
+
+  <rect x="416" y="340" width="330" height="64" rx="16" fill="#212D25" stroke="#B8C4B9" stroke-width="1.5"/>
+  <text x="581" y="380" text-anchor="middle" fill="#F5F7F1" font-family="Inter, system-ui, sans-serif" font-size="20" font-weight="700">${esc(card.pills[1])}</text>
+
+  <rect x="766" y="340" width="358" height="64" rx="16" fill="#212D25" stroke="#C1FA45" stroke-width="1.5"/>
+  <text x="945" y="380" text-anchor="middle" fill="#C1FA45" font-family="JetBrains Mono, monospace" font-size="19" font-weight="700">${esc(card.pills[2])}</text>
+
+  <line x1="76" y1="472" x2="1124" y2="472" stroke="#212D25" stroke-width="2"/>
+  <rect x="76" y="502" width="44" height="44" rx="12" fill="#C1FA45"/>
+  <text x="98" y="531" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="20" font-weight="900">G</text>
+  <text x="136" y="523" fill="#F5F7F1" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="800">GOOtester</text>
+  <text x="136" y="546" fill="#B8C4B9" font-family="JetBrains Mono, monospace" font-size="15">https://gootester.com · Independent Google Play Closed Testing Coordination</text>
+</svg>`;
+}
+
+let ogPngCount = 0;
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gt-og-"));
+const fallbackBrandPng = path.resolve(process.cwd(), "frontend/public/assets/brand/og-card.png");
+
+for (const card of OG_CARDS) {
+  const svgTmp = path.join(tmpDir, `${card.id}.svg`);
+  const pngOut = path.join(OG_OUT_DIR, `${card.id}.png`);
+  fs.writeFileSync(svgTmp, buildOgSvg1200x630(card), "utf8");
+  try {
+    execFileSync("qlmanage", ["-t", "-s", "1200", "-o", tmpDir, svgTmp], { stdio: "ignore" });
+    const rendered = path.join(tmpDir, `${card.id}.svg.png`);
+    if (fs.existsSync(rendered)) {
+      execFileSync("sips", ["-z", "630", "1200", rendered, "--out", pngOut], { stdio: "ignore" });
+      ogPngCount++;
+    } else if (fs.existsSync(fallbackBrandPng)) {
+      fs.copyFileSync(fallbackBrandPng, pngOut);
+      ogPngCount++;
+    }
+  } catch {
+    if (fs.existsSync(fallbackBrandPng)) {
+      fs.copyFileSync(fallbackBrandPng, pngOut);
+      ogPngCount++;
+    }
+  }
+}
+
+if (fs.existsSync(fallbackBrandPng)) {
+  fs.copyFileSync(fallbackBrandPng, path.join(OG_OUT_DIR, "og-default.png"));
+  ogPngCount++;
+}
+
+fs.rmSync(tmpDir, { recursive: true, force: true });
+
+console.log(
+  JSON.stringify({
+    ok: true,
+    articles: ARTICLE_VISUAL_SPECS.length,
+    svg_files_generated: generatedCount,
+    og_png_files_generated: ogPngCount
+  })
+);

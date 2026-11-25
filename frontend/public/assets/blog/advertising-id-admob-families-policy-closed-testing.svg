@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none" role="img" aria-label="Advertising ID &amp; Target Audience Rules — Preventing Accidental Families Policy Locks &amp; AD_ID Errors">
+  <!-- Background Canvas -->
+  <rect width="800" height="450" rx="24" fill="#F7F6EF"/>
+  <rect x="12" y="12" width="776" height="426" rx="20" fill="#F0F1E8" stroke="#D5D9CE" stroke-width="2"/>
+
+  <!-- Ambient Decorative Accent Shapes -->
+  <circle cx="710" cy="84" r="110" fill="#EBF9CC" opacity="0.75"/>
+  <circle cx="430" cy="370" r="95" fill="#EBF9CC" opacity="0.6"/>
+
+  <!-- Top Brand & Guide Badge Bar -->
+  <rect x="36" y="34" width="136" height="30" rx="15" fill="#161E19"/>
+  <circle cx="54" cy="49" r="5" fill="#C1FA45"/>
+  <text x="67" y="53" fill="#F5F7F1" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">GUIDE #51 · GEO</text>
+
+  <rect x="182" y="34" width="234" height="30" rx="15" fill="#EBF9CC" stroke="#151A16" stroke-width="1.5"/>
+  <text x="299" y="53" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="800">ADMOB &amp; AD_ID POLICY</text>
+
+  <!-- Left Editorial Headline & Architecture Summary -->
+  <rect x="36" y="82" width="384" height="246" rx="20" fill="#FFFFFF" stroke="#151A16" stroke-width="2"/>
+  <rect x="56" y="102" width="88" height="8" rx="4" fill="#C1FA45"/>
+  <text x="56" y="138" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="800">Advertising ID &amp; Target Audience Rules</text>
+  <text x="56" y="164" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600">Preventing Accidental Families Policy Locks &amp; AD_ID Errors</text>
+
+  <!-- Mini Step Checklist inside Left Card -->
+  <rect x="56" y="182" width="344" height="36" rx="10" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="1"/>
+  <circle cx="76" cy="200" r="8" fill="#C1FA45" stroke="#151A16" stroke-width="1.2"/>
+  <text x="76" y="203" text-anchor="middle" fill="#151A16" font-family="JetBrains Mono, monospace" font-size="9" font-weight="800">1</text>
+  <text x="94" y="198" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Declare AD_ID Usage</text>
+  <text x="94" y="211" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="10">Analytics / Ads SDKs</text>
+
+  <rect x="56" y="226" width="344" height="36" rx="10" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="1"/>
+  <circle cx="76" cy="244" r="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.2"/>
+  <text x="76" y="247" text-anchor="middle" fill="#237A2A" font-family="JetBrains Mono, monospace" font-size="9" font-weight="800">2</text>
+  <text x="94" y="242" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Set Target Age 18+</text>
+  <text x="94" y="255" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="10">Avoid Kids SDK Bans</text>
+
+  <rect x="56" y="270" width="344" height="38" rx="10" fill="#EBF9CC" stroke="#151A16" stroke-width="1.2"/>
+  <circle cx="76" cy="289" r="8" fill="#237A2A"/>
+  <path d="M72.5 289L75 291.5L79.5 286.5" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="94" y="286" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="800">Host app-ads.txt → Test Ads in Closed</text>
+  <text x="94" y="300" fill="#237A2A" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">Root Domain Verified · Test Device IDs Active</text>
+
+  <!-- Right Dynamic Technical Visual Panel -->
+  <rect x="440" y="70" width="324" height="258" rx="20" fill="#161E19" stroke="#151A16" stroke-width="2"/>
+  <text x="462" y="98" fill="#C1FA45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">SEPARATE TELEMETRY PANELS (INV-04)</text>
+  <rect x="458" y="110" width="288" height="66" rx="12" fill="#212D25" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="474" y="132" fill="#F5F7F1" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Panel A: Consented Human Testers</text>
+  <text x="474" y="152" fill="#C1FA45" font-family="JetBrains Mono, monospace" font-size="13" font-weight="800">15 / 12 Opted-In · 16 Days Coverage</text>
+  <text x="474" y="167" fill="#B8C4B9" font-family="Inter, system-ui, sans-serif" font-size="10">Counts toward Google Play Production Access requirement</text>
+  <rect x="458" y="186" width="288" height="82" rx="12" fill="#212D25" stroke="#2456B5" stroke-width="1.5"/>
+  <text x="474" y="206" fill="#F5F7F1" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Panel B: Physical-Device ADB Hardware QA</text>
+  <path d="M474 244 L504 236 L534 241 L564 226 L594 232 L624 222 L654 228 L684 218 L724 224" stroke="#C1FA45" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <text x="474" y="259" fill="#B8C4B9" font-family="JetBrains Mono, monospace" font-size="10">RAM PSS: 138 MB · Jank: 0.6% · Crashes: 0 · ANR: 0</text>
+  <rect x="458" y="278" width="288" height="34" rx="8" fill="#C1FA45"/>
+  <text x="602" y="299" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="800">EVIDENCE KIT READY FOR PLAY CONSOLE</text>
+
+  <!-- Bottom 3 KPI Metric Cards -->
+  <rect x="36" y="346" width="232" height="68" rx="16" fill="#E9F5E4" stroke="#237A2A" stroke-width="2"/>
+  <circle cx="56" cy="368" r="5" fill="#237A2A"/>
+  <text x="68" y="372" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">SAFE AGE TARGET</text>
+  <text x="56" y="396" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="800">18+ (Unless Kids App)</text>
+
+  <rect x="284" y="346" width="232" height="68" rx="16" fill="#E9F0FF" stroke="#2456B5" stroke-width="2"/>
+  <circle cx="304" cy="368" r="5" fill="#2456B5"/>
+  <text x="316" y="372" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">AD_ID DECLARATION</text>
+  <text x="304" y="396" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="800">Match Merged Manifest</text>
+
+  <rect x="532" y="346" width="232" height="68" rx="16" fill="#C1FA45" stroke="#151A16" stroke-width="2"/>
+  <circle cx="552" cy="368" r="5" fill="#151A16"/>
+  <text x="564" y="372" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">ADMOB VERIFICATION</text>
+  <text x="552" y="396" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="800">app-ads.txt Hosted</text>
+</svg>

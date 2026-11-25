@@ -210,3 +210,86 @@ export const EMPTY_STATE_ASSET_MAP = {
   report: BRAND_ASSETS.emptyReport,
   error: BRAND_ASSETS.mascotError
 } as const;
+
+export const LANDING_STUDIO_ASSETS = {
+  heroClosedTestingConsole: {
+    id: "hero-closed-testing-console",
+    src: "/assets/landing/hero-closed-testing-console.png",
+    width: 920,
+    height: 686,
+    alt: "3D studio illustration of GOOtester Android closed testing workflow showing 12+ consented human testers, 14-day continuity ring, and separate physical-device hardware telemetry"
+  },
+  pillarHumanTesters: {
+    id: "pillar-human-testers",
+    src: "/assets/landing/pillar-human-testers.png",
+    width: 840,
+    height: 564,
+    alt: "12 to 25 consented human Android testers connected to a 14-day Google Play closed testing continuity shield"
+  },
+  pillarPhysicalAdbQa: {
+    id: "pillar-physical-adb-qa",
+    src: "/assets/landing/pillar-physical-adb-qa.png",
+    width: 840,
+    height: 564,
+    alt: "Physical ARM64 Android smartphone in a hardware diagnostic dock measuring RAM PSS, 60fps UI frame stability, and crash-free execution"
+  },
+  pillarProductionKit: {
+    id: "pillar-production-kit",
+    src: "/assets/landing/pillar-production-kit.png",
+    width: 840,
+    height: 564,
+    alt: "Iterative Android App Bundle release blocks (v1, v2, v3) compiling into a cryptographically verified Production Access evidence dossier"
+  },
+  workflowVibeCodingAab: {
+    id: "workflow-vibe-coding-aab",
+    src: "/assets/landing/workflow-vibe-coding-aab.png",
+    width: 900,
+    height: 604,
+    alt: "Flutter, Expo, Kotlin, Capacitor, and AI-generated code transforming into a signed Android App Bundle (.aab) for Google Play closed testing"
+  }
+} as const satisfies Record<string, BrandAssetEntry>;
+
+export const BLOG_CLUSTER_PNG_COVERS: Readonly<Record<string, BrandAssetEntry>> = {
+  "policy-compliance": {
+    id: "blog-cover-policy",
+    src: "/assets/landing/blog-cover-policy.png",
+    width: 840,
+    height: 468,
+    alt: "14-day closed testing compliance vault with 12 active tester nodes and buffer protection"
+  },
+  "play-console-troubleshooting": {
+    id: "blog-cover-troubleshooting",
+    src: "/assets/landing/blog-cover-troubleshooting.png",
+    width: 840,
+    height: 468,
+    alt: "Diagnostic lens inspecting Android Play App Signing SHA-1 keys and opt-in routing"
+  },
+  "rejection-recovery": {
+    id: "blog-cover-rejection-recovery",
+    src: "/assets/landing/blog-cover-rejection-recovery.png",
+    width: 840,
+    height: 468,
+    alt: "Multi-release recovery staircase leading to Google Play Production Access readiness"
+  },
+  "frameworks-vibe-coding": {
+    id: "blog-cover-frameworks",
+    src: "/assets/landing/blog-cover-frameworks.png",
+    width: 840,
+    height: 468,
+    alt: "Code modules and AI prompts packaging into a signed Android App Bundle (.aab)"
+  },
+  "android-vitals-qa": {
+    id: "blog-cover-vitals",
+    src: "/assets/landing/blog-cover-vitals.png",
+    width: 840,
+    height: 468,
+    alt: "Physical Android device displaying 60fps UI smoothness, RAM PSS, and crash-free vitals"
+  },
+  "strategy-comparisons": {
+    id: "blog-cover-strategy",
+    src: "/assets/landing/blog-cover-strategy.png",
+    width: 840,
+    height: 468,
+    alt: "Engineering comparison scale and strategic decision matrix for Android closed testing models"
+  }
+} as const;

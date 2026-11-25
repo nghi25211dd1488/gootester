@@ -25,9 +25,13 @@ import {
 
 import {
   INDEXNOW_KEY,
+  buildBlogRssXml,
+  buildFactsJson,
   buildLlmsFullTxt,
   buildLlmsTxt,
+  buildMarkdownMirrorForPath,
   buildRobotsTxt,
+  buildSitemapIndexXml,
   buildSitemapXml,
   classifyRequestHost,
   injectSeoHead,
@@ -39,6 +43,18 @@ import {
   BLOG_CATEGORIES,
   getBlogArticleBySlug
 } from "./lib/blog_articles.js";
+
+import {
+  getBofuSolutionBySlug,
+  getCompareGuideBySlug,
+  getI18nHubByLang,
+  getToolBySlug
+} from "./lib/seo_hubs_data.js";
+
+import {
+  getFrameworkPlaybookBySlug,
+  getPlayConsoleErrorBySlug
+} from "./lib/seo_wave3_data.js";
 
 import {
   authenticateApiKeyV12,
@@ -401,11 +417,68 @@ async function serveProtectedStaticHtml(
   });
 }
 
+function isPublicMarketingSeoPath(normPath) {
+  if (
+    normPath === "/pricing" ||
+    normPath === "/how-it-works" ||
+    normPath === "/faq" ||
+    normPath === "/blog" ||
+    normPath.startsWith("/blog/") ||
+    normPath === "/tools" ||
+    normPath.startsWith("/tools/") ||
+    normPath === "/frameworks" ||
+    normPath.startsWith("/frameworks/") ||
+    normPath === "/errors" ||
+    normPath.startsWith("/errors/") ||
+    normPath === "/methodology" ||
+    normPath === "/compare" ||
+    normPath.startsWith("/compare/") ||
+    normPath === "/sample-reports" ||
+    normPath === "/glossary" ||
+    normPath === "/support" ||
+    normPath.startsWith("/legal/")
+  ) {
+    return true;
+  }
+  const rootSlug = normPath.replace(/^\/+/, "");
+  return Boolean(getBofuSolutionBySlug(rootSlug) || getI18nHubByLang(rootSlug));
+}
+
 function isPublicSpaRoutePath(normPath) {
-  if (normPath === "/blog") return true;
+  if (
+    normPath === "/blog" ||
+    normPath === "/tools" ||
+    normPath === "/frameworks" ||
+    normPath === "/errors" ||
+    normPath === "/methodology" ||
+    normPath === "/compare" ||
+    normPath === "/sample-reports" ||
+    normPath === "/glossary"
+  ) {
+    return true;
+  }
+  if (normPath.startsWith("/blog/topic/")) {
+    const catId = normPath.slice("/blog/topic/".length);
+    return BLOG_CATEGORIES.some((c) => c.id === catId);
+  }
   if (normPath.startsWith("/blog/")) {
-    const slug = normPath.slice("/blog/".length);
-    return Boolean(getBlogArticleBySlug(slug));
+    return Boolean(getBlogArticleBySlug(normPath.slice("/blog/".length)));
+  }
+  if (normPath.startsWith("/tools/")) {
+    return Boolean(getToolBySlug(normPath.slice("/tools/".length)));
+  }
+  if (normPath.startsWith("/frameworks/")) {
+    return Boolean(getFrameworkPlaybookBySlug(normPath.slice("/frameworks/".length)));
+  }
+  if (normPath.startsWith("/errors/")) {
+    return Boolean(getPlayConsoleErrorBySlug(normPath.slice("/errors/".length)));
+  }
+  if (normPath.startsWith("/compare/")) {
+    return Boolean(getCompareGuideBySlug(normPath.slice("/compare/".length)));
+  }
+  const rootSlug = normPath.replace(/^\/+/, "");
+  if (getBofuSolutionBySlug(rootSlug) || getI18nHubByLang(rootSlug)) {
+    return true;
   }
   return (
     normPath === "/" ||
@@ -430,7 +503,7 @@ function looksLikeStaticAssetPath(normPath) {
     normPath.startsWith("/assets/") ||
     normPath.startsWith("/styles/") ||
     normPath.startsWith("/js/") ||
-    /\.[a-z0-9]{1,8}$/i.test(normPath)
+    /\.[a-z0-9]{1,12}$/i.test(normPath)
   );
 }
 
@@ -762,14 +835,26 @@ export default {
         });
       }
 
-      if (normPath === "/sitemap.xml") {
+      const sitemapSectionMap = {
+        "/sitemap.xml": "all",
+        "/sitemap-pages.xml": "pages",
+        "/sitemap-blog.xml": "blog",
+        "/sitemap-tools.xml": "tools",
+        "/sitemap-frameworks.xml": "frameworks",
+        "/sitemap-errors.xml": "errors",
+        "/sitemap-i18n.xml": "i18n"
+      };
+      if (normPath === "/sitemap-index.xml" || Object.prototype.hasOwnProperty.call(sitemapSectionMap, normPath)) {
         if (method !== "GET" && method !== "HEAD") {
           return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
         }
         if (hostInfo.isDashboardHost || hostInfo.isAdminHost) {
-          return buildRedirectResponse(`${publicOrigin}/sitemap.xml`, 301);
+          return buildRedirectResponse(`${publicOrigin}${normPath}`, 301);
         }
-        const sitemapBody = buildSitemapXml({ publicOrigin });
+        const sitemapBody =
+          normPath === "/sitemap-index.xml"
+            ? buildSitemapIndexXml({ publicOrigin })
+            : buildSitemapXml({ publicOrigin, section: sitemapSectionMap[normPath] });
         return new Response(method === "HEAD" ? null : sitemapBody, {
           status: 200,
           headers: {
@@ -777,6 +862,26 @@ export default {
             "Cache-Control": "public, max-age=3600",
             "X-Request-Id": requestId,
             ...SECURITY_HEADERS
+          }
+        });
+      }
+
+      if (normPath === "/facts.json" || normPath === "/api/public/facts") {
+        if (method !== "GET" && method !== "HEAD") {
+          return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+        }
+        if (normPath === "/facts.json" && (hostInfo.isDashboardHost || hostInfo.isAdminHost)) {
+          return buildRedirectResponse(`${publicOrigin}/facts.json`, 301);
+        }
+        const factsBody = JSON.stringify(buildFactsJson({ publicOrigin, dashboardOrigin }), null, 2);
+        return new Response(method === "HEAD" ? null : factsBody, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
+            "X-Request-Id": requestId,
+            ...SECURITY_HEADERS,
+            ...corsHeaders
           }
         });
       }
@@ -801,6 +906,46 @@ export default {
             ...SECURITY_HEADERS
           }
         });
+      }
+
+      if (normPath === "/blog/rss.xml" || normPath === "/feed.xml") {
+        if (method !== "GET" && method !== "HEAD") {
+          return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+        }
+        if (hostInfo.isDashboardHost || hostInfo.isAdminHost || normPath === "/feed.xml") {
+          return buildRedirectResponse(`${publicOrigin}/blog/rss.xml`, 301);
+        }
+        const rssBody = buildBlogRssXml({ publicOrigin });
+        return new Response(method === "HEAD" ? null : rssBody, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/rss+xml; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
+            "X-Request-Id": requestId,
+            ...SECURITY_HEADERS
+          }
+        });
+      }
+
+      if (normPath.endsWith(".md") && !isApiPath) {
+        if (method !== "GET" && method !== "HEAD") {
+          return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+        }
+        if (hostInfo.isDashboardHost || hostInfo.isAdminHost) {
+          return buildRedirectResponse(`${publicOrigin}${normPath}`, 301);
+        }
+        const mdBody = buildMarkdownMirrorForPath(normPath, { publicOrigin });
+        if (mdBody) {
+          return new Response(method === "HEAD" ? null : mdBody, {
+            status: 200,
+            headers: {
+              "Content-Type": "text/markdown; charset=utf-8",
+              "Cache-Control": "public, max-age=3600",
+              "X-Request-Id": requestId,
+              ...SECURITY_HEADERS
+            }
+          });
+        }
       }
 
       if (normPath === `/${INDEXNOW_KEY}.txt`) {
@@ -883,15 +1028,7 @@ export default {
             const targetPath = normPath === "/admin.html" ? "/admin" : url.pathname;
             return buildRedirectResponse(`${adminOrigin}${targetPath}${url.search}`, 302);
           }
-          if (
-            normPath === "/pricing" ||
-            normPath === "/how-it-works" ||
-            normPath === "/faq" ||
-            normPath === "/blog" ||
-            normPath.startsWith("/blog/") ||
-            normPath === "/support" ||
-            normPath.startsWith("/legal/")
-          ) {
+          if (isPublicMarketingSeoPath(normPath)) {
             if (method !== "GET" && method !== "HEAD") {
               return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
             }
@@ -918,15 +1055,7 @@ export default {
               normPath === "/dashboard" || normPath === "/console" || normPath === "/app.html" ? "/app" : url.pathname;
             return buildRedirectResponse(`${dashboardOrigin}${targetPath}${url.search}`, 302);
           }
-          if (
-            normPath === "/pricing" ||
-            normPath === "/how-it-works" ||
-            normPath === "/faq" ||
-            normPath === "/blog" ||
-            normPath.startsWith("/blog/") ||
-            normPath === "/support" ||
-            normPath.startsWith("/legal/")
-          ) {
+          if (isPublicMarketingSeoPath(normPath)) {
             if (method !== "GET" && method !== "HEAD") {
               return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
             }
@@ -1077,13 +1206,18 @@ export default {
               if (
                 normPath.startsWith("/assets/") &&
                 !normPath.startsWith("/assets/brand/") &&
+                !normPath.startsWith("/assets/landing/") &&
                 !normPath.startsWith("/assets/blog/") &&
+                !normPath.startsWith("/assets/og/") &&
                 /-[a-z0-9_-]{6,}\.(js|css)$/i.test(normPath)
               ) {
                 headers.set("Cache-Control", "public, max-age=31536000, immutable");
               } else if (
+                normPath === "/manifest.webmanifest" ||
                 normPath.startsWith("/assets/brand/") ||
+                normPath.startsWith("/assets/landing/") ||
                 normPath.startsWith("/assets/blog/") ||
+                normPath.startsWith("/assets/og/") ||
                 normPath.startsWith("/styles/")
               ) {
                 headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");

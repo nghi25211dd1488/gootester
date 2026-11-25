@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { ArrowRight, BookOpen, CheckCircle2, Clock, FileText, Search, Sparkles, Tag } from "lucide-react";
 import { Card, PublicLayout, SafeLink } from "../../components";
+import { BLOG_CLUSTER_PNG_COVERS } from "../../assets";
 import {
   BLOG_ARTICLES,
   BLOG_CATEGORIES,
@@ -99,7 +100,7 @@ export const BlogIndexPage: React.FC = () => {
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search 36 guides by keyword (e.g. 'Item not found 404', '12 testers vs 20', 'More testing required', 'Expo', 'Flutter', '16 KB page')..."
+                    placeholder={`Search ${BLOG_ARTICLES.length} guides by keyword (e.g. 'Item not found 404', '12 testers vs 20', 'SHA-1', 'API 36', 'Expo', 'Flutter')...`}
                     aria-label="Search engineering blog guides"
                     className="gt-input gt-blog-search-input"
                   />
@@ -223,17 +224,22 @@ export const BlogIndexPage: React.FC = () => {
                   const clusterArts = BLOG_ARTICLES.filter((a) => a.category === cat.id);
                   return (
                     <Card key={cat.id} title={cat.label} subtitle={cat.description}>
-                      <ul className="gt-feature-list">
-                        {clusterArts.map((a) => (
-                          <li key={a.slug}>
-                            <CheckCircle2 size={15} className="gt-pill-icon" aria-hidden="true" />
-                            <SafeLink to={`/blog/${a.slug}`} className="gt-blog-cluster-link">
-                              <span className="gt-mono gt-small">#{String(a.guideNumber).padStart(2, "0")}</span>{" "}
-                              {a.title}
-                            </SafeLink>
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="gt-stack-sm">
+                        <ul className="gt-feature-list">
+                          {clusterArts.map((a) => (
+                            <li key={a.slug}>
+                              <CheckCircle2 size={15} className="gt-pill-icon" aria-hidden="true" />
+                              <SafeLink to={`/blog/${a.slug}`} className="gt-blog-cluster-link">
+                                <span className="gt-mono gt-small">#{String(a.guideNumber).padStart(2, "0")}</span>{" "}
+                                {a.title}
+                              </SafeLink>
+                            </li>
+                          ))}
+                        </ul>
+                        <SafeLink to={`/blog/topic/${cat.id}`} className="gt-small gt-blog-cluster-link">
+                          Open {cat.shortLabel} Pillar Hub ({clusterArts.length} guides) &rarr;
+                        </SafeLink>
+                      </div>
                     </Card>
                   );
                 })}
@@ -252,15 +258,21 @@ interface BlogCardProps {
 }
 
 const BlogCard: React.FC<BlogCardProps> = ({ article, isPillar = false }) => {
+  const pillarCover = isPillar ? BLOG_CLUSTER_PNG_COVERS[article.category] : undefined;
+  const imgSrc = pillarCover ? pillarCover.src : article.heroImage.src;
+  const imgAlt = pillarCover ? pillarCover.alt : article.heroImage.alt;
+  const imgW = pillarCover ? pillarCover.width : 800;
+  const imgH = pillarCover ? pillarCover.height : 450;
+
   return (
     <article className={`gt-plan-card gt-blog-card ${isPillar ? "gt-plan-card-selected" : ""}`}>
       <div className="gt-stack-sm">
         <SafeLink to={`/blog/${article.slug}`} className="gt-blog-card-thumb-link" aria-label={article.title}>
           <img
-            src={article.heroImage.src}
-            alt={article.heroImage.alt}
-            width={800}
-            height={450}
+            src={imgSrc}
+            alt={imgAlt}
+            width={imgW}
+            height={imgH}
             loading="lazy"
             decoding="async"
             className="gt-blog-card-img"

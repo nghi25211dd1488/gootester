@@ -11,12 +11,50 @@ import {
   getBlogArticleBySlug,
   getRelatedBlogArticles
 } from "./blog_articles.js";
+import {
+  BOFU_SOLUTIONS_CATALOG,
+  COMPARE_GUIDES_CATALOG,
+  FREE_TOOLS_CATALOG,
+  GLOSSARY_TERMS,
+  I18N_LANDING_HUBS,
+  SAMPLE_REPORTS_BLUEPRINTS,
+  getBofuSolutionBySlug,
+  getCompareGuideBySlug,
+  getI18nHubByLang,
+  getToolBySlug
+} from "./seo_hubs_data.js";
+import {
+  FRAMEWORK_PLAYBOOKS,
+  METHODOLOGY_PILLARS,
+  PLAY_CONSOLE_ERRORS,
+  getFrameworkPlaybookBySlug,
+  getPlayConsoleErrorBySlug
+} from "./seo_wave3_data.js";
+
+const BLOG_CATEGORY_OG_PNG = Object.freeze({
+  "policy-compliance": "/assets/og/og-blog-policy.png",
+  "play-console-troubleshooting": "/assets/og/og-blog-troubleshooting.png",
+  "rejection-recovery": "/assets/og/og-blog-rejection.png",
+  "frameworks-vibe-coding": "/assets/og/og-blog-frameworks.png",
+  "android-vitals-qa": "/assets/og/og-blog-vitals.png",
+  "strategy-comparisons": "/assets/og/og-blog-strategy.png"
+});
+
+export const SUPPORTED_HREFLANG_HUBS = Object.freeze([
+  Object.freeze({ hreflang: "en", path: "/" }),
+  Object.freeze({ hreflang: "vi", path: "/vi" }),
+  Object.freeze({ hreflang: "pt", path: "/pt" }),
+  Object.freeze({ hreflang: "es", path: "/es" }),
+  Object.freeze({ hreflang: "id", path: "/id" }),
+  Object.freeze({ hreflang: "tr", path: "/tr" }),
+  Object.freeze({ hreflang: "x-default", path: "/" })
+]);
 
 export const CANONICAL_PUBLIC_ORIGIN = "https://gootester.com";
 export const CANONICAL_DASHBOARD_ORIGIN = "https://dashboard.gootester.com";
 export const CANONICAL_ADMIN_ORIGIN = "https://admin.gootester.com";
 export const DEFAULT_GSC_VERIFICATION_TOKEN = "ytrMS-apUyXuT6sQHMmQWT1U1WMI53W-5wmYw-_V1sI";
-export const INDEXNOW_KEY = "b9b454f39965498792688a516d56e802";
+export const INDEXNOW_KEY = "7f4e9c2a1b8d463095e1c7a3d8b204f6";
 
 export function resolveCanonicalOrigins(env = {}) {
   const publicOrigin = String(env?.PUBLIC_ORIGIN || CANONICAL_PUBLIC_ORIGIN)
@@ -95,13 +133,84 @@ export const PUBLIC_ROUTE_SEO = Object.freeze({
     priority: "0.8"
   }),
   "/blog": Object.freeze({
-    title: "Google Play Closed Testing & Android Release Engineering Blog (36 In-Depth Guides) — GOOtester",
+    title: "Google Play Closed Testing & Android Release Engineering Blog (54 In-Depth Guides) — GOOtester",
     description:
-      "36 comprehensive engineering guides on Google Play's 12-tester / 14-day closed testing rule, fixing 'Item not found' 404 opt-in errors, Production Access rejection recovery, physical-device ADB QA, and shipping Expo, Flutter, Capacitor, and AI Studio apps.",
+      "54 comprehensive engineering guides on Google Play's 12-tester / 14-day closed testing rule, fixing 'Item not found' 404 opt-in errors, Production Access rejection recovery, physical-device ADB QA, Target API 36, and Expo/Flutter/Capacitor/AI Studio builds.",
     canonicalPath: "/blog",
     ogType: "website",
+    ogImagePath: "/assets/og/og-blog-policy.png",
     changefreq: "daily",
     priority: "0.95"
+  }),
+  "/tools": Object.freeze({
+    title: "6 Free Google Play Closed Testing Developer Tools (Timeline Calculator, Opt-In Validator & API 35/16KB Auditor) — GOOtester",
+    description:
+      "Free browser-based utilities for Android developers: 14-day closed testing timeline & dropout calculator, 12-tester mandate checker, Play Console opt-in URL validator, 3-question Production Access draft builder, and API 35/16KB bundle auditor.",
+    canonicalPath: "/tools",
+    ogType: "website",
+    ogImagePath: "/assets/og/og-tools.png",
+    changefreq: "weekly",
+    priority: "0.9"
+  }),
+  "/compare": Object.freeze({
+    title: "Google Play Closed Testing Models Compared ($6–$20 Managed vs. P2P Apps, Device Farms & D-U-N-S) — GOOtester",
+    description:
+      "Objective side-by-side comparison matrices evaluating Google Play closed testing options: managed per-app cohorts ($6–$20 one-time), free P2P credit-exchange apps, freelance device farms, Reddit DIY recruitment, and D-U-N-S incorporation.",
+    canonicalPath: "/compare",
+    ogType: "website",
+    ogImagePath: "/assets/og/og-compare.png",
+    changefreq: "weekly",
+    priority: "0.88"
+  }),
+  "/sample-reports": Object.freeze({
+    title: "Sample Google Play Closed Testing & Physical-Device ADB QA Report Blueprints — GOOtester",
+    description:
+      "Inspect illustrative reference deliverable blueprints showing how GOOtester separates 14-day human tester opt-in continuity, versioned feedback lineage, physical-device ADB QA manifests, and Production Access questionnaire drafts.",
+    canonicalPath: "/sample-reports",
+    ogType: "website",
+    ogImagePath: "/assets/og/og-sample-reports.png",
+    changefreq: "monthly",
+    priority: "0.85"
+  }),
+  "/glossary": Object.freeze({
+    title: "Google Play Closed Testing, App Signing & Android Vitals Glossary (45+ Terms) — GOOtester",
+    description:
+      "Authoritative technical definitions for Google Play's 12-tester 14-day rule, opt-in continuity, Publishing Overview, Play App Signing SHA-1, Android Vitals crash/ANR limits, 16 KB ELF page alignment, and RAM PSS profiling.",
+    canonicalPath: "/glossary",
+    ogType: "website",
+    ogImagePath: "/assets/og/og-glossary.png",
+    changefreq: "monthly",
+    priority: "0.82"
+  }),
+  "/frameworks": Object.freeze({
+    title: "Google Play Closed Testing by Framework & Stack (12 Signed .aab Playbooks) — GOOtester",
+    description:
+      "Production Android App Bundle (.aab) configs, package ID rules, and 14-day closed testing playbooks for Flutter, Expo, React Native, Kotlin/KMP, Capacitor, Google AI Studio, Cursor/Lovable, Unity, Godot 4, .NET MAUI, and Tauri/TWA.",
+    canonicalPath: "/frameworks",
+    ogType: "website",
+    ogImagePath: "/assets/og/og-blog-frameworks.png",
+    changefreq: "weekly",
+    priority: "0.9"
+  }),
+  "/errors": Object.freeze({
+    title: "Google Play Console Error & Rejection Encyclopedia (12 Root-Cause Fixes) — GOOtester",
+    description:
+      "Exact-match diagnostic fixes for Google Play closed testing errors: 'Item not found' 404, 'App not available', 'More testing required', Google Sign-In ApiException 10 (SHA-1), 16 KB page alignment, AD_ID, and Photo Picker rejections.",
+    canonicalPath: "/errors",
+    ogType: "website",
+    ogImagePath: "/assets/og/og-blog-troubleshooting.png",
+    changefreq: "weekly",
+    priority: "0.9"
+  }),
+  "/methodology": Object.freeze({
+    title: "Truthful Evidence, Provenance Separation & Editorial Methodology — GOOtester",
+    description:
+      "How GOOtester separates consented human closed testers from physical-device ADB QA telemetry, enforces post-verification service clocks, isolates Play Console credentials, and audits technical documentation.",
+    canonicalPath: "/methodology",
+    ogType: "website",
+    ogImagePath: "/assets/og/og-sample-reports.png",
+    changefreq: "monthly",
+    priority: "0.8"
   }),
   "/support": Object.freeze({
     title: "Developer Support & Google Play Closed Testing Help — GOOtester",
@@ -246,6 +355,24 @@ export function getSeoMetaForPath(normPath, { hostInfo = {}, noIndex = false } =
     };
   }
 
+  if (normalized.startsWith("/blog/topic/")) {
+    const catId = normalized.slice("/blog/topic/".length);
+    const catMeta = BLOG_CATEGORIES.find((c) => c.id === catId);
+    if (catMeta && !noIndex) {
+      return {
+        title: `${catMeta.label} — Google Play Closed Testing Pillar Hub — GOOtester`,
+        description: catMeta.description,
+        canonicalPath: `/blog/topic/${catMeta.id}`,
+        ogType: "website",
+        ogImagePath: BLOG_CATEGORY_OG_PNG[catMeta.id] || "/assets/og/og-blog-policy.png",
+        changefreq: "weekly",
+        priority: "0.88",
+        noIndex: false,
+        topicCategory: catMeta
+      };
+    }
+  }
+
   if (normalized.startsWith("/blog/")) {
     const slug = normalized.slice("/blog/".length);
     const article = getBlogArticleBySlug(slug);
@@ -255,7 +382,8 @@ export function getSeoMetaForPath(normPath, { hostInfo = {}, noIndex = false } =
         description: article.metaDescription || article.subtitle,
         canonicalPath: `/blog/${article.slug}`,
         ogType: "article",
-        ogImagePath: article.heroImage?.src || "/assets/brand/og-card.svg",
+        ogImagePath: BLOG_CATEGORY_OG_PNG[article.category] || "/assets/og/og-blog-policy.png",
+        markdownMirrorPath: `/blog/${article.slug}.md`,
         publishedAt: article.publishedAt,
         updatedAt: article.updatedAt,
         articleSection: article.categoryLabel,
@@ -266,6 +394,114 @@ export function getSeoMetaForPath(normPath, { hostInfo = {}, noIndex = false } =
         article
       };
     }
+  }
+
+  if (normalized.startsWith("/tools/")) {
+    const slug = normalized.slice("/tools/".length);
+    const tool = getToolBySlug(slug);
+    if (tool && !noIndex) {
+      return {
+        title: tool.metaTitle,
+        description: tool.metaDescription,
+        canonicalPath: `/tools/${tool.slug}`,
+        ogType: "website",
+        ogImagePath: "/assets/og/og-tools.png",
+        markdownMirrorPath: `/tools/${tool.slug}.md`,
+        changefreq: "weekly",
+        priority: "0.88",
+        noIndex: false,
+        tool
+      };
+    }
+  }
+
+  if (normalized.startsWith("/compare/")) {
+    const slug = normalized.slice("/compare/".length);
+    const compareGuide = getCompareGuideBySlug(slug);
+    if (compareGuide && !noIndex) {
+      return {
+        title: compareGuide.metaTitle,
+        description: compareGuide.metaDescription,
+        canonicalPath: `/compare/${compareGuide.slug}`,
+        ogType: "article",
+        ogImagePath: "/assets/og/og-compare.png",
+        markdownMirrorPath: `/compare/${compareGuide.slug}.md`,
+        changefreq: "weekly",
+        priority: "0.86",
+        noIndex: false,
+        compareGuide
+      };
+    }
+  }
+
+  if (normalized.startsWith("/frameworks/")) {
+    const fw = getFrameworkPlaybookBySlug(normalized.slice("/frameworks/".length));
+    if (fw && !noIndex) {
+      return {
+        title: fw.metaTitle,
+        description: fw.metaDescription,
+        canonicalPath: `/frameworks/${fw.slug}`,
+        ogType: "article",
+        ogImagePath: "/assets/og/og-blog-frameworks.png",
+        markdownMirrorPath: `/frameworks/${fw.slug}.md`,
+        changefreq: "weekly",
+        priority: "0.88",
+        noIndex: false,
+        frameworkPlaybook: fw
+      };
+    }
+  }
+
+  if (normalized.startsWith("/errors/")) {
+    const errItem = getPlayConsoleErrorBySlug(normalized.slice("/errors/".length));
+    if (errItem && !noIndex) {
+      return {
+        title: errItem.metaTitle,
+        description: errItem.metaDescription,
+        canonicalPath: `/errors/${errItem.slug}`,
+        ogType: "article",
+        ogImagePath: "/assets/og/og-blog-troubleshooting.png",
+        markdownMirrorPath: `/errors/${errItem.slug}.md`,
+        changefreq: "weekly",
+        priority: "0.88",
+        noIndex: false,
+        errorGuide: errItem
+      };
+    }
+  }
+
+  const rootSlug = normalized.replace(/^\/+/, "");
+  const bofuPage = getBofuSolutionBySlug(rootSlug);
+  if (bofuPage && !noIndex) {
+    return {
+      title: bofuPage.metaTitle,
+      description: bofuPage.metaDescription,
+      canonicalPath: bofuPage.canonicalPath,
+      ogType: "website",
+      ogImagePath: "/assets/og/og-default.png",
+      changefreq: "weekly",
+      priority: "0.9",
+      noIndex: false,
+      bofuPage
+    };
+  }
+
+  const i18nHub = getI18nHubByLang(rootSlug);
+  if (i18nHub && !noIndex) {
+    return {
+      title: i18nHub.metaTitle,
+      description: i18nHub.metaDescription,
+      canonicalPath: i18nHub.canonicalPath,
+      ogType: "website",
+      ogImagePath: "/assets/og/og-i18n.png",
+      langCode: i18nHub.langCode,
+      ogLocale: i18nHub.ogLocale || "en_US",
+      isI18nHub: true,
+      changefreq: "weekly",
+      priority: "0.88",
+      noIndex: false,
+      i18nHub
+    };
   }
 
   return {
@@ -344,18 +580,37 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
           inLanguage: "en-US"
         },
         {
+          "@type": "WebPage",
+          "@id": `${base}/#webpage`,
+          url: `${base}/`,
+          name: PUBLIC_ROUTE_SEO["/"].title,
+          description: PUBLIC_ROUTE_SEO["/"].description,
+          isPartOf: { "@id": `${base}/#website` },
+          about: { "@id": `${base}/#service` },
+          primaryImageOfPage: {
+            "@type": "ImageObject",
+            "@id": `${base}/#hero-image`,
+            url: `${base}/assets/landing/hero-closed-testing-console.png`,
+            width: 920,
+            height: 686,
+            caption:
+              "GOOtester Android closed testing workflow showing 12 to 25 consented human testers, 14-day continuity window, and separate physical-device ARM64 ADB QA"
+          }
+        },
+        {
           "@type": "SoftwareApplication",
           "@id": `${base}/#software`,
           name: "GOOtester Developer Console & Android Closed Testing Platform",
           applicationCategory: "DeveloperApplication",
           operatingSystem: "Android, Web",
           url: `${base}/`,
+          image: `${base}/assets/landing/hero-closed-testing-console.png`,
           provider: { "@id": `${base}/#organization` },
           featureList: [
             "12 to 25 real consented human testers for Google Play 14-day closed testing",
             "Smart config importer for Gradle, AndroidManifest.xml, Expo app.json, Capacitor, and Flutter",
             "Separate automated physical-device Android ADB QA (RAM PSS, Jank %, Crash/ANR)",
-            "Scoped CI/CD Release API Bridge (/api/v1/ci/release)",
+            "Scoped CI/CD Release API Bridge (/api/v1/ci/release) & GitHub Action",
             "Evidence-backed Google Play Production Access questionnaire generator"
           ],
           offers: {
@@ -373,7 +628,7 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
           provider: { "@id": `${base}/#organization` },
           serviceType: "Android Closed Testing & QA Coordination",
           areaServed: "Worldwide",
-          availableLanguage: ["en", "vi"],
+          availableLanguage: ["en", "vi", "pt", "es", "id", "tr"],
           url: `${base}/`,
           hasOfferCatalog: offerCatalogNode,
           offers: {
@@ -387,7 +642,7 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
         {
           "@type": "FAQPage",
           "@id": `${base}/#home-faq`,
-          mainEntity: GEO_FAQ_ENTITIES.slice(0, 5).map((item) => ({
+          mainEntity: GEO_FAQ_ENTITIES.map((item) => ({
             "@type": "Question",
             name: item.question,
             acceptedAnswer: {
@@ -551,6 +806,120 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
     };
   }
 
+  if (normalized.startsWith("/blog/topic/")) {
+    const catId = normalized.slice("/blog/topic/".length);
+    const catMeta = BLOG_CATEGORIES.find((c) => c.id === catId);
+    if (catMeta) {
+      const clusterArts = BLOG_ARTICLES.filter((a) => a.category === catMeta.id);
+      return {
+        "@context": "https://schema.org",
+        "@graph": [
+          orgNode,
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+              { "@type": "ListItem", position: 2, name: "Engineering Blog", item: `${base}/blog` },
+              { "@type": "ListItem", position: 3, name: catMeta.label, item: `${base}/blog/topic/${catMeta.id}` }
+            ]
+          },
+          {
+            "@type": "CollectionPage",
+            name: catMeta.label,
+            description: catMeta.description,
+            url: `${base}/blog/topic/${catMeta.id}`,
+            mainEntity: {
+              "@type": "ItemList",
+              itemListElement: clusterArts.map((a, i) => ({
+                "@type": "ListItem",
+                position: i + 1,
+                name: a.title,
+                url: `${base}/blog/${a.slug}`
+              }))
+            }
+          }
+        ]
+      };
+    }
+  }
+
+  if (normalized.startsWith("/frameworks/")) {
+    const fw = getFrameworkPlaybookBySlug(normalized.slice("/frameworks/".length));
+    if (fw) {
+      const fwUrl = `${base}/frameworks/${fw.slug}`;
+      return {
+        "@context": "https://schema.org",
+        "@graph": [
+          orgNode,
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+              { "@type": "ListItem", position: 2, name: "Frameworks", item: `${base}/frameworks` },
+              { "@type": "ListItem", position: 3, name: fw.stackName, item: fwUrl }
+            ]
+          },
+          {
+            "@type": "TechArticle",
+            headline: fw.title,
+            description: fw.metaDescription,
+            url: fwUrl,
+            author: { "@id": `${base}/#organization` },
+            publisher: { "@id": `${base}/#organization` }
+          },
+          {
+            "@type": "FAQPage",
+            mainEntity: (fw.faqs || []).map((f) => ({
+              "@type": "Question",
+              name: f.question,
+              acceptedAnswer: { "@type": "Answer", text: f.answer }
+            }))
+          }
+        ]
+      };
+    }
+  }
+
+  if (normalized.startsWith("/errors/")) {
+    const errItem = getPlayConsoleErrorBySlug(normalized.slice("/errors/".length));
+    if (errItem) {
+      const errUrl = `${base}/errors/${errItem.slug}`;
+      return {
+        "@context": "https://schema.org",
+        "@graph": [
+          orgNode,
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+              { "@type": "ListItem", position: 2, name: "Error Encyclopedia", item: `${base}/errors` },
+              { "@type": "ListItem", position: 3, name: errItem.title, item: errUrl }
+            ]
+          },
+          {
+            "@type": "HowTo",
+            name: errItem.title,
+            description: errItem.metaDescription,
+            step: (errItem.fixSteps || []).map((st, idx) => ({
+              "@type": "HowToStep",
+              position: idx + 1,
+              name: st.title,
+              text: st.detail
+            }))
+          },
+          {
+            "@type": "FAQPage",
+            mainEntity: (errItem.faqs || []).map((f) => ({
+              "@type": "Question",
+              name: f.question,
+              acceptedAnswer: { "@type": "Answer", text: f.answer }
+            }))
+          }
+        ]
+      };
+    }
+  }
+
   if (normalized.startsWith("/blog/")) {
     const slug = normalized.slice("/blog/".length);
     const article = getBlogArticleBySlug(slug);
@@ -563,7 +932,13 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
           itemListElement: [
             { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
             { "@type": "ListItem", position: 2, name: "Engineering Blog", item: `${base}/blog` },
-            { "@type": "ListItem", position: 3, name: article.title, item: articleUrl }
+            {
+              "@type": "ListItem",
+              position: 3,
+              name: article.categoryLabel,
+              item: `${base}/blog/topic/${article.category}`
+            },
+            { "@type": "ListItem", position: 4, name: article.title, item: articleUrl }
           ]
         },
         {
@@ -616,6 +991,215 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
         "@graph": graph
       };
     }
+  }
+
+  if (normalized === "/tools") {
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        orgNode,
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+            { "@type": "ListItem", position: 2, name: "Free Developer Tools", item: `${base}/tools` }
+          ]
+        },
+        {
+          "@type": "ItemList",
+          name: "GOOtester Free Google Play Closed Testing Developer Tools",
+          itemListElement: FREE_TOOLS_CATALOG.map((t, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            name: t.title,
+            url: `${base}/tools/${t.slug}`
+          }))
+        }
+      ]
+    };
+  }
+
+  if (normalized.startsWith("/tools/")) {
+    const tool = getToolBySlug(normalized.slice("/tools/".length));
+    if (tool) {
+      const toolUrl = `${base}/tools/${tool.slug}`;
+      return {
+        "@context": "https://schema.org",
+        "@graph": [
+          orgNode,
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+              { "@type": "ListItem", position: 2, name: "Free Developer Tools", item: `${base}/tools` },
+              { "@type": "ListItem", position: 3, name: tool.shortTitle, item: toolUrl }
+            ]
+          },
+          {
+            "@type": "WebApplication",
+            name: tool.title,
+            description: tool.metaDescription,
+            url: toolUrl,
+            applicationCategory: "DeveloperApplication",
+            operatingSystem: "Any",
+            offers: {
+              "@type": "Offer",
+              price: "0.00",
+              priceCurrency: "USD"
+            },
+            provider: { "@id": `${base}/#organization` }
+          },
+          {
+            "@type": "HowTo",
+            name: `How to use ${tool.shortTitle}`,
+            step: (tool.howToSteps || []).map((st, idx) => ({
+              "@type": "HowToStep",
+              position: idx + 1,
+              name: st.title,
+              text: st.detail
+            }))
+          },
+          {
+            "@type": "FAQPage",
+            mainEntity: (tool.faqs || []).map((f) => ({
+              "@type": "Question",
+              name: f.question,
+              acceptedAnswer: { "@type": "Answer", text: f.answer }
+            }))
+          }
+        ]
+      };
+    }
+  }
+
+  if (normalized.startsWith("/compare/")) {
+    const comp = getCompareGuideBySlug(normalized.slice("/compare/".length));
+    if (comp) {
+      const compUrl = `${base}/compare/${comp.slug}`;
+      return {
+        "@context": "https://schema.org",
+        "@graph": [
+          orgNode,
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+              { "@type": "ListItem", position: 2, name: "Comparisons", item: `${base}/compare` },
+              { "@type": "ListItem", position: 3, name: comp.title, item: compUrl }
+            ]
+          },
+          {
+            "@type": "Article",
+            headline: comp.title,
+            description: comp.metaDescription,
+            url: compUrl,
+            author: { "@id": `${base}/#organization` },
+            publisher: { "@id": `${base}/#organization` }
+          },
+          {
+            "@type": "FAQPage",
+            mainEntity: (comp.faqs || []).map((f) => ({
+              "@type": "Question",
+              name: f.question,
+              acceptedAnswer: { "@type": "Answer", text: f.answer }
+            }))
+          }
+        ]
+      };
+    }
+  }
+
+  if (normalized === "/glossary") {
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        orgNode,
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+            { "@type": "ListItem", position: 2, name: "Glossary", item: `${base}/glossary` }
+          ]
+        },
+        {
+          "@type": "DefinedTermSet",
+          "@id": `${base}/glossary#termset`,
+          name: "Google Play Closed Testing & Android QA Technical Glossary",
+          url: `${base}/glossary`,
+          hasDefinedTerm: GLOSSARY_TERMS.map((g) => ({
+            "@type": "DefinedTerm",
+            name: g.term,
+            description: g.shortDefinition,
+            url: `${base}/glossary#${g.slug}`,
+            inDefinedTermSet: `${base}/glossary#termset`
+          }))
+        }
+      ]
+    };
+  }
+
+  const rootSlug = normalized.replace(/^\/+/, "");
+  const bofu = getBofuSolutionBySlug(rootSlug);
+  if (bofu) {
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        orgNode,
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+            { "@type": "ListItem", position: 2, name: bofu.title, item: `${base}${bofu.canonicalPath}` }
+          ]
+        },
+        {
+          "@type": "Service",
+          name: bofu.title,
+          description: bofu.metaDescription,
+          provider: { "@id": `${base}/#organization` },
+          areaServed: "Worldwide",
+          url: `${base}${bofu.canonicalPath}`,
+          hasOfferCatalog: offerCatalogNode
+        },
+        {
+          "@type": "FAQPage",
+          mainEntity: (bofu.faqs || []).map((f) => ({
+            "@type": "Question",
+            name: f.question,
+            acceptedAnswer: { "@type": "Answer", text: f.answer }
+          }))
+        }
+      ]
+    };
+  }
+
+  const i18nHub = getI18nHubByLang(rootSlug);
+  if (i18nHub) {
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        orgNode,
+        {
+          "@type": "Service",
+          name: i18nHub.heroTitle,
+          description: i18nHub.metaDescription,
+          provider: { "@id": `${base}/#organization` },
+          areaServed: "Worldwide",
+          inLanguage: i18nHub.langCode,
+          url: `${base}${i18nHub.canonicalPath}`,
+          hasOfferCatalog: offerCatalogNode
+        },
+        {
+          "@type": "FAQPage",
+          inLanguage: i18nHub.langCode,
+          mainEntity: (i18nHub.faqs || []).map((f) => ({
+            "@type": "Question",
+            name: f.question,
+            acceptedAnswer: { "@type": "Answer", text: f.answer }
+          }))
+        }
+      ]
+    };
   }
 
   const entry = PUBLIC_ROUTE_SEO[normalized];
@@ -757,7 +1341,7 @@ function renderPrerenderedBlogArticleHtml(article, { pub, dash }) {
 
   return [
     `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg">`,
-    `  <nav aria-label="Breadcrumb" class="gt-blog-breadcrumb"><a href="${pub}/">Home</a> / <a href="${pub}/blog">Engineering Blog</a> / <span>${escapeHtml(article.categoryLabel)}</span> / <span>Guide #${String(article.guideNumber).padStart(2, "0")}</span></nav>`,
+    `  <nav aria-label="Breadcrumb" class="gt-blog-breadcrumb"><a href="${pub}/">Home</a> / <a href="${pub}/blog">Engineering Blog</a> / <a href="${pub}/blog/topic/${escapeHtml(article.category)}">${escapeHtml(article.categoryLabel)}</a> / <span>Guide #${String(article.guideNumber).padStart(2, "0")}</span></nav>`,
     `  <header class="gt-blog-post-header gt-stack-md">`,
     `    <p class="gt-small gt-muted">Guide #${String(article.guideNumber).padStart(2, "0")} · ${escapeHtml(article.categoryLabel)} · ${article.readingTimeMinutes} min read · ${article.wordCount} words · Verified ${escapeHtml(article.updatedAt)}</p>`,
     `    <h1 class="gt-page-title gt-blog-h1">${escapeHtml(article.title)}</h1>`,
@@ -783,11 +1367,42 @@ export function buildPrerenderedBodyHtml(
   { publicOrigin = CANONICAL_PUBLIC_ORIGIN, dashboardOrigin = CANONICAL_DASHBOARD_ORIGIN } = {}
 ) {
   const normalized = normPath === "/index.html" ? "/" : normPath;
-  const blogArticle = normalized.startsWith("/blog/")
-    ? getBlogArticleBySlug(normalized.slice("/blog/".length))
+  const topicCat = normalized.startsWith("/blog/topic/")
+    ? BLOG_CATEGORIES.find((c) => c.id === normalized.slice("/blog/topic/".length))
     : null;
+  const blogArticle =
+    !topicCat && normalized.startsWith("/blog/")
+      ? getBlogArticleBySlug(normalized.slice("/blog/".length))
+      : null;
+  const toolItem = normalized.startsWith("/tools/")
+    ? getToolBySlug(normalized.slice("/tools/".length))
+    : null;
+  const compareItem = normalized.startsWith("/compare/")
+    ? getCompareGuideBySlug(normalized.slice("/compare/".length))
+    : null;
+  const frameworkItem = normalized.startsWith("/frameworks/")
+    ? getFrameworkPlaybookBySlug(normalized.slice("/frameworks/".length))
+    : null;
+  const errorItem = normalized.startsWith("/errors/")
+    ? getPlayConsoleErrorBySlug(normalized.slice("/errors/".length))
+    : null;
+  const rootSlug = normalized.replace(/^\/+/, "");
+  const bofuItem = getBofuSolutionBySlug(rootSlug);
+  const i18nItem = getI18nHubByLang(rootSlug);
   const seo = PUBLIC_ROUTE_SEO[normalized];
-  if (!seo && !blogArticle) return "";
+  if (
+    !seo &&
+    !topicCat &&
+    !blogArticle &&
+    !toolItem &&
+    !compareItem &&
+    !frameworkItem &&
+    !errorItem &&
+    !bofuItem &&
+    !i18nItem
+  ) {
+    return "";
+  }
 
   const pub = String(publicOrigin || CANONICAL_PUBLIC_ORIGIN).replace(/\/+$/, "");
   const dash = String(dashboardOrigin || CANONICAL_DASHBOARD_ORIGIN).replace(/\/+$/, "");
@@ -799,6 +1414,7 @@ export function buildPrerenderedBodyHtml(
     `    <nav class="gt-public-nav" aria-label="Primary">`,
     `      <a href="${pub}/how-it-works" class="gt-public-nav__link">How It Works</a>`,
     `      <a href="${pub}/pricing" class="gt-public-nav__link">Pricing</a>`,
+    `      <a href="${pub}/tools" class="gt-public-nav__link">Free Tools</a>`,
     `      <a href="${pub}/blog" class="gt-public-nav__link">Blog</a>`,
     `      <a href="${pub}/faq" class="gt-public-nav__link">FAQ</a>`,
     `      <a href="${pub}/support" class="gt-public-nav__link">Support</a>`,
@@ -819,13 +1435,19 @@ export function buildPrerenderedBodyHtml(
     `      <a href="${pub}/">Home</a> · `,
     `      <a href="${pub}/pricing">Per-App Pricing ($6 / $12 / $20)</a> · `,
     `      <a href="${pub}/how-it-works">How 14-Day Closed Testing Works</a> · `,
-    `      <a href="${pub}/blog">Engineering Blog (36 Guides)</a> · `,
-    `      <a href="${pub}/faq">FAQ &amp; Rejection Recovery</a> · `,
-    `      <a href="${pub}/support">Support</a> · `,
-    `      <a href="${pub}/legal/terms">Terms of Service</a> · `,
-    `      <a href="${pub}/legal/privacy">Privacy Policy</a> · `,
-    `      <a href="${pub}/legal/refund">Retest &amp; Refund Policy</a> · `,
-    `      <a href="${pub}/llms.txt">LLMs Context (llms.txt)</a>`,
+    `      <a href="${pub}/tools">Free Developer Tools (6)</a> · `,
+    `      <a href="${pub}/compare">Models Compared</a> · `,
+    `      <a href="${pub}/sample-reports">Sample Reports</a> · `,
+    `      <a href="${pub}/blog">Engineering Blog (${BLOG_ARTICLES.length} Guides)</a> · `,
+    `      <a href="${pub}/glossary">Glossary</a> · `,
+    `      <a href="${pub}/faq">FAQ</a> · `,
+    `      <a href="${pub}/vi">Tiếng Việt</a> · `,
+    `      <a href="${pub}/pt">Português</a> · `,
+    `      <a href="${pub}/es">Español</a> · `,
+    `      <a href="${pub}/id">Indonesia</a> · `,
+    `      <a href="${pub}/tr">Türkçe</a> · `,
+    `      <a href="${pub}/blog/rss.xml">RSS</a> · `,
+    `      <a href="${pub}/llms.txt">llms.txt</a>`,
     `    </nav>`,
     `  </div>`,
     `</footer>`
@@ -869,16 +1491,52 @@ export function buildPrerenderedBodyHtml(
 
   let mainBody = "";
   if (normalized === "/") {
+    const homeHubDirectoryHtml = [
+      `<section class="gt-public-section"><div class="gt-container-public gt-stack-md">`,
+      `  <h2 class="gt-section-title">Managed Consented Human Testing vs. Alternatives</h2>`,
+      `  <div class="gt-table-region"><table class="gt-table">`,
+      `    <thead><tr><th>Dimension</th><th>GOOtester ($6–$20 One-Time)</th><th>Test-for-Test Apps</th><th>Bot / Emulator Farms</th><th>DIY Friends / Reddit</th></tr></thead>`,
+      `    <tbody>`,
+      `      <tr><td>14-Day Continuity</td><td>12, 15, or 25 consented humans + up to 3 buffer days</td><td>High Day 4–9 uninstall churn</td><td>Synthetic accounts purged mid-window</td><td>1 dropout on Day 11 resets counter</td></tr>`,
+      `      <tr><td>Physical ARM64 ADB QA</td><td>Included on Standard/Premium (strictly separated)</td><td>None</td><td>Dishonestly conflated as humans</td><td>Manual 1-phone testing only</td></tr>`,
+      `      <tr><td>Play Console Security</td><td>Zero credentials shared (native Google Groups)</td><td>Public package exposure</td><td>Risky Play Integrity flags</td><td>Safe but slow manual follow-ups</td></tr>`,
+      `    </tbody>`,
+      `  </table></div>`,
+      `  <h2 class="gt-section-title">Complete Google Play Closed Testing Knowledge, Stack &amp; Error Hubs</h2>`,
+      `  <div class="gt-grid-3">`,
+      `    <article class="gt-card"><h3>Topic Cluster Hubs</h3><ul>${BLOG_CATEGORIES.map(
+        (c) => `<li><a href="${pub}/blog/topic/${escapeHtml(c.id)}">${escapeHtml(c.label)}</a></li>`
+      ).join("")}</ul></article>`,
+      `    <article class="gt-card"><h3>Free Developer Tools &amp; 12 Frameworks</h3><ul>${FREE_TOOLS_CATALOG.map(
+        (t) => `<li><a href="${pub}/tools/${escapeHtml(t.slug)}">${escapeHtml(t.shortTitle)}</a></li>`
+      ).join("")}${FRAMEWORK_PLAYBOOKS.slice(0, 6).map(
+        (fw) => `<li><a href="${pub}/frameworks/${escapeHtml(fw.slug)}">${escapeHtml(fw.stackName)} Playbook</a></li>`
+      ).join("")}<li><a href="${pub}/frameworks">All 12 Framework Playbooks (.aab)</a></li></ul></article>`,
+      `    <article class="gt-card"><h3>Play Console Errors &amp; Solutions</h3><ul>${PLAY_CONSOLE_ERRORS.slice(0, 6).map(
+        (er) => `<li><a href="${pub}/errors/${escapeHtml(er.slug)}">${escapeHtml(er.title)}</a></li>`
+      ).join("")}${BOFU_SOLUTIONS_CATALOG.map(
+        (s) => `<li><a href="${pub}${escapeHtml(s.canonicalPath)}">${escapeHtml(s.title)}</a></li>`
+      ).join("")}<li><a href="${pub}/errors">All 12 Play Console Error Fixes</a></li><li><a href="${pub}/methodology">Provenance Methodology</a></li></ul></article>`,
+      `  </div>`,
+      `</div></section>`
+    ].join("\n");
+
     mainBody = [
       `<section class="gt-public-hero"><div class="gt-container-public">`,
       `  <p class="gt-hero-eyebrow">Per-app Google Play Closed Testing for Indie Android &amp; AI Studio / Vibe-Coded Apps</p>`,
-      `  <h1 class="gt-hero-h1">You build the app. We handle the Google Play 12-tester, 14-day closed testing.</h1>`,
+      `  <h1 class="gt-hero-h1">Google Play Closed Testing (12 Testers for 14 Days) — You build the app. We handle the testing.</h1>`,
       `  <p class="gt-hero-sub">${escapeHtml(seo.description)}</p>`,
-      `  <div class="gt-row"><a href="${dash}/register?plan=standard" class="gt-cta-link gt-cta-primary">Get started ($6–$20 / app)</a> <a href="${pub}/how-it-works" class="gt-cta-link gt-cta-secondary">See how it works</a></div>`,
+      `  <img src="/assets/landing/hero-closed-testing-console.png" alt="GOOtester Android closed testing workflow with 12+ consented human testers and 14-day continuity" width="920" height="686" />`,
+      `  <div class="gt-row"><a href="${dash}/register?plan=standard" class="gt-cta-link gt-cta-primary">Get started ($6–$20 / app)</a> <a href="${pub}/tools/closed-testing-timeline-calculator" class="gt-cta-link gt-cta-secondary">14-Day Timeline Calculator</a> <a href="${pub}/how-it-works" class="gt-cta-link gt-cta-secondary">See how it works</a></div>`,
       `</div></section>`,
       `<section class="gt-public-section"><div class="gt-container-public">`,
       `  <h2 class="gt-section-title">Why Independent Android Developers &amp; Vibe Coders Choose GOOtester</h2>`,
-      `  <p class="gt-muted">Google Play requires personal developer accounts created after November 13, 2023 to complete a closed test with at least 12 testers continuously opted-in for 14 consecutive days (updated from the former 20-tester requirement in December 2024). GOOtester coordinates real consented human testers, keeps automated hardware QA strictly separate, and never asks for your Play Console login.</p>`,
+      `  <p class="gt-muted">Google Play requires personal developer accounts created after November 13, 2023 to complete a closed test with at least 12 testers continuously opted-in for 14 consecutive days (updated from the former 20-tester requirement in December 2024). GOOtester coordinates real consented human testers, keeps automated physical-device ARM64 ADB QA strictly separate, and never asks for your Play Console login.</p>`,
+      `  <div class="gt-grid-3">`,
+      `    <article class="gt-card"><img src="/assets/landing/pillar-human-testers.png" alt="12 to 25 consented human Android testers" width="840" height="564" loading="lazy" /><h3>12–25 Real Consented Human Testers</h3></article>`,
+      `    <article class="gt-card"><img src="/assets/landing/pillar-physical-adb-qa.png" alt="Physical ARM64 Android ADB diagnostics" width="840" height="564" loading="lazy" /><h3>Separate Physical-Device ARM64 ADB QA</h3></article>`,
+      `    <article class="gt-card"><img src="/assets/landing/pillar-production-kit.png" alt="Multi-release Production Access evidence dossier" width="840" height="564" loading="lazy" /><h3>Multi-Release Production Access Kit</h3></article>`,
+      `  </div>`,
       `  ${pricingCardsHtml}`,
       `</div></section>`,
       `<section class="gt-public-section"><div class="gt-container-public">`,
@@ -888,7 +1546,8 @@ export function buildPrerenderedBodyHtml(
       `<section class="gt-public-section"><div class="gt-container-public">`,
       `  <h2 class="gt-section-title">Frequently Asked Questions &amp; Rejection Recovery</h2>`,
       `  ${faqListHtml}`,
-      `</div></section>`
+      `</div></section>`,
+      homeHubDirectoryHtml
     ].join("\n");
   } else if (normalized === "/pricing") {
     mainBody = [
@@ -942,8 +1601,136 @@ export function buildPrerenderedBodyHtml(
       `  <div class="gt-grid-3">${blogIndexCardsHtml}</div>`,
       `</div></section>`
     ].join("\n");
+  } else if (topicCat) {
+    const clusterCards = BLOG_ARTICLES.filter((a) => a.category === topicCat.id)
+      .map(
+        (a) =>
+          `<article class="gt-plan-card"><h2 class="gt-card-title"><a href="${pub}/blog/${escapeHtml(a.slug)}">${escapeHtml(a.title)}</a></h2><p class="gt-small gt-muted">${escapeHtml(a.subtitle)}</p></article>`
+      )
+      .join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-page-title">${escapeHtml(topicCat.label)}</h1><p class="gt-hero-sub">${escapeHtml(topicCat.description)}</p><div class="gt-grid-3">${clusterCards}</div></div></section>`;
   } else if (blogArticle) {
     mainBody = renderPrerenderedBlogArticleHtml(blogArticle, { pub, dash });
+  } else if (normalized === "/frameworks") {
+    const fwCards = FRAMEWORK_PLAYBOOKS.map(
+      (fw) =>
+        `<article class="gt-plan-card"><h2 class="gt-card-title"><a href="${pub}/frameworks/${escapeHtml(fw.slug)}">${escapeHtml(fw.stackName)}</a></h2><p class="gt-small gt-muted">${escapeHtml(fw.subtitle)}</p></article>`
+    ).join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-hero-h1">${escapeHtml(seo.title)}</h1><p class="gt-hero-sub">${escapeHtml(seo.description)}</p><div class="gt-grid-3">${fwCards}</div></div></section>`;
+  } else if (frameworkItem) {
+    const secs = (frameworkItem.sections || [])
+      .map(
+        (sec) =>
+          `<section class="gt-card"><h2>${escapeHtml(sec.heading)}</h2>${(sec.paragraphs || [])
+            .map((p) => `<p>${escapeHtml(p)}</p>`)
+            .join("\n")}</section>`
+      )
+      .join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-page-title">${escapeHtml(frameworkItem.title)}</h1><p class="gt-hero-sub">${escapeHtml(frameworkItem.subtitle)}</p><pre class="gt-code-pre"><code>${escapeHtml(frameworkItem.buildCommand)}</code></pre><pre class="gt-code-pre"><code>${escapeHtml(frameworkItem.configSnippet?.code || "")}</code></pre>${secs}</div></section>`;
+  } else if (normalized === "/errors") {
+    const errCards = PLAY_CONSOLE_ERRORS.map(
+      (e) =>
+        `<article class="gt-plan-card"><h2 class="gt-card-title"><a href="${pub}/errors/${escapeHtml(e.slug)}">${escapeHtml(e.title)}</a></h2><pre class="gt-code-pre"><code>${escapeHtml(e.errorBannerText)}</code></pre><p class="gt-small gt-muted">${escapeHtml(e.subtitle)}</p></article>`
+    ).join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-hero-h1">${escapeHtml(seo.title)}</h1><p class="gt-hero-sub">${escapeHtml(seo.description)}</p><div class="gt-grid-2">${errCards}</div></div></section>`;
+  } else if (errorItem) {
+    const steps = (errorItem.fixSteps || [])
+      .map((s) => `<li><strong>${escapeHtml(s.title)}:</strong> ${escapeHtml(s.detail)}</li>`)
+      .join("\n");
+    const secs = (errorItem.sections || [])
+      .map(
+        (sec) =>
+          `<section class="gt-card"><h2>${escapeHtml(sec.heading)}</h2>${(sec.paragraphs || [])
+            .map((p) => `<p>${escapeHtml(p)}</p>`)
+            .join("\n")}</section>`
+      )
+      .join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-page-title">${escapeHtml(errorItem.title)}</h1><pre class="gt-code-pre"><code>${escapeHtml(errorItem.errorBannerText)}</code></pre><ol>${steps}</ol>${secs}</div></section>`;
+  } else if (normalized === "/methodology") {
+    const pillarsHtml = METHODOLOGY_PILLARS.map(
+      (mp) =>
+        `<section id="${escapeHtml(mp.id)}" class="gt-card"><h2>${escapeHtml(mp.heading)}</h2><p>${escapeHtml(mp.summary)}</p>${(
+          mp.paragraphs || []
+        )
+          .map((p) => `<p>${escapeHtml(p)}</p>`)
+          .join("\n")}</section>`
+    ).join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-hero-h1">${escapeHtml(seo.title)}</h1><p class="gt-hero-sub">${escapeHtml(seo.description)}</p>${pillarsHtml}</div></section>`;
+  } else if (normalized === "/tools") {
+    const toolsHtml = FREE_TOOLS_CATALOG.map(
+      (t) =>
+        `<article class="gt-plan-card"><h2 class="gt-card-title"><a href="${pub}/tools/${escapeHtml(t.slug)}">${escapeHtml(t.title)}</a></h2><p class="gt-small gt-muted">${escapeHtml(t.subtitle)}</p><a href="${pub}/tools/${escapeHtml(t.slug)}" class="gt-cta-link gt-cta-primary">Open free tool</a></article>`
+    ).join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-hero-h1">Free Google Play Closed Testing Developer Tools</h1><p class="gt-hero-sub">${escapeHtml(seo.description)}</p><div class="gt-grid-3">${toolsHtml}</div></div></section>`;
+  } else if (toolItem) {
+    const stepsList = (toolItem.howToSteps || [])
+      .map((s) => `<li><strong>${escapeHtml(s.title)}:</strong> ${escapeHtml(s.detail)}</li>`)
+      .join("\n");
+    const docsList = (toolItem.guideSections || [])
+      .map(
+        (sec) =>
+          `<section class="gt-card"><h2>${escapeHtml(sec.heading)}</h2>${(sec.paragraphs || [])
+            .map((p) => `<p>${escapeHtml(p)}</p>`)
+            .join("\n")}</section>`
+      )
+      .join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-page-title">${escapeHtml(toolItem.title)}</h1><p class="gt-hero-sub">${escapeHtml(toolItem.subtitle)}</p><section class="gt-card"><h2>How to Use</h2><ol>${stepsList}</ol></section>${docsList}</div></section>`;
+  } else if (normalized === "/compare") {
+    const compCards = COMPARE_GUIDES_CATALOG.map(
+      (c) =>
+        `<article class="gt-plan-card"><h2 class="gt-card-title"><a href="${pub}/compare/${escapeHtml(c.slug)}">${escapeHtml(c.title)}</a></h2><p class="gt-small gt-muted">${escapeHtml(c.subtitle)}</p><a href="${pub}/compare/${escapeHtml(c.slug)}" class="gt-cta-link gt-cta-secondary">View comparison matrix</a></article>`
+    ).join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-hero-h1">Google Play Closed Testing Models Compared</h1><p class="gt-hero-sub">${escapeHtml(seo.description)}</p><div class="gt-grid-2">${compCards}</div></div></section>`;
+  } else if (compareItem) {
+    const matrixTable = `<div class="gt-table-region"><table class="gt-table"><thead><tr>${(
+      compareItem.matrix?.headers || []
+    )
+      .map((h) => `<th>${escapeHtml(h)}</th>`)
+      .join("")}</tr></thead><tbody>${(compareItem.matrix?.rows || [])
+      .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`)
+      .join("\n")}</tbody></table></div>`;
+    const secs = (compareItem.sections || [])
+      .map(
+        (sec) =>
+          `<section class="gt-card"><h2>${escapeHtml(sec.heading)}</h2>${(sec.paragraphs || [])
+            .map((p) => `<p>${escapeHtml(p)}</p>`)
+            .join("\n")}</section>`
+      )
+      .join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-page-title">${escapeHtml(compareItem.title)}</h1><p class="gt-hero-sub">${escapeHtml(compareItem.subtitle)}</p><aside class="gt-blog-takeaways-box"><p>${escapeHtml(compareItem.verdictSummary)}</p></aside>${matrixTable}${secs}</div></section>`;
+  } else if (normalized === "/sample-reports") {
+    const bps = SAMPLE_REPORTS_BLUEPRINTS.map(
+      (bp) =>
+        `<section id="${escapeHtml(bp.id)}" class="gt-card"><h2>${escapeHtml(bp.title)} (${escapeHtml(bp.badge)})</h2><p>${escapeHtml(bp.summary)}</p><pre class="gt-code-pre"><code>${escapeHtml(bp.sampleJsonOrText)}</code></pre></section>`
+    ).join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-hero-h1">Sample Closed Testing &amp; Evidence Report Blueprints</h1><p class="gt-hero-sub">${escapeHtml(seo.description)}</p>${bps}</div></section>`;
+  } else if (normalized === "/glossary") {
+    const terms = GLOSSARY_TERMS.map(
+      (g) =>
+        `<article id="${escapeHtml(g.slug)}" class="gt-card"><h2 class="gt-card-title">${escapeHtml(g.term)}</h2><p><strong>${escapeHtml(g.shortDefinition)}</strong></p><p class="gt-small gt-muted">${escapeHtml(g.technicalDetail)}</p></article>`
+    ).join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-hero-h1">Google Play Closed Testing &amp; Android QA Glossary</h1><p class="gt-hero-sub">${escapeHtml(seo.description)}</p><div class="gt-grid-2">${terms}</div></div></section>`;
+  } else if (bofuItem) {
+    const secs = (bofuItem.sections || [])
+      .map(
+        (sec) =>
+          `<section class="gt-card"><h2>${escapeHtml(sec.heading)}</h2>${(sec.paragraphs || [])
+            .map((p) => `<p>${escapeHtml(p)}</p>`)
+            .join("\n")}</section>`
+      )
+      .join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><p class="gt-hero-eyebrow">${escapeHtml(bofuItem.eyebrow)}</p><h1 class="gt-hero-h1">${escapeHtml(bofuItem.title)}</h1><p class="gt-hero-sub">${escapeHtml(bofuItem.subtitle)}</p>${pricingCardsHtml}${secs}</div></section>`;
+  } else if (i18nItem) {
+    const plansHtml = (i18nItem.plans || [])
+      .map(
+        (pl) =>
+          `<article class="gt-plan-card"><h3 class="gt-card-title">${escapeHtml(pl.name)} — ${escapeHtml(pl.priceUsd)}</h3><p>${escapeHtml(pl.summary)}</p><a href="${dash}/register?plan=${escapeHtml(pl.tier)}" class="gt-cta-link gt-cta-primary">${escapeHtml(pl.ctaLabel)}</a></article>`
+      )
+      .join("\n");
+    const faqsHtml = (i18nItem.faqs || [])
+      .map((f) => `<article class="gt-card"><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></article>`)
+      .join("\n");
+    mainBody = `<section class="gt-public-hero" lang="${escapeHtml(i18nItem.langCode)}"><div class="gt-container-public gt-stack-lg"><p class="gt-hero-eyebrow">${escapeHtml(i18nItem.eyebrow)}</p><h1 class="gt-hero-h1">${escapeHtml(i18nItem.heroTitle)}</h1><p class="gt-hero-sub">${escapeHtml(i18nItem.heroSubtitle)}</p><div class="gt-grid-3">${plansHtml}</div><section><h2>${escapeHtml(i18nItem.faqsHeading)}</h2>${faqsHtml}</section></div></section>`;
   } else {
     mainBody = [
       `<section class="gt-public-section"><div class="gt-container-public">`,
@@ -969,8 +1756,10 @@ export function injectSeoHead(html, { normPath = "/", env = {}, hostInfo = {}, n
     !effectiveNoIndex && seo.canonicalPath
       ? `${publicOrigin}${seo.canonicalPath === "/" ? "/" : seo.canonicalPath}`
       : null;
-  const ogImageUrl = `${publicOrigin}${seo.ogImagePath || "/assets/brand/og-card.svg"}`;
+  const ogImageUrl = `${publicOrigin}${seo.ogImagePath || "/assets/og/og-default.png"}`;
   const gscToken = String(env?.GSC_VERIFICATION_TOKEN || DEFAULT_GSC_VERIFICATION_TOKEN).trim();
+  const pageLang = seo.langCode || "en";
+  const ogLocale = seo.ogLocale || "en_US";
 
   const safeTitle = escapeHtml(seo.title);
   const safeDesc = escapeHtml(seo.description);
@@ -978,6 +1767,7 @@ export function injectSeoHead(html, { normPath = "/", env = {}, hostInfo = {}, n
   const safeOgImage = escapeHtml(ogImageUrl);
 
   let transformed = html
+    .replace(/<html\s+lang="[^"]*"/i, `<html lang="${escapeHtml(pageLang)}"`)
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
     .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`)
     .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
@@ -1001,14 +1791,37 @@ export function injectSeoHead(html, { normPath = "/", env = {}, hostInfo = {}, n
   if (canonicalUrl) {
     const safeCanonical = escapeHtml(canonicalUrl);
     extraTags.push(`    <link rel="canonical" href="${safeCanonical}" />`);
-    extraTags.push(`    <link rel="alternate" hreflang="en" href="${safeCanonical}" />`);
-    extraTags.push(`    <link rel="alternate" hreflang="x-default" href="${safeCanonical}" />`);
+    const isRootOrLocalizedLanding =
+      normPath === "/" || normPath === "/index.html" || Boolean(seo.isI18nHub);
+    if (isRootOrLocalizedLanding) {
+      for (const hl of SUPPORTED_HREFLANG_HUBS) {
+        const hlUrl = `${publicOrigin}${hl.path === "/" ? "/" : hl.path}`;
+        extraTags.push(
+          `    <link rel="alternate" hreflang="${escapeHtml(hl.hreflang)}" href="${escapeHtml(hlUrl)}" />`
+        );
+      }
+    } else {
+      extraTags.push(`    <link rel="alternate" hreflang="en" href="${safeCanonical}" />`);
+      extraTags.push(`    <link rel="alternate" hreflang="x-default" href="${safeCanonical}" />`);
+    }
+    extraTags.push(
+      `    <link rel="alternate" type="application/rss+xml" title="GOOtester Engineering Blog RSS" href="${escapeHtml(publicOrigin)}/blog/rss.xml" />`
+    );
     extraTags.push(`    <link rel="alternate" type="text/plain" title="LLMs Context" href="${escapeHtml(publicOrigin)}/llms.txt" />`);
+    if (seo.markdownMirrorPath) {
+      extraTags.push(
+        `    <link rel="alternate" type="text/markdown" title="Markdown Mirror" href="${escapeHtml(publicOrigin)}${escapeHtml(seo.markdownMirrorPath)}" />`
+      );
+    }
     extraTags.push(`    <meta property="og:url" content="${safeCanonical}" />`);
   }
 
   extraTags.push(`    <meta property="og:site_name" content="GOOtester" />`);
-  extraTags.push(`    <meta property="og:locale" content="en_US" />`);
+  extraTags.push(`    <meta property="og:locale" content="${escapeHtml(ogLocale)}" />`);
+  extraTags.push(`    <meta property="og:image:type" content="image/png" />`);
+  extraTags.push(`    <meta property="og:image:width" content="1200" />`);
+  extraTags.push(`    <meta property="og:image:height" content="630" />`);
+  extraTags.push(`    <meta property="og:image:alt" content="${safeTitle}" />`);
   if (seo.isBlogArticle) {
     if (seo.publishedAt) {
       extraTags.push(`    <meta property="article:published_time" content="${escapeHtml(seo.publishedAt)}" />`);
@@ -1071,19 +1884,53 @@ export function buildLlmsTxt({
     "- **Strict Metric Separation**: Assigned tester capacity, confirmed human opt-ins, and automated physical-device ADB QA runs (RAM PSS, Jank %, Crash/ANR counts) are tracked in separate panels and never conflated.",
     "- **Account Safety**: Developers NEVER share Google Play Console passwords, 2FA codes, service account keys, or signing keystores.",
     "",
-    "## Core Public Pages",
+    "## Core Public Pages & Interactive Tools",
     `- [Home — Google Play Closed Testing Coordination](${pub}/): Overview of 12-tester / 14-day workflow, pricing, and evidence transparency.`,
     `- [Per-App Pricing & Live Tester Capacity](${pub}/pricing): Live USD pricing ($6 Basic, $12 Standard, $20 Premium) and real-time consented human tester supply.`,
     `- [How 14-Day Closed Testing Works & Bundle Guide](${pub}/how-it-works): 6-step process plus build guides for Google AI Studio, Capacitor, Expo, Flutter, and Gradle.`,
-    `- [Engineering Blog — 36 Google Play Closed Testing & Android QA Guides](${pub}/blog): Complete technical library covering Play Console policy, opt-in 404 troubleshooting, rejection recovery, frameworks, and Android Vitals.`,
+    `- [Free Developer Tools Hub (6 Utilities)](${pub}/tools): Timeline calculator, 12-tester eligibility checker, opt-in URL validator, 3-question builder, release notes formatter, and API 35/16KB auditor.`,
+    `- [Testing Models Compared (6 Matrices)](${pub}/compare): Managed per-app cohorts ($6–$20) vs. free P2P credit-exchange apps, device farms, Reddit DIY, and D-U-N-S incorporation.`,
+    `- [Sample Deliverable Blueprints](${pub}/sample-reports): Reference blueprints for 14-day human continuity, physical-device ADB QA manifests, and Production Access drafts.`,
+    `- [Play Console & Android QA Glossary (45+ Terms)](${pub}/glossary): Authoritative definitions for Play App Signing, SHA-1, Android Vitals, 16 KB page alignment, and closed testing policy.`,
+    `- [Verification Methodology & Provenance Standards](${pub}/methodology): How GOOtester verifies Play Console Google Group setup, separates human opt-ins from ADB telemetry, and audits policy content.`,
+    `- [Machine-Readable Entity & Pricing Facts JSON](${pub}/facts.json): Canonical JSON specification of GOOtester pricing ($6 / $12 / $20 one-time), Google Play 12-tester policy dates, and provenance invariants.`,
+    `- [Engineering Blog — ${BLOG_ARTICLES.length} Google Play Closed Testing & Android QA Guides](${pub}/blog): Complete technical library (every guide also has a clean Markdown mirror at \`/blog/<slug>.md\`).`,
     `- [FAQ & Production Access Rejection Recovery](${pub}/faq): Answers on 12 vs 20 testers, fixing 'Testers were not engaged' rejections, and Play Console opt-in URL 404 troubleshooting.`,
     `- [Developer Support](${pub}/support): Direct operational help (support@gootester.com).`,
     `- [Full LLM Technical Context](${pub}/llms-full.txt): Complete workflow, Production Access questionnaire guide, CI API specifications, and policy reference.`,
     "",
-    "## Engineering Blog Guides (36 Deep Technical Articles)",
+    "## Free Interactive Developer Tools",
+    ...FREE_TOOLS_CATALOG.map(
+      (t) => `- [${t.title}](${pub}/tools/${t.slug}) ([Markdown](${pub}/tools/${t.slug}.md)): ${t.metaDescription}`
+    ),
+    "",
+    `## Stack-Specific Android Release Playbooks (${FRAMEWORK_PLAYBOOKS.length} Frameworks)`,
+    ...FRAMEWORK_PLAYBOOKS.map(
+      (fw) => `- [${fw.title}](${pub}/frameworks/${fw.slug}) ([Markdown](${pub}/frameworks/${fw.slug}.md)): ${fw.metaDescription}`
+    ),
+    "",
+    `## Google Play Console Error & Warning Encyclopedia (${PLAY_CONSOLE_ERRORS.length} Exact Diagnostics)`,
+    ...PLAY_CONSOLE_ERRORS.map(
+      (e) => `- [${e.title}](${pub}/errors/${e.slug}) ([Markdown](${pub}/errors/${e.slug}.md)): ${e.metaDescription}`
+    ),
+    "",
+    "## Testing Model Comparison Matrices",
+    ...COMPARE_GUIDES_CATALOG.map(
+      (c) => `- [${c.title}](${pub}/compare/${c.slug}) ([Markdown](${pub}/compare/${c.slug}.md)): ${c.metaDescription}`
+    ),
+    "",
+    "## Blog Topic Silo Hubs (6 Engineering Clusters)",
+    ...BLOG_CATEGORIES.map(
+      (cat) => `- [${cat.label}](${pub}/blog/topic/${cat.id}): ${cat.description}`
+    ),
+    "",
+    "## International Localized Hubs (Hreflang)",
+    `- [Tiếng Việt](${pub}/vi) · [Português (Brasil)](${pub}/pt) · [Español](${pub}/es) · [Bahasa Indonesia](${pub}/id) · [Türkçe](${pub}/tr)`,
+    "",
+    `## Engineering Blog Guides (${BLOG_ARTICLES.length} Deep Technical Articles)`,
     ...BLOG_ARTICLES.map(
       (art) =>
-        `- [Guide #${String(art.guideNumber).padStart(2, "0")}: ${art.title}](${pub}/blog/${art.slug}): ${art.metaDescription || art.subtitle}`
+        `- [Guide #${String(art.guideNumber).padStart(2, "0")}: ${art.title}](${pub}/blog/${art.slug}) ([.md](${pub}/blog/${art.slug}.md)): ${art.metaDescription || art.subtitle}`
     ),
     "",
     "## Developer Console & API Endpoints",
@@ -1203,16 +2050,334 @@ export function buildRobotsTxt({ hostInfo = {}, publicOrigin = CANONICAL_PUBLIC_
     "Allow: /",
     "Allow: /llms.txt",
     "Allow: /llms-full.txt",
+    "Allow: /facts.json",
     "",
+    "User-agent: Applebot-Extended",
+    "Allow: /",
+    "Allow: /llms.txt",
+    "Allow: /llms-full.txt",
+    "Allow: /facts.json",
+    "",
+    `Sitemap: ${base}/sitemap-index.xml`,
     `Sitemap: ${base}/sitemap.xml`,
     `# LLMs Context: ${base}/llms.txt`,
     `# LLMs Full Context: ${base}/llms-full.txt`,
+    `# Entity Facts JSON: ${base}/facts.json`,
     ""
   ].join("\n");
 }
 
-export function buildSitemapXml({ publicOrigin = CANONICAL_PUBLIC_ORIGIN, lastmod = "2026-11-25" } = {}) {
+export function buildBlogRssXml({ publicOrigin = CANONICAL_PUBLIC_ORIGIN } = {}) {
   const base = String(publicOrigin || CANONICAL_PUBLIC_ORIGIN).replace(/\/+$/, "");
+  const itemsXml = BLOG_ARTICLES.map((art) => {
+    const link = `${base}/blog/${art.slug}`;
+    const pubDate = new Date(`${art.publishedAt || "2026-11-25"}T09:00:00Z`).toUTCString();
+    return [
+      "    <item>",
+      `      <title>${escapeHtml(art.title)}</title>`,
+      `      <link>${escapeHtml(link)}</link>`,
+      `      <guid isPermaLink="true">${escapeHtml(link)}</guid>`,
+      `      <pubDate>${escapeHtml(pubDate)}</pubDate>`,
+      `      <category>${escapeHtml(art.categoryLabel)}</category>`,
+      `      <description>${escapeHtml(art.metaDescription || art.subtitle)}</description>`,
+      "    </item>"
+    ].join("\n");
+  }).join("\n");
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+    "  <channel>",
+    "    <title>GOOtester — Google Play Closed Testing &amp; Android Release Engineering Blog</title>",
+    `    <link>${escapeHtml(base)}/blog</link>`,
+    `    <atom:link href="${escapeHtml(base)}/blog/rss.xml" rel="self" type="application/rss+xml" />`,
+    `    <description>${escapeHtml(PUBLIC_ROUTE_SEO["/blog"].description)}</description>`,
+    "    <language>en-us</language>",
+    itemsXml,
+    "  </channel>",
+    "</rss>",
+    ""
+  ].join("\n");
+}
+
+export function buildMarkdownMirrorForPath(normPath, { publicOrigin = CANONICAL_PUBLIC_ORIGIN } = {}) {
+  const base = String(publicOrigin || CANONICAL_PUBLIC_ORIGIN).replace(/\/+$/, "");
+  if (!normPath.endsWith(".md")) return null;
+  const cleanPath = normPath.slice(0, -3);
+
+  if (cleanPath.startsWith("/blog/")) {
+    const art = getBlogArticleBySlug(cleanPath.slice("/blog/".length));
+    if (!art) return null;
+    const lines = [
+      `# ${art.title}`,
+      "",
+      `> ${art.subtitle}`,
+      "",
+      `- **Canonical URL**: ${base}/blog/${art.slug}`,
+      `- **Category**: ${art.categoryLabel} (Guide #${String(art.guideNumber).padStart(2, "0")})`,
+      `- **Verified Date**: ${art.updatedAt}`,
+      `- **Reading Time**: ${art.readingTimeMinutes} min (${art.wordCount} words)`,
+      "",
+      "## Executive Summary & Citation-Ready Key Takeaways",
+      ...(art.keyTakeaways || []).map((t) => `- ${t}`),
+      ""
+    ];
+    for (const [idx, sec] of (art.sections || []).entries()) {
+      lines.push(`## ${idx + 1}. ${sec.heading}`, "");
+      for (const p of sec.paragraphs || []) lines.push(p, "");
+      if (sec.callout) lines.push(`> **${sec.callout.title}**: ${sec.callout.body}`, "");
+      for (const [sIdx, st] of (sec.numberedSteps || []).entries()) {
+        lines.push(`${sIdx + 1}. **${st.title}**: ${st.detail}`);
+      }
+      if (sec.numberedSteps?.length) lines.push("");
+      for (const b of sec.bullets || []) lines.push(`- ${b}`);
+      if (sec.bullets?.length) lines.push("");
+      if (sec.table?.headers?.length) {
+        lines.push(`| ${sec.table.headers.join(" | ")} |`);
+        lines.push(`| ${sec.table.headers.map(() => "---").join(" | ")} |`);
+        for (const r of sec.table.rows || []) lines.push(`| ${r.join(" | ")} |`);
+        lines.push("");
+      }
+      if (sec.codeBlock?.code) {
+        lines.push(`\`\`\`${sec.codeBlock.language || "text"}`, sec.codeBlock.code, "```", "");
+      }
+      for (const sub of sec.subsections || []) {
+        lines.push(`### ${sub.subheading}`, "");
+        for (const sp of sub.paragraphs || []) lines.push(sp, "");
+        for (const sb of sub.bullets || []) lines.push(`- ${sb}`);
+        if (sub.bullets?.length) lines.push("");
+      }
+    }
+    if (art.checklist?.length) {
+      lines.push("## Pre-Submission Verification Checklist", "");
+      for (const c of art.checklist) lines.push(`- [ ] ${c}`);
+      lines.push("");
+    }
+    if (art.faqs?.length) {
+      lines.push("## Frequently Asked Questions", "");
+      for (const f of art.faqs) lines.push(`### ${f.question}`, f.answer, "");
+    }
+    return lines.join("\n");
+  }
+
+  if (cleanPath.startsWith("/tools/")) {
+    const tool = getToolBySlug(cleanPath.slice("/tools/".length));
+    if (!tool) return null;
+    return [
+      `# ${tool.title}`,
+      "",
+      `> ${tool.subtitle}`,
+      "",
+      `- **Interactive Tool URL**: ${base}/tools/${tool.slug}`,
+      "",
+      "## How to Use",
+      ...(tool.howToSteps || []).map((s, i) => `${i + 1}. **${s.title}**: ${s.detail}`),
+      "",
+      ...(tool.guideSections || []).flatMap((sec) => [`## ${sec.heading}`, "", ...(sec.paragraphs || []), ""]),
+      "## FAQs",
+      ...(tool.faqs || []).flatMap((f) => [`### ${f.question}`, f.answer, ""])
+    ].join("\n");
+  }
+
+  if (cleanPath.startsWith("/compare/")) {
+    const comp = getCompareGuideBySlug(cleanPath.slice("/compare/".length));
+    if (!comp) return null;
+    const tbl = comp.matrix?.headers?.length
+      ? [
+          `| ${comp.matrix.headers.join(" | ")} |`,
+          `| ${comp.matrix.headers.map(() => "---").join(" | ")} |`,
+          ...(comp.matrix.rows || []).map((r) => `| ${r.join(" | ")} |`)
+        ]
+      : [];
+    return [
+      `# ${comp.title}`,
+      "",
+      `> ${comp.verdictSummary}`,
+      "",
+      `- **Canonical URL**: ${base}/compare/${comp.slug}`,
+      "",
+      ...tbl,
+      "",
+      ...(comp.sections || []).flatMap((sec) => [`## ${sec.heading}`, "", ...(sec.paragraphs || []), ""])
+    ].join("\n");
+  }
+
+  if (cleanPath === "/glossary") {
+    return [
+      "# Google Play Closed Testing & Android QA Glossary",
+      "",
+      ...GLOSSARY_TERMS.flatMap((g) => [`## ${g.term} (${g.category})`, g.shortDefinition, "", g.technicalDetail, ""])
+    ].join("\n");
+  }
+
+  if (cleanPath.startsWith("/frameworks/")) {
+    const fw = getFrameworkPlaybookBySlug(cleanPath.slice("/frameworks/".length));
+    if (!fw) return null;
+    return [
+      `# ${fw.title}`,
+      "",
+      `> ${fw.subtitle}`,
+      "",
+      `- **Canonical URL**: ${base}/frameworks/${fw.slug}`,
+      `- **Config File**: ${fw.configFile}`,
+      `- **Build Command**: \`${fw.buildCommand}\``,
+      "",
+      `\`\`\`${fw.configSnippet?.language || "text"}`,
+      fw.configSnippet?.code || "",
+      "```",
+      "",
+      "## Critical Play Console Gotchas",
+      ...(fw.gotchas || []).map((g, i) => `${i + 1}. **${g.title}**: ${g.detail}`),
+      "",
+      ...(fw.sections || []).flatMap((sec) => [`## ${sec.heading}`, "", ...(sec.paragraphs || []), ""])
+    ].join("\n");
+  }
+
+  if (cleanPath.startsWith("/errors/")) {
+    const errItem = getPlayConsoleErrorBySlug(cleanPath.slice("/errors/".length));
+    if (!errItem) return null;
+    return [
+      `# ${errItem.title}`,
+      "",
+      `> Exact Error: \`${errItem.errorBannerText}\``,
+      "",
+      `- **Canonical URL**: ${base}/errors/${errItem.slug}`,
+      "",
+      "## Step-by-Step Resolution",
+      ...(errItem.fixSteps || []).map((s, i) => `${i + 1}. **${s.title}**: ${s.detail}`),
+      "",
+      `\`\`\`${errItem.diagnosticSnippet?.language || "bash"}`,
+      errItem.diagnosticSnippet?.code || "",
+      "```",
+      "",
+      ...(errItem.sections || []).flatMap((sec) => [`## ${sec.heading}`, "", ...(sec.paragraphs || []), ""])
+    ].join("\n");
+  }
+
+  return null;
+}
+
+export function buildFactsJson({
+  publicOrigin = CANONICAL_PUBLIC_ORIGIN,
+  dashboardOrigin = CANONICAL_DASHBOARD_ORIGIN
+} = {}) {
+  const pub = String(publicOrigin || CANONICAL_PUBLIC_ORIGIN).replace(/\/+$/, "");
+  const dash = String(dashboardOrigin || CANONICAL_DASHBOARD_ORIGIN).replace(/\/+$/, "");
+  return {
+    schema_version: "2026-11-25",
+    entity: {
+      name: "GOOtester",
+      canonical_url: `${pub}/`,
+      dashboard_url: `${dash}/`,
+      support_email: "support@gootester.com",
+      managed_google_group: "testers@gootester.com",
+      independent_disclaimer:
+        "GOOtester is an independent closed-testing coordination service and is not affiliated with, sponsored by, or endorsed by Google LLC."
+    },
+    google_play_policy_facts: {
+      mandate_effective_date: "2023-11-13",
+      december_2024_update: "Reduced minimum tester quorum from 20 testers to 12 testers continuously opted-in for 14 consecutive days",
+      applies_to: "Personal Google Play Developer accounts created on or after November 13, 2023 (evaluated per individual new app)",
+      exempt_accounts: "D-U-N-S verified Organization developer accounts and pre-November 13, 2023 personal accounts in good standing",
+      qualifying_track: "Closed Testing track only (Internal Testing does NOT count toward the 14-day Production Access clock)"
+    },
+    pricing_tiers_usd_one_time: [
+      {
+        tier: "basic",
+        price_usd: 6,
+        consented_human_testers: 12,
+        service_days: 14,
+        buffer_days: 0,
+        recurring_subscription: false
+      },
+      {
+        tier: "standard",
+        price_usd: 12,
+        consented_human_testers: 15,
+        service_days: 14,
+        buffer_days: 2,
+        supplemental_physical_device_adb_qa: true,
+        recurring_subscription: false
+      },
+      {
+        tier: "premium",
+        price_usd: 20,
+        consented_human_testers: 25,
+        service_days: 21,
+        buffer_days: 3,
+        supplemental_physical_device_adb_qa: true,
+        multi_release_feedback_lineage: true,
+        recurring_subscription: false
+      }
+    ],
+    provenance_invariants: [
+      "Service clock never starts at checkout; it begins only after Play Console Google Group setup is verified and real recruitment starts.",
+      "Automated physical-device ADB QA runs (RAM PSS, UI frame jank %, crash/ANR counts) are strictly separated and never counted as human testers.",
+      "Developers never share Google Play Console login credentials, 2FA codes, or upload/signing keystores."
+    ],
+    knowledge_hubs: {
+      blog_guides_count: BLOG_ARTICLES.length,
+      free_tools_count: FREE_TOOLS_CATALOG.length,
+      framework_playbooks_count: FRAMEWORK_PLAYBOOKS.length,
+      error_diagnostics_count: PLAY_CONSOLE_ERRORS.length,
+      glossary_terms_count: GLOSSARY_TERMS.length,
+      supported_locales: ["en", "vi", "pt", "es", "id", "tr"],
+      llms_txt: `${pub}/llms.txt`,
+      llms_full_txt: `${pub}/llms-full.txt`,
+      rss_feed: `${pub}/blog/rss.xml`,
+      sitemap_index: `${pub}/sitemap-index.xml`,
+      sitemap_full: `${pub}/sitemap.xml`
+    }
+  };
+}
+
+export function buildSitemapIndexXml({ publicOrigin = CANONICAL_PUBLIC_ORIGIN, lastmod = "2026-11-25" } = {}) {
+  const base = String(publicOrigin || CANONICAL_PUBLIC_ORIGIN).replace(/\/+$/, "");
+  const childSitemaps = [
+    "/sitemap-pages.xml",
+    "/sitemap-blog.xml",
+    "/sitemap-tools.xml",
+    "/sitemap-frameworks.xml",
+    "/sitemap-errors.xml",
+    "/sitemap-i18n.xml"
+  ];
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...childSitemaps.map(
+      (p) =>
+        `  <sitemap>\n    <loc>${escapeHtml(`${base}${p}`)}</loc>\n    <lastmod>${escapeHtml(lastmod)}</lastmod>\n  </sitemap>`
+    ),
+    "</sitemapindex>",
+    ""
+  ].join("\n");
+}
+
+export function buildSitemapXml({
+  publicOrigin = CANONICAL_PUBLIC_ORIGIN,
+  lastmod = "2026-11-25",
+  section = "all"
+} = {}) {
+  const base = String(publicOrigin || CANONICAL_PUBLIC_ORIGIN).replace(/\/+$/, "");
+
+  const hreflangLinksXml = SUPPORTED_HREFLANG_HUBS.map((hl) => {
+    const hlHref = `${base}${hl.path === "/" ? "/" : hl.path}`;
+    return `    <xhtml:link rel="alternate" hreflang="${escapeHtml(hl.hreflang)}" href="${escapeHtml(hlHref)}" />`;
+  }).join("\n");
+
+  const homeImagesXml = [
+    ["/assets/landing/hero-closed-testing-console.png", "GOOtester Google Play Closed Testing 12 Testers 14 Days Workflow"],
+    ["/assets/landing/pillar-human-testers.png", "12 to 25 Real Consented Human Android Testers with Dropout Margin"],
+    ["/assets/landing/pillar-physical-adb-qa.png", "Physical ARM64 Android Smartphone ADB Hardware QA Diagnostics"],
+    ["/assets/landing/pillar-production-kit.png", "Multi-Release Android App Bundle Production Access Evidence Kit"],
+    ["/assets/landing/workflow-vibe-coding-aab.png", "Flutter Expo Capacitor AI Studio Code to Android App Bundle Workflow"]
+  ]
+    .map(
+      ([imgPath, imgTitle]) =>
+        `    <image:image>\n      <image:loc>${escapeHtml(`${base}${imgPath}`)}</image:loc>\n      <image:title>${escapeHtml(imgTitle)}</image:title>\n    </image:image>`
+    )
+    .join("\n");
+
   const routeEntries = Object.values(PUBLIC_ROUTE_SEO).map((item) => {
     const loc = `${base}${item.canonicalPath === "/" ? "/" : item.canonicalPath}`;
     return [
@@ -1221,22 +2386,125 @@ export function buildSitemapXml({ publicOrigin = CANONICAL_PUBLIC_ORIGIN, lastmo
       `    <lastmod>${escapeHtml(lastmod)}</lastmod>`,
       `    <changefreq>${escapeHtml(item.changefreq || "weekly")}</changefreq>`,
       `    <priority>${escapeHtml(item.priority || "0.8")}</priority>`,
+      ...(item.canonicalPath === "/" ? [hreflangLinksXml, homeImagesXml] : []),
       "  </url>"
     ].join("\n");
   });
 
-  const blogEntries = BLOG_ARTICLES.map((art) =>
+  const bofuEntries = BOFU_SOLUTIONS_CATALOG.map((s) =>
     [
+      "  <url>",
+      `    <loc>${escapeHtml(`${base}${s.canonicalPath}`)}</loc>`,
+      `    <lastmod>${escapeHtml(lastmod)}</lastmod>`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>0.90</priority>",
+      "  </url>"
+    ].join("\n")
+  );
+
+  const topicHubEntries = BLOG_CATEGORIES.map((cat) =>
+    [
+      "  <url>",
+      `    <loc>${escapeHtml(`${base}/blog/topic/${cat.id}`)}</loc>`,
+      `    <lastmod>${escapeHtml(lastmod)}</lastmod>`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>0.88</priority>",
+      "  </url>"
+    ].join("\n")
+  );
+
+  const toolEntries = FREE_TOOLS_CATALOG.map((t) =>
+    [
+      "  <url>",
+      `    <loc>${escapeHtml(`${base}/tools/${t.slug}`)}</loc>`,
+      `    <lastmod>${escapeHtml(lastmod)}</lastmod>`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>0.88</priority>",
+      "  </url>"
+    ].join("\n")
+  );
+
+  const frameworkEntries = FRAMEWORK_PLAYBOOKS.map((fw) =>
+    [
+      "  <url>",
+      `    <loc>${escapeHtml(`${base}/frameworks/${fw.slug}`)}</loc>`,
+      `    <lastmod>${escapeHtml(lastmod)}</lastmod>`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>0.88</priority>",
+      "  </url>"
+    ].join("\n")
+  );
+
+  const errorEntries = PLAY_CONSOLE_ERRORS.map((errItem) =>
+    [
+      "  <url>",
+      `    <loc>${escapeHtml(`${base}/errors/${errItem.slug}`)}</loc>`,
+      `    <lastmod>${escapeHtml(lastmod)}</lastmod>`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>0.88</priority>",
+      "  </url>"
+    ].join("\n")
+  );
+
+  const compareEntries = COMPARE_GUIDES_CATALOG.map((c) =>
+    [
+      "  <url>",
+      `    <loc>${escapeHtml(`${base}/compare/${c.slug}`)}</loc>`,
+      `    <lastmod>${escapeHtml(lastmod)}</lastmod>`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>0.86</priority>",
+      "  </url>"
+    ].join("\n")
+  );
+
+  const i18nEntries = Object.values(I18N_LANDING_HUBS).map((hub) =>
+    [
+      "  <url>",
+      `    <loc>${escapeHtml(`${base}${hub.canonicalPath}`)}</loc>`,
+      `    <lastmod>${escapeHtml(lastmod)}</lastmod>`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>0.88</priority>",
+      hreflangLinksXml,
+      "  </url>"
+    ].join("\n")
+  );
+
+  const blogEntries = BLOG_ARTICLES.map((art) => {
+    const heroImgXml = art.heroImage?.src
+      ? [
+          "    <image:image>",
+          `      <image:loc>${escapeHtml(`${base}${art.heroImage.src}`)}</image:loc>`,
+          `      <image:title>${escapeHtml(art.title)}</image:title>`,
+          `      <image:caption>${escapeHtml(art.heroImage.caption || art.subtitle)}</image:caption>`,
+          "    </image:image>"
+        ].join("\n")
+      : "";
+    const diagImgXml = art.diagramImage?.src
+      ? [
+          "    <image:image>",
+          `      <image:loc>${escapeHtml(`${base}${art.diagramImage.src}`)}</image:loc>`,
+          `      <image:title>${escapeHtml(`${art.title} — Technical Workflow Diagram`)}</image:title>`,
+          `      <image:caption>${escapeHtml(art.diagramImage.caption || art.subtitle)}</image:caption>`,
+          "    </image:image>"
+        ].join("\n")
+      : "";
+    return [
       "  <url>",
       `    <loc>${escapeHtml(`${base}/blog/${art.slug}`)}</loc>`,
       `    <lastmod>${escapeHtml(art.updatedAt || lastmod)}</lastmod>`,
       "    <changefreq>weekly</changefreq>",
       "    <priority>0.85</priority>",
+      heroImgXml,
+      diagImgXml,
       "  </url>"
-    ].join("\n")
-  );
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
 
   const geoEntries = [
+    { path: "/facts.json", changefreq: "weekly", priority: "0.75" },
+    { path: "/blog/rss.xml", changefreq: "daily", priority: "0.75" },
     { path: "/llms.txt", changefreq: "weekly", priority: "0.7" },
     { path: "/llms-full.txt", changefreq: "weekly", priority: "0.7" }
   ].map((g) =>
@@ -1250,12 +2518,38 @@ export function buildSitemapXml({ publicOrigin = CANONICAL_PUBLIC_ORIGIN, lastmo
     ].join("\n")
   );
 
+  let selected = [];
+  if (section === "pages") {
+    selected = [...routeEntries, ...bofuEntries, ...compareEntries, ...geoEntries];
+  } else if (section === "blog") {
+    selected = [...topicHubEntries, ...blogEntries];
+  } else if (section === "tools") {
+    selected = toolEntries;
+  } else if (section === "frameworks") {
+    selected = frameworkEntries;
+  } else if (section === "errors") {
+    selected = errorEntries;
+  } else if (section === "i18n") {
+    selected = i18nEntries;
+  } else {
+    selected = [
+      ...routeEntries,
+      ...bofuEntries,
+      ...topicHubEntries,
+      ...toolEntries,
+      ...frameworkEntries,
+      ...errorEntries,
+      ...compareEntries,
+      ...i18nEntries,
+      ...blogEntries,
+      ...geoEntries
+    ];
+  }
+
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...routeEntries,
-    ...blogEntries,
-    ...geoEntries,
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...selected,
     "</urlset>",
     ""
   ].join("\n");

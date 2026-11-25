@@ -1,0 +1,21 @@
+{
+  "name": "GOOtester — Google Play Closed Testing & Android QA",
+  "short_name": "GOOtester",
+  "description": "One-time per-app Google Play 12-tester, 14-day closed testing coordination and physical-device Android QA platform.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F6EF",
+  "theme_color": "#161E19",
+  "icons": [
+    {
+      "src": "/assets/brand/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/assets/brand/app-icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

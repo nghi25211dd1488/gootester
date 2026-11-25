@@ -62,7 +62,7 @@ export const BlogPostPage: React.FC = () => {
             <AlertBanner
               tone="warning"
               title="Engineering guide not found (HTTP 404)"
-              message="The requested blog guide slug does not exist. Browse our complete 36-guide Google Play Closed Testing library below."
+              message="The requested blog guide slug does not exist. Browse our complete 54-guide Google Play Closed Testing library below."
             />
             <div className="gt-row">
               <SafeLink to="/blog" className="gt-cta-link gt-cta-primary">
@@ -106,7 +106,7 @@ export const BlogPostPage: React.FC = () => {
             <span aria-hidden="true">/</span>
             <SafeLink to="/blog">Engineering Blog</SafeLink>
             <span aria-hidden="true">/</span>
-            <span className="gt-muted">{article.categoryLabel}</span>
+            <SafeLink to={`/blog/topic/${article.category}`}>{article.categoryLabel}</SafeLink>
             <span aria-hidden="true">/</span>
             <span className="gt-mono">Guide #{String(article.guideNumber).padStart(2, "0")}</span>
           </nav>
