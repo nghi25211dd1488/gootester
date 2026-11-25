@@ -1,0 +1,57 @@
+{
+  "captured_at": "2026-11-25T21:56:35.036Z",
+  "baseline_sha": "c73a12725a44f8a835449389858a7106101cac4e",
+  "browser_version": "158.0.8127.18",
+  "captures": [
+    {
+      "viewport": "320x568",
+      "route": "/app",
+      "file": "docs/v13/baseline_screenshots/pre_v13_customer_overview_320x568.png",
+      "bytes": 107894,
+      "sha256": "dd7f1ede1883241592499fa0601563bc47436053b699318d0635f2b39aa5a92c",
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflow": false
+    },
+    {
+      "viewport": "390x844",
+      "route": "/app",
+      "file": "docs/v13/baseline_screenshots/pre_v13_customer_overview_390x844.png",
+      "bytes": 108549,
+      "sha256": "ebdea09dcd4fc38ada5a8c5f4ddca3aac9c1979254e324d0ccc646c22011e6e0",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflow": false
+    },
+    {
+      "viewport": "768x1024",
+      "route": "/app",
+      "file": "docs/v13/baseline_screenshots/pre_v13_customer_overview_768x1024.png",
+      "bytes": 110490,
+      "sha256": "f598e762e68fe89f4ed92c1d10427c7f1552fa974169345e1df73bd682965253",
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflow": false
+    },
+    {
+      "viewport": "1024x768",
+      "route": "/app",
+      "file": "docs/v13/baseline_screenshots/pre_v13_customer_overview_1024x768.png",
+      "bytes": 111643,
+      "sha256": "d3d7a71db63afae8bfbe5fd1c537b7f7f6f729780e66c7b4aac3b1a0bc3170f7",
+      "scrollWidth": 1024,
+      "innerWidth": 1024,
+      "overflow": false
+    },
+    {
+      "viewport": "1440x900",
+      "route": "/app",
+      "file": "docs/v13/baseline_screenshots/pre_v13_customer_overview_1440x900.png",
+      "bytes": 126232,
+      "sha256": "f60a0b8713455d5f9ee7e8141e166cc2909e4ca0b74727ba762ae44180fa2de2",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflow": false
+    }
+  ]
+}

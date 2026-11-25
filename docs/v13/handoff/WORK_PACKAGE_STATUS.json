@@ -1,0 +1,62 @@
+{
+  "baseline": "c73a12725a44f8a835449389858a7106101cac4e",
+  "current_gate": "G0",
+  "packages": [
+    {
+      "id": "V13-A",
+      "status": "NOT_STARTED",
+      "sha": null,
+      "next_action": "Read workpackage",
+      "evidence": []
+    },
+    {
+      "id": "V13-B",
+      "status": "NOT_STARTED",
+      "sha": null,
+      "next_action": "Read workpackage",
+      "evidence": []
+    },
+    {
+      "id": "V13-C",
+      "status": "NOT_STARTED",
+      "sha": null,
+      "next_action": "Read workpackage",
+      "evidence": []
+    },
+    {
+      "id": "V13-D",
+      "status": "NOT_STARTED",
+      "sha": null,
+      "next_action": "Read workpackage",
+      "evidence": []
+    },
+    {
+      "id": "V13-E",
+      "status": "NOT_STARTED",
+      "sha": null,
+      "next_action": "Read workpackage",
+      "evidence": []
+    },
+    {
+      "id": "V13-F",
+      "status": "NOT_STARTED",
+      "sha": null,
+      "next_action": "Read workpackage",
+      "evidence": []
+    },
+    {
+      "id": "V13-G",
+      "status": "NOT_STARTED",
+      "sha": null,
+      "next_action": "Read workpackage",
+      "evidence": []
+    },
+    {
+      "id": "V13-H",
+      "status": "NOT_STARTED",
+      "sha": null,
+      "next_action": "Read workpackage",
+      "evidence": []
+    }
+  ]
+}

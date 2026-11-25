@@ -1,0 +1,8 @@
+id,decision,options,owner,status,evidence
+O01,Final brand/mascot and visual deviations,Approve reference / revised design,owner,PENDING,
+O02,Message and draft retention,Define retention and export/delete rules,owner,PENDING,
+O03,AI adapter,Default OFF; approve vendor/privacy/budget separately,owner,PENDING,
+O04,Cloudflare additional resources,Default existing Workers/D1/R2; approve DO if measured need,owner,PENDING,
+O05,Production release,Approve staging/canary and rollout only after reviewer,owner,PENDING,
+O06,Commercial terms,"Preserve current verified terms, no new expiration or refund changes",owner,PENDING,
+O07,Soak & external test environment,"Authorize staging, sandbox credentials and physical QA",owner,PENDING,
