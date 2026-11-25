@@ -12,7 +12,7 @@ import {
 import { apiClient } from "../../api/client";
 import { loginFormSchema } from "../../api/schemas";
 import { ApiClientError, type PlanTier } from "../../api/types";
-import { safeLocalNextPath } from "../../design/tokens";
+import { resolveSubdomainAwareHref, safeLocalNextPath } from "../../design/tokens";
 import { useAuth } from "../../hooks/useAuth";
 import "../../features/customer/customer.css";
 
@@ -47,10 +47,24 @@ export const LoginPage: React.FC = () => {
   const { user, isLoading, isAuthenticated, isVerified, isAdmin, refreshAuth, markStepUpVerified } = useAuth();
 
   const planHint = sanitizePlanHint(searchParams.get("plan"));
-  const defaultNext = planHint ? `/app/new?plan=${planHint}` : "/app";
+  const isAdminHost =
+    typeof window !== "undefined" && window.location?.hostname?.toLowerCase() === "admin.gootester.com";
+  const defaultNext = isAdminHost ? "/admin" : planHint ? `/app/new?plan=${planHint}` : "/app";
   const nextPath = safeLocalNextPath(searchParams.get("next"), defaultNext);
   const reason = (searchParams.get("reason") || "").trim();
   const isStepUpMode = searchParams.get("stepup") === "1" && isAuthenticated && isAdmin;
+
+  const navigateOrRedirect = React.useCallback(
+    (targetPath: string) => {
+      const resolved = resolveSubdomainAwareHref(targetPath);
+      if (resolved.startsWith("https://") && typeof window !== "undefined") {
+        window.location.replace(resolved);
+        return;
+      }
+      navigate(resolved, { replace: true });
+    },
+    [navigate]
+  );
 
   // Capture link_token into ephemeral React state and strip it from the URL immediately
   const [linkToken, setLinkToken] = useState<string>(() => (searchParams.get("link_token") || "").trim());
@@ -76,9 +90,9 @@ export const LoginPage: React.FC = () => {
   useEffect(() => {
     if (isLoading) return;
     if (isAuthenticated && isVerified && !isStepUpMode && !linkToken) {
-      navigate(nextPath, { replace: true });
+      navigateOrRedirect(nextPath);
     }
-  }, [isLoading, isAuthenticated, isVerified, isStepUpMode, linkToken, navigate, nextPath]);
+  }, [isLoading, isAuthenticated, isVerified, isStepUpMode, linkToken, navigateOrRedirect, nextPath]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -124,7 +138,7 @@ export const LoginPage: React.FC = () => {
         setPassword("");
         markStepUpVerified();
       }
-      navigate(nextPath.startsWith("/admin") ? nextPath : "/admin", { replace: true });
+      navigateOrRedirect(nextPath.startsWith("/admin") ? nextPath : "/admin");
     } catch (err) {
       if (err instanceof ApiClientError) {
         setServerError({
@@ -172,7 +186,7 @@ export const LoginPage: React.FC = () => {
       setLinkToken("");
       setPassword("");
       await refreshAuth();
-      navigate(nextPath, { replace: true });
+      navigateOrRedirect(nextPath);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setServerError({
@@ -221,12 +235,14 @@ export const LoginPage: React.FC = () => {
         return;
       }
       const destination =
-        res.user?.role === "admin" && nextPath.startsWith("/admin")
-          ? nextPath
+        res.user?.role === "admin" && (nextPath.startsWith("/admin") || isAdminHost)
+          ? nextPath.startsWith("/admin")
+            ? nextPath
+            : "/admin"
           : nextPath.startsWith("/admin")
             ? "/app"
             : nextPath;
-      navigate(destination, { replace: true });
+      navigateOrRedirect(destination);
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.code === "EMAIL_VERIFICATION_REQUIRED") {

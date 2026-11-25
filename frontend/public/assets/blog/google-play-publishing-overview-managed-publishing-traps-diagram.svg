@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" width="800" height="300" fill="none" role="img" aria-label="Technical workflow diagram for Publishing Overview &amp; Managed Traps">
+  <rect width="800" height="300" rx="20" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="2"/>
+
+  <!-- Header Bar -->
+  <rect x="32" y="24" width="736" height="50" rx="14" fill="#161E19"/>
+  <circle cx="56" cy="49" r="6" fill="#2456B5"/>
+  <text x="74" y="46" fill="#F5F7F1" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="800">ENGINEERING WORKFLOW DIAGRAM — PUBLISHING OVERVIEW &amp; MANAGED TRAPS</text>
+  <text x="74" y="63" fill="#B8C4B9" font-family="JetBrains Mono, monospace" font-size="10">GOOtester V12 Architecture · Saved != Published · Manual Release Hold · Sent for Review</text>
+
+  <!-- 4 Workflow Stages -->
+  <rect x="32" y="96" width="170" height="152" rx="16" fill="#FFFFFF" stroke="#151A16" stroke-width="2"/>
+  <rect x="48" y="114" width="66" height="24" rx="12" fill="#C1FA45"/>
+  <text x="81" y="130" text-anchor="middle" fill="#151A16" font-family="JetBrains Mono, monospace" font-size="11" font-weight="800">STEP 01</text>
+  <text x="48" y="166" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="800">Save Track Edits</text>
+  <text x="48" y="188" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">Groups &amp; Countries</text>
+  <rect x="48" y="214" width="138" height="18" rx="9" fill="#F0F1E8"/>
+  <circle cx="59" cy="223" r="4" fill="#151A16"/>
+  <text x="69" y="227" fill="#151A16" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">CHECKPOINT PASS</text>
+  <line x1="202" y1="172" x2="218" y2="172" stroke="#151A16" stroke-width="2.5" stroke-linecap="round"/>
+  <polygon points="220,172 213,167 213,177" fill="#151A16"/>
+  <rect x="220" y="96" width="170" height="152" rx="16" fill="#FFFFFF" stroke="#151A16" stroke-width="2"/>
+  <rect x="236" y="114" width="66" height="24" rx="12" fill="#161E19"/>
+  <text x="269" y="130" text-anchor="middle" fill="#C1FA45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="800">STEP 02</text>
+  <text x="236" y="166" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="800">Open Publishing Overview</text>
+  <text x="236" y="188" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">Check Pending Queue</text>
+  <rect x="236" y="214" width="138" height="18" rx="9" fill="#F0F1E8"/>
+  <circle cx="247" cy="223" r="4" fill="#151A16"/>
+  <text x="257" y="227" fill="#151A16" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">CHECKPOINT PASS</text>
+  <line x1="390" y1="172" x2="406" y2="172" stroke="#151A16" stroke-width="2.5" stroke-linecap="round"/>
+  <polygon points="408,172 401,167 401,177" fill="#151A16"/>
+  <rect x="408" y="96" width="170" height="152" rx="16" fill="#FFFFFF" stroke="#151A16" stroke-width="2"/>
+  <rect x="424" y="114" width="66" height="24" rx="12" fill="#161E19"/>
+  <text x="457" y="130" text-anchor="middle" fill="#C1FA45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="800">STEP 03</text>
+  <text x="424" y="166" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="800">Send for Review</text>
+  <text x="424" y="188" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">Trigger Google Check</text>
+  <rect x="424" y="214" width="138" height="18" rx="9" fill="#F0F1E8"/>
+  <circle cx="435" cy="223" r="4" fill="#151A16"/>
+  <text x="445" y="227" fill="#151A16" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">CHECKPOINT PASS</text>
+  <line x1="578" y1="172" x2="594" y2="172" stroke="#151A16" stroke-width="2.5" stroke-linecap="round"/>
+  <polygon points="596,172 589,167 589,177" fill="#151A16"/>
+  <rect x="596" y="96" width="170" height="152" rx="16" fill="#EBF9CC" stroke="#237A2A" stroke-width="2"/>
+  <rect x="612" y="114" width="66" height="24" rx="12" fill="#237A2A"/>
+  <text x="645" y="130" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="11" font-weight="800">STEP 04</text>
+  <text x="612" y="166" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="800">Disable Hold</text>
+  <text x="612" y="188" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">Auto-Publish Approved</text>
+  <rect x="612" y="214" width="138" height="18" rx="9" fill="#F0F1E8"/>
+  <circle cx="623" cy="223" r="4" fill="#237A2A"/>
+  <text x="633" y="227" fill="#151A16" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">VERIFIED OUTPUT</text>
+  
+
+  <!-- Footer Verification Note -->
+  <text x="400" y="276" text-anchor="middle" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">gootester.com/blog/google-play-publishing-overview-managed-publishing-traps · Truthful Evidence Lineage &amp; Zero Play Console Credential Sharing</text>
+</svg>

@@ -12,6 +12,59 @@ import {
   LegalDocumentPage
 } from "../routes/public";
 
+// Blog & SEO Hub routes (P07-P16) — code-split chunks
+const BlogIndexPage = lazy(() =>
+  import("../routes/public/BlogIndexPage").then((m) => ({ default: m.BlogIndexPage }))
+);
+const BlogPostPage = lazy(() =>
+  import("../routes/public/BlogPostPage").then((m) => ({ default: m.BlogPostPage }))
+);
+const ToolsIndexPage = lazy(() =>
+  import("../routes/public/ToolsPages").then((m) => ({ default: m.ToolsIndexPage }))
+);
+const ToolDetailPage = lazy(() =>
+  import("../routes/public/ToolsPages").then((m) => ({ default: m.ToolDetailPage }))
+);
+const CompareIndexPage = lazy(() =>
+  import("../routes/public/CompareAndSolutionPages").then((m) => ({ default: m.CompareIndexPage }))
+);
+const CompareDetailPage = lazy(() =>
+  import("../routes/public/CompareAndSolutionPages").then((m) => ({ default: m.CompareDetailPage }))
+);
+const BofuSolutionPage = lazy(() =>
+  import("../routes/public/CompareAndSolutionPages").then((m) => ({ default: m.BofuSolutionPage }))
+);
+const SampleReportsPage = lazy(() =>
+  import("../routes/public/SampleReportsAndGlossaryPages").then((m) => ({ default: m.SampleReportsPage }))
+);
+const GlossaryPage = lazy(() =>
+  import("../routes/public/SampleReportsAndGlossaryPages").then((m) => ({ default: m.GlossaryPage }))
+);
+const LocalizedLandingPage = lazy(() =>
+  import("../routes/public/LocalizedLandingPage").then((m) => ({ default: m.LocalizedLandingPage }))
+);
+const BlogTopicHubPage = lazy(() =>
+  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.BlogTopicHubPage }))
+);
+const FrameworksIndexPage = lazy(() =>
+  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.FrameworksIndexPage }))
+);
+const FrameworkDetailPage = lazy(() =>
+  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.FrameworkDetailPage }))
+);
+const ErrorsIndexPage = lazy(() =>
+  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.ErrorsIndexPage }))
+);
+const ErrorDetailPage = lazy(() =>
+  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.ErrorDetailPage }))
+);
+const MethodologyPage = lazy(() =>
+  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.MethodologyPage }))
+);
+const IntegrationsHubPage = lazy(() =>
+  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.IntegrationsHubPage }))
+);
+
 // Auth routes (U01-U04)
 import {
   LoginPage,
@@ -191,11 +244,36 @@ export function AppRouter() {
   return (
     <Suspense fallback={<RouteLoadingFallback />}>
       <Routes>
-        {/* PUBLIC ROUTES (P01-P06) */}
+        {/* PUBLIC ROUTES (P01-P16) */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/faq" element={<FaqPage />} />
+        <Route path="/blog" element={<BlogIndexPage />} />
+        <Route path="/blog/topic/:category" element={<BlogTopicHubPage />} />
+        <Route path="/blog/:slug" element={<BlogPostPage />} />
+        <Route path="/tools" element={<ToolsIndexPage />} />
+        <Route path="/tools/:slug" element={<ToolDetailPage />} />
+        <Route path="/frameworks" element={<FrameworksIndexPage />} />
+        <Route path="/frameworks/:slug" element={<FrameworkDetailPage />} />
+        <Route path="/errors" element={<ErrorsIndexPage />} />
+        <Route path="/errors/:slug" element={<ErrorDetailPage />} />
+        <Route path="/methodology" element={<MethodologyPage />} />
+        <Route path="/integrations" element={<IntegrationsHubPage />} />
+        <Route path="/compare" element={<CompareIndexPage />} />
+        <Route path="/compare/:slug" element={<CompareDetailPage />} />
+        <Route path="/sample-reports" element={<SampleReportsPage />} />
+        <Route path="/glossary" element={<GlossaryPage />} />
+        <Route path="/google-play-12-testers" element={<BofuSolutionPage />} />
+        <Route path="/google-play-closed-testing-service" element={<BofuSolutionPage />} />
+        <Route path="/production-access-rejection-recovery" element={<BofuSolutionPage />} />
+        <Route path="/physical-device-android-qa" element={<BofuSolutionPage />} />
+        <Route path="/vibe-coding-android-publishing" element={<BofuSolutionPage />} />
+        <Route path="/vi" element={<LocalizedLandingPage />} />
+        <Route path="/pt" element={<LocalizedLandingPage />} />
+        <Route path="/es" element={<LocalizedLandingPage />} />
+        <Route path="/id" element={<LocalizedLandingPage />} />
+        <Route path="/tr" element={<LocalizedLandingPage />} />
         <Route path="/support" element={<PublicSupportPage />} />
         <Route path="/legal/:document" element={<LegalDocumentPage />} />
 

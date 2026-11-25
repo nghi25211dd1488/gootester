@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none" role="img" aria-label="Target API 36 (Android 16) Readiness — Adaptive Layouts, Predictive Back &amp; Edge-to-Edge Enforcement">
+  <!-- Background Canvas -->
+  <rect width="800" height="450" rx="24" fill="#F7F6EF"/>
+  <rect x="12" y="12" width="776" height="426" rx="20" fill="#F0F1E8" stroke="#D5D9CE" stroke-width="2"/>
+
+  <!-- Ambient Decorative Accent Shapes -->
+  <circle cx="710" cy="84" r="110" fill="#E9F0FF" opacity="0.75"/>
+  <circle cx="430" cy="370" r="95" fill="#EBF9CC" opacity="0.6"/>
+
+  <!-- Top Brand & Guide Badge Bar -->
+  <rect x="36" y="34" width="136" height="30" rx="15" fill="#161E19"/>
+  <circle cx="54" cy="49" r="5" fill="#C1FA45"/>
+  <text x="67" y="53" fill="#F5F7F1" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">GUIDE #37 · GEO</text>
+
+  <rect x="182" y="34" width="234" height="30" rx="15" fill="#E9F0FF" stroke="#151A16" stroke-width="1.5"/>
+  <text x="299" y="53" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="800">TARGET API 36 · ANDROID 16</text>
+
+  <!-- Left Editorial Headline & Architecture Summary -->
+  <rect x="36" y="82" width="384" height="246" rx="20" fill="#FFFFFF" stroke="#151A16" stroke-width="2"/>
+  <rect x="56" y="102" width="88" height="8" rx="4" fill="#C1FA45"/>
+  <text x="56" y="138" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="800">Target API 36 (Android 16) Readiness</text>
+  <text x="56" y="164" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600">Adaptive Layouts, Predictive Back &amp; Edge-to-Edge Enforcement</text>
+
+  <!-- Mini Step Checklist inside Left Card -->
+  <rect x="56" y="182" width="344" height="36" rx="10" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="1"/>
+  <circle cx="76" cy="200" r="8" fill="#C1FA45" stroke="#151A16" stroke-width="1.2"/>
+  <text x="76" y="203" text-anchor="middle" fill="#151A16" font-family="JetBrains Mono, monospace" font-size="9" font-weight="800">1</text>
+  <text x="94" y="198" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Upgrade targetSdk 36</text>
+  <text x="94" y="211" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="10">Gradle / AGP Update</text>
+
+  <rect x="56" y="226" width="344" height="36" rx="10" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="1"/>
+  <circle cx="76" cy="244" r="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.2"/>
+  <text x="76" y="247" text-anchor="middle" fill="#237A2A" font-family="JetBrains Mono, monospace" font-size="9" font-weight="800">2</text>
+  <text x="94" y="242" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Adaptive Resizing</text>
+  <text x="94" y="255" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="10">Foldables &amp; Tablets</text>
+
+  <rect x="56" y="270" width="344" height="38" rx="10" fill="#EBF9CC" stroke="#151A16" stroke-width="1.2"/>
+  <circle cx="76" cy="289" r="8" fill="#237A2A"/>
+  <path d="M72.5 289L75 291.5L79.5 286.5" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="94" y="286" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="800">Predictive Back → 14-Day Closed Test</text>
+  <text x="94" y="300" fill="#237A2A" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">OnBackInvokedCallback · Zero API 36 Regressions</text>
+
+  <!-- Right Dynamic Technical Visual Panel -->
+  <rect x="440" y="70" width="324" height="258" rx="20" fill="#FFFFFF" stroke="#151A16" stroke-width="2"/>
+  <rect x="458" y="88" width="168" height="26" rx="13" fill="#EBF9CC" stroke="#151A16" stroke-width="1"/>
+  <circle cx="473" cy="101" r="4.5" fill="#237A2A"/>
+  <text x="485" y="105" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">14-DAY CONTINUITY MATRIX</text>
+  <text x="744" y="105" text-anchor="end" fill="#237A2A" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">15/12 OPT-INS</text>
+  <rect x="458" y="132" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="476" y="148" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D1</text>
+  <circle cx="476" cy="161" r="6" fill="#237A2A"/>
+  <path d="M473 161L475.2 163.2L479.5 158.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="500" y="132" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="518" y="148" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D2</text>
+  <circle cx="518" cy="161" r="6" fill="#237A2A"/>
+  <path d="M515 161L517.2 163.2L521.5 158.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="542" y="132" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="560" y="148" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D3</text>
+  <circle cx="560" cy="161" r="6" fill="#237A2A"/>
+  <path d="M557 161L559.2 163.2L563.5 158.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="584" y="132" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="602" y="148" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D4</text>
+  <circle cx="602" cy="161" r="6" fill="#237A2A"/>
+  <path d="M599 161L601.2 163.2L605.5 158.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="626" y="132" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="644" y="148" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D5</text>
+  <circle cx="644" cy="161" r="6" fill="#237A2A"/>
+  <path d="M641 161L643.2 163.2L647.5 158.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="668" y="132" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="686" y="148" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D6</text>
+  <circle cx="686" cy="161" r="6" fill="#237A2A"/>
+  <path d="M683 161L685.2 163.2L689.5 158.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="710" y="132" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="728" y="148" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D7</text>
+  <circle cx="728" cy="161" r="6" fill="#237A2A"/>
+  <path d="M725 161L727.2 163.2L731.5 158.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="458" y="184" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="476" y="200" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D8</text>
+  <circle cx="476" cy="213" r="6" fill="#237A2A"/>
+  <path d="M473 213L475.2 215.2L479.5 210.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="500" y="184" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="518" y="200" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D9</text>
+  <circle cx="518" cy="213" r="6" fill="#237A2A"/>
+  <path d="M515 213L517.2 215.2L521.5 210.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="542" y="184" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="560" y="200" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D10</text>
+  <circle cx="560" cy="213" r="6" fill="#237A2A"/>
+  <path d="M557 213L559.2 215.2L563.5 210.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="584" y="184" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="602" y="200" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D11</text>
+  <circle cx="602" cy="213" r="6" fill="#237A2A"/>
+  <path d="M599 213L601.2 215.2L605.5 210.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="626" y="184" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="644" y="200" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D12</text>
+  <circle cx="644" cy="213" r="6" fill="#237A2A"/>
+  <path d="M641 213L643.2 215.2L647.5 210.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="668" y="184" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="686" y="200" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D13</text>
+  <circle cx="686" cy="213" r="6" fill="#237A2A"/>
+  <path d="M683 213L685.2 215.2L689.5 210.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="710" y="184" width="36" height="42" rx="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.5"/>
+  <text x="728" y="200" text-anchor="middle" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">D14</text>
+  <circle cx="728" cy="213" r="6" fill="#237A2A"/>
+  <path d="M725 213L727.2 215.2L731.5 210.8" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="458" y="246" width="288" height="62" rx="12" fill="#161E19"/>
+  <text x="474" y="268" fill="#C1FA45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">STATUS: QUORUM VERIFIED (+2 BUFFER DAYS)</text>
+  <rect x="474" y="280" width="256" height="10" rx="5" fill="#212D25"/>
+  <rect x="474" y="280" width="256" height="10" rx="5" fill="#C1FA45"/>
+
+  <!-- Bottom 3 KPI Metric Cards -->
+  <rect x="36" y="346" width="232" height="68" rx="16" fill="#E9F0FF" stroke="#2456B5" stroke-width="2"/>
+  <circle cx="56" cy="368" r="5" fill="#2456B5"/>
+  <text x="68" y="372" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">TARGET SDK</text>
+  <text x="56" y="396" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="800">API 36 (Android 16)</text>
+
+  <rect x="284" y="346" width="232" height="68" rx="16" fill="#C1FA45" stroke="#151A16" stroke-width="2"/>
+  <circle cx="304" cy="368" r="5" fill="#151A16"/>
+  <text x="316" y="372" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">LARGE SCREENS</text>
+  <text x="304" y="396" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="800">Adaptive Orientation</text>
+
+  <rect x="532" y="346" width="232" height="68" rx="16" fill="#E9F5E4" stroke="#237A2A" stroke-width="2"/>
+  <circle cx="552" cy="368" r="5" fill="#237A2A"/>
+  <text x="564" y="372" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">HARDWARE QA</text>
+  <text x="552" y="396" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="800">Real Device Verified</text>
+</svg>

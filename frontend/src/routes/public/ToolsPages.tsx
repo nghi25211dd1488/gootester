@@ -1,0 +1,955 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calculator,
+  Check,
+  CheckCircle2,
+  Copy,
+  HelpCircle,
+  ShieldAlert,
+  Sparkles,
+  Wrench
+} from "lucide-react";
+import { AlertBanner, Card, PublicLayout, SafeLink } from "../../components";
+import { LANDING_STUDIO_ASSETS } from "../../assets";
+import {
+  FREE_TOOLS_CATALOG,
+  getToolBySlug
+} from "../../../../src/lib/seo_hubs_data.js";
+import { useAuth } from "../../hooks/useAuth";
+import "../../features/customer/customer.css";
+
+function addDaysIso(baseIso: string, days: number): string {
+  const d = new Date(`${baseIso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return baseIso;
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function nChooseK(n: number, k: number): number {
+  if (k < 0 || k > n) return 0;
+  let res = 1;
+  for (let i = 1; i <= k; i++) {
+    res = (res * (n - i + 1)) / i;
+  }
+  return res;
+}
+
+function probAtLeast12After14Days(cohortSize: number, dailyDropoutPct: number): number {
+  const singleSurvival14d = Math.pow(1 - dailyDropoutPct / 100, 14);
+  let prob = 0;
+  for (let k = 12; k <= cohortSize; k++) {
+    prob +=
+      nChooseK(cohortSize, k) *
+      Math.pow(singleSurvival14d, k) *
+      Math.pow(1 - singleSurvival14d, cohortSize - k);
+  }
+  return Math.min(100, Math.max(0, Math.round(prob * 1000) / 10));
+}
+
+function extractAndroidPackageFromSnippet(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const testingMatch = trimmed.match(/play\.google\.com\/apps\/testing\/([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+)/);
+  if (testingMatch?.[1]) return testingMatch[1];
+  const storeMatch = trimmed.match(/[?&]id=([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+)/);
+  if (storeMatch?.[1]) return storeMatch[1];
+  const gradleMatch = trimmed.match(/(?:applicationId|namespace)\s*[=:]?\s*["']([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+)["']/);
+  if (gradleMatch?.[1]) return gradleMatch[1];
+  const jsonMatch = trimmed.match(/"(?:package|appId)"\s*:\s*"([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+)"/);
+  if (jsonMatch?.[1]) return jsonMatch[1];
+  const manifestMatch = trimmed.match(/package\s*=\s*"([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+)"/);
+  if (manifestMatch?.[1]) return manifestMatch[1];
+  if (/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
+export const ToolsIndexPage: React.FC = () => {
+  const { isAuthenticated, isVerified } = useAuth();
+  const startHref = isAuthenticated && isVerified ? "/app/new" : "/register?plan=standard";
+
+  return (
+    <PublicLayout currentPath="/tools">
+      <section className="gt-public-hero" aria-labelledby="tools-hub-heading">
+        <div className="gt-container-public gt-stack-lg">
+          <div className="gt-vibe-showcase">
+            <div className="gt-stack-md">
+              <span className="gt-hero-eyebrow gt-m-0">
+                <Wrench size={15} aria-hidden="true" />
+                <span>6 Free Android Release Utilities · 100% Browser-Based · Zero Login Required</span>
+              </span>
+              <h1 id="tools-hub-heading" className="gt-hero-h1 gt-m-0">
+                Free Google Play Closed Testing{" "}
+                <span className="gt-hero-highlight">Developer Tools</span>
+              </h1>
+              <p className="gt-hero-sub gt-m-0">
+                Calculate your 14-day closed testing timeline and dropout risk, check whether the 12-tester rule applies to your Play Console account, validate opt-in URLs, format 500-character release notes, and audit Android 15/16 (API 35/36) + 16 KB page readiness.
+              </p>
+              <div className="gt-row">
+                <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
+                  <span>Need 12–25 real testers? ($6–$20 / app)</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </SafeLink>
+                <SafeLink to="/blog" className="gt-cta-link gt-cta-secondary">
+                  <span>Explore 54 engineering guides</span>
+                </SafeLink>
+              </div>
+            </div>
+            <div>
+              <img
+                src={LANDING_STUDIO_ASSETS.hubTools3d.src}
+                alt={LANDING_STUDIO_ASSETS.hubTools3d.alt}
+                width={LANDING_STUDIO_ASSETS.hubTools3d.width}
+                height={LANDING_STUDIO_ASSETS.hubTools3d.height}
+                loading="eager"
+                decoding="async"
+                className="gt-vibe-img"
+              />
+            </div>
+          </div>
+
+          <div className="gt-grid-3">
+            {FREE_TOOLS_CATALOG.map((tool, idx) => (
+              <article key={tool.slug} className="gt-plan-card gt-blog-card">
+                <div className="gt-stack-sm">
+                  <span className="gt-preview-badge">
+                    <Sparkles size={12} aria-hidden="true" />
+                    <span>Tool #{String(idx + 1).padStart(2, "0")} · {tool.badge}</span>
+                  </span>
+                  <h2 className="gt-card-title">
+                    <SafeLink to={`/tools/${tool.slug}`} className="gt-blog-card-title-link">
+                      {tool.title}
+                    </SafeLink>
+                  </h2>
+                  <p className="gt-small gt-muted gt-m-0">{tool.subtitle}</p>
+                </div>
+                <SafeLink to={`/tools/${tool.slug}`} className="gt-cta-link gt-cta-primary gt-cta-full">
+                  <span>Open free tool</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </SafeLink>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+    </PublicLayout>
+  );
+};
+
+export const ToolDetailPage: React.FC = () => {
+  const { slug } = useParams<{ slug: string }>();
+  const { isAuthenticated, isVerified } = useAuth();
+  const startHref = isAuthenticated && isVerified ? "/app/new" : "/register?plan=standard";
+  const tool = getToolBySlug(slug);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (tool) {
+      document.title = tool.metaTitle;
+      let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (!canonical) {
+        canonical = document.createElement("link");
+        canonical.setAttribute("rel", "canonical");
+        document.head.appendChild(canonical);
+      }
+      canonical.setAttribute("href", `https://gootester.com/tools/${tool.slug}`);
+    }
+  }, [tool]);
+
+  if (!tool) {
+    return (
+      <PublicLayout currentPath="/tools">
+        <section className="gt-public-hero">
+          <div className="gt-container-public gt-stack-md">
+            <AlertBanner
+              tone="warning"
+              title="Developer tool not found"
+              message="Choose one of the 6 free Google Play Closed Testing tools below."
+            />
+            <SafeLink to="/tools" className="gt-cta-link gt-cta-primary">
+              <ArrowLeft size={16} aria-hidden="true" />
+              <span>Back to all free tools</span>
+            </SafeLink>
+          </div>
+        </section>
+      </PublicLayout>
+    );
+  }
+
+  return (
+    <PublicLayout currentPath={`/tools/${tool.slug}`}>
+      <section className="gt-public-hero" aria-labelledby="tool-detail-heading">
+        <div className="gt-container-public gt-stack-lg">
+          <nav aria-label="Breadcrumb" className="gt-blog-breadcrumb">
+            <SafeLink to="/">Home</SafeLink>
+            <span aria-hidden="true">/</span>
+            <SafeLink to="/tools">Free Tools</SafeLink>
+            <span aria-hidden="true">/</span>
+            <span>{tool.shortTitle}</span>
+          </nav>
+
+          <header className="gt-blog-post-header gt-stack-sm">
+            <span className="gt-hero-eyebrow gt-m-0">
+              <Calculator size={14} aria-hidden="true" />
+              <span>{tool.badge} · 100% Free Interactive Utility</span>
+            </span>
+            <h1 id="tool-detail-heading" className="gt-page-title gt-blog-h1">
+              {tool.title}
+            </h1>
+            <p className="gt-hero-sub gt-m-0">{tool.subtitle}</p>
+          </header>
+
+          {/* INTERACTIVE TOOL WIDGET */}
+          <InteractiveToolSwitch slug={tool.slug} startHref={startHref} />
+
+          {/* HOW TO USE STEPS */}
+          <Card title={`How to use the ${tool.shortTitle}`}>
+            <ol className="gt-blog-steps">
+              {tool.howToSteps.map((st, idx) => (
+                <li key={idx} className="gt-blog-step-item">
+                  <span className="gt-blog-step-badge">{idx + 1}</span>
+                  <div className="gt-stack-xs">
+                    <strong>{st.title}</strong>
+                    <p className="gt-small gt-muted gt-m-0">{st.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Card>
+
+          {/* DEEP ENGINEERING DOCUMENTATION */}
+          <div className="gt-split-layout">
+            <div className="gt-stack-lg">
+              {tool.guideSections.map((sec, idx) => (
+                <Card key={idx}>
+                  <section className="gt-stack-md">
+                    <h2 className="gt-section-title">{sec.heading}</h2>
+                    {sec.paragraphs.map((p, pIdx) => (
+                      <p key={pIdx} className="gt-blog-p">
+                        {p}
+                      </p>
+                    ))}
+                    {sec.bullets && sec.bullets.length > 0 ? (
+                      <ul className="gt-feature-list">
+                        {sec.bullets.map((b, bIdx) => (
+                          <li key={bIdx}>
+                            <CheckCircle2 size={16} className="gt-pill-icon" aria-hidden="true" />
+                            <span>{b}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </section>
+                </Card>
+              ))}
+
+              <Card title="Frequently Asked Questions">
+                <div className="gt-stack-md">
+                  {tool.faqs.map((f, fIdx) => (
+                    <div key={fIdx} className="gt-stack-xs">
+                      <h3 className="gt-card-title">{f.question}</h3>
+                      <p className="gt-small gt-muted gt-m-0">{f.answer}</p>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+
+            <aside className="gt-sticky-panel gt-stack-md">
+              <Card
+                title="Need Managed Human Testers?"
+                subtitle="One-time USD per app · Zero subscriptions"
+              >
+                <div className="gt-stack-sm">
+                  <p className="gt-small gt-muted gt-m-0">
+                    Skip P2P churn. GOOtester coordinates 12 to 25 real consented human testers for 14–24 days with separate physical-device ADB QA.
+                  </p>
+                  <SafeLink to={startHref} className="gt-cta-link gt-cta-primary gt-cta-full">
+                    <span>Get started ($6–$20 / app)</span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </SafeLink>
+                </div>
+              </Card>
+
+              <Card title="All 6 Free Developer Tools">
+                <ul className="gt-legal-toc">
+                  {FREE_TOOLS_CATALOG.map((t) => (
+                    <li key={t.slug}>
+                      <SafeLink to={`/tools/${t.slug}`} className="gt-small">
+                        {t.shortTitle}
+                      </SafeLink>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+
+              {tool.relatedBlogSlugs.length > 0 ? (
+                <Card title="Related Deep Guides">
+                  <ul className="gt-legal-toc">
+                    {tool.relatedBlogSlugs.map((bSlug) => (
+                      <li key={bSlug}>
+                        <SafeLink to={`/blog/${bSlug}`} className="gt-small">
+                          /blog/{bSlug}
+                        </SafeLink>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              ) : null}
+            </aside>
+          </div>
+        </div>
+      </section>
+    </PublicLayout>
+  );
+};
+
+const InteractiveToolSwitch: React.FC<{ slug: string; startHref: string }> = ({ slug, startHref }) => {
+  if (slug === "closed-testing-timeline-calculator") {
+    return <TimelineCalculatorWidget startHref={startHref} />;
+  }
+  if (slug === "do-i-need-12-testers-checker") {
+    return <EligibilityCheckerWidget startHref={startHref} />;
+  }
+  if (slug === "play-testing-link-validator") {
+    return <OptInLinkValidatorWidget />;
+  }
+  if (slug === "production-access-questionnaire-builder") {
+    return <QuestionnaireBuilderWidget />;
+  }
+  if (slug === "release-notes-changelog-generator") {
+    return <ReleaseNotesFormatterWidget />;
+  }
+  return <AndroidBundleAuditorWidget />;
+};
+
+const TimelineCalculatorWidget: React.FC<{ startHref: string }> = ({ startHref }) => {
+  const [startDate, setStartDate] = useState("2026-11-26");
+  const [initialReviewDays, setInitialReviewDays] = useState(2);
+  const [cohortPlan, setCohortPlan] = useState<"12" | "15" | "25">("15");
+  const [dailyChurnPct, setDailyChurnPct] = useState(1.5);
+  const [prodReviewDays, setProdReviewDays] = useState(4);
+
+  const testers = Number(cohortPlan);
+  const serviceDays = cohortPlan === "25" ? 21 : 14;
+  const bufferDays = cohortPlan === "15" ? 2 : cohortPlan === "25" ? 3 : 0;
+
+  const trackApprovedDate = addDaysIso(startDate, initialReviewDays);
+  const day14MetDate = addDaysIso(trackApprovedDate, 14);
+  const bufferCompleteDate = addDaysIso(trackApprovedDate, serviceDays + bufferDays);
+  const prodLiveDate = addDaysIso(bufferCompleteDate, prodReviewDays);
+  const survivalProb = probAtLeast12After14Days(testers, dailyChurnPct);
+
+  return (
+    <Card title="Interactive 14-Day Timeline & Quorum Survival Simulator">
+      <div className="gt-grid-2">
+        <div className="gt-stack-md">
+          <div>
+            <label htmlFor="calc-start-date" className="gt-label-block">
+              1. Planned AAB Upload Date (UTC)
+            </label>
+            <input
+              id="calc-start-date"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="gt-input"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="calc-cohort" className="gt-label-block">
+              2. Tester Cohort Size &amp; Buffer Strategy
+            </label>
+            <select
+              id="calc-cohort"
+              value={cohortPlan}
+              onChange={(e) => setCohortPlan(e.target.value as "12" | "15" | "25")}
+              className="gt-select"
+            >
+              <option value="12">12 Testers · 14 Days · 0 Buffer Days (Zero Dropout Margin — $6 Basic)</option>
+              <option value="15">15 Testers · 14 Days + 2 Buffer Days (Recommended — $12 Standard)</option>
+              <option value="25">25 Testers · 21 Days + 3 Buffer Days (Multi-Release — $20 Premium)</option>
+            </select>
+          </div>
+
+          <div className="gt-grid-2">
+            <div>
+              <label htmlFor="calc-init-rev" className="gt-label-block">
+                Initial Track Review (Days)
+              </label>
+              <input
+                id="calc-init-rev"
+                type="number"
+                min={1}
+                max={10}
+                value={initialReviewDays}
+                onChange={(e) => setInitialReviewDays(Math.max(1, Math.min(10, Number(e.target.value) || 2)))}
+                className="gt-input"
+              />
+            </div>
+            <div>
+              <label htmlFor="calc-prod-rev" className="gt-label-block">
+                Production Review (Days)
+              </label>
+              <input
+                id="calc-prod-rev"
+                type="number"
+                min={1}
+                max={10}
+                value={prodReviewDays}
+                onChange={(e) => setProdReviewDays(Math.max(1, Math.min(10, Number(e.target.value) || 4)))}
+                className="gt-input"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="calc-churn" className="gt-label-block">
+              Estimated Daily Individual Tester Dropout Rate: {dailyChurnPct}% / day
+            </label>
+            <input
+              id="calc-churn"
+              type="range"
+              min={0}
+              max={6}
+              step={0.5}
+              value={dailyChurnPct}
+              onChange={(e) => setDailyChurnPct(Number(e.target.value))}
+              className="gt-input"
+            />
+            <p className="gt-small gt-muted gt-m-0">
+              P2P credit-exchange apps typically exhibit 2.5%–5% daily churn; managed consented cohorts stay near 0%–0.5%.
+            </p>
+          </div>
+        </div>
+
+        <div className="gt-stack-md">
+          <div className="gt-blog-takeaways-box">
+            <h3 className="gt-card-title">Calculated Launch Schedule &amp; Quorum Probability</h3>
+            <dl className="gt-meta-list gt-mt-sm">
+              <div>
+                <dt>Closed Track Approved &amp; Opt-In Day 1</dt>
+                <dd className="gt-mono">{trackApprovedDate}</dd>
+              </div>
+              <div>
+                <dt>Google 14-Day Minimum Met</dt>
+                <dd className="gt-mono">{day14MetDate}</dd>
+              </div>
+              <div>
+                <dt>Recommended Apply Date (+Buffer)</dt>
+                <dd className="gt-mono">{bufferCompleteDate}</dd>
+              </div>
+              <div>
+                <dt>Projected Google Play Live Date</dt>
+                <dd className="gt-mono">{prodLiveDate}</dd>
+              </div>
+            </dl>
+            <hr className="gt-customer-nav__divider" />
+            <p className="gt-small gt-m-0">
+              <strong>14-Day Unbroken Quorum Survival Probability (&ge;12 Active Testers):</strong>{" "}
+              <span className="gt-mono">{survivalProb}%</span>
+            </p>
+          </div>
+
+          {survivalProb < 85 ? (
+            <AlertBanner
+              tone="warning"
+              title="High clock-reset risk detected"
+              message={`With ${testers} testers and ${dailyChurnPct}% daily dropout, there is a ${(100 - survivalProb).toFixed(1)}% chance of dipping below 12 testers before Day 14. Switching to 15+ testers adds a 3-tester safety cushion.`}
+            />
+          ) : (
+            <AlertBanner
+              tone="info"
+              title="Strong continuity margin"
+              message={`With ${testers} testers, your campaign has ${testers - 12} spare tester slots above Google Play's 12-tester floor plus ${bufferDays} schedule buffer days.`}
+            />
+          )}
+
+          <SafeLink to={startHref} className="gt-cta-link gt-cta-primary gt-cta-full">
+            <span>Lock in {testers} real human testers now</span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </SafeLink>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+const EligibilityCheckerWidget: React.FC<{ startHref: string }> = ({ startHref }) => {
+  const [accountType, setAccountType] = useState<"personal" | "organization">("personal");
+  const [createdAfterNov2023, setCreatedAfterNov2023] = useState<"yes" | "no">("yes");
+  const [appScenario, setAppScenario] = useState<"new_app" | "second_app" | "update_live">("new_app");
+
+  const requiresClosedTest =
+    accountType === "personal" &&
+    createdAfterNov2023 === "yes" &&
+    (appScenario === "new_app" || appScenario === "second_app");
+
+  return (
+    <Card title="Google Play 12-Tester Mandate Eligibility Checker">
+      <div className="gt-grid-2">
+        <div className="gt-stack-md">
+          <div>
+            <label htmlFor="elig-type" className="gt-label-block">
+              1. Google Play Developer Account Type
+            </label>
+            <select
+              id="elig-type"
+              value={accountType}
+              onChange={(e) => setAccountType(e.target.value as "personal" | "organization")}
+              className="gt-select"
+            >
+              <option value="personal">Personal Developer Account (Individual)</option>
+              <option value="organization">Organization Account (D-U-N-S Verified Legal Entity)</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="elig-date" className="gt-label-block">
+              2. When was your Play Console account created?
+            </label>
+            <select
+              id="elig-date"
+              value={createdAfterNov2023}
+              onChange={(e) => setCreatedAfterNov2023(e.target.value as "yes" | "no")}
+              className="gt-select"
+            >
+              <option value="yes">On or after November 13, 2023</option>
+              <option value="no">Before November 13, 2023 (Legacy Personal Account)</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="elig-scenario" className="gt-label-block">
+              3. What are you publishing right now?
+            </label>
+            <select
+              id="elig-scenario"
+              value={appScenario}
+              onChange={(e) => setAppScenario(e.target.value as "new_app" | "second_app" | "update_live")}
+              className="gt-select"
+            >
+              <option value="new_app">My 1st brand-new Android app</option>
+              <option value="second_app">My 2nd, 3rd, or Nth new app on this account</option>
+              <option value="update_live">An update (.aab) to an app ALREADY live in Production</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="gt-stack-md">
+          {requiresClosedTest ? (
+            <div className="gt-blog-takeaways-box">
+              <h3 className="gt-card-title">
+                Verdict: YES — Mandatory 12 Testers for 14 Consecutive Days Applies
+              </h3>
+              <p className="gt-small gt-mt-xs">
+                {appScenario === "second_app"
+                  ? "Important: Google Play enforces the 12-tester / 14-day closed testing requirement PER NEW APP on post-November 2023 personal accounts. Unlocking Production on your first app does NOT exempt your second or third app."
+                  : "Because your account is a Personal Developer Account created on or after November 13, 2023, Production Access is locked until at least 12 testers stay continuously opted-in to your Closed Testing track for 14 consecutive days."}
+              </p>
+              <SafeLink to={startHref} className="gt-cta-link gt-cta-dark gt-cta-full gt-mt-sm">
+                <span>Coordinate 12–25 testers ($6–$20 one-time)</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </SafeLink>
+            </div>
+          ) : (
+            <AlertBanner
+              tone="info"
+              title="Verdict: Exempt from Mandatory 12-Tester Production Lock"
+              message={
+                accountType === "organization"
+                  ? "D-U-N-S verified Organization accounts are exempt from the mandatory 12-tester / 14-day Production lock, though running a closed test and physical-device ADB QA is still strongly recommended before staged rollout."
+                  : appScenario === "update_live"
+                    ? "Updates to an app that has ALREADY earned Production Access do not require repeating the 14-day lock."
+                    : "Personal accounts created prior to November 13, 2023 (and kept active in good standing) are generally grandfathered out of the 12-tester lock. Always double-check your Play Console Dashboard banner."
+              }
+            />
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+const OptInLinkValidatorWidget: React.FC = () => {
+  const [rawInput, setRawInput] = useState(
+    'https://play.google.com/apps/testing/com.example.vibeapp'
+  );
+
+  const parsedPkg = useMemo(() => extractAndroidPackageFromSnippet(rawInput), [rawInput]);
+  const isWebTestingUrl = rawInput.includes("play.google.com/apps/testing/");
+
+  return (
+    <Card title="Google Play Opt-In URL & Config Snippet Validator">
+      <div className="gt-grid-2">
+        <div className="gt-stack-md">
+          <label htmlFor="optin-raw" className="gt-label-block">
+            Paste Opt-In URL, Store URL, or build.gradle / app.json / pubspec.yaml / capacitor.config.json
+          </label>
+          <textarea
+            id="optin-raw"
+            value={rawInput}
+            onChange={(e) => setRawInput(e.target.value)}
+            className="gt-textarea gt-mono"
+            rows={5}
+          />
+          <p className="gt-small gt-muted gt-m-0">
+            Runs 100% locally in your browser — zero project files leave your machine.
+          </p>
+        </div>
+
+        <div className="gt-stack-md">
+          {parsedPkg ? (
+            <div className="gt-blog-takeaways-box gt-stack-sm">
+              <h3 className="gt-card-title">Valid Android Package ID Detected</h3>
+              <p className="gt-mono gt-m-0">
+                <strong>applicationId:</strong> {parsedPkg}
+              </p>
+              <div className="gt-small">
+                <strong>Canonical Web Opt-In URL:</strong>
+                <div className="gt-mono">https://play.google.com/apps/testing/{parsedPkg}</div>
+              </div>
+              <div className="gt-small">
+                <strong>Android Play Store Link:</strong>
+                <div className="gt-mono">https://play.google.com/store/apps/details?id={parsedPkg}</div>
+              </div>
+              {!isWebTestingUrl ? (
+                <p className="gt-small gt-muted gt-m-0">
+                  Tip: Share the <span className="gt-mono">/apps/testing/</span> web opt-in link first so testers join the closed track before opening Play Store.
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <AlertBanner
+              tone="warning"
+              title="No valid Android package identifier detected"
+              message="An Android package name must have at least two dot-separated segments starting with letters (e.g. com.company.appname)."
+            />
+          )}
+
+          <Card title="If your link shows HTTP 404 / 'Item Not Found', check:">
+            <ul className="gt-feature-list">
+              <li>
+                <HelpCircle size={15} className="gt-pill-icon" aria-hidden="true" />
+                <span>Did you click <strong>Send changes for review</strong> inside Play Console &rarr; Publishing Overview?</span>
+              </li>
+              <li>
+                <HelpCircle size={15} className="gt-pill-icon" aria-hidden="true" />
+                <span>Is <span className="gt-mono">testers@gootester.com</span> saved and checked under Closed Testing &rarr; Testers?</span>
+              </li>
+              <li>
+                <HelpCircle size={15} className="gt-pill-icon" aria-hidden="true" />
+                <span>Are all 170+ countries enabled on the Closed Testing track&apos;s Countries/Regions tab?</span>
+              </li>
+            </ul>
+          </Card>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+const QuestionnaireBuilderWidget: React.FC = () => {
+  const [testersCount, setTestersCount] = useState("15");
+  const [releasesSummary, setReleasesSummary] = useState("v1.0.0 (Code 1), v1.0.1 (Code 2), and v1.0.2 (Code 3)");
+  const [bugsFixed, setBugsFixed] = useState(
+    "resolved Android 15 edge-to-edge bottom navigation inset overlap, improved empty-state onboarding clarity, and eliminated a slow network retry timeout"
+  );
+  const [qaSummary, setQaSummary] = useState(
+    "verified 0 crashes and 0 ANRs across Android Vitals and physical-device ADB memory/frame profiling"
+  );
+  const [copied, setCopied] = useState(false);
+
+  const draft = useMemo(() => {
+    const q1 = `Prompt 1 (Recruitment & Tester Cohort): We coordinated ${testersCount} consented human testers via a managed Google Group closed testing track across diverse physical Android devices and OS versions over 14+ consecutive days, giving testers structured onboarding and core-workflow tasks.`;
+    const q2 = `Prompt 2 (Feedback Collected & Iterative Releases): Across ${releasesSummary}, testers submitted structured severity-tagged feedback. Based on their observations, we ${bugsFixed}, verifying every fix in subsequent closed-track builds.`;
+    const q3 = `Prompt 3 (Production Readiness): Our release candidate completed 14+ consecutive days of unbroken tester opt-in continuity, ${qaSummary}, and adheres to Google Play Data Safety, Privacy Policy, and Target SDK requirements.`;
+    return `${q1}\n\n${q2}\n\n${q3}`;
+  }, [testersCount, releasesSummary, bugsFixed, qaSummary]);
+
+  return (
+    <Card title="Google Play Production Access 3-Question Evidence Draft Builder">
+      <div className="gt-grid-2">
+        <div className="gt-stack-md">
+          <div>
+            <label htmlFor="qb-testers" className="gt-label-block">
+              Active Human Testers Retained
+            </label>
+            <input
+              id="qb-testers"
+              type="text"
+              value={testersCount}
+              onChange={(e) => setTestersCount(e.target.value)}
+              className="gt-input"
+            />
+          </div>
+          <div>
+            <label htmlFor="qb-releases" className="gt-label-block">
+              Closed Testing Releases Shipped (versionName &amp; versionCode)
+            </label>
+            <input
+              id="qb-releases"
+              type="text"
+              value={releasesSummary}
+              onChange={(e) => setReleasesSummary(e.target.value)}
+              className="gt-input"
+            />
+          </div>
+          <div>
+            <label htmlFor="qb-fixes" className="gt-label-block">
+              Concrete UX / Functional Fixes Implemented From Tester Feedback
+            </label>
+            <textarea
+              id="qb-fixes"
+              value={bugsFixed}
+              onChange={(e) => setBugsFixed(e.target.value)}
+              className="gt-textarea"
+              rows={3}
+            />
+          </div>
+          <div>
+            <label htmlFor="qb-qa" className="gt-label-block">
+              Stability &amp; Pre-Launch Verification Summary
+            </label>
+            <input
+              id="qb-qa"
+              type="text"
+              value={qaSummary}
+              onChange={(e) => setQaSummary(e.target.value)}
+              className="gt-input"
+            />
+          </div>
+        </div>
+
+        <div className="gt-stack-md">
+          <div className="gt-blog-code-card">
+            <div className="gt-row-between gt-blog-code-header">
+              <span className="gt-small gt-mono">Generated Draft ({draft.length} chars)</span>
+              <button
+                type="button"
+                className="gt-btn gt-btn--ghost gt-btn--sm"
+                onClick={async () => {
+                  if (navigator?.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(draft);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  }
+                }}
+              >
+                {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                <span>{copied ? "Copied" : "Copy Draft"}</span>
+              </button>
+            </div>
+            <pre className="gt-code-pre">
+              <code>{draft}</code>
+            </pre>
+          </div>
+          <p className="gt-small gt-muted gt-m-0">
+            Always customize with your app&apos;s real observed `versionCode` numbers and actual resolved bug items — never submit fabricated claims.
+          </p>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+const ReleaseNotesFormatterWidget: React.FC = () => {
+  const [locale, setLocale] = useState("en-US");
+  const [versionLabel, setVersionLabel] = useState("v1.0.2 (Build 3)");
+  const [notes, setNotes] = useState(
+    "- Fixed Android 15 edge-to-edge bottom inset padding on gesture navigation.\n- Improved sign-in error recovery and offline state banner.\n- Optimized startup memory footprint based on closed tester feedback."
+  );
+  const [copied, setCopied] = useState(false);
+
+  const body = `${versionLabel}\n${notes}`.trim();
+  const xmlOutput = `<${locale}>\n${body}\n</${locale}>`;
+  const overLimit = body.length > 500;
+
+  return (
+    <Card title="Play Console 500-Character Release Notes XML Formatter">
+      <div className="gt-grid-2">
+        <div className="gt-stack-md">
+          <div className="gt-grid-2">
+            <div>
+              <label htmlFor="rn-locale" className="gt-label-block">
+                Play Console Locale Tag
+              </label>
+              <select
+                id="rn-locale"
+                value={locale}
+                onChange={(e) => setLocale(e.target.value)}
+                className="gt-select"
+              >
+                <option value="en-US">en-US (English US)</option>
+                <option value="vi">vi (Vietnamese)</option>
+                <option value="pt-BR">pt-BR (Portuguese Brazil)</option>
+                <option value="es-419">es-419 (Spanish LATAM)</option>
+                <option value="id">id (Indonesian)</option>
+                <option value="tr-TR">tr-TR (Turkish)</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="rn-ver" className="gt-label-block">
+                Release Header
+              </label>
+              <input
+                id="rn-ver"
+                type="text"
+                value={versionLabel}
+                onChange={(e) => setVersionLabel(e.target.value)}
+                className="gt-input"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="rn-body" className="gt-label-block">
+              Changelog Items ({body.length} / 500 chars)
+            </label>
+            <textarea
+              id="rn-body"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="gt-textarea"
+              rows={5}
+            />
+          </div>
+
+          {overLimit ? (
+            <AlertBanner
+              tone="error"
+              title="Exceeds Google Play 500-character limit"
+              message={`Trim ${body.length - 500} characters so Play Console accepts this release block without truncation errors.`}
+            />
+          ) : null}
+        </div>
+
+        <div className="gt-blog-code-card">
+          <div className="gt-row-between gt-blog-code-header">
+            <span className="gt-small gt-mono">Play Console Paste-Ready Block</span>
+            <button
+              type="button"
+              className="gt-btn gt-btn--ghost gt-btn--sm"
+              onClick={async () => {
+                if (navigator?.clipboard?.writeText) {
+                  await navigator.clipboard.writeText(xmlOutput);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }
+              }}
+            >
+              {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              <span>{copied ? "Copied" : "Copy XML"}</span>
+            </button>
+          </div>
+          <pre className="gt-code-pre">
+            <code>{xmlOutput}</code>
+          </pre>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+const AndroidBundleAuditorWidget: React.FC = () => {
+  const [configText, setConfigText] = useState(`android {
+  namespace = "com.example.indieapp"
+  compileSdk = 35
+  defaultConfig {
+    applicationId = "com.example.indieapp"
+    minSdk = 24
+    targetSdk = 35
+    versionCode = 3
+    versionName = "1.0.2"
+  }
+}`);
+
+  const findings = useMemo(() => {
+    const items: { ok: boolean; label: string; detail: string }[] = [];
+    const pkg = extractAndroidPackageFromSnippet(configText);
+    items.push({
+      ok: Boolean(pkg && !pkg.startsWith("com.example.")),
+      label: pkg ? `Package ID: ${pkg}` : "Missing Package ID",
+      detail:
+        pkg && pkg.startsWith("com.example.")
+          ? "Replace placeholder 'com.example.*' namespace before uploading to Google Play Console."
+          : pkg
+            ? "Valid reverse-DNS Android package identifier."
+            : "Add applicationId / expo.android.package / appId."
+    });
+
+    const targetMatch = configText.match(/targetSdk(?:Version)?\s*[=:]?\s*(\d+)/);
+    const targetNum = targetMatch ? Number(targetMatch[1]) : null;
+    items.push({
+      ok: targetNum === null || targetNum >= 35,
+      label: targetNum ? `Target SDK Level: API ${targetNum}` : "Target SDK Not Explicitly Shown",
+      detail:
+        targetNum !== null && targetNum < 35
+          ? "Google Play requires new apps and updates to target API 35 (Android 15) or API 36 (Android 16)."
+          : "Meets Android 15/16 (API 35+) target SDK baseline."
+    });
+
+    const hasLegacyJni = /useLegacyPackaging\s*[=:]\s*true/i.test(configText);
+    items.push({
+      ok: !hasLegacyJni,
+      label: "16 KB Native Memory Page Alignment",
+      detail: hasLegacyJni
+        ? "useLegacyPackaging = true detected! Disable legacy JNI compression or upgrade AGP 8.5.1+ / NDK r28+ for Android 15+ 16 KB page devices."
+        : "No legacy uncompressed JNI override detected; verify native .so ELF alignment with zipalign -c -P 16."
+    });
+
+    const hasBroadMediaPerm = /READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|MANAGE_EXTERNAL_STORAGE/.test(configText);
+    items.push({
+      ok: !hasBroadMediaPerm,
+      label: "High-Risk Restricted Permissions Check",
+      detail: hasBroadMediaPerm
+        ? "READ_MEDIA_IMAGES / VIDEO or MANAGE_EXTERNAL_STORAGE triggers automatic Play Console rejection for one-time pickers. Migrate to Android Photo Picker."
+        : "Zero high-rejection broad media/storage permissions detected in snippet."
+    });
+
+    return items;
+  }, [configText]);
+
+  return (
+    <Card title="Android 15/16 (API 35/36) & 16 KB Page Readiness Config Auditor">
+      <div className="gt-grid-2">
+        <div className="gt-stack-md">
+          <label htmlFor="audit-cfg" className="gt-label-block">
+            Paste build.gradle(.kts), AndroidManifest.xml, app.json, or pubspec.yaml
+          </label>
+          <textarea
+            id="audit-cfg"
+            value={configText}
+            onChange={(e) => setConfigText(e.target.value)}
+            className="gt-textarea gt-mono"
+            rows={9}
+          />
+        </div>
+
+        <div className="gt-stack-sm">
+          <h3 className="gt-card-title">Static Pre-Flight Audit Results</h3>
+          <ul className="gt-feature-list">
+            {findings.map((f, idx) => (
+              <li key={idx} className="gt-blog-step-item">
+                {f.ok ? (
+                  <CheckCircle2 size={18} className="gt-pill-icon" aria-hidden="true" />
+                ) : (
+                  <ShieldAlert size={18} className="gt-icon-danger" aria-hidden="true" />
+                )}
+                <div className="gt-stack-xs">
+                  <strong>{f.label}</strong>
+                  <p className="gt-small gt-muted gt-m-0">{f.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </Card>
+  );
+};

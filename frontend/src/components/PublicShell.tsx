@@ -10,6 +10,8 @@ import { SafeLink, cx, useOptionalAuth, useOptionalPathname } from "./utils";
 const PUBLIC_NAV_ITEMS = [
   { href: "/how-it-works", label: "How It Works" },
   { href: "/pricing", label: "Pricing" },
+  { href: "/tools", label: "Free Tools" },
+  { href: "/blog", label: "Blog" },
   { href: "/faq", label: "FAQ" },
   { href: "/support", label: "Support" }
 ] as const;
@@ -169,19 +171,55 @@ export const PublicFooter: React.FC = () => {
                 <SafeLink to="/how-it-works">How it works</SafeLink>
               </li>
               <li>
-                <SafeLink to="/pricing">Per-app plans</SafeLink>
+                <SafeLink to="/pricing">Per-app plans ($6–$20)</SafeLink>
               </li>
               <li>
-                <SafeLink to="/faq">Frequently asked questions</SafeLink>
+                <SafeLink to="/google-play-12-testers">12 testers for Google Play</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/production-access-rejection-recovery">Rejection recovery</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/sample-reports">Sample deliverable blueprints</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/compare">Testing models compared</SafeLink>
               </li>
             </ul>
           </div>
 
           <div>
-            <h2 className="gt-public-footer__heading">Guidance &amp; Help</h2>
+            <h2 className="gt-public-footer__heading">Guidance &amp; Tools</h2>
             <ul className="gt-public-footer__list">
               <li>
+                <SafeLink to="/tools">Free developer tools (6)</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/frameworks">Framework playbooks (12)</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/errors">Play Console error fixes (12)</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/integrations">GitHub Action &amp; CI/CD</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/blog">Engineering Blog (54 Guides)</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/glossary">Play Console Glossary</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/methodology">Provenance &amp; Methodology</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/faq">Frequently asked questions</SafeLink>
+              </li>
+              <li>
                 <SafeLink to="/support">Support</SafeLink>
+              </li>
+              <li>
+                <a href="/blog/rss.xml">RSS Feed</a>
               </li>
               <li>
                 <a
@@ -192,14 +230,11 @@ export const PublicFooter: React.FC = () => {
                   Official Google Play closed testing docs
                 </a>
               </li>
-              <li>
-                <SafeLink to="/login">Customer console sign in</SafeLink>
-              </li>
             </ul>
           </div>
 
           <div>
-            <h2 className="gt-public-footer__heading">Policies</h2>
+            <h2 className="gt-public-footer__heading">Policies &amp; Global</h2>
             <ul className="gt-public-footer__list">
               <li>
                 <SafeLink to="/legal/terms">Terms of Service</SafeLink>
@@ -209,6 +244,21 @@ export const PublicFooter: React.FC = () => {
               </li>
               <li>
                 <SafeLink to="/legal/refund">Retest &amp; Refund Policy</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/vi">Tiếng Việt</SafeLink>
+                {" · "}
+                <SafeLink to="/pt">Português</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/es">Español</SafeLink>
+                {" · "}
+                <SafeLink to="/id">Indonesia</SafeLink>
+                {" · "}
+                <SafeLink to="/tr">Türkçe</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/login">Customer console sign in</SafeLink>
               </li>
             </ul>
           </div>
@@ -227,6 +277,27 @@ export const PublicFooter: React.FC = () => {
   );
 };
 
+const PUBLIC_PAGE_TITLES: Record<string, string> = {
+  "/": "GOOtester — Google Play Closed Testing (12 Testers for 14 Days) for Indie Android Developers",
+  "/pricing": "Per-App Pricing ($6 Basic · $12 Standard · $20 Premium) & Live Tester Capacity — GOOtester",
+  "/how-it-works": "How 14-Day Google Play Closed Testing Works (12 Testers & Production Access Guide) — GOOtester",
+  "/faq": "Frequently Asked Questions (Google Play 12 Testers 14 Days & Rejection Recovery) — GOOtester",
+  "/blog": "Google Play Closed Testing & Android Release Engineering Blog (54 In-Depth Guides) — GOOtester",
+  "/tools": "6 Free Google Play Closed Testing Developer Tools (Timeline Calculator, Opt-In Validator & API 35/16KB Auditor) — GOOtester",
+  "/frameworks": "Google Play Closed Testing by Framework & Stack (12 Signed .aab Playbooks) — GOOtester",
+  "/errors": "Google Play Console Error & Rejection Encyclopedia (12 Root-Cause Fixes) — GOOtester",
+  "/integrations": "Android Closed Testing CI/CD & Official GitHub Action (gootester-ci-release-action) — GOOtester",
+  "/methodology": "Truthful Evidence, Provenance Separation & Editorial Methodology — GOOtester",
+  "/compare": "Google Play Closed Testing Models Compared ($6–$20 Managed vs. P2P Apps, Device Farms & D-U-N-S) — GOOtester",
+  "/sample-reports": "Sample Google Play Closed Testing & Physical-Device ADB QA Report Blueprints — GOOtester",
+  "/glossary": "Google Play Closed Testing, App Signing & Android Vitals Glossary (45+ Terms) — GOOtester",
+  "/support": "Developer Support & Google Play Closed Testing Help — GOOtester",
+  "/legal/terms": "Terms of Service — GOOtester",
+  "/legal/privacy": "Privacy Policy — GOOtester",
+  "/legal/refund": "Retest & Refund Policy — GOOtester",
+  "/legal/refunds": "Retest & Refund Policy — GOOtester"
+};
+
 export interface PublicLayoutProps {
   children: React.ReactNode;
   user?: PublicHeaderProps["user"];
@@ -234,6 +305,26 @@ export interface PublicLayoutProps {
 }
 
 export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, user, currentPath }) => {
+  const pathname = useOptionalPathname(currentPath ?? "/");
+  const activePath = currentPath ?? pathname;
+
+  React.useEffect(() => {
+    if (typeof document === "undefined") return;
+    const nextTitle = PUBLIC_PAGE_TITLES[activePath];
+    if (nextTitle) {
+      document.title = nextTitle;
+    }
+    const canonicalPath = activePath === "/legal/refunds" ? "/legal/refund" : activePath;
+    const canonicalUrl = `https://gootester.com${canonicalPath === "/" ? "/" : canonicalPath}`;
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement("link");
+      canonicalLink.setAttribute("rel", "canonical");
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute("href", canonicalUrl);
+  }, [activePath]);
+
   return (
     <div>
       <PublicHeader user={user} currentPath={currentPath} />

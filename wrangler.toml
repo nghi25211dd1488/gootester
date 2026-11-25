@@ -15,6 +15,10 @@ compatibility_date = "2025-03-01"
 workers_dev = false
 
 routes = [
+  { pattern = "gootester.com", custom_domain = true },
+  { pattern = "www.gootester.com", custom_domain = true },
+  { pattern = "dashboard.gootester.com", custom_domain = true },
+  { pattern = "admin.gootester.com", custom_domain = true },
   { pattern = "totentung.tech", custom_domain = true },
   { pattern = "gootester.totentung.tech", custom_domain = true }
 ]
@@ -40,7 +44,12 @@ crons = ["0 */6 * * *"]
 APP_ENV = "production"
 DODO_ENV = "live"
 DODO_ENVIRONMENT = "live"
-ALLOWED_ORIGINS = "https://totentung.tech,https://gootester.totentung.tech"
+PUBLIC_ORIGIN = "https://gootester.com"
+DASHBOARD_ORIGIN = "https://dashboard.gootester.com"
+ADMIN_ORIGIN = "https://admin.gootester.com"
+COOKIE_DOMAIN = ".gootester.com"
+GSC_VERIFICATION_TOKEN = "ytrMS-apUyXuT6sQHMmQWT1U1WMI53W-5wmYw-_V1sI"
+ALLOWED_ORIGINS = "https://gootester.com,https://www.gootester.com,https://dashboard.gootester.com,https://admin.gootester.com,https://totentung.tech,https://gootester.totentung.tech"
 WORKER_PROTOCOL_MIN_VERSION = "v2"
 GOOGLE_CLIENT_ID = "841795616058-dlr5mlodcto371unrasbhb5iim1stnmb.apps.googleusercontent.com"
 GITHUB_CLIENT_ID = "Ov23lib7Irx7AzXjM7sK"

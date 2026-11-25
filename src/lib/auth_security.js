@@ -25,6 +25,10 @@ const DUMMY_PBKDF2_V2_HASH =
   "pbkdf2_sha256$v2$100000$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 export const PRODUCTION_ALLOWED_ORIGINS = Object.freeze([
+  "https://gootester.com",
+  "https://www.gootester.com",
+  "https://dashboard.gootester.com",
+  "https://admin.gootester.com",
   "https://totentung.tech",
   "https://gootester.totentung.tech"
 ]);
@@ -83,8 +87,11 @@ export function getAllowedOrigins(env = {}) {
     }
   }
 
-  if (typeof env?.PUBLIC_ORIGIN === "string" && /^https?:\/\/[^/\s]+$/i.test(env.PUBLIC_ORIGIN.trim())) {
-    origins.add(env.PUBLIC_ORIGIN.trim().replace(/\/+$/, ""));
+  for (const key of ["PUBLIC_ORIGIN", "DASHBOARD_ORIGIN", "ADMIN_ORIGIN"]) {
+    const val = typeof env?.[key] === "string" ? env[key].trim() : "";
+    if (val && /^https?:\/\/[^/\s]+$/i.test(val)) {
+      origins.add(val.replace(/\/+$/, ""));
+    }
   }
 
   if (isLocalOrTestEnv(env)) {
@@ -122,12 +129,49 @@ export function parseCookies(request) {
   return map;
 }
 
-export function buildHostOnlyCookie(name, value, { maxAge = 0, secure = true, httpOnly = true, sameSite = "Lax" } = {}) {
+export function resolveCookieDomain(env = {}, requestOrUrl = null) {
+  const configured = typeof env?.COOKIE_DOMAIN === "string" ? env.COOKIE_DOMAIN.trim() : "";
+  let rawUrl = "";
+  if (typeof requestOrUrl === "string") {
+    rawUrl = requestOrUrl;
+  } else if (requestOrUrl && typeof requestOrUrl.url === "string") {
+    rawUrl = requestOrUrl.url;
+  }
+  if (rawUrl) {
+    try {
+      const host = new URL(rawUrl).hostname.toLowerCase();
+      if (host === "gootester.com" || host.endsWith(".gootester.com")) {
+        return configured || ".gootester.com";
+      }
+      if (configured) {
+        const bare = configured.replace(/^\.+/, "").toLowerCase();
+        if (host === bare || host.endsWith(`.${bare}`)) {
+          return configured;
+        }
+      }
+      return "";
+    } catch (_) {
+      return "";
+    }
+  }
+  if (!isLocalOrTestEnv(env) && configured) {
+    return configured;
+  }
+  return "";
+}
+
+export function buildHostOnlyCookie(
+  name,
+  value,
+  { maxAge = 0, secure = true, httpOnly = true, sameSite = "Lax", domain = "" } = {}
+) {
   const parts = [`${name}=${value}`, "Path=/", `Max-Age=${Math.max(0, Math.floor(maxAge))}`];
+  if (domain && typeof domain === "string" && domain.trim()) {
+    parts.push(`Domain=${domain.trim()}`);
+  }
   if (httpOnly) parts.push("HttpOnly");
   if (secure) parts.push("Secure");
   parts.push(`SameSite=${sameSite}`);
-  // Intentionally omits Domain= so cookie stays strictly host-only.
   return parts.join("; ");
 }
 
@@ -518,24 +562,49 @@ export async function writeRedactedAuditLog(
 // Hashed Session Engine (A05)
 // ============================================================================
 
-export function buildSessionCookieHeader(rawToken, env = {}, maxAge = DEFAULT_SESSION_ABSOLUTE_SECONDS) {
+export function buildSessionCookieHeader(
+  rawToken,
+  env = {},
+  maxAge = DEFAULT_SESSION_ABSOLUTE_SECONDS,
+  requestOrUrl = null
+) {
   const secure = !isLocalOrTestEnv(env) || Boolean(env?.FORCE_SECURE_COOKIES !== "false");
+  const domain = resolveCookieDomain(env, requestOrUrl);
   return buildHostOnlyCookie(SESSION_COOKIE_NAME, rawToken, {
     maxAge,
     secure,
     httpOnly: true,
-    sameSite: "Lax"
+    sameSite: "Lax",
+    domain
   });
 }
 
-export function buildClearSessionCookieHeader(env = {}) {
+export function buildClearSessionCookieHeader(env = {}, requestOrUrl = null) {
   const secure = !isLocalOrTestEnv(env) || Boolean(env?.FORCE_SECURE_COOKIES !== "false");
+  const domain = resolveCookieDomain(env, requestOrUrl);
   return buildHostOnlyCookie(SESSION_COOKIE_NAME, "", {
+    maxAge: 0,
+    secure,
+    httpOnly: true,
+    sameSite: "Lax",
+    domain
+  });
+}
+
+export function buildClearSessionCookieHeaders(env = {}, requestOrUrl = null) {
+  const secure = !isLocalOrTestEnv(env) || Boolean(env?.FORCE_SECURE_COOKIES !== "false");
+  const domain = resolveCookieDomain(env, requestOrUrl);
+  const primary = buildClearSessionCookieHeader(env, requestOrUrl);
+  if (!domain) {
+    return [primary];
+  }
+  const hostOnlyClear = buildHostOnlyCookie(SESSION_COOKIE_NAME, "", {
     maxAge: 0,
     secure,
     httpOnly: true,
     sameSite: "Lax"
   });
+  return [primary, hostOnlyClear];
 }
 
 /**
@@ -574,7 +643,7 @@ export async function createSessionForUserV12(env, userId, request, options = {}
   return {
     rawToken,
     sessionHash,
-    setCookieHeader: buildSessionCookieHeader(rawToken, env, absSeconds)
+    setCookieHeader: buildSessionCookieHeader(rawToken, env, absSeconds, request)
   };
 }
 
@@ -671,7 +740,8 @@ export async function logoutCurrentSession(request, env, reqMeta = {}) {
 
   return {
     ok: true,
-    setCookieHeader: buildClearSessionCookieHeader(env)
+    setCookieHeader: buildClearSessionCookieHeader(env, request),
+    setCookieHeaders: buildClearSessionCookieHeaders(env, request)
   };
 }
 
@@ -690,7 +760,8 @@ export async function logoutAllSessions(env, user, reqMeta = {}) {
   return {
     ok: true,
     revoked_sessions: count,
-    setCookieHeader: buildClearSessionCookieHeader(env)
+    setCookieHeader: buildClearSessionCookieHeader(env, reqMeta.request || null),
+    setCookieHeaders: buildClearSessionCookieHeaders(env, reqMeta.request || null)
   };
 }
 
@@ -1223,6 +1294,16 @@ function parseJwtPayloadUnverified(jwtStr) {
   }
 }
 
+export function resolveOAuthCallbackUri(env, provider, cleanOrigin) {
+  if (provider === "github" && resolveCookieDomain(env, cleanOrigin) === ".gootester.com") {
+    const pubBase = String(env?.PUBLIC_ORIGIN || "https://gootester.com")
+      .trim()
+      .replace(/\/+$/, "");
+    return `${pubBase}/api/auth/github/callback`;
+  }
+  return `${cleanOrigin}/api/auth/${provider}/callback`;
+}
+
 export async function startOAuthFlow(
   env,
   provider,
@@ -1274,7 +1355,7 @@ export async function startOAuthFlow(
     `+${OAUTH_STATE_TTL_MINUTES} minutes`
   ).run();
 
-  const redirectUri = `${cleanOrigin}/api/auth/${provider}/callback`;
+  const redirectUri = resolveOAuthCallbackUri(env, provider, cleanOrigin);
   let authUrl;
   if (provider === "google") {
     authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -1301,7 +1382,8 @@ export async function startOAuthFlow(
     maxAge: OAUTH_STATE_TTL_MINUTES * 60,
     secure,
     httpOnly: true,
-    sameSite: "Lax"
+    sameSite: "Lax",
+    domain: resolveCookieDomain(env, cleanOrigin)
   });
 
   await writeRedactedAuditLog(env, {
@@ -1392,7 +1474,7 @@ export async function completeOAuthCallback(
     };
   }
 
-  const redirectUri = `${cleanOrigin}/api/auth/${provider}/callback`;
+  const redirectUri = resolveOAuthCallbackUri(env, provider, cleanOrigin);
   let providerSubject = "";
   let verifiedEmail = "";
   let displayName = "";
@@ -1565,7 +1647,8 @@ export async function completeOAuthCallback(
     maxAge: 0,
     secure: !isLocalOrTestEnv(env) || Boolean(env?.FORCE_SECURE_COOKIES !== "false"),
     httpOnly: true,
-    sameSite: "Lax"
+    sameSite: "Lax",
+    domain: resolveCookieDomain(env, request || cleanOrigin)
   });
 
   // 1. Check existing active identity by immutable (provider, provider_subject)
@@ -2088,7 +2171,8 @@ export async function unlinkUserIdentity(env, authenticatedUser, identityId, req
     status: 200,
     unlinked_identity_id: identityId,
     sessions_revoked: true,
-    setCookieHeader: buildClearSessionCookieHeader(env)
+    setCookieHeader: buildClearSessionCookieHeader(env, reqMeta.request || null),
+    setCookieHeaders: buildClearSessionCookieHeaders(env, reqMeta.request || null)
   };
 }
 
