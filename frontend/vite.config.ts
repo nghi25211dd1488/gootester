@@ -60,6 +60,9 @@ export default defineConfig({
           if (id.includes("/routes/admin/") || id.includes("/features/ops/")) {
             return "chunk-admin";
           }
+          if (id.includes("/src/workspace/")) {
+            return "chunk-workspace";
+          }
           if (id.includes("/routes/customer/")) {
             return "chunk-customer-routes";
           }

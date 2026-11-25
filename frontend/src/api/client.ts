@@ -1,4 +1,18 @@
 import { extractSafeApiError } from "./schemas";
+import type {
+  WorkspaceActionExecuteResponse,
+  WorkspaceActionPreviewResponse,
+  WorkspaceActionReceipt,
+  WorkspaceBootstrapResponse,
+  WorkspaceDraft,
+  WorkspaceEventsResponse,
+  WorkspacePostMessageResponse,
+  WorkspacePreferences,
+  WorkspaceSearchResponse,
+  WorkspaceThreadMessagesResponse,
+  WorkspaceThreadsListResponse
+} from "../workspace/types";
+import { trackWorkspaceAbortController } from "../workspace/security";
 import {
   AdminAnalyticsResponse,
   AdminOrdersBacklogSummary,
@@ -1303,5 +1317,347 @@ export const apiClient = {
       protected_resident_packages: string[];
       packages: V12dHotCachePackage[];
     }>(`/api/admin/hardware-v12d/hot-cache${q ? `?${q}` : ""}`, { signal });
+  },
+
+  // ---------------- V13 CONVERSATIONAL OPERATING WORKSPACE (W01..W14) ----------------
+  getWorkspaceBootstrap(signal?: AbortSignal) {
+    return apiFetch<WorkspaceBootstrapResponse>("/api/app/workspace/bootstrap", { signal });
+  },
+
+  listWorkspaceThreads(params?: { cursor?: string | null; limit?: number }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.cursor) qs.set("cursor", params.cursor);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const q = qs.toString();
+    return apiFetch<WorkspaceThreadsListResponse>(`/api/app/workspace/threads${q ? `?${q}` : ""}`, { signal });
+  },
+
+  getWorkspaceThreadMessages(
+    threadId: string,
+    params?: { before?: number | null; after?: number | null; limit?: number },
+    signal?: AbortSignal
+  ) {
+    const qs = new URLSearchParams();
+    if (params?.before !== undefined && params.before !== null) qs.set("before", String(params.before));
+    if (params?.after !== undefined && params.after !== null) qs.set("after", String(params.after));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const q = qs.toString();
+    return apiFetch<WorkspaceThreadMessagesResponse>(
+      `/api/app/workspace/threads/${encodeURIComponent(threadId)}/messages${q ? `?${q}` : ""}`,
+      { signal }
+    );
+  },
+
+  postWorkspaceThreadMessage(
+    threadId: string,
+    payload: { text: string; client_message_id: string },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<WorkspacePostMessageResponse>(
+      `/api/app/workspace/threads/${encodeURIComponent(threadId)}/messages`,
+      {
+        method: "POST",
+        body: payload,
+        idempotencyKey
+      }
+    );
+  },
+
+  getWorkspaceEvents(
+    params: { after: number; limit?: number; thread_id?: string | null },
+    signal?: AbortSignal
+  ) {
+    const qs = new URLSearchParams();
+    qs.set("after", String(params.after));
+    if (params.limit) qs.set("limit", String(params.limit));
+    if (params.thread_id) qs.set("thread_id", params.thread_id);
+    return apiFetch<WorkspaceEventsResponse>(`/api/app/workspace/events?${qs.toString()}`, { signal });
+  },
+
+  previewWorkspaceAction(payload: {
+    action_id?: string;
+    action_type?: string;
+    entity_kind?: string;
+    entity_id?: string | null;
+    thread_id?: string | null;
+    payload?: Record<string, unknown>;
+  }) {
+    return apiFetch<WorkspaceActionPreviewResponse>("/api/app/workspace/actions/preview", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  executeWorkspaceAction(
+    payload: {
+      action_id?: string;
+      action_type?: string;
+      entity_kind?: string;
+      entity_id?: string | null;
+      thread_id?: string | null;
+      expected_revision?: number;
+      confirmed?: boolean;
+      confirmation_nonce?: string | null;
+      request_key?: string;
+      payload?: Record<string, unknown>;
+    },
+    idempotencyKey?: string
+  ) {
+    return apiFetch<WorkspaceActionExecuteResponse>("/api/app/workspace/actions/execute", {
+      method: "POST",
+      body: payload,
+      idempotencyKey: idempotencyKey || payload.request_key
+    });
+  },
+
+  getWorkspaceActionReceipt(receiptId: string, signal?: AbortSignal) {
+    return apiFetch<{ ok: true; receipt: WorkspaceActionReceipt }>(
+      `/api/app/workspace/actions/${encodeURIComponent(receiptId)}`,
+      { signal }
+    );
+  },
+
+  markWorkspaceThreadRead(threadId: string, payload: { last_read_seq?: number; muted?: boolean }) {
+    return apiFetch<{
+      ok: true;
+      read_state: { thread_id: string; last_read_seq: number; muted: boolean; revision: number; updated_at: string };
+    }>(`/api/app/workspace/threads/${encodeURIComponent(threadId)}/read`, {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  putWorkspaceDraft(
+    draftId: string,
+    payload: {
+      draft_type: WorkspaceDraft["draft_type"];
+      thread_id?: string | null;
+      safe_fields: Record<string, unknown>;
+      expected_revision?: number;
+    }
+  ) {
+    return apiFetch<{ ok: true; draft: WorkspaceDraft }>(
+      `/api/app/workspace/drafts/${encodeURIComponent(draftId)}`,
+      { method: "PUT", body: payload }
+    );
+  },
+
+  getWorkspaceDraft(draftId: string, signal?: AbortSignal) {
+    return apiFetch<{ ok: true; draft: WorkspaceDraft }>(
+      `/api/app/workspace/drafts/${encodeURIComponent(draftId)}`,
+      { signal }
+    );
+  },
+
+  deleteWorkspaceDraft(draftId: string) {
+    return apiFetch<{ ok: true; deleted: boolean; id: string }>(
+      `/api/app/workspace/drafts/${encodeURIComponent(draftId)}`,
+      { method: "DELETE" }
+    );
+  },
+
+  patchWorkspacePreferences(payload: {
+    theme?: WorkspacePreferences["theme"];
+    reduced_motion?: boolean;
+    inspector_open?: boolean;
+    sidebar_pins?: string[];
+    ai_opt_in?: boolean;
+    expected_revision?: number;
+  }) {
+    return apiFetch<{ ok: true; preferences: WorkspacePreferences }>("/api/app/workspace/preferences", {
+      method: "PATCH",
+      body: payload
+    });
+  },
+
+  searchWorkspace(params: { q: string; limit?: number }, signal?: AbortSignal) {
+    const qs = new URLSearchParams({ q: params.q });
+    if (params.limit) qs.set("limit", String(params.limit));
+    return apiFetch<WorkspaceSearchResponse>(`/api/app/workspace/search?${qs.toString()}`, { signal });
+  },
+
+  async fetchArtifactBlob(artifactId: string, signal?: AbortSignal): Promise<Blob> {
+    const resp = await fetch(`/api/app/artifacts/${encodeURIComponent(artifactId)}/raw`, {
+      method: "GET",
+      credentials: "same-origin",
+      signal
+    });
+    if (!resp.ok) {
+      let parsed: unknown = null;
+      try {
+        parsed = await resp.json();
+      } catch {
+        parsed = null;
+      }
+      const errInfo = extractSafeApiError(
+        resp.status,
+        parsed,
+        resp.headers.get("X-Request-Id"),
+        resp.headers.get("Retry-After")
+      );
+      throw new ApiClientError({
+        status: resp.status,
+        code: errInfo.code,
+        message: errInfo.message,
+        requestId: errInfo.requestId
+      });
+    }
+    return resp.blob();
+  },
+
+  uploadCampaignReleaseBinaryWithProgress(
+    campaignId: string,
+    file: File | Blob,
+    opts?: {
+      version_code?: number;
+      version_name?: string;
+      apk_sha256?: string;
+      signal?: AbortSignal;
+      onProgress?: (loaded: number, total: number | null) => void;
+    }
+  ): Promise<{
+    ok: true;
+    campaign_id: string;
+    app_package: string;
+    release: {
+      id: string;
+      version_code: number;
+      version_name: string;
+      apk_r2_key: string | null;
+      apk_sha256: string | null;
+      apk_size_bytes: number | null;
+    };
+  }> {
+    const qs = new URLSearchParams();
+    if (opts?.version_code !== undefined) qs.set("version_code", String(opts.version_code));
+    if (opts?.version_name) qs.set("version_name", opts.version_name);
+    const url = `/api/app/campaigns/${encodeURIComponent(campaignId)}/releases/upload-binary${qs.toString() ? `?${qs.toString()}` : ""}`;
+
+    // Fallback to standard fetch in environments where XMLHttpRequest is unavailable
+    if (typeof XMLHttpRequest === "undefined") {
+      return apiClient.uploadCampaignReleaseBinary(campaignId, file, opts);
+    }
+
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const internalAbort = new AbortController();
+      const untrack = trackWorkspaceAbortController(internalAbort);
+
+      const abortUpload = () => {
+        try {
+          xhr.abort();
+        } catch {
+          // ignore
+        }
+      };
+
+      internalAbort.signal.addEventListener("abort", abortUpload, { once: true });
+      if (opts?.signal) {
+        if (opts.signal.aborted) {
+          untrack();
+          reject(
+            new ApiClientError({
+              status: 0,
+              code: "UPLOAD_ABORTED",
+              message: "Upload canceled before transfer.",
+              requestId: "req_aborted"
+            })
+          );
+          return;
+        }
+        opts.signal.addEventListener("abort", abortUpload, { once: true });
+      }
+
+      const cleanup = () => {
+        untrack();
+        if (opts?.signal) {
+          opts.signal.removeEventListener("abort", abortUpload);
+        }
+      };
+
+      xhr.open("PUT", url, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("Accept", "application/json");
+      xhr.setRequestHeader("Content-Type", "application/vnd.android.package-archive");
+      if (opts?.apk_sha256) {
+        xhr.setRequestHeader("X-Apk-Sha256", opts.apk_sha256);
+      }
+
+      if (xhr.upload && opts?.onProgress) {
+        xhr.upload.onprogress = (ev) => {
+          opts.onProgress?.(ev.loaded, ev.lengthComputable && ev.total > 0 ? ev.total : null);
+        };
+      }
+
+      xhr.onabort = () => {
+        cleanup();
+        reject(
+          new ApiClientError({
+            status: 0,
+            code: "UPLOAD_ABORTED",
+            message: "APK upload was canceled.",
+            requestId: "req_aborted"
+          })
+        );
+      };
+
+      xhr.onerror = () => {
+        cleanup();
+        reject(
+          new ApiClientError({
+            status: 0,
+            code: "NETWORK_OFFLINE",
+            message: "Network interrupted while uploading APK. Check release list before retrying.",
+            requestId: "req_network"
+          })
+        );
+      };
+
+      xhr.onload = () => {
+        cleanup();
+        let parsed: unknown = null;
+        try {
+          parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+        } catch {
+          parsed = null;
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && parsed && typeof parsed === "object") {
+          resolve(
+            parsed as {
+              ok: true;
+              campaign_id: string;
+              app_package: string;
+              release: {
+                id: string;
+                version_code: number;
+                version_name: string;
+                apk_r2_key: string | null;
+                apk_sha256: string | null;
+                apk_size_bytes: number | null;
+              };
+            }
+          );
+          return;
+        }
+        const errInfo = extractSafeApiError(
+          xhr.status,
+          parsed,
+          xhr.getResponseHeader("X-Request-Id"),
+          xhr.getResponseHeader("Retry-After")
+        );
+        reject(
+          new ApiClientError({
+            status: xhr.status,
+            code: errInfo.code,
+            message: errInfo.message,
+            requestId: errInfo.requestId,
+            fieldErrors: errInfo.fieldErrors,
+            retryAfterSec: errInfo.retryAfterSec
+          })
+        );
+      };
+
+      xhr.send(file);
+    });
   }
 };
