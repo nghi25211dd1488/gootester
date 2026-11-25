@@ -1630,4 +1630,127 @@ describe("V12-B Admin Operations Portal (A01-A18) & Security Invariants", () => 
     });
     expect(axeResults.violations).toEqual([]);
   });
+
+  it("WP-D4: AdminDevicesPage renders V12-D High-Throughput Single-Device Engine (TINNO P780) telemetry card and passes axe-core", async () => {
+    const v12dOverview: AdminV12cHardwareOverviewResponse = {
+      ok: true,
+      config: {
+        qa_max_identities_limit: 20,
+        qa_v12c_engine_enabled: true,
+        hard_max_limit: 20,
+        min_limit: 1
+      },
+      queue_summary: {
+        queued_count: 4,
+        paused_count: 0,
+        active_leased_count: 1,
+        completed_count: 12,
+        partial_count: 0,
+        blocked_count: 0,
+        failed_count: 0,
+        dead_letter_count: 0,
+        cancelled_count: 0
+      },
+      devices: [],
+      approved_identities: [],
+      jobs: [],
+      attempt_identities: [],
+      case_results: [],
+      evidence_artifacts: [],
+      v12d_engine: {
+        engine_version: "v12d",
+        target_device: "TINNO P780",
+        three_lane_queues: {
+          L0_express: { queued: 2, active: 0, completed: 5, weight_pct: 50, target_accounts: 1, label: "L0 Express" },
+          L1_standard: { queued: 1, active: 1, completed: 6, weight_pct: 35, target_accounts: 3, label: "L1 Standard (3 accounts)" },
+          L2_deep: { queued: 1, active: 0, completed: 1, weight_pct: 15, target_accounts: 20, label: "L2 Deep (20 accounts)" }
+        },
+        ram_budget: {
+          device_profile: "TINNO P780",
+          total_ram_mb: 3474.1,
+          min_mem_available_mb: 600,
+          target_mem_available_mb: 764,
+          max_aut_standard_pss_mb: 350,
+          max_aut_large_heap_pss_mb: 550,
+          max_system_server_pss_mb: 320,
+          max_slab_unreclaim_mb: 480,
+          max_cached_processes: 8,
+          max_phantom_processes: 16,
+          session_leak_delta_warn_mb: 45
+        },
+        hot_cache: {
+          active_cached_count: 9,
+          max_hot_cache_apps: 15,
+          min_free_data_storage_mb: 2048,
+          total_cache_hits: 42,
+          protected_resident_packages: [
+            "com.takolingo.app",
+            "com.takolingo.app.staging",
+            "app.takolio.mobile",
+            "android",
+            "com.android.*",
+            "com.google.*"
+          ],
+          packages: []
+        },
+        rotation_profiles: {
+          valid_counts: [1, 3, 5, 20],
+          default_standard_patrol: 3
+        },
+        account_pool: {
+          total: 12,
+          available: 8,
+          leased: 2,
+          cooldown: 1,
+          quarantined: 1,
+          revoked: 0,
+          active_leases: 2,
+          valid_rotation_counts: [1, 3, 5, 20],
+          vault_encryption: "AES-256-GCM",
+          zero_plaintext_d1: true
+        },
+        r2_offload: {
+          bucket_mode: "cloudflare_r2",
+          r2_binding_configured: true,
+          r2_artifact_count: 28,
+          r2_artifact_bytes: 524288,
+          local_ref_artifact_count: 2,
+          r2_verified_apk_releases: 6,
+          evidence_prefix: "r2://gootester-evidence/"
+        },
+        capacity_estimate: {
+          duty_cycle_pct: 85,
+          daily_standard_range: "2,040–3,580 apps/day",
+          daily_standard_min: 2040,
+          daily_standard_max: 3580,
+          daily_deep_20acct_range: "573–622 apps/day",
+          daily_hybrid_mix_estimate: 1920
+        },
+        counts_toward_human_testers: false
+      },
+      qa_category: "automated_device_qa",
+      counts_toward_human_testers: false
+    };
+
+    vi.spyOn(apiClient, "getAdminOverview").mockResolvedValue(makeMockOverview());
+    vi.spyOn(apiClient, "getAdminV12cHardwareOverview").mockResolvedValue(v12dOverview);
+
+    const { container } = renderWithProviders(<AdminDevicesPage />, ["/admin/devices"]);
+    await screen.findByRole("heading", { name: /V12-D High-Throughput Single-Device Engine \(TINNO P780\)/i });
+
+    expect(screen.getByText("2,040–3,580 apps/day")).toBeInTheDocument();
+    expect(screen.getByText("L0 Express (50% · 1 acct)")).toBeInTheDocument();
+    expect(screen.getByText("L1 Standard (35% · 3 accounts)")).toBeInTheDocument();
+    expect(screen.getByText("L2 Deep (15% · 20 accounts)")).toBeInTheDocument();
+    expect(screen.getByText("3,474 MB · max_cached_processes = 8")).toBeInTheDocument();
+    expect(screen.getByText(/PROTECTED_RESIDENT_PACKAGES/i)).toBeInTheDocument();
+    expect(screen.getByText(/com\.takolingo\.app, com\.takolingo\.app\.staging/i)).toBeInTheDocument();
+    expect(screen.getByText("R2 Offload Active")).toBeInTheDocument();
+    expect(screen.getByText(/Account Rotation Pool \(AES-256-GCM\)/i)).toBeInTheDocument();
+
+    const axeResults = await axe.run(container, {
+      rules: { "color-contrast": { enabled: false } }
+    });
+    expect(axeResults.violations).toEqual([]);
+  });
 });

@@ -22,6 +22,97 @@ import {
   recordDeviceHealthEvent,
   verifyV12cArtifacts,
 } from "./hardware_v12c.js";
+import {
+  MAX_R2_ARTIFACT_BYTES,
+  downloadVerifiedApkFromR2,
+  fetchApkMetadataForWorker,
+  uploadRedactedArtifactToR2,
+} from "./r2_storage_v12d.js";
+
+export const V12D_WFQ_LANE_QUOTAS = Object.freeze({
+  L0_express: Object.freeze({ weight: 0.50, base_score: 300, target_accounts: 1 }),
+  L1_standard: Object.freeze({ weight: 0.35, base_score: 200, target_accounts: 3 }),
+  L2_deep: Object.freeze({ weight: 0.15, base_score: 100, target_accounts: 20 }),
+});
+
+/**
+ * V12-D 3-Lane Weighted Fair Queuing (WDRR / Deficit + Anti-Starvation Aging):
+ * - Target bandwidth quotas: `L0_express` 50%, `L1_standard` 35%, `L2_deep` 15%.
+ * - Computes deficit bonus `(targetWeight - observedShare) * 200` + anti-starvation aging bonus
+ *   `min(250, waitAgeSec * 0.25)` so Express jumps ahead of fresh Deep jobs while Deep jobs
+ *   never starve indefinitely.
+ * - Deterministic tiebreak: `created_at ASC, id ASC` (preserving exact FIFO within a lane).
+ */
+export function rankCandidatesWithWfq(candidates = [], recentLaneCounts = {}, nowMs = Date.now()) {
+  const counts = {
+    L0_express: Number(recentLaneCounts.L0_express || 0),
+    L1_standard: Number(recentLaneCounts.L1_standard || 0),
+    L2_deep: Number(recentLaneCounts.L2_deep || 0),
+  };
+  const totalRecent = counts.L0_express + counts.L1_standard + counts.L2_deep;
+
+  return [...(candidates || [])]
+    .map((cand) => {
+      const lane =
+        cand.queue_lane && Object.prototype.hasOwnProperty.call(V12D_WFQ_LANE_QUOTAS, cand.queue_lane)
+          ? cand.queue_lane
+          : "L1_standard";
+      const cfg = V12D_WFQ_LANE_QUOTAS[lane];
+      const actualShare = totalRecent > 0 ? counts[lane] / totalRecent : 0;
+      const deficitBonus = totalRecent > 0 ? (cfg.weight - actualShare) * 200 : 0;
+
+      const createdMs = parseUtcMs(cand.created_at);
+      const waitAgeSec = Number.isFinite(createdMs) ? Math.max(0, (nowMs - createdMs) / 1000) : 0;
+      // Anti-starvation aging bonus (caps at +250 after ~1000s wait so long-waiting L2_deep can overtake fresh L0/L1)
+      const agingBonus = Math.min(250, waitAgeSec * 0.25);
+
+      const explicitPrio = Number.isFinite(Number(cand.priority_score)) ? Number(cand.priority_score) : 100.0;
+      const priorityDelta = Math.max(-50, Math.min(100, (explicitPrio - 100.0) * 0.25));
+
+      const wfqScore = cfg.base_score + deficitBonus + agingBonus + priorityDelta;
+      return { cand, lane, wfqScore, createdKey: String(cand.created_at || "") };
+    })
+    .sort((a, b) => {
+      if (Math.abs(b.wfqScore - a.wfqScore) > 0.001) {
+        return b.wfqScore - a.wfqScore;
+      }
+      if (a.createdKey !== b.createdKey) {
+        return a.createdKey < b.createdKey ? -1 : 1;
+      }
+      const seqA = Number(a.cand._insert_seq);
+      const seqB = Number(b.cand._insert_seq);
+      if (Number.isFinite(seqA) && Number.isFinite(seqB) && seqA !== seqB) {
+        return seqA - seqB;
+      }
+      return String(a.cand.id || "").localeCompare(String(b.cand.id || ""));
+    })
+    .map((item) => item.cand);
+}
+
+/**
+ * Check whether any eligible `L0_express` job is waiting for dispatch on `deviceId`.
+ */
+export async function hasWaitingExpressJob(env, deviceId, nowIso) {
+  try {
+    const row = await env.DB.prepare(
+      `SELECT COUNT(*) AS cnt
+       FROM qa_jobs j
+       JOIN campaign_entitlements ce ON ce.campaign_id = j.campaign_id AND ce.status = 'active'
+       WHERE j.status = 'queued'
+         AND j.paused_at IS NULL
+         AND j.queue_lane = 'L0_express'
+         AND j.attempt_no < j.max_attempts
+         AND (j.next_retry_at IS NULL OR julianday(j.next_retry_at) <= julianday(?))
+         AND (j.deadline_at IS NULL OR julianday(j.deadline_at) > julianday(?))
+         AND (j.assigned_device_id IS NULL OR j.assigned_device_id = ?)`
+    )
+      .bind(nowIso, nowIso, deviceId)
+      .first();
+    return Number(row?.cnt || 0);
+  } catch {
+    return 0;
+  }
+}
 
 export const WORKER_PROTOCOL_VERSION = "v2";
 export const WORKER_MAX_CLOCK_SKEW_SEC = 60;
@@ -678,7 +769,7 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
 
   // Select candidate queued jobs belonging to campaigns with active entitlement (exclude paused & expired-deadline jobs)
   const candidatesRes = await env.DB.prepare(
-    `SELECT j.*
+    `SELECT j.rowid AS _insert_seq, j.*
      FROM qa_jobs j
      JOIN campaign_entitlements ce ON ce.campaign_id = j.campaign_id AND ce.status = 'active'
      WHERE j.status = 'queued'
@@ -687,11 +778,30 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
        AND (j.next_retry_at IS NULL OR julianday(j.next_retry_at) <= julianday(?))
        AND (j.deadline_at IS NULL OR julianday(j.deadline_at) > julianday(?))
        AND (j.assigned_device_id IS NULL OR j.assigned_device_id = ?)
-     ORDER BY j.created_at ASC, j.id ASC
-     LIMIT 10`
+     ORDER BY j.created_at ASC, j.rowid ASC
+     LIMIT 50`
   )
     .bind(nowIso, nowIso, auth.device_id)
     .all();
+
+  // Compute recent lane dispatch window (last 20 dispatched jobs) for 3-Lane WFQ deficit balancing
+  const recentLaneCounts = { L0_express: 0, L1_standard: 0, L2_deep: 0 };
+  try {
+    const recentRes = await env.DB.prepare(
+      `SELECT COALESCE(queue_lane, 'L1_standard') AS lane
+       FROM qa_jobs
+       WHERE lease_started_at IS NOT NULL
+       ORDER BY lease_started_at DESC
+       LIMIT 20`
+    ).all();
+    for (const r of recentRes.results || []) {
+      if (Object.prototype.hasOwnProperty.call(recentLaneCounts, r.lane)) {
+        recentLaneCounts[r.lane] += 1;
+      }
+    }
+  } catch {
+    // fallback if column unavailable on legacy test DB
+  }
 
   // Parse device capabilities to enforce JOB-02 compatibility before leasing
   let deviceCaps = {};
@@ -714,9 +824,16 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
   const blockedOps = Array.isArray(deviceCaps.unsupported_operations)
     ? new Set(deviceCaps.unsupported_operations.map((v) => String(v)))
     : null;
+  const allowedLanes = Array.isArray(body.allowed_lanes) && body.allowed_lanes.length > 0
+    ? new Set(body.allowed_lanes.map((v) => String(v)))
+    : null;
 
-  const candidates = candidatesRes.results || [];
-  for (const cand of candidates) {
+  const rankedCandidates = rankCandidatesWithWfq(candidatesRes.results || [], recentLaneCounts, auth.nowMs);
+  for (const cand of rankedCandidates) {
+    const candLane = cand.queue_lane || "L1_standard";
+    if (allowedLanes && !allowedLanes.has(candLane)) {
+      continue;
+    }
     if (allowedOps && !allowedOps.includes(String(cand.operation_type || ""))) {
       continue;
     }
@@ -772,7 +889,7 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
     const changes = Number(claimRes?.meta?.changes ?? claimRes?.changes ?? 0);
     if (changes === 1) {
       const release = cand.release_id
-        ? await env.DB.prepare("SELECT version_code, version_name FROM app_releases WHERE id = ? LIMIT 1")
+        ? await env.DB.prepare("SELECT version_code, version_name, apk_r2_key, apk_sha256, apk_size_bytes FROM app_releases WHERE id = ? LIMIT 1")
             .bind(cand.release_id)
             .first()
         : null;
@@ -798,6 +915,14 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
           release_id: cand.release_id,
           app_package: cand.app_package,
           operation_type: cand.operation_type,
+          queue_lane: cand.queue_lane || "L1_standard",
+          priority_score: Number(cand.priority_score ?? 100.0),
+          rotation_count: cand.rotation_count !== null && cand.rotation_count !== undefined ? Number(cand.rotation_count) : null,
+          lifecycle_policy: cand.lifecycle_policy || "patrol_hot_cache",
+          login_recipe_mode: cand.login_recipe_mode || "intent_qa_fixture",
+          apk_r2_key: cand.apk_r2_key || release?.apk_r2_key || null,
+          apk_sha256: cand.apk_sha256 || release?.apk_sha256 || null,
+          apk_size_bytes: release?.apk_size_bytes ?? null,
           attempt_no: Number(cand.attempt_no) + 1,
           max_attempts: cand.max_attempts,
           fencing_token: nextFencingToken,
@@ -964,6 +1089,9 @@ export async function handleWorkerV2Renew(request, rawBodyText, env, options = {
     };
   }
 
+  const waitingExpressCount =
+    job.queue_lane === "L2_deep" ? await hasWaitingExpressJob(env, auth.device_id, nowIso) : 0;
+
   return {
     ok: true,
     status: 200,
@@ -973,6 +1101,8 @@ export async function handleWorkerV2Renew(request, rawBodyText, env, options = {
     job_status: nextStatus,
     leased_until: newLeasedUntilIso,
     max_runtime_at: new Date(maxRuntimeAtMs).toISOString(),
+    yield_for_express: waitingExpressCount > 0,
+    waiting_express_count: waitingExpressCount,
   };
 }
 
@@ -1132,6 +1262,57 @@ export async function handleWorkerV2Checkpoint(request, rawBodyText, env, option
     };
   }
 
+  // V12-D: Express Preemption check on L2_deep jobs (+ optional inline yield right after checkpoint)
+  const waitingExpressCount =
+    job.queue_lane === "L2_deep" ? await hasWaitingExpressJob(env, auth.device_id, nowIso) : 0;
+  const yieldForExpress = waitingExpressCount > 0;
+
+  if (body.yield_for_express === true) {
+    const nextFence = fencingToken + 1;
+    await env.DB.prepare(
+      `UPDATE qa_jobs
+       SET status = 'queued',
+           active_lease_hash = NULL,
+           leased_until = NULL,
+           next_retry_at = NULL,
+           max_attempts = max_attempts + 1,
+           fencing_token = ?,
+           updated_at = ?
+       WHERE id = ?
+         AND assigned_device_id = ?
+         AND attempt_no = ?
+         AND COALESCE(fencing_token, 0) = ?`
+    )
+      .bind(nextFence, nowIso, job.id, auth.device_id, attemptNo, fencingToken)
+      .run();
+
+    await writeWorkerAuditSafe(env, {
+      eventType: "worker.v12d_yielded_for_express",
+      targetId: job.id,
+      outcome: "yielded",
+      metadata: {
+        device_id: auth.device_id,
+        attempt_no: attemptNo,
+        completed_identities: agg.counts.completed,
+        waiting_express_count: waitingExpressCount,
+      },
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      job_id: job.id,
+      attempt_no: attemptNo,
+      fencing_token: nextFence,
+      job_status: "queued",
+      yielded: true,
+      yield_for_express: true,
+      waiting_express_count: waitingExpressCount,
+      checkpointed,
+      identity_counts: agg.counts,
+    };
+  }
+
   return {
     ok: true,
     status: 200,
@@ -1140,7 +1321,219 @@ export async function handleWorkerV2Checkpoint(request, rawBodyText, env, option
     fencing_token: fencingToken,
     checkpointed,
     identity_counts: agg.counts,
+    yield_for_express: yieldForExpress,
+    waiting_express_count: waitingExpressCount,
   };
+}
+
+/**
+ * V12-D — POST /api/worker/v2/yield
+ * Cleanly yields an active `L2_deep` (or preempted) job back to `queued` without penalty or
+ * attempt exhaustion (increments `max_attempts` + 1 while keeping `attempt_no` monotonic) and
+ * preserves 100% of completed identities `1..k` in `qa_attempt_identities` so the next poll can
+ * serve waiting `L0_express` jobs immediately and later resume `L2_deep` from identity `k+1`.
+ */
+export async function handleWorkerV2Yield(request, rawBodyText, env, options = {}) {
+  if (request.method.toUpperCase() !== "POST") {
+    return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use POST for /api/worker/v2/yield." };
+  }
+
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  if (!auth.ok) return auth;
+
+  const parsed = parseJsonBodySafe(rawBodyText);
+  if (!parsed.ok) return parsed;
+  const body = parsed.data;
+
+  const jobId = typeof body.job_id === "string" ? body.job_id.trim() : "";
+  const leaseToken = typeof body.lease_token === "string" ? body.lease_token.trim() : "";
+  const attemptNo = Number(body.attempt_no);
+  const fencingToken = Number(body.fencing_token);
+
+  if (
+    !jobId ||
+    !leaseToken ||
+    !Number.isInteger(attemptNo) ||
+    attemptNo < 1 ||
+    !Number.isInteger(fencingToken) ||
+    fencingToken < 1
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_YIELD_PAYLOAD",
+      error: "job_id, lease_token, positive integer attempt_no, and positive integer fencing_token are required.",
+    };
+  }
+
+  const job = await env.DB.prepare("SELECT * FROM qa_jobs WHERE id = ? LIMIT 1").bind(jobId).first();
+  if (!job) {
+    return { ok: false, status: 404, code: "JOB_NOT_FOUND", error: "QA job not found." };
+  }
+  if (job.assigned_device_id !== auth.device_id) {
+    return { ok: false, status: 403, code: "WRONG_DEVICE_FOR_JOB", error: "Job is leased to another device." };
+  }
+  if (
+    Number(job.fencing_token || 0) !== fencingToken ||
+    Number(job.attempt_no) !== attemptNo ||
+    job.paused_at ||
+    (job.status !== "leased" && job.status !== "running")
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "STALE_FENCING_TOKEN",
+      error: "Stale fencing_token or inactive lease; yield rejected.",
+    };
+  }
+
+  const providedHash = await sha256Hex(leaseToken);
+  if (!job.active_lease_hash || !timingSafeEqualStr(providedHash, job.active_lease_hash)) {
+    return { ok: false, status: 403, code: "INVALID_LEASE_TOKEN", error: "Invalid lease_token." };
+  }
+
+  const nowIso = new Date(auth.nowMs).toISOString();
+  const nextFence = fencingToken + 1;
+  const completedIds = await getCompletedIdentitiesForJob(env, job.id);
+
+  // Return cleanly to `queued` with ZERO retry penalty (max_attempts += 1) while keeping attempt_no monotonic
+  const updRes = await env.DB.prepare(
+    `UPDATE qa_jobs
+     SET status = 'queued',
+         active_lease_hash = NULL,
+         leased_until = NULL,
+         next_retry_at = NULL,
+         max_attempts = max_attempts + 1,
+         fencing_token = ?,
+         updated_at = ?
+     WHERE id = ?
+       AND assigned_device_id = ?
+       AND attempt_no = ?
+       AND COALESCE(fencing_token, 0) = ?
+       AND active_lease_hash = ?
+       AND status IN ('leased', 'running')`
+  )
+    .bind(nextFence, nowIso, job.id, auth.device_id, attemptNo, fencingToken, job.active_lease_hash)
+    .run();
+
+  if (Number(updRes?.meta?.changes ?? updRes?.changes ?? 0) !== 1) {
+    return { ok: false, status: 409, code: "STALE_FENCING_TOKEN", error: "Lease state changed concurrently." };
+  }
+
+  await writeWorkerAuditSafe(env, {
+    eventType: "worker.v12d_yielded_for_express",
+    targetId: job.id,
+    outcome: "yielded",
+    metadata: {
+      device_id: auth.device_id,
+      attempt_no: attemptNo,
+      preserved_completed_count: completedIds.length,
+      reason: typeof body.reason === "string" ? body.reason.slice(0, 120) : "yield_for_express",
+    },
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    job_id: job.id,
+    job_status: "queued",
+    yielded: true,
+    preserved_completed_identities: completedIds,
+    attempt_no: attemptNo,
+    max_attempts: Number(job.max_attempts || 3) + 1,
+    fencing_token: nextFence,
+  };
+}
+
+/**
+ * V12-D — POST /api/worker/v2/artifacts/upload
+ * Signed upload of redacted evidence artifact binary into Cloudflare R2 (`QA_ARTIFACTS_BUCKET`),
+ * verifying exact SHA-256 and `redacted = 1` before recording metadata-only row in D1 `qa_artifacts`.
+ */
+export async function handleWorkerV2ArtifactUpload(request, rawBodyText, env, options = {}) {
+  if (request.method.toUpperCase() !== "POST") {
+    return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use POST for /api/worker/v2/artifacts/upload." };
+  }
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  if (!auth.ok) return auth;
+
+  const parsed = parseJsonBodySafe(rawBodyText);
+  if (!parsed.ok) return parsed;
+  const body = parsed.data;
+
+  const jobId = typeof body.job_id === "string" ? body.job_id.trim() : "";
+  const leaseToken = typeof body.lease_token === "string" ? body.lease_token.trim() : "";
+  const attemptNo = Number(body.attempt_no);
+  const fencingToken = Number(body.fencing_token);
+
+  if (!jobId || !leaseToken || !Number.isInteger(attemptNo) || attemptNo < 1 || !Number.isInteger(fencingToken) || fencingToken < 1) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_ARTIFACT_UPLOAD_PAYLOAD",
+      error: "job_id, lease_token, positive integer attempt_no, and positive integer fencing_token are required.",
+    };
+  }
+
+  const job = await env.DB.prepare("SELECT * FROM qa_jobs WHERE id = ? LIMIT 1").bind(jobId).first();
+  if (!job) return { ok: false, status: 404, code: "JOB_NOT_FOUND", error: "QA job not found." };
+  if (job.assigned_device_id !== auth.device_id) {
+    return { ok: false, status: 403, code: "WRONG_DEVICE_FOR_JOB", error: "Job is leased to another device." };
+  }
+  if (
+    Number(job.fencing_token || 0) !== fencingToken ||
+    Number(job.attempt_no) !== attemptNo ||
+    job.paused_at ||
+    (job.status !== "leased" && job.status !== "running")
+  ) {
+    return { ok: false, status: 409, code: "STALE_FENCING_TOKEN", error: "Stale fencing_token or inactive lease." };
+  }
+
+  const providedHash = await sha256Hex(leaseToken);
+  if (!job.active_lease_hash || !timingSafeEqualStr(providedHash, job.active_lease_hash)) {
+    return { ok: false, status: 403, code: "INVALID_LEASE_TOKEN", error: "Invalid lease_token." };
+  }
+
+  const nowIso = new Date(auth.nowMs).toISOString();
+  return uploadRedactedArtifactToR2(env, job, auth, body, nowIso);
+}
+
+/**
+ * V12-D — POST /api/worker/v2/apk/fetch-meta
+ */
+export async function handleWorkerV2ApkFetchMeta(request, rawBodyText, env, options = {}) {
+  if (request.method.toUpperCase() !== "POST") {
+    return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use POST for /api/worker/v2/apk/fetch-meta." };
+  }
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  if (!auth.ok) return auth;
+
+  const parsed = parseJsonBodySafe(rawBodyText);
+  if (!parsed.ok) return parsed;
+  const body = parsed.data;
+  return fetchApkMetadataForWorker(env, {
+    jobId: typeof body.job_id === "string" ? body.job_id.trim() : null,
+    releaseId: typeof body.release_id === "string" ? body.release_id.trim() : null,
+    apkR2Key: typeof body.apk_r2_key === "string" ? body.apk_r2_key.trim() : null,
+  });
+}
+
+/**
+ * V12-D — GET /api/worker/v2/apk/download
+ */
+export async function handleWorkerV2ApkDownload(request, rawBodyText, env, options = {}) {
+  if (request.method.toUpperCase() !== "GET") {
+    return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use GET for /api/worker/v2/apk/download." };
+  }
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  if (!auth.ok) return auth;
+
+  const url = new URL(request.url);
+  return downloadVerifiedApkFromR2(env, {
+    jobId: url.searchParams.get("job_id") || null,
+    releaseId: url.searchParams.get("release_id") || null,
+    apkR2Key: url.searchParams.get("apk_r2_key") || null,
+  });
 }
 
 /**
@@ -1201,7 +1594,7 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     .bind(job.id, attemptNo)
     .first();
 
-  if (existingRun) {
+  if (existingRun && existingRun.outcome !== "running") {
     if (existingRun.device_id !== auth.device_id) {
       return {
         ok: false,
@@ -1462,7 +1855,7 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     finalJobStatus = agg.mapped_job_status;
   }
 
-  const runId = randomId("run_", 10);
+  const runId = existingRun && existingRun.outcome === "running" ? existingRun.id : randomId("run_", 10);
   const startedAt =
     typeof body.started_at === "string" && body.started_at.trim()
       ? body.started_at.trim()
@@ -1481,7 +1874,25 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
          ram_pss_mb, ram_status, jank_pct, jank_status,
          crash_count, crash_status, anr_count, anr_status,
          steps_json, manifest_sha256, started_at, completed_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(job_id, attempt_no) DO UPDATE SET
+         observed_package = excluded.observed_package,
+         observed_version_code = excluded.observed_version_code,
+         observed_version_name = excluded.observed_version_name,
+         outcome = excluded.outcome,
+         evidence_status = excluded.evidence_status,
+         rejection_reason = excluded.rejection_reason,
+         ram_pss_mb = excluded.ram_pss_mb,
+         ram_status = excluded.ram_status,
+         jank_pct = excluded.jank_pct,
+         jank_status = excluded.jank_status,
+         crash_count = excluded.crash_count,
+         crash_status = excluded.crash_status,
+         anr_count = excluded.anr_count,
+         anr_status = excluded.anr_status,
+         steps_json = excluded.steps_json,
+         manifest_sha256 = excluded.manifest_sha256,
+         completed_at = excluded.completed_at`
     ).bind(
       runId,
       job.id,
@@ -1685,7 +2096,11 @@ export async function handleWorkerRequest(request, env, options = {}) {
 
   let rawBody = "";
   if (request.method !== "GET" && request.method !== "HEAD") {
-    const bodyRes = await readBoundedBodyText(request, WORKER_MAX_BODY_BYTES);
+    const maxBody =
+      url.pathname === "/api/worker/v2/artifacts/upload"
+        ? MAX_R2_ARTIFACT_BYTES
+        : WORKER_MAX_BODY_BYTES;
+    const bodyRes = await readBoundedBodyText(request, maxBody);
     if (!bodyRes.ok) return bodyRes;
     rawBody = bodyRes.text;
   }
@@ -1702,8 +2117,20 @@ export async function handleWorkerRequest(request, env, options = {}) {
   if (url.pathname === "/api/worker/v2/checkpoint") {
     return handleWorkerV2Checkpoint(request, rawBody, env, options);
   }
+  if (url.pathname === "/api/worker/v2/yield") {
+    return handleWorkerV2Yield(request, rawBody, env, options);
+  }
   if (url.pathname === "/api/worker/v2/complete") {
     return handleWorkerV2Complete(request, rawBody, env, options);
+  }
+  if (url.pathname === "/api/worker/v2/artifacts/upload") {
+    return handleWorkerV2ArtifactUpload(request, rawBody, env, options);
+  }
+  if (url.pathname === "/api/worker/v2/apk/fetch-meta") {
+    return handleWorkerV2ApkFetchMeta(request, rawBody, env, options);
+  }
+  if (url.pathname === "/api/worker/v2/apk/download") {
+    return handleWorkerV2ApkDownload(request, rawBody, env, options);
   }
 
   return {

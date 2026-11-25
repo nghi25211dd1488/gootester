@@ -916,6 +916,99 @@ export interface V12cEvidenceArtifact {
   created_at: string;
 }
 
+export interface V12dLaneSummary {
+  queued: number;
+  active: number;
+  completed: number;
+  weight_pct: number;
+  target_accounts: number;
+  label: string;
+}
+
+export interface V12dHotCachePackage {
+  id: string;
+  device_id: string;
+  app_package: string;
+  version_code: number | null;
+  apk_sha256: string | null;
+  installed_by_daemon: boolean;
+  lifecycle_policy: string;
+  status: string;
+  hit_count: number;
+  installed_at: string;
+  last_used_at: string;
+  evicted_at: string | null;
+}
+
+export interface V12dAccountPoolSummary {
+  total: number;
+  available: number;
+  leased: number;
+  cooldown: number;
+  quarantined: number;
+  revoked: number;
+  active_leases: number;
+  valid_rotation_counts: number[];
+  vault_encryption: string;
+  zero_plaintext_d1: boolean;
+}
+
+export interface V12dR2OffloadMetrics {
+  bucket_mode: string;
+  r2_binding_configured: boolean;
+  r2_artifact_count: number;
+  r2_artifact_bytes: number;
+  local_ref_artifact_count: number;
+  r2_verified_apk_releases: number;
+  evidence_prefix: string;
+}
+
+export interface V12dEngineTelemetry {
+  engine_version: string;
+  target_device: string;
+  three_lane_queues: {
+    L0_express: V12dLaneSummary;
+    L1_standard: V12dLaneSummary;
+    L2_deep: V12dLaneSummary;
+  };
+  ram_budget: {
+    device_profile: string;
+    total_ram_mb: number;
+    min_mem_available_mb: number;
+    target_mem_available_mb: number;
+    max_aut_standard_pss_mb: number;
+    max_aut_large_heap_pss_mb: number;
+    max_system_server_pss_mb: number;
+    max_slab_unreclaim_mb: number;
+    max_cached_processes: number;
+    max_phantom_processes: number;
+    session_leak_delta_warn_mb: number;
+  };
+  hot_cache: {
+    active_cached_count: number;
+    max_hot_cache_apps: number;
+    min_free_data_storage_mb: number;
+    total_cache_hits: number;
+    protected_resident_packages: string[];
+    packages: V12dHotCachePackage[];
+  };
+  rotation_profiles: {
+    valid_counts: number[];
+    default_standard_patrol: number;
+  };
+  account_pool: V12dAccountPoolSummary;
+  r2_offload: V12dR2OffloadMetrics;
+  capacity_estimate: {
+    duty_cycle_pct: number;
+    daily_standard_range: string;
+    daily_standard_min: number;
+    daily_standard_max: number;
+    daily_deep_20acct_range: string;
+    daily_hybrid_mix_estimate: number;
+  };
+  counts_toward_human_testers: false;
+}
+
 export interface AdminV12cHardwareOverviewResponse {
   ok: true;
   config: V12cConfig;
@@ -926,6 +1019,7 @@ export interface AdminV12cHardwareOverviewResponse {
   attempt_identities: V12cAttemptIdentity[];
   case_results: V12cCaseResult[];
   evidence_artifacts: V12cEvidenceArtifact[];
+  v12d_engine?: V12dEngineTelemetry;
   qa_category: string;
   counts_toward_human_testers: false;
 }

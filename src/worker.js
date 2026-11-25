@@ -122,6 +122,7 @@ import {
 import {
   createV12cQaJob,
   getAdminV12cHardwareOverview,
+  getAdminV12dHotCacheOverview,
   getOwnerQaJobDetail,
   handleAdminV12cJobAction,
   listOwnerQaJobs,
@@ -129,6 +130,12 @@ import {
   updateV12cConfig,
   upsertApprovedIdentities
 } from "./lib/hardware_v12c.js";
+
+import {
+  getAccountPoolHealthSummary,
+  listPoolAccounts,
+  provisionPoolAccount
+} from "./lib/account_pool_v12d.js";
 
 import {
   deriveCampaignDimensions,
@@ -3552,6 +3559,44 @@ export default {
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
+        // V12-D High-Throughput Hardware Engine Admin Endpoints (/api/admin/hardware-v12d/*)
+        if (url.pathname === "/api/admin/hardware-v12d/account-pool") {
+          if (method === "GET") {
+            const campaignId = url.searchParams.get("campaign_id") || null;
+            const statusFilter = url.searchParams.get("status") || null;
+            const [listRes, summary] = await Promise.all([
+              listPoolAccounts(env, user, { campaignId, status: statusFilter }),
+              getAccountPoolHealthSummary(env, { campaignId })
+            ]);
+            if (!listRes.ok) return mapResultToResponse(request, listRes, requestId, corsHeaders);
+            return mapResultToResponse(
+              request,
+              { ok: true, status: 200, summary, accounts: listRes.accounts },
+              requestId,
+              corsHeaders
+            );
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 32768);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const stepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+            if (!stepUp.ok) return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+            const res = await provisionPoolAccount(env, user, parsedBody.data, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/hardware-v12d/hot-cache") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getAdminV12dHotCacheOverview(env, {
+            device_id: url.searchParams.get("device_id") || undefined
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
         return errorEnvelope(request, 404, "API_ROUTE_NOT_FOUND", "Unknown administrator endpoint.", requestId, corsHeaders);
       }
 
@@ -3565,6 +3610,19 @@ export default {
           if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
         }
         const workerRes = await handleWorkerRequest(request, env);
+        if (workerRes?.ok && workerRes.is_binary && workerRes.bytes instanceof Uint8Array) {
+          const binHeaders = new Headers({
+            ...SECURITY_HEADERS,
+            ...corsHeaders,
+            "Content-Type": workerRes.content_type || "application/octet-stream",
+            "Content-Length": String(workerRes.bytes.byteLength),
+            "Cache-Control": "no-store",
+            "X-Request-Id": requestId,
+            "X-APK-SHA256": String(workerRes.apk_sha256 || ""),
+            "X-APK-R2-Key": String(workerRes.apk_r2_key || "")
+          });
+          return new Response(workerRes.bytes, { status: 200, headers: binHeaders });
+        }
         return mapResultToResponse(request, workerRes, requestId, corsHeaders);
       }
 

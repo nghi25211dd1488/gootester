@@ -39,7 +39,9 @@ from agent.adb_core import (
     get_device_telemetry,
     redact_log_text,
 )
+from agent.apk_lifecycle import DeviceHotCacheManager, HostApkCache
 from agent.app_runner import ALLOWED_OPERATION_TYPES, run_app_qa_session
+from agent.ram_governor import P780RamGovernor, classify_thermal_battery_duty_cycle
 from agent.runner_v12c import (
     IdentityCheckpointStore,
     LocalDeviceLeaseLock,
@@ -876,6 +878,142 @@ def signed_worker_v2_call_with_retry(
     }
 
 
+def upload_redacted_artifact_v2(
+    config: DaemonConfig,
+    *,
+    job_id: str,
+    attempt_no: int,
+    fencing_token: int,
+    lease_token: str,
+    kind: str,
+    content_bytes: bytes,
+    content_type: str = "application/octet-stream",
+    artifact_id: Optional[str] = None,
+    case_id: Optional[str] = None,
+    opaque_id: Optional[str] = None,
+    redacted: bool = True,
+    max_retries: int = 2,
+    http_fn: Optional[HttpFn] = None,
+    sleep_fn: Optional[SleepFn] = None,
+    clock_sec_fn: Optional[Callable[[], int]] = None,
+    nonce_fn: Optional[Callable[[], str]] = None,
+) -> dict[str, Any]:
+    """V12-D: Signed upload of redacted evidence artifact bytes to Cloudflare R2 via `/api/worker/v2/artifacts/upload`."""
+    if not redacted:
+        return {"ok": False, "reason_code": "UNREDACTED_ARTIFACT_FORBIDDEN"}
+    sha_hex = hashlib.sha256(content_bytes).hexdigest()
+    payload: dict[str, Any] = {
+        "job_id": job_id,
+        "attempt_no": int(attempt_no),
+        "fencing_token": int(fencing_token),
+        "lease_token": lease_token,
+        "kind": kind,
+        "sha256": sha_hex,
+        "redacted": True,
+        "content_type": content_type,
+        "content_base64": base64.b64encode(content_bytes).decode("ascii"),
+    }
+    if artifact_id:
+        payload["artifact_id"] = artifact_id
+    if case_id:
+        payload["case_id"] = case_id
+    if opaque_id:
+        payload["opaque_id"] = opaque_id
+
+    return signed_worker_v2_call_with_retry(
+        config,
+        "POST",
+        "/api/worker/v2/artifacts/upload",
+        payload,
+        max_retries=max_retries,
+        http_fn=http_fn,
+        sleep_fn=sleep_fn,
+        clock_sec_fn=clock_sec_fn,
+        nonce_fn=nonce_fn,
+    )
+
+
+def fetch_verified_apk_v2(
+    config: DaemonConfig,
+    apk_cache: HostApkCache,
+    *,
+    package_name: str,
+    job_id: Optional[str] = None,
+    release_id: Optional[str] = None,
+    expected_apk_sha256: Optional[str] = None,
+    version_code: Optional[int] = None,
+    http_fn: Optional[HttpFn] = None,
+    sleep_fn: Optional[SleepFn] = None,
+    clock_sec_fn: Optional[Callable[[], int]] = None,
+    nonce_fn: Optional[Callable[[], str]] = None,
+) -> dict[str, Any]:
+    """
+    V12-D: Fetch APK metadata via signed `/api/worker/v2/apk/fetch-meta` and populate/verify
+    local `HostApkCache` using signed `GET /api/worker/v2/apk/download` (fail-closed SHA-256).
+    """
+    meta_payload: dict[str, Any] = {}
+    if job_id:
+        meta_payload["job_id"] = job_id
+    if release_id:
+        meta_payload["release_id"] = release_id
+
+    meta_res = signed_worker_v2_call_with_retry(
+        config,
+        "POST",
+        "/api/worker/v2/apk/fetch-meta",
+        meta_payload,
+        max_retries=2,
+        http_fn=http_fn,
+        sleep_fn=sleep_fn,
+        clock_sec_fn=clock_sec_fn,
+        nonce_fn=nonce_fn,
+    )
+    if not meta_res["ok"]:
+        return {
+            "ok": False,
+            "reason_code": "APK_META_FETCH_FAILED",
+            "http_status": meta_res["status_code"],
+            "error": meta_res["data"] or meta_res["error"],
+        }
+
+    meta = meta_res["data"]
+    sha = (expected_apk_sha256 or meta.get("apk_sha256") or "").strip().lower()
+    download_path = str(meta.get("download_path") or "")
+    if not sha or not download_path:
+        return {"ok": False, "reason_code": "APK_META_INCOMPLETE", "meta": meta}
+
+    def _download_bytes() -> bytes:
+        ts_sec = clock_sec_fn() if clock_sec_fn else int(time.time())
+        nc = nonce_fn() if nonce_fn else f"nc_{secrets.token_hex(12)}"
+        signed = sign_worker_v2_request(
+            device_id=config.device_id,
+            secret=config.device_secret,
+            method="GET",
+            path_with_query=download_path,
+            raw_body="",
+            timestamp_sec=ts_sec,
+            nonce=nc,
+        )
+        url = config.cloud_url.rstrip("/") + download_path
+        if http_fn is not None:
+            status_code, resp_text = http_fn("GET", url, signed["headers"], b"", 60)
+            if status_code != 200:
+                raise DaemonHttpError(status_code, resp_text)
+            return resp_text.encode("latin1") if isinstance(resp_text, str) else bytes(resp_text)
+        req = urllib.request.Request(url, headers=signed["headers"], method="GET")
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            if int(resp.status) != 200:
+                raise DaemonHttpError(int(resp.status), "apk download failed")
+            return resp.read()
+
+    return apk_cache.acquire_apk(
+        sha,
+        package_name=package_name,
+        version_code=version_code or meta.get("version_code"),
+        fetch_fn=_download_bytes,
+    )
+
+
 def run_v12c_daemon_cycle(
     config: DaemonConfig,
     *,
@@ -893,6 +1031,9 @@ def run_v12c_daemon_cycle(
     lease_lock: Optional[LocalDeviceLeaseLock] = None,
     max_retries: int = 3,
     extra_secrets_to_redact: Optional[Iterable[str]] = None,
+    ram_governor: Optional[P780RamGovernor] = None,
+    apk_lifecycle_manager: Optional[DeviceHotCacheManager] = None,
+    apk_cache: Optional[HostApkCache] = None,
 ) -> dict[str, Any]:
     """
     Execute one V12-C hardware daemon cycle aligned with `/api/worker/v2/*`:
@@ -974,11 +1115,22 @@ def run_v12c_daemon_cycle(
             "job_executed": None,
         }
 
+    poll_payload: dict[str, Any] = {
+        "device_id": config.device_id,
+        "supported_operations": sorted(ALLOWED_OPERATION_TYPES),
+    }
+    duty_cycle = classify_thermal_battery_duty_cycle(
+        preflight.get("thermal_c"),
+        preflight.get("battery_pct"),
+    )
+    if duty_cycle.throttle_l2 and duty_cycle.safe_to_run:
+        poll_payload["allowed_lanes"] = list(duty_cycle.allowed_lanes)
+
     poll_res = signed_worker_v2_call_with_retry(
         config,
         "POST",
         "/api/worker/v2/poll",
-        {"device_id": config.device_id, "supported_operations": sorted(ALLOWED_OPERATION_TYPES)},
+        poll_payload,
         max_retries=max_retries,
         http_fn=http_fn,
         sleep_fn=sleep_fn,
@@ -1070,6 +1222,7 @@ def run_v12c_daemon_cycle(
     allow_anon = bool(job.get("allow_anonymous_smoke", False))
 
     checkpoint_halted_status: list[int] = []
+    yield_requested: list[bool] = [bool((renew_res.get("data") or {}).get("yield_for_express"))]
     now_sec_fn = clock_sec_fn or (lambda: int(time.time()))
     last_renew_sec = [int(now_sec_fn())]
 
@@ -1092,6 +1245,12 @@ def run_v12c_daemon_cycle(
                 checkpoint_halted_status.append(int(res["status_code"]))
                 return False
             return True
+
+        # V12-D Express Preemption Yield: if an L0_express job is waiting while running L2_deep,
+        # stop cleanly after this identity checkpoint and yield the lease without penalty!
+        if bool((res.get("data") or {}).get("yield_for_express")):
+            yield_requested[0] = True
+            return False
 
         # Keep long multi-identity leases alive well before the 180s lease TTL expires.
         cur_sec = int(now_sec_fn())
@@ -1116,6 +1275,9 @@ def run_v12c_daemon_cycle(
             )
             if keepalive_res["ok"]:
                 last_renew_sec[0] = cur_sec
+                if bool((keepalive_res.get("data") or {}).get("yield_for_express")):
+                    yield_requested[0] = True
+                    return False
             elif keepalive_res["status_code"] in (401, 403, 409, 426):
                 checkpoint_halted_status.append(int(keepalive_res["status_code"]))
                 return False
@@ -1124,6 +1286,25 @@ def run_v12c_daemon_cycle(
     effective_identity_switch_fn = identity_switch_fn
     if effective_identity_switch_fn is None and qa_intent_switch:
         effective_identity_switch_fn = default_qa_intent_identity_switcher
+
+    # Optional V12-D verified APK acquisition into HostApkCache when apk_r2_key is provided
+    resolved_apk_path: Optional[Path] = None
+    if apk_cache is not None and job.get("apk_r2_key"):
+        apk_acq = fetch_verified_apk_v2(
+            config,
+            apk_cache,
+            package_name=app_package,
+            job_id=job_id,
+            release_id=release_id,
+            expected_apk_sha256=job.get("apk_sha256"),
+            version_code=job.get("expected_version_code"),
+            http_fn=http_fn,
+            sleep_fn=sleep_fn,
+            clock_sec_fn=clock_sec_fn,
+            nonce_fn=nonce_fn,
+        )
+        if apk_acq.get("ok") and apk_acq.get("apk_path"):
+            resolved_apk_path = Path(apk_acq["apk_path"])
 
     run_res = run_v12c_qa_job(
         job_id=job_id,
@@ -1151,7 +1332,44 @@ def run_v12c_daemon_cycle(
         on_checkpoint_fn=_send_remote_checkpoint,
         lease_lock=lease_lock,
         extra_secrets_to_redact=extra_secrets_to_redact,
+        ram_governor=ram_governor,
+        apk_lifecycle_manager=apk_lifecycle_manager,
+        apk_path=resolved_apk_path,
+        expected_apk_sha256=job.get("apk_sha256"),
+        lifecycle_policy=str(job.get("lifecycle_policy") or "patrol_hot_cache"),
     )
+
+    # V12-D Express Preemption Yield: cleanly yield L2_deep back to queue so next poll serves L0_express!
+    if yield_requested[0]:
+        yield_res = signed_worker_v2_call_with_retry(
+            config,
+            "POST",
+            "/api/worker/v2/yield",
+            {
+                "job_id": job_id,
+                "attempt_no": attempt_no,
+                "fencing_token": fencing_token,
+                "lease_token": lease_token,
+                "reason": "yield_for_express",
+            },
+            max_retries=max_retries,
+            http_fn=http_fn,
+            sleep_fn=sleep_fn,
+            clock_sec_fn=clock_sec_fn,
+            nonce_fn=nonce_fn,
+        )
+        ckpt_store.clear_attempt(job_id, attempt_no)
+        return {
+            "ok": bool(yield_res["ok"]),
+            "stage": "yielded_for_express",
+            "yield_for_express": True,
+            "job_executed": job_id,
+            "attempt_no": attempt_no,
+            "fencing_token": fencing_token,
+            "counts": run_res["counts"],
+            "yield": yield_res["data"],
+            "flush": flush_summary,
+        }
 
     # Derive top-level honest V12-A metrics & steps summary for `evaluateRunEvidence` compatibility
     first_vitals = None

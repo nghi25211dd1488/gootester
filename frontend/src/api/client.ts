@@ -24,7 +24,9 @@ import {
   TesterFeedbackItem,
   TesterRegistryProfile,
   UserProfile,
-  V12cQaJob
+  V12cQaJob,
+  V12dAccountPoolSummary,
+  V12dHotCachePackage
 } from "./types";
 
 // Ephemeral in-memory only Admin Step-Up token (never persisted to browser storage)
@@ -831,5 +833,33 @@ export const apiClient = {
         includeStepUp: true
       }
     );
+  },
+
+  // ---------------- V12-D HIGH-THROUGHPUT ENGINE TELEMETRY ----------------
+  getAdminV12dAccountPool(params?: { campaign_id?: string; status?: string }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.campaign_id) qs.set("campaign_id", params.campaign_id);
+    if (params?.status) qs.set("status", params.status);
+    const q = qs.toString();
+    return apiFetch<{
+      ok: true;
+      summary: V12dAccountPoolSummary;
+      accounts: Array<Record<string, unknown>>;
+    }>(`/api/admin/hardware-v12d/account-pool${q ? `?${q}` : ""}`, { signal });
+  },
+
+  getAdminV12dHotCache(params?: { device_id?: string }, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (params?.device_id) qs.set("device_id", params.device_id);
+    const q = qs.toString();
+    return apiFetch<{
+      ok: true;
+      max_hot_cache_apps: number;
+      min_free_data_storage_mb: number;
+      active_cached_count: number;
+      total_cache_hits: number;
+      protected_resident_packages: string[];
+      packages: V12dHotCachePackage[];
+    }>(`/api/admin/hardware-v12d/hot-cache${q ? `?${q}` : ""}`, { signal });
   }
 };

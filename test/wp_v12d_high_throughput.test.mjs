@@ -24,15 +24,25 @@ import {
   releaseAccountLease,
   resolveRotationProfile,
 } from "../src/lib/account_pool_v12d.js";
-import { createV12cQaJob } from "../src/lib/hardware_v12c.js";
+import { createV12cQaJob, getAdminV12cHardwareOverview, getAdminV12dHotCacheOverview } from "../src/lib/hardware_v12c.js";
+import {
+  handleWorkerRequest,
+  rankCandidatesWithWfq,
+  signWorkerV2Request,
+} from "../src/lib/hardware_queue.js";
+import { createInMemoryR2Bucket, sha256BytesHex, storeReleaseApkInR2 } from "../src/lib/r2_storage_v12d.js";
+import { sha256Hex } from "../src/lib/crypto_utils.js";
+import worker from "../src/worker.js";
 
 const TEST_VAULT_SECRET = "synthetic_v12d_vault_master_key_32bytes_ok";
+const SIM_DEVICE_SECRET = "synthetic_v12d_device_secret_p780_0123456789";
 
 function makeEnv(d1) {
   return {
     DB: d1,
     QA_VAULT_MASTER_KEY: TEST_VAULT_SECRET,
     WORKER_HMAC_SECRET: "synthetic_worker_hmac_fallback_32bytes",
+    WORKER_DEVICE_KEYS_JSON: JSON.stringify({ dev_p780_01: SIM_DEVICE_SECRET }),
   };
 }
 
@@ -383,6 +393,459 @@ test("WP-D3.3: LRU + Cooldown atomic allocator, release cooldown, Auto-Quarantin
     }
     const optedIn = await d1.prepare("SELECT testers_opted_in FROM campaigns WHERE id = 'camp_v12d_1'").first("testers_opted_in");
     assert.equal(Number(optedIn), 0);
+  } finally {
+    d1.close();
+  }
+});
+
+async function signedWorkerReq(method, pathWithQuery, payload, { deviceId = "dev_p780_01", secret = SIM_DEVICE_SECRET, nowMs = Date.now(), nonce } = {}) {
+  const rawBody = method === "GET" || method === "HEAD" ? "" : JSON.stringify(payload || {});
+  const ts = Math.floor(nowMs / 1000);
+  const nc = nonce || `nc_${Math.random().toString(16).slice(2)}_${ts}`;
+  const signed = await signWorkerV2Request({
+    deviceId,
+    secret,
+    method,
+    urlOrPath: pathWithQuery,
+    rawBody,
+    timestampSec: ts,
+    nonce: nc,
+  });
+  return new Request(`https://local.test${pathWithQuery}`, {
+    method,
+    headers: signed.headers,
+    body: method === "GET" || method === "HEAD" ? undefined : rawBody,
+  });
+}
+
+async function seedWorkerDeviceWithSecret(d1, deviceId = "dev_p780_01", secret = SIM_DEVICE_SECRET) {
+  const secretHash = await sha256Hex(secret);
+  await d1
+    .prepare("UPDATE registered_devices SET secret_hash = ? WHERE device_id = ?")
+    .bind(secretHash, deviceId)
+    .run();
+}
+
+test("WP-D4.1: 3-Lane WFQ scheduler (50%/35%/15%), anti-starvation aging & thermal allowed_lanes throttle", async () => {
+  const nowMs = Date.parse("2026-11-25T04:00:00.000Z");
+  const nowIso = new Date(nowMs).toISOString();
+
+  // 1. Fresh jobs: L0_express beats L1_standard which beats L2_deep
+  const fresh = [
+    { id: "job_deep", queue_lane: "L2_deep", priority_score: 50, created_at: nowIso },
+    { id: "job_std", queue_lane: "L1_standard", priority_score: 100, created_at: nowIso },
+    { id: "job_exp", queue_lane: "L0_express", priority_score: 300, created_at: nowIso },
+  ];
+  const rankedFresh = rankCandidatesWithWfq(fresh, {}, nowMs);
+  assert.deepEqual(
+    rankedFresh.map((j) => j.id),
+    ["job_exp", "job_std", "job_deep"]
+  );
+
+  // 2. Anti-starvation aging: L2_deep waiting 20 minutes overtakes brand-new L0_express when L0 already exceeded quota
+  const agedDeep = {
+    id: "job_deep_aged",
+    queue_lane: "L2_deep",
+    priority_score: 50,
+    created_at: new Date(nowMs - 20 * 60 * 1000).toISOString(),
+  };
+  const brandNewExp = {
+    id: "job_exp_new",
+    queue_lane: "L0_express",
+    priority_score: 100,
+    created_at: nowIso,
+  };
+  const rankedAged = rankCandidatesWithWfq(
+    [brandNewExp, agedDeep],
+    { L0_express: 18, L1_standard: 2, L2_deep: 0 },
+    nowMs
+  );
+  assert.equal(rankedAged[0].id, "job_deep_aged");
+
+  // 3. End-to-end /api/worker/v2/poll respects thermal YELLOW `allowed_lanes` (throttles L2_deep)
+  const d1 = createMigratedD1();
+  try {
+    const env = { ...makeEnv(d1), QA_ARTIFACTS_BUCKET: createInMemoryR2Bucket() };
+    const { adminUser } = await seedFixture(d1, { planTier: "premium" });
+    await seedWorkerDeviceWithSecret(d1);
+
+    const jDeep = await createV12cQaJob(env, adminUser, {
+      campaign_id: "camp_v12d_1",
+      selection_mode: "explicit_list",
+      requested_identities: ["qa_acct_01", "qa_acct_02", "qa_acct_03", "qa_acct_04", "qa_acct_05"],
+      queue_lane: "L2_deep",
+      rotation_count: 20,
+    });
+    assert.equal(jDeep.ok, true);
+
+    // Thermal YELLOW poll excludes L2_deep -> receives no job!
+    const pollYellow = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/poll", {
+        device_id: "dev_p780_01",
+        allowed_lanes: ["L0_express", "L1_standard"],
+      }, { nowMs }),
+      env,
+      { nowMs }
+    );
+    assert.equal(pollYellow.ok, true);
+    assert.equal(pollYellow.job, null);
+
+    // Thermal GREEN poll claims L2_deep cleanly!
+    const pollGreen = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/poll", {
+        device_id: "dev_p780_01",
+      }, { nowMs: nowMs + 1000 }),
+      env,
+      { nowMs: nowMs + 1000 }
+    );
+    assert.equal(pollGreen.ok, true);
+    assert.equal(pollGreen.job.job_id, jDeep.job.id);
+    assert.equal(pollGreen.job.queue_lane, "L2_deep");
+  } finally {
+    d1.close();
+  }
+});
+
+test("WP-D4.2: Express preemption yield on L2_deep preserves identities 1..k without penalty, runs L0_express, then resumes k+1", async () => {
+  const d1 = createMigratedD1();
+  try {
+    const env = { ...makeEnv(d1), QA_ARTIFACTS_BUCKET: createInMemoryR2Bucket() };
+    const { adminUser, customerUser } = await seedFixture(d1, { planTier: "premium" });
+    await seedWorkerDeviceWithSecret(d1);
+    const t0 = Date.parse("2026-11-25T05:00:00.000Z");
+
+    // 1. Enqueue L2_deep job with 5 identities
+    const deepJob = await createV12cQaJob(env, adminUser, {
+      campaign_id: "camp_v12d_1",
+      selection_mode: "explicit_list",
+      requested_identities: ["qa_acct_01", "qa_acct_02", "qa_acct_03", "qa_acct_04", "qa_acct_05"],
+      queue_lane: "L2_deep",
+      rotation_count: 20,
+      max_attempts: 3,
+    });
+    assert.equal(deepJob.ok, true);
+
+    // 2. Poll leases L2_deep job
+    const poll1 = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/poll", { device_id: "dev_p780_01" }, { nowMs: t0 }),
+      env,
+      { nowMs: t0 }
+    );
+    assert.equal(poll1.ok, true);
+    assert.equal(poll1.job.job_id, deepJob.job.id);
+    const { lease_token: deepLease1, fencing_token: deepFence1, attempt_no: deepAttempt1 } = poll1.job;
+
+    // 3. Checkpoint identities 1 & 2 -> no express job waiting yet (`yield_for_express: false`)
+    for (const [idx, oid] of ["qa_acct_01", "qa_acct_02"].entries()) {
+      const ck = await handleWorkerRequest(
+        await signedWorkerReq("POST", "/api/worker/v2/checkpoint", {
+          job_id: deepJob.job.id,
+          attempt_no: deepAttempt1,
+          fencing_token: deepFence1,
+          lease_token: deepLease1,
+          opaque_id: oid,
+          sequence_no: idx + 1,
+          lifecycle_state: "completed",
+          session_verified: true,
+        }, { nowMs: t0 + (idx + 1) * 1000 }),
+        env,
+        { nowMs: t0 + (idx + 1) * 1000 }
+      );
+      assert.equal(ck.ok, true);
+      assert.equal(ck.yield_for_express, false);
+    }
+
+    // 4. Urgent L0_express job arrives!
+    const expJob = await createV12cQaJob(env, customerUser, {
+      campaign_id: "camp_v12d_1",
+      selection_mode: "single_identity",
+      identity_id: "qa_acct_01",
+      queue_lane: "L0_express",
+      rotation_count: 1,
+    });
+    assert.equal(expJob.ok, true);
+
+    // 5. Checkpoint identity 3 & Renew BOTH signal `yield_for_express: true`!
+    const ck3 = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/checkpoint", {
+        job_id: deepJob.job.id,
+        attempt_no: deepAttempt1,
+        fencing_token: deepFence1,
+        lease_token: deepLease1,
+        opaque_id: "qa_acct_03",
+        sequence_no: 3,
+        lifecycle_state: "completed",
+        session_verified: true,
+      }, { nowMs: t0 + 3000 }),
+      env,
+      { nowMs: t0 + 3000 }
+    );
+    assert.equal(ck3.ok, true);
+    assert.equal(ck3.yield_for_express, true);
+    assert.equal(ck3.waiting_express_count, 1);
+
+    const ren = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/renew", {
+        job_id: deepJob.job.id,
+        attempt_no: deepAttempt1,
+        fencing_token: deepFence1,
+        lease_token: deepLease1,
+        status: "running",
+      }, { nowMs: t0 + 3500 }),
+      env,
+      { nowMs: t0 + 3500 }
+    );
+    assert.equal(ren.ok, true);
+    assert.equal(ren.yield_for_express, true);
+
+    // 6. Worker calls signed `/api/worker/v2/yield` -> returns L2_deep to queued with ZERO attempt penalty!
+    const yld = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/yield", {
+        job_id: deepJob.job.id,
+        attempt_no: deepAttempt1,
+        fencing_token: deepFence1,
+        lease_token: deepLease1,
+        reason: "yield_for_express",
+      }, { nowMs: t0 + 4000 }),
+      env,
+      { nowMs: t0 + 4000 }
+    );
+    assert.equal(yld.ok, true);
+    assert.equal(yld.yielded, true);
+    assert.equal(yld.job_status, "queued");
+    assert.equal(yld.max_attempts, 4); // incremented so yield costs 0 retries
+    assert.deepEqual(yld.preserved_completed_identities, ["qa_acct_01", "qa_acct_02", "qa_acct_03"]);
+
+    // 7. Next poll IMMEDIATELY claims L0_express ahead of L2_deep!
+    const pollExp = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/poll", { device_id: "dev_p780_01" }, { nowMs: t0 + 5000 }),
+      env,
+      { nowMs: t0 + 5000 }
+    );
+    assert.equal(pollExp.ok, true);
+    assert.equal(pollExp.job.job_id, expJob.job.id);
+    assert.equal(pollExp.job.queue_lane, "L0_express");
+
+    // 8. Complete L0_express cleanly
+    const manifestExp = await sha256Hex("exp_manifest_v12d");
+    const compExp = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/complete", {
+        job_id: expJob.job.id,
+        campaign_id: "camp_v12d_1",
+        release_id: "rel_v12d_1",
+        attempt_no: pollExp.job.attempt_no,
+        fencing_token: pollExp.job.fencing_token,
+        lease_token: pollExp.job.lease_token,
+        outcome: "passed",
+        observed_package: "com.customer.highvol",
+        observed_version_code: 12,
+        manifest_sha256: manifestExp,
+        identity_results: [{ opaque_id: "qa_acct_01", lifecycle_state: "completed", session_verified: true }],
+        artifacts: [{ kind: "manifest", storage_ref: "r2://gootester-evidence/m.json", sha256: manifestExp, byte_size: 128, redacted: true }],
+        steps: [{ case_id: "smoke", passed: true }],
+        metrics: { ram_pss_mb: 92.4, ram_status: "measured", crash_count: 0, crash_status: "measured", anr_count: 0, anr_status: "measured" },
+      }, { nowMs: t0 + 6000 }),
+      env,
+      { nowMs: t0 + 6000 }
+    );
+    assert.equal(compExp.ok, true);
+    assert.equal(compExp.job_status, "succeeded");
+
+    // 9. Next poll resumes L2_deep from identity 4 (qa_acct_04, qa_acct_05) preserving 1..3!
+    const pollResume = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/poll", { device_id: "dev_p780_01" }, { nowMs: t0 + 7000 }),
+      env,
+      { nowMs: t0 + 7000 }
+    );
+    assert.equal(pollResume.ok, true);
+    assert.equal(pollResume.job.job_id, deepJob.job.id);
+    assert.deepEqual(pollResume.job.already_completed_identities, ["qa_acct_01", "qa_acct_02", "qa_acct_03"]);
+    assert.deepEqual(pollResume.job.remaining_identities, ["qa_acct_04", "qa_acct_05"]);
+  } finally {
+    d1.close();
+  }
+});
+
+test("WP-D4.3 & WP-D4.4: Cloudflare R2 evidence upload, verified APK fetch/download & Admin V12-D telemetry", async () => {
+  const d1 = createMigratedD1();
+  try {
+    const r2Bucket = createInMemoryR2Bucket();
+    const env = { ...makeEnv(d1), QA_ARTIFACTS_BUCKET: r2Bucket };
+    const { customerUser } = await seedFixture(d1, { planTier: "standard" });
+    await seedWorkerDeviceWithSecret(d1);
+    const t0 = Date.parse("2026-11-25T06:00:00.000Z");
+
+    // 1. Store release APK binary in R2
+    const apkBytes = new TextEncoder().encode("PK\x03\x04SYNTHETIC_V12D_R2_APK_BINARY_DATA");
+    const storedApk = await storeReleaseApkInR2(env, { releaseId: "rel_v12d_1", bytes: apkBytes });
+    assert.equal(storedApk.ok, true);
+    assert.equal(storedApk.apk_size_bytes, apkBytes.byteLength);
+
+    // 2. Create & lease job
+    const jobRes = await createV12cQaJob(env, customerUser, {
+      campaign_id: "camp_v12d_1",
+      selection_mode: "single_identity",
+      identity_id: "qa_acct_01",
+      queue_lane: "L1_standard",
+      rotation_count: 3,
+    });
+    assert.equal(jobRes.ok, true);
+    const poll = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/poll", { device_id: "dev_p780_01" }, { nowMs: t0 }),
+      env,
+      { nowMs: t0 }
+    );
+    assert.equal(poll.ok, true);
+
+    // 3. Signed `/api/worker/v2/apk/fetch-meta` & `GET /api/worker/v2/apk/download`
+    const metaRes = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/apk/fetch-meta", { job_id: jobRes.job.id }, { nowMs: t0 + 1000 }),
+      env,
+      { nowMs: t0 + 1000 }
+    );
+    assert.equal(metaRes.ok, true);
+    assert.equal(metaRes.apk_sha256, storedApk.apk_sha256);
+
+    const dlRes = await handleWorkerRequest(
+      await signedWorkerReq("GET", metaRes.download_path, null, { nowMs: t0 + 2000 }),
+      env,
+      { nowMs: t0 + 2000 }
+    );
+    assert.equal(dlRes.ok, true);
+    assert.equal(dlRes.is_binary, true);
+    assert.equal(dlRes.apk_sha256, storedApk.apk_sha256);
+    assert.deepEqual(dlRes.bytes, apkBytes);
+
+    // Also verify HTTP binary streaming through `worker.fetch` (wall-clock timestamp for worker.fetch)
+    const httpDlReq = await signedWorkerReq("GET", metaRes.download_path, null, { nowMs: Date.now() });
+    const httpDlResp = await worker.fetch(httpDlReq, env);
+    assert.equal(httpDlResp.status, 200);
+    assert.equal(httpDlResp.headers.get("X-APK-SHA256"), storedApk.apk_sha256);
+    const httpBuf = new Uint8Array(await httpDlResp.arrayBuffer());
+    assert.deepEqual(httpBuf, apkBytes);
+
+    // 4. Signed `/api/worker/v2/artifacts/upload` — rejects unredacted & bad SHA-256; accepts valid redacted PNG
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const pngSha = await sha256BytesHex(pngBytes);
+    const pngB64 = Buffer.from(pngBytes).toString("base64");
+
+    const unredacted = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/artifacts/upload", {
+        job_id: jobRes.job.id,
+        attempt_no: poll.job.attempt_no,
+        fencing_token: poll.job.fencing_token,
+        lease_token: poll.job.lease_token,
+        kind: "screenshot",
+        sha256: pngSha,
+        redacted: false,
+        content_base64: pngB64,
+      }, { nowMs: t0 + 3000 }),
+      env,
+      { nowMs: t0 + 3000 }
+    );
+    assert.equal(unredacted.ok, false);
+    assert.equal(unredacted.code, "UNREDACTED_ARTIFACT_FORBIDDEN");
+
+    const badHash = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/artifacts/upload", {
+        job_id: jobRes.job.id,
+        attempt_no: poll.job.attempt_no,
+        fencing_token: poll.job.fencing_token,
+        lease_token: poll.job.lease_token,
+        kind: "screenshot",
+        sha256: "f".repeat(64),
+        redacted: true,
+        content_base64: pngB64,
+      }, { nowMs: t0 + 3500 }),
+      env,
+      { nowMs: t0 + 3500 }
+    );
+    assert.equal(badHash.ok, false);
+    assert.equal(badHash.code, "ARTIFACT_HASH_MISMATCH");
+
+    const upOk = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/artifacts/upload", {
+        job_id: jobRes.job.id,
+        attempt_no: poll.job.attempt_no,
+        fencing_token: poll.job.fencing_token,
+        lease_token: poll.job.lease_token,
+        artifact_id: "art_png_01",
+        kind: "screenshot",
+        sha256: pngSha,
+        redacted: true,
+        content_type: "image/png",
+        content_base64: pngB64,
+        opaque_id: "qa_acct_01",
+      }, { nowMs: t0 + 4000 }),
+      env,
+      { nowMs: t0 + 4000 }
+    );
+    assert.equal(upOk.ok, true);
+    assert.equal(upOk.storage_backend, "r2_object");
+    assert.equal(upOk.storage_ref, `r2://gootester-evidence/${jobRes.job.id}/1/art_png_01`);
+    assert.equal(upOk.byte_size, pngBytes.byteLength);
+
+    // Verify D1 row stores metadata ONLY (`storage_backend = 'r2_object'`, `r2_object_key`) and R2 holds exact bytes
+    const artRow = await d1.prepare("SELECT * FROM qa_artifacts WHERE id = 'art_png_01'").first();
+    assert.equal(artRow.storage_backend, "r2_object");
+    assert.equal(artRow.r2_object_key, `${jobRes.job.id}/1/art_png_01`);
+    assert.equal(artRow.byte_size, pngBytes.byteLength);
+    const r2Stored = await r2Bucket.get(artRow.r2_object_key);
+    assert.ok(r2Stored);
+    assert.deepEqual(new Uint8Array(await r2Stored.arrayBuffer()), pngBytes);
+
+    // Complete job cleanly after R2 artifact upload (verifies `qa_runs` stub upsert doesn't conflict!)
+    const manifestSha = await sha256Hex("manifest_after_r2_upload");
+    const compAfterR2 = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/complete", {
+        job_id: jobRes.job.id,
+        campaign_id: "camp_v12d_1",
+        release_id: "rel_v12d_1",
+        attempt_no: poll.job.attempt_no,
+        fencing_token: poll.job.fencing_token,
+        lease_token: poll.job.lease_token,
+        outcome: "passed",
+        observed_package: "com.customer.highvol",
+        observed_version_code: 12,
+        manifest_sha256: manifestSha,
+        identity_results: [{ opaque_id: "qa_acct_01", lifecycle_state: "completed", session_verified: true }],
+        artifacts: [{ kind: "manifest", storage_ref: "r2://gootester-evidence/m2.json", sha256: manifestSha, byte_size: 96, redacted: true }],
+        steps: [{ case_id: "smoke", passed: true }],
+        metrics: { ram_pss_mb: 104.2, ram_status: "measured", crash_count: 0, crash_status: "measured", anr_count: 0, anr_status: "measured" },
+      }, { nowMs: t0 + 5000 }),
+      env,
+      { nowMs: t0 + 5000 }
+    );
+    assert.equal(compAfterR2.ok, true);
+    assert.equal(compAfterR2.job_status, "succeeded");
+
+    // 5. Enriched Admin V12-C Overview includes full `v12d_engine` telemetry + hot-cache helper
+    await d1
+      .prepare(
+        `INSERT INTO qa_hot_cache_packages (id, device_id, app_package, version_code, apk_sha256, installed_by_daemon, lifecycle_policy, status, hit_count)
+         VALUES ('hc_1', 'dev_p780_01', 'com.customer.highvol', 12, ?, 1, 'patrol_hot_cache', 'cached', 7)`
+      )
+      .bind(storedApk.apk_sha256)
+      .run();
+
+    const hcRes = await getAdminV12dHotCacheOverview(env, { device_id: "dev_p780_01" });
+    assert.equal(hcRes.ok, true);
+    assert.equal(hcRes.active_cached_count, 1);
+    assert.equal(hcRes.max_hot_cache_apps, 15);
+    assert.ok(hcRes.protected_resident_packages.includes("com.takolingo.app"));
+
+    const overview = await getAdminV12cHardwareOverview(env);
+    assert.equal(overview.ok, true);
+    assert.equal(overview.counts_toward_human_testers, false);
+    assert.equal(overview.v12d_engine.target_device, "TINNO P780");
+    assert.equal(overview.v12d_engine.ram_budget.total_ram_mb, 3474.1);
+    assert.equal(overview.v12d_engine.ram_budget.max_cached_processes, 8);
+    assert.equal(overview.v12d_engine.hot_cache.active_cached_count, 1);
+    assert.equal(overview.v12d_engine.hot_cache.max_hot_cache_apps, 15);
+    assert.deepEqual(overview.v12d_engine.rotation_profiles.valid_counts, [1, 3, 5, 20]);
+    assert.equal(overview.v12d_engine.r2_offload.r2_artifact_count, 1);
+    assert.equal(overview.v12d_engine.r2_offload.r2_verified_apk_releases, 1);
+    assert.equal(overview.v12d_engine.capacity_estimate.daily_standard_range, "2,040–3,580 apps/day");
   } finally {
     d1.close();
   }

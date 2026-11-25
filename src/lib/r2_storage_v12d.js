@@ -1,0 +1,551 @@
+/**
+ * src/lib/r2_storage_v12d.js — GOOtester V12-D Cloudflare R2 Evidence & APK Offload (Owner Decision #3)
+ * ------------------------------------------------------------------------------------------------------
+ * - Supports Cloudflare R2 binding `env.QA_ARTIFACTS_BUCKET` with a deterministic in-memory fallback
+ *   bucket map when the R2 binding is absent in local/CI tests.
+ * - `uploadRedactedArtifactToR2`: verifies `redacted = 1` and exact binary SHA-256 fail-closed, stores
+ *   binary in R2 (`r2://gootester-evidence/<job_id>/<attempt_no>/<artifact_id>`), and writes ONLY
+ *   metadata + `r2_object_key` + `sha256` + `byte_size` (`storage_backend = 'r2_object'`) to D1 `qa_artifacts`.
+ * - `fetchApkMetadataForWorker` & `downloadVerifiedApkFromR2`: serves verified APK metadata/bytes from R2
+ *   to `HostApkCache` with fail-closed SHA-256 verification.
+ */
+
+import { randomId, sha256Hex } from "./evidence_qa.js";
+import { isValidOpaqueId, redactV12cText } from "./hardware_v12c.js";
+
+export const R2_EVIDENCE_BUCKET_URI_PREFIX = "r2://gootester-evidence/";
+export const MAX_R2_ARTIFACT_BYTES = 15 * 1024 * 1024; // 15 MiB per uploaded artifact
+const HEX64_RE = /^[0-9a-f]{64}$/;
+
+const fallbackBucketsByEnv = new WeakMap();
+
+/**
+ * Create a deterministic in-memory R2-compatible bucket for local/CI tests.
+ */
+export function createInMemoryR2Bucket() {
+  const store = new Map();
+  return {
+    __isInMemoryFallback: true,
+    async put(key, value, options = {}) {
+      let bytes;
+      if (value instanceof Uint8Array) {
+        bytes = new Uint8Array(value);
+      } else if (value instanceof ArrayBuffer) {
+        bytes = new Uint8Array(value);
+      } else if (typeof value === "string") {
+        bytes = new TextEncoder().encode(value);
+      } else {
+        throw new TypeError("R2 put expects Uint8Array, ArrayBuffer, or string.");
+      }
+      const entry = {
+        key: String(key),
+        bytes,
+        size: bytes.byteLength,
+        httpMetadata: options?.httpMetadata ? { ...options.httpMetadata } : {},
+        customMetadata: options?.customMetadata ? { ...options.customMetadata } : {},
+        uploaded: new Date().toISOString(),
+      };
+      store.set(String(key), entry);
+      return { key: entry.key, size: entry.size };
+    },
+    async get(key) {
+      const entry = store.get(String(key));
+      if (!entry) return null;
+      return {
+        key: entry.key,
+        size: entry.size,
+        httpMetadata: { ...entry.httpMetadata },
+        customMetadata: { ...entry.customMetadata },
+        async arrayBuffer() {
+          return entry.bytes.buffer.slice(
+            entry.bytes.byteOffset,
+            entry.bytes.byteOffset + entry.bytes.byteLength
+          );
+        },
+        async text() {
+          return new TextDecoder().decode(entry.bytes);
+        },
+      };
+    },
+    async head(key) {
+      const entry = store.get(String(key));
+      if (!entry) return null;
+      return {
+        key: entry.key,
+        size: entry.size,
+        httpMetadata: { ...entry.httpMetadata },
+        customMetadata: { ...entry.customMetadata },
+      };
+    },
+    async delete(key) {
+      store.delete(String(key));
+    },
+    _size() {
+      return store.size;
+    },
+  };
+}
+
+/**
+ * Resolve `env.QA_ARTIFACTS_BUCKET` or a deterministic per-env in-memory fallback bucket.
+ */
+export function resolveR2Bucket(env) {
+  if (
+    env?.QA_ARTIFACTS_BUCKET &&
+    typeof env.QA_ARTIFACTS_BUCKET.put === "function" &&
+    typeof env.QA_ARTIFACTS_BUCKET.get === "function"
+  ) {
+    return {
+      bucket: env.QA_ARTIFACTS_BUCKET,
+      mode: env.QA_ARTIFACTS_BUCKET.__isInMemoryFallback ? "in_memory_test_bucket" : "cloudflare_r2",
+      bindingConfigured: !env.QA_ARTIFACTS_BUCKET.__isInMemoryFallback,
+    };
+  }
+  const keyObj = env && typeof env === "object" ? env : globalThis;
+  let fallback = fallbackBucketsByEnv.get(keyObj);
+  if (!fallback) {
+    fallback = createInMemoryR2Bucket();
+    fallbackBucketsByEnv.set(keyObj, fallback);
+  }
+  return {
+    bucket: fallback,
+    mode: "in_memory_fallback",
+    bindingConfigured: false,
+  };
+}
+
+function decodeBase64ToBytes(b64) {
+  const bin = atob(String(b64 || "").trim());
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+export async function sha256BytesHex(bytes) {
+  const buf = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function sanitizeKeySegment(raw, fallback = "item") {
+  const cleaned = String(raw || "")
+    .trim()
+    .replace(/[^A-Za-z0-9._-]/g, "_")
+    .slice(0, 96);
+  return cleaned || fallback;
+}
+
+/**
+ * Store a verified release APK into R2 and update `app_releases` metadata (`apk_r2_key`, `apk_sha256`, `apk_size_bytes`).
+ */
+export async function storeReleaseApkInR2(
+  env,
+  {
+    releaseId,
+    apkR2Key = null,
+    bytes,
+    contentType = "application/vnd.android.package-archive",
+  }
+) {
+  if (!releaseId) {
+    return { ok: false, status: 400, code: "RELEASE_ID_REQUIRED", error: "releaseId is required." };
+  }
+  const rel = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1")
+    .bind(releaseId)
+    .first();
+  if (!rel) {
+    return { ok: false, status: 404, code: "RELEASE_NOT_FOUND", error: "App release not found." };
+  }
+
+  const rawBytes =
+    bytes instanceof Uint8Array
+      ? bytes
+      : bytes instanceof ArrayBuffer
+        ? new Uint8Array(bytes)
+        : typeof bytes === "string"
+          ? new TextEncoder().encode(bytes)
+          : null;
+  if (!rawBytes || rawBytes.byteLength === 0) {
+    return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "Non-empty APK binary bytes are required." };
+  }
+
+  const sha = await sha256BytesHex(rawBytes);
+  const key =
+    apkR2Key && typeof apkR2Key === "string" && apkR2Key.trim()
+      ? apkR2Key.trim().replace(/^\/+/, "").slice(0, 256)
+      : `apks/${sanitizeKeySegment(rel.campaign_id)}/${sanitizeKeySegment(rel.id)}_v${rel.version_code}.apk`;
+
+  const { bucket, mode } = resolveR2Bucket(env);
+  await bucket.put(key, rawBytes, {
+    httpMetadata: { contentType },
+    customMetadata: {
+      release_id: rel.id,
+      campaign_id: rel.campaign_id,
+      app_package: rel.app_package,
+      version_code: String(rel.version_code),
+      sha256: sha,
+    },
+  });
+
+  await env.DB.prepare(
+    `UPDATE app_releases
+     SET apk_r2_key = ?, apk_sha256 = ?, apk_size_bytes = ?
+     WHERE id = ?`
+  )
+    .bind(key, sha, rawBytes.byteLength, rel.id)
+    .run();
+
+  return {
+    ok: true,
+    status: 201,
+    release_id: rel.id,
+    apk_r2_key: key,
+    apk_sha256: sha,
+    apk_size_bytes: rawBytes.byteLength,
+    storage_ref: `${R2_EVIDENCE_BUCKET_URI_PREFIX}${key}`,
+    bucket_mode: mode,
+  };
+}
+
+/**
+ * Signed Worker Protocol v2: Store a redacted artifact binary in Cloudflare R2 and record ONLY
+ * metadata + `r2_object_key` + `sha256` + `byte_size` (`storage_backend = 'r2_object'`) in D1 `qa_artifacts`.
+ */
+export async function uploadRedactedArtifactToR2(env, job, auth, body = {}, nowIso = new Date().toISOString()) {
+  const attemptNo = Number(body.attempt_no);
+  const kind = String(body.kind || "screenshot").trim().slice(0, 48);
+  const declaredSha = typeof body.sha256 === "string" ? body.sha256.trim().toLowerCase() : "";
+  const isRedacted = body.redacted === true || body.redacted === 1;
+
+  if (!isRedacted) {
+    return {
+      ok: false,
+      status: 422,
+      code: "UNREDACTED_ARTIFACT_FORBIDDEN",
+      error: "Only redacted artifacts (`redacted: true`) may be uploaded to R2 evidence storage.",
+    };
+  }
+  if (!HEX64_RE.test(declaredSha)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_ARTIFACT_SHA256",
+      error: "A valid 64-char hex sha256 digest is required.",
+    };
+  }
+
+  let binaryBytes = null;
+  if (typeof body.content_base64 === "string" && body.content_base64.length > 0) {
+    try {
+      binaryBytes = decodeBase64ToBytes(body.content_base64);
+    } catch {
+      return {
+        ok: false,
+        status: 422,
+        code: "INVALID_BASE64_CONTENT",
+        error: "Artifact content_base64 could not be decoded.",
+      };
+    }
+  } else if (typeof body.content_text === "string" && body.content_text.length > 0) {
+    binaryBytes = new TextEncoder().encode(body.content_text);
+  }
+
+  if (!binaryBytes || binaryBytes.byteLength === 0) {
+    return {
+      ok: false,
+      status: 422,
+      code: "EMPTY_ARTIFACT_CONTENT",
+      error: "Non-empty content_base64 or content_text is required.",
+    };
+  }
+  if (binaryBytes.byteLength > MAX_R2_ARTIFACT_BYTES) {
+    return {
+      ok: false,
+      status: 413,
+      code: "ARTIFACT_TOO_LARGE",
+      error: `Artifact exceeds max size of ${MAX_R2_ARTIFACT_BYTES} bytes.`,
+    };
+  }
+
+  const actualSha = await sha256BytesHex(binaryBytes);
+  if (actualSha !== declaredSha) {
+    return {
+      ok: false,
+      status: 422,
+      code: "ARTIFACT_HASH_MISMATCH",
+      error: `Uploaded artifact SHA-256 mismatch: expected ${declaredSha}, computed ${actualSha}.`,
+      expected_sha256: declaredSha,
+      observed_sha256: actualSha,
+    };
+  }
+
+  const artifactId = sanitizeKeySegment(body.artifact_id || randomId("art_", 10), randomId("art_", 10));
+  const contentType =
+    typeof body.content_type === "string" && body.content_type.trim()
+      ? body.content_type.trim().slice(0, 120)
+      : kind === "screenshot"
+        ? "image/png"
+        : kind === "ui_xml"
+          ? "application/xml"
+          : "text/plain; charset=utf-8";
+  const caseId = typeof body.case_id === "string" && body.case_id.trim() ? body.case_id.trim().slice(0, 80) : null;
+  const opaqueId = isValidOpaqueId(body.opaque_id) ? body.opaque_id.trim() : null;
+  const source = typeof body.source === "string" && body.source.trim() ? body.source.trim().slice(0, 64) : "worker_v2_r2";
+
+  // Canonical R2 key & ref: `r2://gootester-evidence/<job_id>/<attempt_no>/<artifact_id>`
+  const r2ObjectKey = `${sanitizeKeySegment(job.id)}/${attemptNo}/${artifactId}`;
+  const storageRef = `${R2_EVIDENCE_BUCKET_URI_PREFIX}${r2ObjectKey}`;
+
+  const { bucket, mode } = resolveR2Bucket(env);
+  await bucket.put(r2ObjectKey, binaryBytes, {
+    httpMetadata: { contentType },
+    customMetadata: {
+      job_id: job.id,
+      attempt_no: String(attemptNo),
+      artifact_id: artifactId,
+      kind,
+      sha256: actualSha,
+      redacted: "1",
+    },
+  });
+
+  // Ensure a parent `qa_runs` row exists for `(job_id, attempt_no)` so FK on `qa_artifacts` is always valid
+  let runRow = await env.DB.prepare("SELECT id FROM qa_runs WHERE job_id = ? AND attempt_no = ? LIMIT 1")
+    .bind(job.id, attemptNo)
+    .first();
+
+  if (!runRow) {
+    const newRunId = randomId("run_", 10);
+    await env.DB.prepare(
+      `INSERT INTO qa_runs (
+         id, job_id, attempt_no, campaign_id, release_id, device_id,
+         outcome, evidence_status, started_at
+       ) VALUES (?, ?, ?, ?, ?, ?, 'running', 'pending', ?)
+       ON CONFLICT(job_id, attempt_no) DO NOTHING`
+    )
+      .bind(newRunId, job.id, attemptNo, job.campaign_id, job.release_id, auth.device_id, nowIso)
+      .run();
+    runRow = await env.DB.prepare("SELECT id FROM qa_runs WHERE job_id = ? AND attempt_no = ? LIMIT 1")
+      .bind(job.id, attemptNo)
+      .first();
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO qa_artifacts (
+       id, run_id, kind, storage_ref, sha256, expected_sha256, byte_size, redacted,
+       artifact_status, case_id, opaque_id, retention_days, source,
+       r2_object_key, content_type, storage_backend, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'present', ?, ?, 30, ?, ?, ?, 'r2_object', ?)
+     ON CONFLICT(id) DO UPDATE SET
+       storage_ref = excluded.storage_ref,
+       sha256 = excluded.sha256,
+       byte_size = excluded.byte_size,
+       r2_object_key = excluded.r2_object_key,
+       content_type = excluded.content_type,
+       storage_backend = 'r2_object',
+       artifact_status = 'present'`
+  )
+    .bind(
+      artifactId,
+      runRow.id,
+      kind,
+      storageRef,
+      actualSha,
+      declaredSha,
+      binaryBytes.byteLength,
+      caseId,
+      opaqueId,
+      source,
+      r2ObjectKey,
+      contentType,
+      nowIso
+    )
+    .run();
+
+  return {
+    ok: true,
+    status: 201,
+    artifact_id: artifactId,
+    run_id: runRow.id,
+    job_id: job.id,
+    attempt_no: attemptNo,
+    kind,
+    storage_ref: storageRef,
+    r2_object_key: r2ObjectKey,
+    sha256: actualSha,
+    byte_size: binaryBytes.byteLength,
+    content_type: contentType,
+    redacted: true,
+    storage_backend: "r2_object",
+    bucket_mode: mode,
+  };
+}
+
+/**
+ * Resolve verified APK metadata for a job or release from D1 + R2.
+ */
+export async function fetchApkMetadataForWorker(env, { jobId = null, releaseId = null, apkR2Key = null } = {}) {
+  let job = null;
+  let release = null;
+
+  if (jobId) {
+    job = await env.DB.prepare("SELECT * FROM qa_jobs WHERE id = ? LIMIT 1").bind(jobId).first();
+    if (!job) {
+      return { ok: false, status: 404, code: "JOB_NOT_FOUND", error: "QA job not found." };
+    }
+    if (job.release_id) {
+      release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1")
+        .bind(job.release_id)
+        .first();
+    }
+  } else if (releaseId) {
+    release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1")
+      .bind(releaseId)
+      .first();
+    if (!release) {
+      return { ok: false, status: 404, code: "RELEASE_NOT_FOUND", error: "App release not found." };
+    }
+  }
+
+  const resolvedKey =
+    (job?.apk_r2_key || release?.apk_r2_key || (typeof apkR2Key === "string" ? apkR2Key.trim() : "") || "").trim();
+  if (!resolvedKey) {
+    return {
+      ok: false,
+      status: 404,
+      code: "APK_R2_KEY_NOT_FOUND",
+      error: "No R2 APK object key is registered for this job or release.",
+    };
+  }
+
+  const expectedSha = (job?.apk_sha256 || release?.apk_sha256 || "").trim().toLowerCase() || null;
+  const { bucket, mode } = resolveR2Bucket(env);
+  const head = typeof bucket.head === "function" ? await bucket.head(resolvedKey) : await bucket.get(resolvedKey);
+  if (!head) {
+    return {
+      ok: false,
+      status: 404,
+      code: "APK_OBJECT_MISSING_IN_R2",
+      error: `APK object '${redactV12cText(resolvedKey, 120)}' was not found in R2 storage.`,
+    };
+  }
+
+  const downloadQuery = release?.id
+    ? `release_id=${encodeURIComponent(release.id)}`
+    : job?.id
+      ? `job_id=${encodeURIComponent(job.id)}`
+      : `apk_r2_key=${encodeURIComponent(resolvedKey)}`;
+
+  return {
+    ok: true,
+    status: 200,
+    job_id: job?.id || null,
+    release_id: release?.id || null,
+    app_package: job?.app_package || release?.app_package || null,
+    version_code: release?.version_code ?? null,
+    version_name: release?.version_name || null,
+    apk_r2_key: resolvedKey,
+    storage_ref: `${R2_EVIDENCE_BUCKET_URI_PREFIX}${resolvedKey}`,
+    apk_sha256: expectedSha || head.customMetadata?.sha256 || null,
+    apk_size_bytes: Number(head.size ?? release?.apk_size_bytes ?? 0),
+    download_path: `/api/worker/v2/apk/download?${downloadQuery}`,
+    bucket_mode: mode,
+  };
+}
+
+/**
+ * Download APK bytes from R2 with fail-closed SHA-256 verification before serving to HostApkCache.
+ */
+export async function downloadVerifiedApkFromR2(env, { jobId = null, releaseId = null, apkR2Key = null } = {}) {
+  const meta = await fetchApkMetadataForWorker(env, { jobId, releaseId, apkR2Key });
+  if (!meta.ok) return meta;
+
+  const { bucket, mode } = resolveR2Bucket(env);
+  const obj = await bucket.get(meta.apk_r2_key);
+  if (!obj) {
+    return {
+      ok: false,
+      status: 404,
+      code: "APK_OBJECT_MISSING_IN_R2",
+      error: "APK object could not be streamed from R2.",
+    };
+  }
+
+  const buf = await obj.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const observedSha = await sha256BytesHex(bytes);
+
+  if (meta.apk_sha256 && observedSha !== meta.apk_sha256) {
+    return {
+      ok: false,
+      status: 409,
+      code: "APK_HASH_MISMATCH",
+      error: `R2 APK SHA-256 integrity failure: expected ${meta.apk_sha256}, observed ${observedSha}.`,
+      expected_sha256: meta.apk_sha256,
+      observed_sha256: observedSha,
+    };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    is_binary: true,
+    bytes,
+    content_type: obj.httpMetadata?.contentType || "application/vnd.android.package-archive",
+    apk_r2_key: meta.apk_r2_key,
+    apk_sha256: observedSha,
+    apk_size_bytes: bytes.byteLength,
+    app_package: meta.app_package,
+    version_code: meta.version_code,
+    release_id: meta.release_id,
+    bucket_mode: mode,
+  };
+}
+
+/**
+ * Aggregate R2 offload storage metrics for Admin V12-D overview.
+ */
+export async function getR2OffloadMetrics(env) {
+  const { mode, bindingConfigured } = resolveR2Bucket(env);
+  let r2ArtifactCount = 0;
+  let r2ArtifactBytes = 0;
+  let localRefCount = 0;
+  let r2ApkReleaseCount = 0;
+
+  try {
+    const artRows = await env.DB.prepare(
+      `SELECT COALESCE(storage_backend, 'local_ref') AS backend,
+              COUNT(*) AS cnt,
+              COALESCE(SUM(byte_size), 0) AS total_bytes
+       FROM qa_artifacts
+       GROUP BY COALESCE(storage_backend, 'local_ref')`
+    ).all();
+    for (const r of artRows.results || []) {
+      if (r.backend === "r2_object") {
+        r2ArtifactCount = Number(r.cnt || 0);
+        r2ArtifactBytes = Number(r.total_bytes || 0);
+      } else {
+        localRefCount += Number(r.cnt || 0);
+      }
+    }
+    const relRow = await env.DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM app_releases WHERE apk_r2_key IS NOT NULL AND trim(apk_r2_key) != ''`
+    ).first();
+    r2ApkReleaseCount = Number(relRow?.cnt || 0);
+  } catch {
+    // Graceful fallback on pre-0007 DBs
+  }
+
+  return {
+    bucket_mode: mode,
+    r2_binding_configured: bindingConfigured,
+    r2_artifact_count: r2ArtifactCount,
+    r2_artifact_bytes: r2ArtifactBytes,
+    local_ref_artifact_count: localRefCount,
+    r2_verified_apk_releases: r2ApkReleaseCount,
+    evidence_prefix: R2_EVIDENCE_BUCKET_URI_PREFIX,
+  };
+}

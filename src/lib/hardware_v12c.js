@@ -20,9 +20,42 @@ import { isValidAndroidPackage, parseUtcMs, randomId, sha256Hex } from "./eviden
 import {
   V12D_LIFECYCLE_POLICIES,
   V12D_LOGIN_RECIPE_MODES,
+  V12D_PLAN_ROTATION_PROFILES,
   V12D_QUEUE_LANES,
+  V12D_VALID_ROTATION_COUNTS,
+  getAccountPoolHealthSummary,
   resolveRotationProfile,
 } from "./account_pool_v12d.js";
+import { getR2OffloadMetrics } from "./r2_storage_v12d.js";
+
+export const V12D_PROTECTED_RESIDENT_PACKAGES = Object.freeze([
+  "com.takolingo.app",
+  "com.takolingo.app.staging",
+  "app.takolio.mobile",
+  "android",
+  "com.android.*",
+  "com.google.*",
+  "com.qualcomm.*",
+  "jp.co.rakuten.*",
+  "com.tinno.*",
+  "com.ape.*",
+  "org.codeaurora.*",
+  "vendor.*",
+]);
+
+export const V12D_P780_RAM_BUDGET = Object.freeze({
+  device_profile: "TINNO P780",
+  total_ram_mb: 3474.1,
+  min_mem_available_mb: 600.0,
+  target_mem_available_mb: 764.0,
+  max_aut_standard_pss_mb: 350.0,
+  max_aut_large_heap_pss_mb: 550.0,
+  max_system_server_pss_mb: 320.0,
+  max_slab_unreclaim_mb: 480.0,
+  max_cached_processes: 8,
+  max_phantom_processes: 16,
+  session_leak_delta_warn_mb: 45.0,
+});
 
 export const V12C_HARD_MAX_IDENTITIES = 20;
 export const V12C_MIN_IDENTITIES = 1;
@@ -2244,11 +2277,133 @@ export async function handleAdminV12cJobAction(env, adminUser, jobId, input = {}
 }
 
 /**
+ * Admin: On-Device 15-App Hybrid Hot-Cache Registry & Protected Resident Guard (`GET /api/admin/hardware-v12d/hot-cache`).
+ */
+export async function getAdminV12dHotCacheOverview(env, queryParams = {}) {
+  const deviceId = typeof queryParams.device_id === "string" && queryParams.device_id.trim()
+    ? queryParams.device_id.trim()
+    : null;
+  let rows = [];
+  try {
+    const res = deviceId
+      ? await env.DB.prepare(
+          `SELECT id, device_id, app_package, version_code, apk_sha256, installed_by_daemon,
+                  lifecycle_policy, status, hit_count, installed_at, last_used_at, evicted_at
+           FROM qa_hot_cache_packages
+           WHERE device_id = ?
+           ORDER BY status ASC, last_used_at DESC
+           LIMIT 100`
+        )
+          .bind(deviceId)
+          .all()
+      : await env.DB.prepare(
+          `SELECT id, device_id, app_package, version_code, apk_sha256, installed_by_daemon,
+                  lifecycle_policy, status, hit_count, installed_at, last_used_at, evicted_at
+           FROM qa_hot_cache_packages
+           ORDER BY status ASC, last_used_at DESC
+           LIMIT 100`
+        ).all();
+    rows = res.results || [];
+  } catch {
+    rows = [];
+  }
+
+  const activeEntries = rows.filter((r) => r.status === "cached");
+  const totalHits = rows.reduce((sum, r) => sum + Number(r.hit_count || 0), 0);
+
+  return {
+    ok: true,
+    status: 200,
+    max_hot_cache_apps: 15,
+    min_free_data_storage_mb: 2048,
+    active_cached_count: activeEntries.length,
+    evicted_count: rows.filter((r) => r.status === "evicted").length,
+    uninstalled_count: rows.filter((r) => r.status === "uninstalled").length,
+    total_cache_hits: totalHits,
+    protected_resident_packages: [...V12D_PROTECTED_RESIDENT_PACKAGES],
+    packages: rows.map((r) => ({
+      ...r,
+      installed_by_daemon: Number(r.installed_by_daemon) === 1,
+      hit_count: Number(r.hit_count || 0),
+    })),
+  };
+}
+
+/**
+ * Build V12-D High-Throughput Single-Device Engine telemetry summary for `/api/admin/hardware-v12c/overview`.
+ */
+export async function buildV12dEngineSummary(env) {
+  const lanes = {
+    L0_express: { queued: 0, active: 0, completed: 0, weight_pct: 50, target_accounts: 1, label: "L0 Express" },
+    L1_standard: { queued: 0, active: 0, completed: 0, weight_pct: 35, target_accounts: 3, label: "L1 Standard (3 accounts)" },
+    L2_deep: { queued: 0, active: 0, completed: 0, weight_pct: 15, target_accounts: 20, label: "L2 Deep (20 accounts)" },
+  };
+
+  try {
+    const laneRows = await env.DB.prepare(
+      `SELECT COALESCE(queue_lane, 'L1_standard') AS lane,
+              SUM(CASE WHEN status = 'queued' AND paused_at IS NULL THEN 1 ELSE 0 END) AS queued_cnt,
+              SUM(CASE WHEN status IN ('leased', 'running', 'evidence_validation') THEN 1 ELSE 0 END) AS active_cnt,
+              SUM(CASE WHEN status = 'succeeded' OR aggregate_outcome = 'complete' THEN 1 ELSE 0 END) AS completed_cnt
+       FROM qa_jobs
+       GROUP BY COALESCE(queue_lane, 'L1_standard')`
+    ).all();
+    for (const r of laneRows.results || []) {
+      if (Object.prototype.hasOwnProperty.call(lanes, r.lane)) {
+        lanes[r.lane].queued = Number(r.queued_cnt || 0);
+        lanes[r.lane].active = Number(r.active_cnt || 0);
+        lanes[r.lane].completed = Number(r.completed_cnt || 0);
+      }
+    }
+  } catch {
+    // Graceful degradation on pre-0007 schemas
+  }
+
+  const [hotCache, accountPool, r2Offload] = await Promise.all([
+    getAdminV12dHotCacheOverview(env),
+    getAccountPoolHealthSummary(env),
+    getR2OffloadMetrics(env),
+  ]);
+
+  return {
+    engine_version: "v12d",
+    target_device: "TINNO P780",
+    three_lane_queues: lanes,
+    ram_budget: { ...V12D_P780_RAM_BUDGET },
+    hot_cache: {
+      active_cached_count: hotCache.active_cached_count,
+      max_hot_cache_apps: hotCache.max_hot_cache_apps,
+      min_free_data_storage_mb: hotCache.min_free_data_storage_mb,
+      total_cache_hits: hotCache.total_cache_hits,
+      protected_resident_packages: hotCache.protected_resident_packages,
+      packages: hotCache.packages.slice(0, 15),
+    },
+    rotation_profiles: {
+      valid_counts: [...V12D_VALID_ROTATION_COUNTS],
+      default_standard_patrol: 3,
+      tiers: V12D_PLAN_ROTATION_PROFILES,
+    },
+    account_pool: accountPool,
+    r2_offload: r2Offload,
+    capacity_estimate: {
+      duty_cycle_pct: 85,
+      daily_standard_range: "2,040–3,580 apps/day",
+      daily_standard_min: 2040,
+      daily_standard_max: 3580,
+      daily_deep_20acct_range: "573–622 apps/day",
+      daily_hybrid_mix_estimate: 1920,
+    },
+    counts_toward_human_testers: false,
+  };
+}
+
+/**
  * Admin: Full V12-C Hardware QA Engine Monitoring Overview (`GET /api/admin/hardware-v12c/overview`).
+ * Enriched with V12-D High-Throughput Single-Device Engine telemetry (`v12d_engine`).
  */
 export async function getAdminV12cHardwareOverview(env, queryParams = {}) {
   const limit = Math.max(1, Math.min(50, Number(queryParams.limit) || 25));
-  const [config, devicesRes, healthRes, identitiesRes, jobsRes, attemptIdentsRes, casesRes, artifactsRes, queueCountsRow] =
+  const [config, devicesRes, healthRes, identitiesRes, jobsRes, attemptIdentsRes, casesRes, artifactsRes, queueCountsRow, v12dEngine] =
     await Promise.all([
       getV12cEngineConfig(env),
       env.DB.prepare(
@@ -2311,7 +2466,7 @@ export async function getAdminV12cHardwareOverview(env, queryParams = {}) {
       env.DB.prepare(
         `SELECT a.id, a.run_id, a.kind, a.storage_ref, a.sha256, a.expected_sha256,
                 a.byte_size, a.redacted, a.artifact_status, a.case_id, a.opaque_id,
-                a.retention_days, a.source, a.created_at,
+                a.retention_days, a.source, a.r2_object_key, a.content_type, a.storage_backend, a.created_at,
                 r.job_id, r.campaign_id, r.outcome AS run_outcome,
                 r.evidence_status, r.rejection_reason
          FROM qa_artifacts a
@@ -2335,6 +2490,7 @@ export async function getAdminV12cHardwareOverview(env, queryParams = {}) {
            SUM(CASE WHEN status = 'canceled' OR aggregate_outcome = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count
          FROM qa_jobs`
       ).first(),
+      buildV12dEngineSummary(env),
     ]);
 
   const latestHealthByDevice = new Map();
@@ -2439,6 +2595,7 @@ export async function getAdminV12cHardwareOverview(env, queryParams = {}) {
       ...a,
       redacted: Number(a.redacted) === 1,
     })),
+    v12d_engine: v12dEngine,
     qa_category: "automated_device_qa",
     counts_toward_human_testers: false,
   };

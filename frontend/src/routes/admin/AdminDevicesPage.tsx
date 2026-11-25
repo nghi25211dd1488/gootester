@@ -452,6 +452,125 @@ export const AdminDevicesPage: React.FC = () => {
               </div>
             </Card>
 
+            {v12cData.v12d_engine ? (
+              <Card padding="md">
+                <div className="gt-stack-md" aria-labelledby="v12d-engine-heading">
+                  <div className="gt-row-between">
+                    <div className="gt-stack-xs">
+                      <h3 id="v12d-engine-heading" className="gt-card-title">
+                        V12-D High-Throughput Single-Device Engine ({v12cData.v12d_engine.target_device})
+                      </h3>
+                      <p className="gt-small gt-muted">
+                        3-Lane WFQ Scheduler (50% / 35% / 15%) · Express Preemption Yield · 15-App Hybrid Hot-Cache ·
+                        Flexible 1 / 3 / 5 / 20 Account Rotation · Cloudflare R2 Offload (C-025 isolated).
+                      </p>
+                    </div>
+                    <div className="ops-toolbar-group">
+                      <StatusChip
+                        status="active"
+                        label={v12cData.v12d_engine.capacity_estimate.daily_standard_range}
+                        tone="success"
+                      />
+                      <StatusChip
+                        status={v12cData.v12d_engine.r2_offload.r2_binding_configured ? "r2_live" : "r2_fallback"}
+                        label={
+                          v12cData.v12d_engine.r2_offload.r2_binding_configured
+                            ? "R2 Offload Active"
+                            : "R2 Local Fallback"
+                        }
+                        tone={v12cData.v12d_engine.r2_offload.r2_binding_configured ? "info" : "neutral"}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="gt-grid-4">
+                    <StatCard
+                      label="L0 Express (50% · 1 acct)"
+                      value={`${v12cData.v12d_engine.three_lane_queues.L0_express.queued} queued / ${v12cData.v12d_engine.three_lane_queues.L0_express.active} active`}
+                      tone="info"
+                    />
+                    <StatCard
+                      label="L1 Standard (35% · 3 accounts)"
+                      value={`${v12cData.v12d_engine.three_lane_queues.L1_standard.queued} queued / ${v12cData.v12d_engine.three_lane_queues.L1_standard.active} active`}
+                      tone="success"
+                    />
+                    <StatCard
+                      label="L2 Deep (15% · 20 accounts)"
+                      value={`${v12cData.v12d_engine.three_lane_queues.L2_deep.queued} queued / ${v12cData.v12d_engine.three_lane_queues.L2_deep.active} active`}
+                    />
+                    <StatCard
+                      label="Quantitative RAM Budget"
+                      value={`3,474 MB · max_cached_processes = ${v12cData.v12d_engine.ram_budget.max_cached_processes}`}
+                      tone="info"
+                    />
+                  </div>
+
+                  <div className="gt-grid-3">
+                    <div className="gt-stack-xs">
+                      <strong>15-App Hybrid Hot-Cache &amp; Protected Guard</strong>
+                      <p className="gt-small gt-muted">
+                        Cached patrol apps:{" "}
+                        <span className="gt-mono">
+                          {v12cData.v12d_engine.hot_cache.active_cached_count} /{" "}
+                          {v12cData.v12d_engine.hot_cache.max_hot_cache_apps}
+                        </span>{" "}
+                        · Storage floor:{" "}
+                        <span className="gt-mono">
+                          {v12cData.v12d_engine.hot_cache.min_free_data_storage_mb} MB
+                        </span>{" "}
+                        · Hits: <span className="gt-mono">{v12cData.v12d_engine.hot_cache.total_cache_hits}</span>
+                      </p>
+                      <p className="gt-small gt-muted">
+                        <code>PROTECTED_RESIDENT_PACKAGES</code>:{" "}
+                        <span className="gt-mono">
+                          {v12cData.v12d_engine.hot_cache.protected_resident_packages.slice(0, 6).join(", ")}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="gt-stack-xs">
+                      <strong>Account Rotation Pool ({v12cData.v12d_engine.account_pool.vault_encryption})</strong>
+                      <p className="gt-small gt-muted">
+                        Profiles:{" "}
+                        <span className="gt-mono">
+                          {v12cData.v12d_engine.rotation_profiles.valid_counts.join(" / ")}
+                        </span>{" "}
+                        · Available:{" "}
+                        <span className="gt-mono">{v12cData.v12d_engine.account_pool.available}</span> · Leased:{" "}
+                        <span className="gt-mono">{v12cData.v12d_engine.account_pool.leased}</span> · Cooldown:{" "}
+                        <span className="gt-mono">{v12cData.v12d_engine.account_pool.cooldown}</span> · Quarantined:{" "}
+                        <span className="gt-mono">{v12cData.v12d_engine.account_pool.quarantined}</span>
+                      </p>
+                      <p className="gt-small gt-muted">
+                        RAM Floor: <span className="gt-mono">&gt;= {v12cData.v12d_engine.ram_budget.min_mem_available_mb} MB</span>{" "}
+                        · Target Headroom:{" "}
+                        <span className="gt-mono">{v12cData.v12d_engine.ram_budget.target_mem_available_mb} MB</span> ·
+                        AUT Ceiling: <span className="gt-mono">{v12cData.v12d_engine.ram_budget.max_aut_large_heap_pss_mb} MB</span>
+                      </p>
+                    </div>
+
+                    <div className="gt-stack-xs">
+                      <strong>Cloudflare R2 Storage Offload</strong>
+                      <p className="gt-small gt-muted">
+                        R2 Evidence Artifacts:{" "}
+                        <span className="gt-mono">{v12cData.v12d_engine.r2_offload.r2_artifact_count}</span> (
+                        <span className="gt-mono">
+                          {Math.round(v12cData.v12d_engine.r2_offload.r2_artifact_bytes / 1024)} KiB
+                        </span>
+                        ) · Local Refs:{" "}
+                        <span className="gt-mono">{v12cData.v12d_engine.r2_offload.local_ref_artifact_count}</span>
+                      </p>
+                      <p className="gt-small gt-muted">
+                        Verified R2 APK Releases:{" "}
+                        <span className="gt-mono">{v12cData.v12d_engine.r2_offload.r2_verified_apk_releases}</span> ·
+                        Mode: <span className="gt-mono">{v12cData.v12d_engine.r2_offload.bucket_mode}</span>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            ) : null}
+
             <Card padding="sm">
               <div className="gt-stack-sm">
                 <h3 className="gt-card-title">Latest Physical Device Health Telemetry</h3>
