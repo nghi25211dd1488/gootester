@@ -43,6 +43,7 @@ import {
   fetchApkMetadataForWorker,
   uploadRedactedArtifactToR2,
 } from "./r2_storage_v12d.js";
+import { dispatchWebhookEvent } from "./webhooks_v12f.js";
 
 export const V12D_WFQ_LANE_QUOTAS = Object.freeze({
   L0_express: Object.freeze({ weight: 0.50, base_score: 300, target_accounts: 1 }),
@@ -2352,6 +2353,54 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     hotCacheSync = await syncDeviceHotCachePackages(env, auth.device_id, rawHotCache, nowIso);
   }
 
+  // V12-F (WP-F4): Dispatch signed outbound customer webhook `qa.p780_run.completed` (non-blocking)
+  let webhookDispatch = null;
+  try {
+    const campOwner = await env.DB.prepare("SELECT user_id FROM campaigns WHERE id = ? LIMIT 1")
+      .bind(job.campaign_id)
+      .first();
+    if (campOwner?.user_id) {
+      const ssRows = await env.DB.prepare(
+        `SELECT id, opaque_id, case_id, sha256 FROM qa_artifacts
+         WHERE run_id = ? AND kind = 'screenshot' AND redacted = 1 AND storage_backend = 'r2_object' AND artifact_status = 'present'
+         LIMIT 12`
+      )
+        .bind(runId)
+        .all();
+      const screenshots = (ssRows.results || []).map((a) => ({
+        artifact_id: a.id,
+        opaque_id: a.opaque_id || null,
+        case_id: a.case_id || null,
+        sha256: a.sha256,
+        raw_path: `/api/v1/agent/artifacts/${encodeURIComponent(a.id)}/raw`
+      }));
+      webhookDispatch = await dispatchWebhookEvent(env, {
+        userId: campOwner.user_id,
+        campaignId: job.campaign_id,
+        eventType: "qa.p780_run.completed",
+        payload: {
+          run_id: runId,
+          job_id: job.id,
+          app_package: job.app_package,
+          outcome: evalRes.outcome,
+          aggregate_outcome: aggregateOutcome,
+          evidence_status: finalEvidenceStatus,
+          ram_pss_mb: evalRes.ram_pss_mb,
+          jank_pct: evalRes.jank_pct,
+          crash_count: evalRes.crash_count,
+          anr_count: evalRes.anr_count,
+          screenshots,
+          counts_toward_human_testers: false
+        },
+        fetchFn: typeof options.fetchFn === "function" ? options.fetchFn : globalThis.fetch,
+        allowLocalhost: Boolean(options.allowLocalhostWebhooks),
+        nowMs: auth.nowMs
+      });
+    }
+  } catch {
+    // Non-fatal: webhook failures never break worker completion acknowledgement
+  }
+
   return {
     ok: true,
     status: 200,
@@ -2370,6 +2419,7 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     identity_counts: identityCounts,
     ...(hotCacheSync ? { hot_cache_sync: hotCacheSync } : {}),
     ...(accountLeasesSettled ? { account_leases_settled: accountLeasesSettled } : {}),
+    ...(webhookDispatch && webhookDispatch.dispatched > 0 ? { webhooks_dispatched: webhookDispatch.dispatched } : {}),
     artifacts_summary: {
       total: v12cArtCheck.artifacts.length,
       missing: v12cArtCheck.artifacts.filter((a) => a.artifact_status === "missing").length,

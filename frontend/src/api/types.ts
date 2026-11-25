@@ -1257,3 +1257,33 @@ export interface CampaignArtifactsResponse {
   counts_toward_human_testers: false;
   counts_toward_google_play_eligibility: false;
 }
+
+export interface CustomerWebhookItem {
+  id: string;
+  campaign_id: string | null;
+  label: string;
+  target_url: string;
+  events: string[];
+  secret_prefix: string;
+  status: "active" | "paused" | "disabled";
+  consecutive_failures: number;
+  last_delivered_at: string | null;
+  last_status_code: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CustomerWebhooksListResponse {
+  ok: true;
+  supported_events: string[];
+  webhooks: CustomerWebhookItem[];
+}
+
+export interface CustomerWebhookCreateResponse {
+  ok: true;
+  webhook: CustomerWebhookItem;
+  signing_secret: string;
+  signature_header: string;
+  signature_format: string;
+  one_time_notice: string;
+}

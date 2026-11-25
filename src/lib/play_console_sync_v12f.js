@@ -27,6 +27,7 @@ import {
   launchCampaignV12,
   randomId
 } from "./evidence_qa.js";
+import { dispatchWebhookEvent } from "./webhooks_v12f.js";
 
 export const ANDROID_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 export const ANDROID_PUBLISHER_API_BASE = "https://androidpublisher.googleapis.com/androidpublisher/v3";
@@ -526,6 +527,8 @@ export async function recordPlayTrackSyncAndLaunch(
     clientIp = null,
     requestId = null,
     nowMs = Date.now(),
+    fetchFn = globalThis.fetch,
+    allowLocalhostWebhooks = false,
     onSyncedHook = null
   } = {}
 ) {
@@ -720,6 +723,32 @@ export async function recordPlayTrackSyncAndLaunch(
     synced_at: nowIso
   };
 
+  // V12-F (WP-F4): Dispatch signed outbound customer webhook `setup.play_track.synced`
+  try {
+    await dispatchWebhookEvent(env, {
+      userId: camp.user_id,
+      campaignId: camp.id,
+      eventType: "setup.play_track.synced",
+      payload: {
+        sync_event_id: syncEventId,
+        app_package: camp.app_package,
+        track: trackName,
+        google_group: googleGroup,
+        google_groups_count: Number(syncSummary.google_groups_count || 1),
+        latest_version_code: discoveredVCode,
+        latest_version_name: discoveredVName,
+        edit_committed: Boolean(syncSummary.edit_committed),
+        play_optin_url: optinUrl,
+        launched: Boolean(launchResult?.ok)
+      },
+      fetchFn,
+      allowLocalhost: allowLocalhostWebhooks,
+      nowMs
+    });
+  } catch {
+    // non-fatal webhook dispatch
+  }
+
   if (typeof onSyncedHook === "function") {
     try {
       await onSyncedHook(resultPayload);
@@ -773,6 +802,7 @@ export async function ephemeralWebPlayAutoSync(
     clientIp,
     requestId,
     nowMs,
+    fetchFn,
     onSyncedHook
   });
 }
@@ -787,7 +817,7 @@ export async function agentReportPlayTrackSynced(
   apiKeyCtx,
   campaignId,
   input = {},
-  { clientIp = null, requestId = null, nowMs = Date.now(), onSyncedHook = null } = {}
+  { clientIp = null, requestId = null, nowMs = Date.now(), fetchFn = globalThis.fetch, onSyncedHook = null } = {}
 ) {
   if (!apiKeyCtx || !apiKeyCtx.user_id) {
     return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Valid API key is required." };
@@ -854,6 +884,7 @@ export async function agentReportPlayTrackSynced(
       clientIp,
       requestId,
       nowMs,
+      fetchFn,
       onSyncedHook
     }
   );

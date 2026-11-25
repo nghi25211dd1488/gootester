@@ -431,6 +431,49 @@ tasks.register("gootesterAutoSetupPlayTrack") {
         }
     }
 }
+
+tasks.register("gootesterAutopilot") {
+    group = "gootester"
+    description = "1-Command GOOtester Autopilot: Bootstrap campaign -> Zero-Trust Play Track & testers@gootester.com Sync -> Stream binary APK to R2 & TINNO P780 -> Download PNG screenshots -> Live tracking feed."
+    doLast {
+        val apiKey = resolveGootesterApiKey()
+        val apk = findBuiltApk(rootProject.projectDir)
+        val versionCode = providers.gradleProperty("gootester.versionCode").orNull?.toIntOrNull() ?: ${vCode}
+        val versionName = providers.gradleProperty("gootester.versionName").orNull ?: "${vName}"
+        val lane = providers.gradleProperty("gootester.lane").orNull ?: "L0_express"
+        val saPath = providers.gradleProperty("gootester.serviceAccountPath").orNull
+            ?: System.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+        val promo = providers.gradleProperty("gootester.promoCode").orNull
+        val cmd = mutableListOf(
+            "node",
+            "scripts/gootester-autopilot.mjs",
+            "--package", gootesterAppPackage,
+            "--name", "${safeName}",
+            "--apk", apk.absolutePath,
+            "--version-code", versionCode.toString(),
+            "--version-name", versionName,
+            "--lane", lane,
+            "--api-url", gootesterApiUrl
+        )
+        if (!saPath.isNullOrBlank()) {
+            cmd.addAll(listOf("--service-account", saPath))
+        }
+        if (!promo.isNullOrBlank()) {
+            cmd.addAll(listOf("--promo-code", promo))
+        }
+        val proc = ProcessBuilder(cmd)
+            .directory(rootProject.projectDir)
+            .redirectErrorStream(true)
+            .apply { environment()["GOOTESTER_API_KEY"] = apiKey }
+            .start()
+        val out = proc.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val exitCode = proc.waitFor()
+        println(out)
+        if (exitCode != 0) {
+            throw GradleException("gootesterAutopilot failed (exit $exitCode)")
+        }
+    }
+}
 `;
 }
 
@@ -591,7 +634,8 @@ export function buildIdeBundlePayload({
       "gootesterStatus",
       "gootesterSyncRelease",
       "gootesterVerifyOnP780",
-      "gootesterAutoSetupPlayTrack"
+      "gootesterAutoSetupPlayTrack",
+      "gootesterAutopilot"
     ],
     gradle_kts: gradleKts,
     android_studio_run_config_xml: runConfigXml,

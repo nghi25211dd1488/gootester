@@ -19,6 +19,8 @@ import {
   CampaignSummary,
   CostRecord,
   CustomerDashboardResponse,
+  CustomerWebhookCreateResponse,
+  CustomerWebhooksListResponse,
   Order,
   Page,
   PlanTier,
@@ -550,6 +552,30 @@ export const apiClient = {
 
   revokeApiKey(keyId: string) {
     return apiFetch<{ ok: true }>(`/api/app/api-keys?id=${encodeURIComponent(keyId)}`, { method: "DELETE" });
+  },
+
+  listCustomerWebhooks(campaignId?: string, signal?: AbortSignal) {
+    const qs = campaignId ? `?campaign_id=${encodeURIComponent(campaignId)}` : "";
+    return apiFetch<CustomerWebhooksListResponse>(`/api/app/webhooks${qs}`, { signal });
+  },
+
+  createCustomerWebhook(payload: {
+    label: string;
+    target_url: string;
+    campaign_id?: string | null;
+    events: string[];
+  }) {
+    return apiFetch<CustomerWebhookCreateResponse>("/api/app/webhooks", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  deleteCustomerWebhook(webhookId: string) {
+    return apiFetch<{ ok: true; deleted: boolean; webhook_id: string }>(
+      `/api/app/webhooks/${encodeURIComponent(webhookId)}`,
+      { method: "DELETE" }
+    );
   },
 
   rotateApiKey(keyId: string, expiresInDays = 90) {

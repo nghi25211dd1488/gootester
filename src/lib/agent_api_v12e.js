@@ -1078,27 +1078,82 @@ export async function agentBootstrapCampaign(env, apiKeyCtx, input = {}, ctx = {
     input = { ...input, app_package: pinnedCamp.app_package };
   }
 
-  const draftRes = await createOrUpdateCampaignDraft(
-    env,
-    actorUser,
-    {
-      raw_input: input.config_raw || input.raw_input || input.app_package || "",
-      app_package: input.app_package,
-      app_name: input.app_name,
-      version_code: input.version_code,
-      version_name: input.version_name,
-      plan_tier: input.plan_tier || "standard",
-      target_countries: input.target_countries,
-      source_origin: "agent_api_v12e",
-      idempotency_key: input.idempotency_key
-    },
-    { clientIp: ctx.clientIp, requestId: ctx.requestId }
-  );
-  if (!draftRes.ok) return draftRes;
+  const requestedPkgForReuse = typeof input.app_package === "string" ? input.app_package.trim() : "";
+  let existingEntitled = null;
+  if (!input.create_new && (apiKeyCtx.campaign_id || requestedPkgForReuse)) {
+    if (apiKeyCtx.campaign_id) {
+      existingEntitled = await env.DB.prepare(
+        `SELECT c.* FROM campaigns c
+         INNER JOIN campaign_entitlements ce ON ce.campaign_id = c.id AND ce.status = 'active'
+         WHERE c.id = ? AND c.user_id = ?
+         LIMIT 1`
+      )
+        .bind(apiKeyCtx.campaign_id, apiKeyCtx.user_id)
+        .first();
+    } else if (requestedPkgForReuse) {
+      existingEntitled = await env.DB.prepare(
+        `SELECT c.* FROM campaigns c
+         INNER JOIN campaign_entitlements ce ON ce.campaign_id = c.id AND ce.status = 'active'
+         WHERE c.user_id = ? AND c.app_package = ?
+         ORDER BY c.created_at DESC
+         LIMIT 1`
+      )
+        .bind(apiKeyCtx.user_id, requestedPkgForReuse)
+        .first();
+    }
+  }
 
-  const campId = draftRes.campaign?.id || draftRes.campaign_id;
+  let draftRes = null;
+  let campId = null;
+  let activated = false;
+  let reusedExisting = false;
+
+  if (existingEntitled) {
+    campId = existingEntitled.id;
+    activated = true;
+    reusedExisting = true;
+    const reqVCode = input.version_code !== undefined ? Number(input.version_code) : null;
+    const reqVName = input.version_name !== undefined ? String(input.version_name).trim() : "";
+    if (
+      reqVCode &&
+      isValidVersionCode(reqVCode) &&
+      reqVCode > Number(existingEntitled.version_code || 0)
+    ) {
+      await env.DB.prepare(
+        "UPDATE campaigns SET version_code = ?, version_name = ?, updated_at = ? WHERE id = ?"
+      )
+        .bind(
+          reqVCode,
+          isValidVersionName(reqVName) ? reqVName : existingEntitled.version_name,
+          new Date(ctx.nowMs || Date.now()).toISOString(),
+          campId
+        )
+        .run();
+    }
+  } else {
+    draftRes = await createOrUpdateCampaignDraft(
+      env,
+      actorUser,
+      {
+        raw_input: input.config_raw || input.raw_input || input.app_package || "",
+        app_package: input.app_package,
+        app_name: input.app_name,
+        version_code: input.version_code,
+        version_name: input.version_name,
+        plan_tier: input.plan_tier || "standard",
+        target_countries: input.target_countries,
+        source_origin: "agent_api_v12e",
+        idempotency_key: input.idempotency_key
+      },
+      { clientIp: ctx.clientIp, requestId: ctx.requestId }
+    );
+    if (!draftRes.ok) return draftRes;
+
+    campId = draftRes.campaign?.id || draftRes.campaign_id;
+    activated = (draftRes.campaign?.payment_status || draftRes.payment_status) === "paid";
+  }
+
   let promoResult = null;
-  let activated = (draftRes.campaign?.payment_status || draftRes.payment_status) === "paid";
 
   if (typeof input.promo_code === "string" && input.promo_code.trim() && !activated) {
     const pRes = await redeemPromoCode(
@@ -1107,7 +1162,7 @@ export async function agentBootstrapCampaign(env, apiKeyCtx, input = {}, ctx = {
       {
         campaign_id: campId,
         promo_code: input.promo_code.trim(),
-        plan_tier: input.plan_tier || draftRes.plan_tier || "standard",
+        plan_tier: input.plan_tier || draftRes?.plan_tier || "standard",
         accept_terms: true,
         idempotency_key: input.promo_idempotency_key || `agent_promo_${campId}_${Date.now()}`
       },
@@ -1122,23 +1177,24 @@ export async function agentBootstrapCampaign(env, apiKeyCtx, input = {}, ctx = {
   const refreshedCamp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? LIMIT 1")
     .bind(campId)
     .first();
-  const tierKey = refreshedCamp?.plan_tier || draftRes.plan_tier || "standard";
+  const tierKey = refreshedCamp?.plan_tier || draftRes?.plan_tier || "standard";
   const planSpec = PLAN_CATALOG_V12[tierKey] || PLAN_CATALOG_V12.standard;
   const quota = await getCampaignDailyTriggerQuota(env, campId, tierKey, ctx.nowMs || Date.now());
-  const resolvedPkg = refreshedCamp?.app_package || draftRes.app_package;
+  const resolvedPkg = refreshedCamp?.app_package || draftRes?.app_package;
 
   return {
     ok: true,
-    status: draftRes.status || 201,
+    status: reusedExisting ? 200 : draftRes?.status || 201,
+    reused_existing: reusedExisting,
     campaign: {
       id: refreshedCamp?.id || campId,
       app_package: resolvedPkg,
-      app_name: refreshedCamp?.app_name || draftRes.app_name,
-      version_name: refreshedCamp?.version_name || draftRes.version_name,
-      version_code: refreshedCamp?.version_code || draftRes.version_code,
+      app_name: refreshedCamp?.app_name || draftRes?.app_name,
+      version_name: refreshedCamp?.version_name || draftRes?.version_name,
+      version_code: refreshedCamp?.version_code || draftRes?.version_code,
       plan_tier: tierKey,
       price_usd: planSpec.price_usd,
-      payment_status: refreshedCamp?.payment_status || draftRes.payment_status || "unpaid",
+      payment_status: refreshedCamp?.payment_status || draftRes?.payment_status || "unpaid",
       status: refreshedCamp?.status || "awaiting_payment",
       play_optin_url: refreshedCamp?.play_optin_url || canonicalPlayOptInUrl(resolvedPkg)
     },
@@ -1614,10 +1670,7 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
   const campaignIdParam = (url.searchParams.get("campaign_id") || request.headers.get("X-Campaign-Id") || "").trim();
   const appPackageParam = (url.searchParams.get("app_package") || request.headers.get("X-App-Package") || "").trim();
 
-  const resolved = await resolveCampaignForApiKey(env, apiKeyCtx, {
-    campaign_id: campaignIdParam,
-    app_package: appPackageParam
-  });
+  const resolved = await resolveScopedCampaignForApiKey(env, apiKeyCtx, campaignIdParam, appPackageParam);
   if (!resolved.ok) return resolved;
   const camp = resolved.campaign;
 

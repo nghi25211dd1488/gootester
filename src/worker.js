@@ -204,6 +204,16 @@ import { handleMcpHttpRequest } from "./lib/mcp_server_v12e.js";
 import { getIdeBundleForAgent, getIdeBundleForCustomer } from "./lib/ide_bundle_v12e.js";
 import { getProductionAnswersForAgent, getProductionAnswersForCustomer } from "./lib/production_composer_v12e.js";
 import { agentReportPlayTrackSynced, ephemeralWebPlayAutoSync } from "./lib/play_console_sync_v12f.js";
+import {
+  agentCreateWebhook,
+  agentDeleteWebhook,
+  agentListWebhooks,
+  createCustomerWebhook,
+  deleteCustomerWebhook,
+  formatEventsFeedAsSse,
+  getCampaignUnifiedEventsFeed,
+  listCustomerWebhooks
+} from "./lib/webhooks_v12f.js";
 
 const VALID_PLAN_PARAMS = new Set(["basic", "standard", "premium"]);
 
@@ -1801,9 +1811,85 @@ export default {
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
           const res = await agentReportPlayTrackSynced(env, authRes.apiKey, agentPlaySyncedMatch[1], parsed.data, {
             clientIp,
-            requestId
+            requestId,
+            fetchFn
           });
           return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/v1/agent/webhooks") {
+          if (method === "GET") {
+            const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:read" });
+            if (!authRes.ok) {
+              return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+            }
+            const res = await agentListWebhooks(env, authRes.apiKey, {
+              campaignId: url.searchParams.get("campaign_id") || null
+            });
+            return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+          }
+          if (method === "POST") {
+            const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:write" });
+            if (!authRes.ok) {
+              return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+            }
+            const parsed = await readValidatedJson(request, 8192);
+            if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+            const res = await agentCreateWebhook(env, authRes.apiKey, parsed.data, { clientIp, requestId });
+            return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        const agentWebhookDeleteMatch = url.pathname.match(/^\/api\/v1\/agent\/webhooks\/([A-Za-z0-9_-]{3,80})$/);
+        if (agentWebhookDeleteMatch) {
+          if (method !== "DELETE") return methodNotAllowed(request, ["DELETE"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:write" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const res = await agentDeleteWebhook(env, authRes.apiKey, agentWebhookDeleteMatch[1], { clientIp, requestId });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        const agentEventsFeedMatch = url.pathname.match(
+          /^\/api\/v1\/agent\/campaigns\/([A-Za-z0-9_-]{3,80})\/events-feed$/
+        );
+        if (agentEventsFeedMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:read" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const feedRes = await getCampaignUnifiedEventsFeed(
+            env,
+            { id: authRes.apiKey.user_id, role: "customer" },
+            agentEventsFeedMatch[1],
+            {
+              cursor: url.searchParams.get("cursor") || request.headers.get("Last-Event-ID") || null,
+              limit: url.searchParams.get("limit") || 50,
+              origin: url.origin,
+              scopedCampaignId: authRes.apiKey.campaign_id || null
+            }
+          );
+          if (!feedRes.ok) {
+            return mapAgentEnvelopeResponse(request, feedRes, requestId, corsHeaders);
+          }
+          const acceptHeader = (request.headers.get("Accept") || "").toLowerCase();
+          const formatParam = (url.searchParams.get("format") || "").toLowerCase();
+          if (acceptHeader.includes("text/event-stream") || formatParam === "sse") {
+            return new Response(formatEventsFeedAsSse(feedRes), {
+              status: 200,
+              headers: {
+                ...corsHeaders,
+                ...SECURITY_HEADERS,
+                "Content-Type": "text/event-stream; charset=utf-8",
+                "Cache-Control": "no-store",
+                "X-Request-Id": requestId
+              }
+            });
+          }
+          return mapAgentEnvelopeResponse(request, feedRes, requestId, corsHeaders);
         }
 
         const agentProdAnsMatch = url.pathname.match(
@@ -2640,6 +2726,32 @@ export default {
               countriesSavedAttested: Boolean(parsedBody.data?.countries_saved_attested ?? false)
             }).catch(() => {});
           }
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // V12-F (WP-F4): Customer Web Console Signed Outbound Webhooks (`/api/app/webhooks`)
+        if (url.pathname === "/api/app/webhooks") {
+          if (method === "GET") {
+            const res = await listCustomerWebhooks(env, user, {
+              campaignId: url.searchParams.get("campaign_id") || null
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await createCustomerWebhook(env, user, parsedBody.data, { clientIp, requestId });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        const custWebhookDeleteMatch = /^\/api\/app\/webhooks\/([A-Za-z0-9_-]{3,80})$/.exec(url.pathname);
+        if (custWebhookDeleteMatch) {
+          if (method !== "DELETE") return methodNotAllowed(request, ["DELETE"], requestId, corsHeaders);
+          const res = await deleteCustomerWebhook(env, user, custWebhookDeleteMatch[1], { clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -4342,7 +4454,7 @@ export default {
           const rl = await enforceRateLimit(env, `worker_v2:${devKey}`, 120, 60, true);
           if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
         }
-        const workerRes = await handleWorkerRequest(request, env);
+        const workerRes = await handleWorkerRequest(request, env, { fetchFn });
         if (workerRes?.ok && workerRes.is_binary && workerRes.bytes instanceof Uint8Array) {
           const binHeaders = new Headers({
             ...SECURITY_HEADERS,

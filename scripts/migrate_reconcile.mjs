@@ -58,6 +58,11 @@ export const MIGRATION_FILES = [
     filename: '0008_v12e_agent_mcp_pairing.sql',
     filePath: path.join(MIGRATIONS_DIR, '0008_v12e_agent_mcp_pairing.sql'),
   },
+  {
+    version: '0009_v12f_webhooks_and_play_sync',
+    filename: '0009_v12f_webhooks_and_play_sync.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0009_v12f_webhooks_and_play_sync.sql'),
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -129,6 +134,9 @@ export const V12_TABLES = [
   'qa_hot_cache_packages',
   'agent_device_pairings',
   'agent_trigger_quotas',
+  'customer_webhooks',
+  'webhook_deliveries',
+  'play_track_sync_events',
 ];
 
 const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({

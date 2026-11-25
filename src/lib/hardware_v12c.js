@@ -1621,12 +1621,29 @@ export async function persistAttemptIdentityCheckpoint(env, job, attemptNo, entr
 
   const requestedIdentities = parseJsonSafe(job.requested_identities_json, []);
   if (requestedIdentities.length > 0 && !requestedIdentities.includes(opaqueId)) {
-    return {
-      ok: false,
-      status: 422,
-      code: "IDENTITY_NOT_IN_JOB_SCOPE",
-      error: `Identity '${opaqueId}' is not within this job's approved selection scope.`,
-    };
+    // V12-F (F-03): Also allow standby failover identities that were server-leased
+    // to this exact job in `qa_account_leases`.
+    let isLeasedStandby = false;
+    try {
+      const leasedRow = await env.DB.prepare(
+        `SELECT l.id
+         FROM qa_account_leases l
+         INNER JOIN qa_account_pool p ON p.id = l.account_id
+         WHERE l.job_id = ? AND p.opaque_id = ?
+         LIMIT 1`
+      )
+        .bind(job.id, opaqueId)
+        .first();
+      if (leasedRow) isLeasedStandby = true;
+    } catch (_) {}
+    if (!isLeasedStandby) {
+      return {
+        ok: false,
+        status: 422,
+        code: "IDENTITY_NOT_IN_JOB_SCOPE",
+        error: `Identity '${opaqueId}' is not within this job's approved selection scope.`,
+      };
+    }
   }
 
   const lifecycleState = typeof entry.lifecycle_state === "string" ? entry.lifecycle_state.trim().toLowerCase() : "";

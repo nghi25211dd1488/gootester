@@ -23,9 +23,10 @@
     "test:v12c": "node --test test/wp_v12c_cloud_matrix.test.mjs",
     "test:v12d": "node --test test/wp_v12d_high_throughput.test.mjs",
     "test:v12e": "node --test test/wp_v12e_agent_mcp.test.mjs",
+    "test:v12f": "node --test test/wp_v12f_full_automation.test.mjs",
     "test:seo": "node --test test/subdomain_seo_oauth.test.mjs",
     "test:py": "python3 -m unittest discover -s tests_py -v",
-    "test:all": "npm run lint && npm run test:baseline && npm run test:migrations && npm run test:unit && npm run test:ui && npm run test:integration && npm run test:r2 && npm run test:v12c && npm run test:py && npm run test:v12d && npm run test:v12e && npm run test:seo"
+    "test:all": "npm run lint && npm run test:baseline && npm run test:migrations && npm run test:unit && npm run test:ui && npm run test:integration && npm run test:r2 && npm run test:v12c && npm run test:py && npm run test:v12d && npm run test:v12e && npm run test:v12f && npm run test:seo"
   },
   "dependencies": {},
   "devDependencies": {}

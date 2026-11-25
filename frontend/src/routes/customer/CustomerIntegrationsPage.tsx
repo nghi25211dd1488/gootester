@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cpu, KeyRound, Link2, RefreshCw, Trash2 } from "lucide-react";
+import { BellRing, Cpu, KeyRound, Link2, RefreshCw, Trash2 } from "lucide-react";
 import {
   AlertBanner,
   Button,
@@ -19,6 +19,7 @@ import {
   ApiClientError,
   type AgentPairApproveResponse,
   type ApiKeyItem,
+  type CustomerWebhookItem,
   type IdeBundleResponse
 } from "../../api/types";
 import { formatTimestampUtc } from "../../design/tokens";
@@ -33,6 +34,13 @@ const AGENT_SCOPE_OPTIONS: ReadonlyArray<{ id: string; scope: string; descriptio
   { id: "scope-agent-rel-write", scope: "agent:release:write", description: "Upload APKs to R2 & encrypt test accounts in qa_account_pool" },
   { id: "scope-agent-qa-trigger", scope: "agent:qa:trigger", description: "Trigger physical TINNO P780 jobs (subject to plan daily quota)" },
   { id: "scope-agent-pkt-export", scope: "agent:packet:export", description: "Export Google Play Production Access questionnaire packet" }
+];
+
+const WEBHOOK_EVENT_OPTIONS: ReadonlyArray<{ id: string; event: string; description: string }> = [
+  { id: "wh-ev-play-sync", event: "setup.play_track.synced", description: "Google Play Developer API v3 track discovered & testers@gootester.com merged" },
+  { id: "wh-ev-p780-done", event: "qa.p780_run.completed", description: "Physical TINNO P780 QA run finished (vitals + screenshot URLs)" },
+  { id: "wh-ev-daily", event: "testing.daily_milestone", description: "Observed daily human testing progress (Day 1..14)" },
+  { id: "wh-ev-prod-ready", event: "campaign.production_packet.ready", description: "Campaign reached Production Access packet readiness" }
 ];
 
 const CI_CURL_EXAMPLE = `# Register an immutable release version from CI (optional — never creates verified human days)
@@ -152,16 +160,39 @@ export const CustomerIntegrationsPage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [keyError, setKeyError] = useState<{ message: string; requestId?: string } | null>(null);
 
+  // V12-F (WP-F4): Outbound Signed Customer Webhooks state
+  const [whLabel, setWhLabel] = useState("");
+  const [whTargetUrl, setWhTargetUrl] = useState("");
+  const [whCampaignScope, setWhCampaignScope] = useState("");
+  const [whEvents, setWhEvents] = useState<Record<string, boolean>>({
+    "setup.play_track.synced": true,
+    "qa.p780_run.completed": true,
+    "testing.daily_milestone": true,
+    "campaign.production_packet.ready": true
+  });
+  const [whCreating, setWhCreating] = useState(false);
+  const [whError, setWhError] = useState<{ message: string; requestId?: string } | null>(null);
+  const [oneTimeWebhookSecret, setOneTimeWebhookSecret] = useState<string | null>(null);
+  const [deletingWebhookId, setDeletingWebhookId] = useState<string | null>(null);
+
   const [revokeTarget, setRevokeTarget] = useState<ApiKeyItem | null>(null);
   const [rotateTarget, setRotateTarget] = useState<ApiKeyItem | null>(null);
   const [mutatingKey, setMutatingKey] = useState(false);
 
-  // Wipe ephemeral secret from memory on unmount
+  // Wipe ephemeral secrets from memory on unmount
   useEffect(() => {
     return () => {
       setOneTimeRawKey(null);
+      setOneTimeWebhookSecret(null);
     };
   }, []);
+
+  const webhooksQuery = useQuery({
+    queryKey: ["customer", "webhooks"],
+    queryFn: ({ signal }) => apiClient.listCustomerWebhooks(undefined, signal),
+    retry: false
+  });
+  const webhooksList = webhooksQuery.data?.webhooks ?? [];
 
   const effectiveBundleCampaignId = bundleCampaignId || campaigns[0]?.id || "";
   const selectedBundleCampaign = useMemo(
@@ -284,6 +315,59 @@ export const CustomerIntegrationsPage: React.FC = () => {
       }
     } finally {
       setMutatingKey(false);
+    }
+  };
+
+  const handleCreateWebhook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setWhError(null);
+    const trimmedUrl = whTargetUrl.trim();
+    const selectedEvents = WEBHOOK_EVENT_OPTIONS.filter((o) => whEvents[o.event]).map((o) => o.event);
+    if (!trimmedUrl.startsWith("https://")) {
+      setWhError({ message: "Webhook target URL must start with https:// (private & loopback hosts are blocked)." });
+      return;
+    }
+    if (selectedEvents.length === 0) {
+      setWhError({ message: "Select at least one lifecycle event to subscribe to." });
+      return;
+    }
+    setWhCreating(true);
+    try {
+      const res = await apiClient.createCustomerWebhook({
+        label: whLabel.trim() || "GOOtester Status Webhook",
+        target_url: trimmedUrl,
+        campaign_id: whCampaignScope || null,
+        events: selectedEvents
+      });
+      setOneTimeWebhookSecret(res.signing_secret);
+      setWhLabel("");
+      setWhTargetUrl("");
+      await queryClient.invalidateQueries({ queryKey: ["customer", "webhooks"] });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setWhError({ message: err.message, requestId: err.requestId });
+      } else {
+        setWhError({ message: "Could not register webhook subscription right now." });
+      }
+    } finally {
+      setWhCreating(false);
+    }
+  };
+
+  const handleDeleteWebhook = async (webhookId: string) => {
+    setWhError(null);
+    setDeletingWebhookId(webhookId);
+    try {
+      await apiClient.deleteCustomerWebhook(webhookId);
+      await queryClient.invalidateQueries({ queryKey: ["customer", "webhooks"] });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setWhError({ message: err.message, requestId: err.requestId });
+      } else {
+        setWhError({ message: "Could not delete webhook subscription." });
+      }
+    } finally {
+      setDeletingWebhookId(null);
     }
   };
 
@@ -697,6 +781,160 @@ export const CustomerIntegrationsPage: React.FC = () => {
               ]}
             />
           )}
+        </Card>
+
+        {/* OUTBOUND SIGNED CUSTOMER WEBHOOKS (V12-F WP-F4) */}
+        <Card
+          title="Outbound Signed Status Webhooks (Slack / Discord / GitHub / Agent)"
+          subtitle="Receive real-time HMAC-SHA256 signed POST notifications (`X-GOOtester-Signature: sha256=...`) for Play track syncs, P780 hardware QA completions, daily milestones, and Production Access readiness."
+        >
+          <div className="gt-stack-md">
+            {whError ? (
+              <AlertBanner tone="error" message={whError.message} requestId={whError.requestId} />
+            ) : null}
+
+            {oneTimeWebhookSecret ? (
+              <Card muted padding="sm" title="Save your webhook signing secret now (shown once)">
+                <div className="gt-stack-sm">
+                  <AlertBanner
+                    tone="warning"
+                    message="This HMAC-SHA256 signing secret is encrypted with AES-256-GCM at rest and cannot be retrieved again after you leave this page."
+                  />
+                  <CopyBlock label="One-time webhook signing secret" value={oneTimeWebhookSecret} />
+                  <Button variant="secondary" size="sm" onClick={() => setOneTimeWebhookSecret(null)}>
+                    I&apos;ve saved this signing secret — clear from screen
+                  </Button>
+                </div>
+              </Card>
+            ) : null}
+
+            <form onSubmit={handleCreateWebhook} noValidate className="gt-stack-md">
+              <div className="gt-grid-2">
+                <FormField id="wh-label" label="Webhook label">
+                  <input
+                    id="wh-label"
+                    type="text"
+                    className="gt-input"
+                    placeholder="e.g. Discord Release Bot or n8n Listener"
+                    value={whLabel}
+                    onChange={(e) => setWhLabel(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  id="wh-target-url"
+                  label="HTTPS target URL"
+                  hint="Public HTTPS endpoint only (private/loopback/metadata IPs blocked by SSRF guard)."
+                  required
+                >
+                  <input
+                    id="wh-target-url"
+                    type="url"
+                    className="gt-input gt-mono"
+                    placeholder="https://hooks.example.com/gootester"
+                    value={whTargetUrl}
+                    onChange={(e) => setWhTargetUrl(e.target.value)}
+                    required
+                  />
+                </FormField>
+              </div>
+
+              <FormField id="wh-campaign-scope" label="Campaign filter (optional)">
+                <select
+                  id="wh-campaign-scope"
+                  className="gt-select"
+                  value={whCampaignScope}
+                  onChange={(e) => setWhCampaignScope(e.target.value)}
+                >
+                  <option value="">All my campaigns</option>
+                  {campaigns.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.app_name} ({c.app_package})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <fieldset className="gt-fieldset">
+                <legend className="gt-small gt-label-block">Subscribed lifecycle events</legend>
+                <div className="gt-stack-xs">
+                  {WEBHOOK_EVENT_OPTIONS.map((opt) => (
+                    <label key={opt.event} htmlFor={opt.id} className="gt-checkbox-row">
+                      <input
+                        id={opt.id}
+                        type="checkbox"
+                        checked={Boolean(whEvents[opt.event])}
+                        onChange={(e) => setWhEvents((prev) => ({ ...prev, [opt.event]: e.target.checked }))}
+                      />
+                      <span>
+                        <code className="gt-mono">{opt.event}</code> — {opt.description}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div>
+                <Button type="submit" variant="primary" loading={whCreating} disabled={whCreating}>
+                  <BellRing size={15} aria-hidden="true" />
+                  <span>Add signed webhook</span>
+                </Button>
+              </div>
+            </form>
+
+            <DataTable<CustomerWebhookItem>
+              caption="Registered outbound webhooks"
+              rows={webhooksList}
+              rowKey={(w) => w.id}
+              emptyTitle="No outbound webhooks configured"
+              emptyDescription="Add an HTTPS listener above or call MCP tool gootester_subscribe_webhook to automate 14-day status notifications."
+              columns={[
+                {
+                  key: "label",
+                  header: "Label & Target",
+                  render: (w) => (
+                    <div className="gt-stack-xs">
+                      <strong>{w.label}</strong>
+                      <span className="gt-small gt-mono gt-muted">{w.target_url}</span>
+                    </div>
+                  )
+                },
+                {
+                  key: "events",
+                  header: "Events",
+                  render: (w) => <span className="gt-small gt-mono">{w.events.join(", ")}</span>
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  render: (w) => (
+                    <div className="gt-stack-xs">
+                      <StatusChip status={w.status} />
+                      {w.last_status_code ? (
+                        <span className="gt-small gt-muted">Last HTTP {w.last_status_code}</span>
+                      ) : null}
+                    </div>
+                  )
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  render: (w) => (
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      loading={deletingWebhookId === w.id}
+                      disabled={deletingWebhookId === w.id}
+                      onClick={() => void handleDeleteWebhook(w.id)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      <span>Delete</span>
+                    </Button>
+                  )
+                }
+              ]}
+            />
+          </div>
         </Card>
 
         <Modal

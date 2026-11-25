@@ -667,19 +667,20 @@ test("WP-E2.1: Native HTTP MCP Server (/api/mcp) handshake, 10 tools, 3 prompts,
       "gootester_list_feedback_and_bugs",
       "gootester_get_14day_progress",
       "gootester_compose_production_packet",
-      "gootester_sync_play_closed_track"
+      "gootester_sync_play_closed_track",
+      "gootester_subscribe_webhook"
     ];
     assert.deepEqual(
       toolsList.map((t) => t.name),
       expectedTools
     );
 
-    // 4. prompts/list & prompts/get for all 3 prompts
+    // 4. prompts/list & prompts/get for all 4 prompts
     const promptsListRes = await mcpPost(fullKeyA.raw_key, { jsonrpc: "2.0", id: 4, method: "prompts/list" });
     const promptsList = (await promptsListRes.json()).result.prompts;
     assert.deepEqual(
       promptsList.map((p) => p.name),
-      ["gootester-preflight", "gootester-add-qa-hook", "gootester-fix-feedback"]
+      ["gootester-preflight", "gootester-add-qa-hook", "gootester-fix-feedback", "gootester-autopilot"]
     );
     for (const pName of ["gootester-preflight", "gootester-add-qa-hook", "gootester-fix-feedback"]) {
       const pGetRes = await mcpPost(fullKeyA.raw_key, {
@@ -847,7 +848,7 @@ test("WP-E2.2: Local Stdio MCP Bridge (scripts/gootester-mcp-stdio.mjs) proxies 
     assert.equal(outLines[0].id, 1);
     assert.equal(outLines[0].result.serverInfo.name, "gootester-mcp");
     assert.equal(outLines[1].id, 2);
-    assert.equal(outLines[1].result.tools.length, 11);
+    assert.equal(outLines[1].result.tools.length, 12);
   } finally {
     d1.close();
   }

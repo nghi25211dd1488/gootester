@@ -29,6 +29,7 @@ import {
 } from "./ide_bundle_v12e.js";
 import { getProductionAnswersForAgent } from "./production_composer_v12e.js";
 import { agentReportPlayTrackSynced } from "./play_console_sync_v12f.js";
+import { VALID_WEBHOOK_EVENTS, agentCreateWebhook } from "./webhooks_v12f.js";
 
 export { buildQaHookSnippetForFramework };
 
@@ -239,6 +240,25 @@ export const MCP_TOOL_DEFINITIONS = Object.freeze([
       },
       required: ["campaign_id"]
     }
+  },
+  {
+    name: "gootester_subscribe_webhook",
+    description:
+      "Register an SSRF-validated HTTPS outbound webhook subscription signed with HMAC-SHA256 (X-GOOtester-Signature) for continuous campaign status tracking (setup.play_track.synced, qa.p780_run.completed, testing.daily_milestone, campaign.production_packet.ready).",
+    requiredScopes: ["agent:campaign:write"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        target_url: { type: "string", description: "Public HTTPS webhook listener URL" },
+        label: { type: "string" },
+        campaign_id: { type: "string", description: "Optional campaign scope" },
+        events: {
+          type: "array",
+          items: { type: "string", enum: [...VALID_WEBHOOK_EVENTS] }
+        }
+      },
+      required: ["target_url"]
+    }
   }
 ]);
 
@@ -267,6 +287,15 @@ export const MCP_PROMPT_DEFINITIONS = Object.freeze([
       "Read all recent human tester feedback and TINNO P780 hardware bug reports for this app, propose targeted code fixes, and prepare a new release build.",
     arguments: [
       { name: "campaign_id", description: "GOOtester campaign ID", required: true }
+    ]
+  },
+  {
+    name: "gootester-autopilot",
+    description:
+      "Run the 100% automated end-to-end customer workflow: bootstrap campaign, zero-trust local Play Closed Testing track & testers@gootester.com Google Group sync, streaming binary APK upload to physical TINNO P780, download PNG screenshots, and subscribe to live status tracking.",
+    arguments: [
+      { name: "app_package", description: "Android applicationId", required: false },
+      { name: "campaign_id", description: "Optional existing campaign ID", required: false }
     ]
   }
 ]);
@@ -331,6 +360,26 @@ function buildPromptMessages(promptName, args = {}) {
               `1. Call gootester_list_feedback_and_bugs with campaign_id='${safeCampaign}' and unresolved_only=true.\n` +
               `2. Group findings by severity (blocker/major/minor), separating consented human tester feedback from TINNO P780 hardware findings.\n` +
               `3. Implement minimal, clean code fixes with unit tests, bump versionCode, and verify the updated build via gootester_upload_release_and_run_p780.`
+          }
+        }
+      ]
+    };
+  }
+
+  if (promptName === "gootester-autopilot") {
+    return {
+      description: MCP_PROMPT_DEFINITIONS[3].description,
+      messages: [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text:
+              `Execute 100% automated GOOtester Autopilot for '${safePackage}' (campaign '${safeCampaign}'):\n` +
+              `1. Call gootester_bootstrap_campaign to create/update the campaign draft (and redeem promo_code if provided).\n` +
+              `2. Call gootester_sync_play_closed_track to run local zero-trust scripts/gootester-play-sync.mjs (adds testers@gootester.com to Closed Testing track without uploading Service Account keys) and report sync metadata.\n` +
+              `3. Stream the built .apk via PUT /api/v1/agent/releases/upload-binary?run_qa=1 (or run node scripts/gootester-autopilot.mjs / ./gradlew gootesterAutopilot) to execute physical TINNO P780 verification.\n` +
+              `4. Poll gootester_get_p780_run_diagnostics, download captured PNG screenshots from download_url, and optionally call gootester_subscribe_webhook for 14-day status updates (remember counts_toward_human_testers=false for P780 QA).`
           }
         }
       ]
@@ -615,6 +664,10 @@ export async function executeMcpRpcMessage(env, apiKeyCtx, rpc, ctx = {}) {
               };
             }
           }
+          break;
+        }
+        case "gootester_subscribe_webhook": {
+          res = await agentCreateWebhook(env, apiKeyCtx, args, ctx);
           break;
         }
         default:
