@@ -70,6 +70,12 @@ const Benchmarks2026Page = lazy(() =>
 const LocalizedPillarGuidePage = lazy(() =>
   import("../routes/public/Wave6Pages").then((m) => ({ default: m.LocalizedPillarGuidePage }))
 );
+const DeclarationsIndexPage = lazy(() =>
+  import("../routes/public/Wave6Pages").then((m) => ({ default: m.DeclarationsIndexPage }))
+);
+const DeclarationDetailPage = lazy(() =>
+  import("../routes/public/Wave6Pages").then((m) => ({ default: m.DeclarationDetailPage }))
+);
 
 // Auth routes (U01-U04)
 import {
@@ -297,6 +303,8 @@ export function AppRouter() {
         <Route path="/frameworks/:slug" element={<FrameworkDetailPage />} />
         <Route path="/errors" element={<ErrorsIndexPage />} />
         <Route path="/errors/:slug" element={<ErrorDetailPage />} />
+        <Route path="/declarations" element={<DeclarationsIndexPage />} />
+        <Route path="/declarations/:slug" element={<DeclarationDetailPage />} />
         <Route path="/methodology" element={<MethodologyPage />} />
         <Route path="/integrations" element={<IntegrationsHubPage />} />
         <Route path="/benchmarks/google-play-closed-testing-2026" element={<Benchmarks2026Page />} />
@@ -323,6 +331,11 @@ export function AppRouter() {
         <Route path="/de" element={<LocalizedLandingPage />} />
         <Route path="/fr" element={<LocalizedLandingPage />} />
         <Route path="/hi" element={<LocalizedLandingPage />} />
+        <Route path="/pl" element={<LocalizedLandingPage />} />
+        <Route path="/it" element={<LocalizedLandingPage />} />
+        <Route path="/nl" element={<LocalizedLandingPage />} />
+        <Route path="/th" element={<LocalizedLandingPage />} />
+        <Route path="/zh" element={<LocalizedLandingPage />} />
         <Route path="/:lang/guides/:topicSlug" element={<LocalizedPillarGuidePage />} />
         <Route path="/support" element={<PublicSupportPage />} />
         <Route path="/legal/:document" element={<LegalDocumentPage />} />

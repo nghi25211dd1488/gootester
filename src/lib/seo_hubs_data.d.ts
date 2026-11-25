@@ -10,7 +10,11 @@ export type FreeToolSlug =
   | "digital-asset-links-assetlinks-generator"
   | "app-ads-txt-admob-validator"
   | "closed-testing-cost-roi-calculator"
-  | "play-store-metadata-character-policy-checker";
+  | "play-store-metadata-character-policy-checker"
+  | "google-play-pre-submission-readiness-audit"
+  | "android-developer-verification-2027-checker"
+  | "play-console-app-content-declaration-finder"
+  | "aab-version-code-abi-scheme-calculator";
 
 export type BofuSolutionSlug =
   | "google-play-12-testers"
@@ -29,7 +33,11 @@ export type CompareGuideSlug =
   | "managed-testing-vs-freelance-device-farms"
   | "managed-testing-vs-reddit-diy-recruitment"
   | "personal-account-closed-testing-vs-duns-organization"
-  | "human-closed-testing-vs-firebase-robo-prelaunch";
+  | "human-closed-testing-vs-firebase-robo-prelaunch"
+  | "gootester-vs-reddit-r-androidclosedtesting-swaps"
+  | "gootester-vs-fiverr-upwork-testers"
+  | "closed-testing-vs-open-testing-vs-internal-testing"
+  | "webview-capacitor-twa-vs-expo-flutter-play-review";
 
 export type SampleReportBlueprintId =
   | "human-continuity-lineage-blueprint"
@@ -46,7 +54,12 @@ export type I18nLangCode =
   | "ja"
   | "de"
   | "fr"
-  | "hi";
+  | "hi"
+  | "pl"
+  | "it"
+  | "nl"
+  | "th"
+  | "zh";
 
 export interface HubFaqItem {
   readonly question: string;
@@ -120,6 +133,7 @@ export interface CompareGuideItem {
   readonly subtitle: string;
   readonly metaTitle: string;
   readonly metaDescription: string;
+  readonly directAnswer?: string;
   readonly verdictSummary: string;
   readonly matrix: HubTable;
   readonly sections: readonly CompareGuideSection[];

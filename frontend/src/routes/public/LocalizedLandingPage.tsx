@@ -22,7 +22,12 @@ const LOCALE_LINKS = [
   { path: "/ja", label: "日本語" },
   { path: "/de", label: "Deutsch" },
   { path: "/fr", label: "Français" },
-  { path: "/hi", label: "हिन्दी" }
+  { path: "/hi", label: "हिन्दी" },
+  { path: "/pl", label: "Polski" },
+  { path: "/it", label: "Italiano" },
+  { path: "/nl", label: "Nederlands" },
+  { path: "/th", label: "ไทย" },
+  { path: "/zh", label: "简体中文" }
 ] as const;
 
 export const LocalizedLandingPage: React.FC = () => {

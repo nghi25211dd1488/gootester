@@ -24,6 +24,8 @@
 
 import { WAVE6_FREE_TOOLS, WAVE6_BOFU_SOLUTIONS } from "./seo_wave6_hubs.js";
 import { WAVE6_I18N_LANDING_HUBS } from "./seo_wave6_i18n.js";
+import { WAVE7_FREE_TOOLS, WAVE7_COMPARE_GUIDES } from "./seo_wave7_hubs.js";
+import { WAVE7_I18N_LANDING_HUBS } from "./seo_wave7_i18n.js";
 
 function deepFreeze(obj) {
   if (!obj || typeof obj !== "object" || Object.isFrozen(obj)) {
@@ -588,7 +590,8 @@ export const FREE_TOOLS_CATALOG = deepFreeze([
       "flutter-appbundle-google-play-closed-testing-12-testers-guide"
     ]
   },
-  ...WAVE6_FREE_TOOLS
+  ...WAVE6_FREE_TOOLS,
+  ...WAVE7_FREE_TOOLS
 ]);
 
 export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
@@ -1994,7 +1997,8 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
       "android-vitals-crash-rate-anr-thresholds-production-access",
       "profiling-android-ram-pss-and-ui-frame-jank-on-real-devices"
     ]
-  }
+  },
+  ...WAVE7_COMPARE_GUIDES
 ]);
 
 export const SAMPLE_REPORTS_BLUEPRINTS = deepFreeze([
@@ -3683,7 +3687,8 @@ export const I18N_LANDING_HUBS = deepFreeze({
     disclaimer:
       "Şeffaflık Beyanı: GOOtester bağımsız bir Android kapalı test koordinasyon ve QA platformudur; Google LLC ile herhangi bir ortaklığı veya bağlantısı yoktur. Resmi gün sayaçları ve Üretim Erişimi onay kararları yalnızca Google Play tarafından belirlenir. Sahte Play Store yıldız/yorum satışı kesinlikle yapılmaz."
   },
-  ...WAVE6_I18N_LANDING_HUBS
+  ...WAVE6_I18N_LANDING_HUBS,
+  ...WAVE7_I18N_LANDING_HUBS
 });
 
 export const SUPPORTED_I18N_LANGS = Object.freeze([
@@ -3696,7 +3701,12 @@ export const SUPPORTED_I18N_LANGS = Object.freeze([
   "ja",
   "de",
   "fr",
-  "hi"
+  "hi",
+  "pl",
+  "it",
+  "nl",
+  "th",
+  "zh"
 ]);
 
 const TOOLS_BY_SLUG = Object.freeze(

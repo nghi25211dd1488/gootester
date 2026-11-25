@@ -10,7 +10,13 @@ export type FrameworkPlaybookSlug =
   | "unity"
   | "godot"
   | "dotnet-maui"
-  | "tauri-pwa-twa";
+  | "tauri-pwa-twa"
+  | "replit-agent-android"
+  | "windsurf-claude-code-android"
+  | "bolt-new-to-google-play"
+  | "lovable-supabase-android"
+  | "lynx-js-android"
+  | "jetpack-compose-ai-studio";
 
 export type PlayConsoleErrorSlug =
   | "item-not-found-testing-url"
@@ -30,7 +36,13 @@ export type PlayConsoleErrorSlug =
   | "account-deletion-url-policy-violation"
   | "developer-account-scheduled-for-closure-inactivity"
   | "eu-digital-services-act-trader-verification-rejected"
-  | "broken-functionality-pre-launch-crash-rejection";
+  | "broken-functionality-pre-launch-crash-rejection"
+  | "testers-opted-in-count-stuck-at-zero"
+  | "developer-identity-payments-profile-name-mismatch"
+  | "unverified-developer-install-blocked-brazil-indonesia-thailand"
+  | "health-apps-declaration-organization-account-required"
+  | "webview-spam-minimum-functionality-rejection"
+  | "play-app-signing-key-upgrade-lost-keystore-reset";
 
 export type PlayConsoleErrorSeverity =
   | "Blocker"
@@ -75,6 +87,7 @@ export interface FrameworkPlaybookItem {
   readonly metaTitle: string;
   readonly metaDescription: string;
   readonly canonicalPath: `/frameworks/${FrameworkPlaybookSlug}`;
+  readonly directAnswer?: string;
   readonly configFile: string;
   readonly packageIdField: string;
   readonly buildCommand: string;
