@@ -505,7 +505,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const blogApiResp = await worker.fetch(new Request("https://gootester.com/api/public/blog"), env);
     assert.equal(blogApiResp.status, 200);
     const blogApiJson = await blogApiResp.json();
-    assert.equal(blogApiJson.data.total_articles, 54);
+    assert.equal(blogApiJson.data.total_articles, 66);
     assert.equal(blogApiJson.data.categories.length, 6);
 
     // 8. Phase 2 SEO/GEO v2: RSS 2.0, .md Markdown Mirrors, Tools, Compare, Glossary, BOFU & 5 Hreflang Hubs
@@ -579,9 +579,13 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const factsResp = await worker.fetch(new Request("https://gootester.com/facts.json"), env);
     assert.equal(factsResp.status, 200);
     const factsJson = await factsResp.json();
-    assert.equal(factsJson.knowledge_hubs.blog_guides_count, 54);
+    assert.equal(factsJson.knowledge_hubs.blog_guides_count, 66);
+    assert.equal(factsJson.knowledge_hubs.free_tools_count, 12);
     assert.equal(factsJson.knowledge_hubs.framework_playbooks_count, 12);
-    assert.equal(factsJson.knowledge_hubs.error_diagnostics_count, 12);
+    assert.equal(factsJson.knowledge_hubs.error_diagnostics_count, 18);
+    assert.equal(factsJson.knowledge_hubs.bofu_solutions_count, 9);
+    assert.equal(factsJson.knowledge_hubs.i18n_pillar_guides_count, 30);
+    assert.equal(factsJson.knowledge_hubs.supported_locales.length, 11);
 
     const smIdxResp = await worker.fetch(new Request("https://gootester.com/sitemap-index.xml"), env);
     assert.equal(smIdxResp.status, 200);
@@ -601,6 +605,69 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const intHtml = await intResp.text();
     assert.ok(intHtml.includes('"@type":"SoftwareSourceCode"'));
     assert.ok(intHtml.includes("gootester-ci-release-action"));
+
+    // 11. Wave 6 Mega-Expansion: 10 Locales, 30 Reciprocal Hreflang Guides, Dataset, OpenAPI 3.1 & Badge SVG
+    for (const lang of ["ko", "ja", "de", "fr", "hi"]) {
+      const lResp = await worker.fetch(new Request(`https://gootester.com/${lang}`), env);
+      assert.equal(lResp.status, 200, `Expected 200 for /${lang}`);
+      const lHtml = await lResp.text();
+      assert.ok(lHtml.includes(`<html lang="${lang}"`));
+      assert.ok(lHtml.includes(`hreflang="ko" href="https://gootester.com/ko"`));
+    }
+
+    const koGuideResp = await worker.fetch(
+      new Request("https://gootester.com/ko/guides/12-testers-14-days"),
+      env
+    );
+    assert.equal(koGuideResp.status, 200);
+    const koGuideHtml = await koGuideResp.text();
+    assert.ok(koGuideHtml.includes('<html lang="ko"'));
+    assert.ok(koGuideHtml.includes('"@type":"TechArticle"'));
+    assert.ok(
+      koGuideHtml.includes(
+        'hreflang="en" href="https://gootester.com/blog/google-play-12-testers-14-days-complete-guide"'
+      )
+    );
+    assert.ok(
+      blogArticleHtml.includes('hreflang="ko" href="https://gootester.com/ko/guides/12-testers-14-days"')
+    );
+
+    const benchResp = await worker.fetch(
+      new Request("https://gootester.com/benchmarks/google-play-closed-testing-2026"),
+      env
+    );
+    assert.equal(benchResp.status, 200);
+    assert.ok((await benchResp.text()).includes('"@type":"Dataset"'));
+
+    const benchMdResp = await worker.fetch(
+      new Request("https://gootester.com/benchmarks/google-play-closed-testing-2026.md"),
+      env
+    );
+    assert.equal(benchMdResp.status, 200);
+    assert.equal(
+      benchMdResp.headers.get("Link"),
+      '<https://gootester.com/benchmarks/google-play-closed-testing-2026>; rel="canonical"'
+    );
+
+    const openApiResp = await worker.fetch(new Request("https://gootester.com/openapi.json"), env);
+    assert.equal(openApiResp.status, 200);
+    const openApiJson = await openApiResp.json();
+    assert.equal(openApiJson.openapi, "3.1.0");
+
+    const badgeResp = await worker.fetch(new Request("https://gootester.com/badge/closed-testing.svg"), env);
+    assert.equal(badgeResp.status, 200);
+    assert.ok((badgeResp.headers.get("Content-Type") || "").includes("image/svg+xml"));
+    assert.ok((await badgeResp.text()).includes("<svg"));
+
+    for (const w6Path of [
+      "/tools/google-play-privacy-policy-data-deletion-generator",
+      "/errors/closed-testing-days-counter-not-updating",
+      "/for-agencies-and-freelancers",
+      "/google-play-closed-testing-cost"
+    ]) {
+      const r = await worker.fetch(new Request(`https://gootester.com${w6Path}`), env);
+      assert.equal(r.status, 200, `Expected 200 for ${w6Path}`);
+    }
   } finally {
     db.close();
   }

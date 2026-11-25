@@ -56,6 +56,12 @@ import {
   getPlayConsoleErrorBySlug
 } from "./lib/seo_wave3_data.js";
 
+import { getI18nPillarGuide } from "./lib/seo_wave6_i18n.js";
+import {
+  buildEmbeddableBadgeSvg,
+  buildPublicOpenApiJson
+} from "./lib/seo_wave6_specs.js";
+
 import {
   authenticateApiKeyV12,
   buildCorsHeaders,
@@ -384,6 +390,7 @@ function isPublicMarketingSeoPath(normPath) {
     normPath.startsWith("/errors/") ||
     normPath === "/methodology" ||
     normPath === "/integrations" ||
+    normPath === "/benchmarks/google-play-closed-testing-2026" ||
     normPath === "/compare" ||
     normPath.startsWith("/compare/") ||
     normPath === "/sample-reports" ||
@@ -391,6 +398,10 @@ function isPublicMarketingSeoPath(normPath) {
     normPath === "/support" ||
     normPath.startsWith("/legal/")
   ) {
+    return true;
+  }
+  const i18nGuideMatch = normPath.match(/^\/([a-z]{2})\/guides\/([a-z0-9-]+)$/);
+  if (i18nGuideMatch && getI18nPillarGuide(i18nGuideMatch[1], i18nGuideMatch[2])) {
     return true;
   }
   const rootSlug = normPath.replace(/^\/+/, "");
@@ -405,6 +416,7 @@ function isPublicSpaRoutePath(normPath) {
     normPath === "/errors" ||
     normPath === "/methodology" ||
     normPath === "/integrations" ||
+    normPath === "/benchmarks/google-play-closed-testing-2026" ||
     normPath === "/compare" ||
     normPath === "/sample-reports" ||
     normPath === "/glossary"
@@ -429,6 +441,10 @@ function isPublicSpaRoutePath(normPath) {
   }
   if (normPath.startsWith("/compare/")) {
     return Boolean(getCompareGuideBySlug(normPath.slice("/compare/".length)));
+  }
+  const i18nGuideMatch = normPath.match(/^\/([a-z]{2})\/guides\/([a-z0-9-]+)$/);
+  if (i18nGuideMatch && getI18nPillarGuide(i18nGuideMatch[1], i18nGuideMatch[2])) {
+    return true;
   }
   const rootSlug = normPath.replace(/^\/+/, "");
   if (getBofuSolutionBySlug(rootSlug) || getI18nHubByLang(rootSlug)) {
@@ -814,6 +830,47 @@ export default {
           headers: {
             "Content-Type": "application/xml; charset=utf-8",
             "Cache-Control": "public, max-age=3600",
+            "X-Request-Id": requestId,
+            ...SECURITY_HEADERS
+          }
+        });
+      }
+
+      if (normPath === "/openapi.json" || normPath === "/api/public/openapi.json") {
+        if (method !== "GET" && method !== "HEAD") {
+          return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+        }
+        if (normPath === "/openapi.json" && (hostInfo.isDashboardHost || hostInfo.isAdminHost)) {
+          return buildRedirectResponse(`${publicOrigin}/openapi.json`, 301);
+        }
+        const openApiBody = JSON.stringify(buildPublicOpenApiJson({ publicOrigin }), null, 2);
+        return new Response(method === "HEAD" ? null : openApiBody, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
+            "Access-Control-Allow-Origin": "*",
+            "X-Request-Id": requestId,
+            ...SECURITY_HEADERS
+          }
+        });
+      }
+
+      if (normPath === "/badge/closed-testing.svg") {
+        if (method !== "GET" && method !== "HEAD") {
+          return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+        }
+        if (hostInfo.isDashboardHost || hostInfo.isAdminHost) {
+          return buildRedirectResponse(`${publicOrigin}/badge/closed-testing.svg`, 301);
+        }
+        const labelParam = url.searchParams.get("label") || "Google Play Closed Testing";
+        const statusParam = url.searchParams.get("status") || "12+ Testers · 14 Days";
+        const svgBody = buildEmbeddableBadgeSvg({ label: labelParam, status: statusParam });
+        return new Response(method === "HEAD" ? null : svgBody, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/svg+xml; charset=utf-8",
+            "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
             "X-Request-Id": requestId,
             ...SECURITY_HEADERS
           }

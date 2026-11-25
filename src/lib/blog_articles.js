@@ -18,6 +18,8 @@ import { CLUSTER_6_STRATEGY_ARTICLES } from "./blog/cluster_6_strategy.js";
 import { CLUSTER_7_2026_UPDATES_ARTICLES } from "./blog/cluster_7_2026_updates.js";
 import { CLUSTER_8_ADVANCED_BUILDS_ARTICLES } from "./blog/cluster_8_advanced_builds.js";
 import { CLUSTER_9_POST_LAUNCH_ARTICLES } from "./blog/cluster_9_post_launch.js";
+import { CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES } from "./blog/cluster_10_2027_policy_anxiety.js";
+import { CLUSTER_11_SCALE_TRANSFERS_AI_ARTICLES } from "./blog/cluster_11_scale_transfers_ai.js";
 
 export const BLOG_CATEGORIES = Object.freeze([
   Object.freeze({
@@ -141,7 +143,9 @@ const RAW_ARTICLES = [
   ...CLUSTER_6_STRATEGY_ARTICLES,
   ...CLUSTER_7_2026_UPDATES_ARTICLES,
   ...CLUSTER_8_ADVANCED_BUILDS_ARTICLES,
-  ...CLUSTER_9_POST_LAUNCH_ARTICLES
+  ...CLUSTER_9_POST_LAUNCH_ARTICLES,
+  ...CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES,
+  ...CLUSTER_11_SCALE_TRANSFERS_AI_ARTICLES
 ];
 
 export const BLOG_ARTICLES = Object.freeze(

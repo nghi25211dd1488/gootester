@@ -165,7 +165,7 @@ export const PublicFooter: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="gt-public-footer__heading">Service</h2>
+            <h2 className="gt-public-footer__heading">Service &amp; Teams</h2>
             <ul className="gt-public-footer__list">
               <li>
                 <SafeLink to="/how-it-works">How it works</SafeLink>
@@ -174,10 +174,22 @@ export const PublicFooter: React.FC = () => {
                 <SafeLink to="/pricing">Per-app plans ($6–$20)</SafeLink>
               </li>
               <li>
+                <SafeLink to="/google-play-closed-testing-cost">2026 Closed testing cost guide</SafeLink>
+              </li>
+              <li>
                 <SafeLink to="/google-play-12-testers">12 testers for Google Play</SafeLink>
               </li>
               <li>
                 <SafeLink to="/production-access-rejection-recovery">Rejection recovery</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/for-agencies-and-freelancers">For Agencies &amp; Freelancers</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/for-indie-game-studios">For Indie Game Studios</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/for-ai-agent-and-mcp-workflows">For AI Agents &amp; MCP</SafeLink>
               </li>
               <li>
                 <SafeLink to="/sample-reports">Sample deliverable blueprints</SafeLink>
@@ -192,19 +204,22 @@ export const PublicFooter: React.FC = () => {
             <h2 className="gt-public-footer__heading">Guidance &amp; Tools</h2>
             <ul className="gt-public-footer__list">
               <li>
-                <SafeLink to="/tools">Free developer tools (6)</SafeLink>
+                <SafeLink to="/tools">Free developer tools (12)</SafeLink>
               </li>
               <li>
                 <SafeLink to="/frameworks">Framework playbooks (12)</SafeLink>
               </li>
               <li>
-                <SafeLink to="/errors">Play Console error fixes (12)</SafeLink>
+                <SafeLink to="/errors">Play Console error fixes (18)</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/benchmarks/google-play-closed-testing-2026">2026 Statistical Benchmarks</SafeLink>
               </li>
               <li>
                 <SafeLink to="/integrations">GitHub Action &amp; CI/CD</SafeLink>
               </li>
               <li>
-                <SafeLink to="/blog">Engineering Blog (54 Guides)</SafeLink>
+                <SafeLink to="/blog">Engineering Blog (66 Guides)</SafeLink>
               </li>
               <li>
                 <SafeLink to="/glossary">Play Console Glossary</SafeLink>
@@ -220,6 +235,8 @@ export const PublicFooter: React.FC = () => {
               </li>
               <li>
                 <a href="/blog/rss.xml">RSS Feed</a>
+                {" · "}
+                <a href="/openapi.json">OpenAPI 3.1</a>
               </li>
               <li>
                 <a
@@ -234,7 +251,7 @@ export const PublicFooter: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="gt-public-footer__heading">Policies &amp; Global</h2>
+            <h2 className="gt-public-footer__heading">Policies &amp; Global (10)</h2>
             <ul className="gt-public-footer__list">
               <li>
                 <SafeLink to="/legal/terms">Terms of Service</SafeLink>
@@ -249,13 +266,24 @@ export const PublicFooter: React.FC = () => {
                 <SafeLink to="/vi">Tiếng Việt</SafeLink>
                 {" · "}
                 <SafeLink to="/pt">Português</SafeLink>
+                {" · "}
+                <SafeLink to="/es">Español</SafeLink>
               </li>
               <li>
-                <SafeLink to="/es">Español</SafeLink>
-                {" · "}
                 <SafeLink to="/id">Indonesia</SafeLink>
                 {" · "}
                 <SafeLink to="/tr">Türkçe</SafeLink>
+                {" · "}
+                <SafeLink to="/ko">한국어</SafeLink>
+                {" · "}
+                <SafeLink to="/ja">日本語</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/de">Deutsch</SafeLink>
+                {" · "}
+                <SafeLink to="/fr">Français</SafeLink>
+                {" · "}
+                <SafeLink to="/hi">हिन्दी</SafeLink>
               </li>
               <li>
                 <SafeLink to="/login">Customer console sign in</SafeLink>
@@ -282,10 +310,11 @@ const PUBLIC_PAGE_TITLES: Record<string, string> = {
   "/pricing": "Per-App Pricing ($6 Basic · $12 Standard · $20 Premium) & Live Tester Capacity — GOOtester",
   "/how-it-works": "How 14-Day Google Play Closed Testing Works (12 Testers & Production Access Guide) — GOOtester",
   "/faq": "Frequently Asked Questions (Google Play 12 Testers 14 Days & Rejection Recovery) — GOOtester",
-  "/blog": "Google Play Closed Testing & Android Release Engineering Blog (54 In-Depth Guides) — GOOtester",
-  "/tools": "6 Free Google Play Closed Testing Developer Tools (Timeline Calculator, Opt-In Validator & API 35/16KB Auditor) — GOOtester",
+  "/blog": "Google Play Closed Testing & Android Release Engineering Blog (66 In-Depth Guides) — GOOtester",
+  "/tools": "12 Free Google Play Closed Testing Developer Tools (Timeline Calculator, Privacy Policy Generator & SDK Mapper) — GOOtester",
   "/frameworks": "Google Play Closed Testing by Framework & Stack (12 Signed .aab Playbooks) — GOOtester",
-  "/errors": "Google Play Console Error & Rejection Encyclopedia (12 Root-Cause Fixes) — GOOtester",
+  "/errors": "Google Play Console Error & Rejection Encyclopedia (18 Root-Cause Fixes) — GOOtester",
+  "/benchmarks/google-play-closed-testing-2026": "2026 Google Play Closed Testing Benchmark Dataset (Cohort Survival & Android Vitals Thresholds) — GOOtester",
   "/integrations": "Android Closed Testing CI/CD & Official GitHub Action (gootester-ci-release-action) — GOOtester",
   "/methodology": "Truthful Evidence, Provenance Separation & Editorial Methodology — GOOtester",
   "/compare": "Google Play Closed Testing Models Compared ($6–$20 Managed vs. P2P Apps, Device Farms & D-U-N-S) — GOOtester",

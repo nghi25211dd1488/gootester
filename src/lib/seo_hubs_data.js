@@ -22,6 +22,9 @@
  *   Premium ($20, 25 testers / 21 days + 3 buffer days = 24 days + multi-release feedback lineage).
  */
 
+import { WAVE6_FREE_TOOLS, WAVE6_BOFU_SOLUTIONS } from "./seo_wave6_hubs.js";
+import { WAVE6_I18N_LANDING_HUBS } from "./seo_wave6_i18n.js";
+
 function deepFreeze(obj) {
   if (!obj || typeof obj !== "object" || Object.isFrozen(obj)) {
     return obj;
@@ -584,7 +587,8 @@ export const FREE_TOOLS_CATALOG = deepFreeze([
       "android-vitals-crash-rate-anr-thresholds-production-access",
       "flutter-appbundle-google-play-closed-testing-12-testers-guide"
     ]
-  }
+  },
+  ...WAVE6_FREE_TOOLS
 ]);
 
 export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
@@ -1177,7 +1181,8 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
       "expo-react-native-eas-build-google-play-closed-testing-guide",
       "flutter-appbundle-google-play-closed-testing-12-testers-guide"
     ]
-  }
+  },
+  ...WAVE6_BOFU_SOLUTIONS
 ]);
 
 export const COMPARE_GUIDES_CATALOG = deepFreeze([
@@ -3677,10 +3682,22 @@ export const I18N_LANDING_HUBS = deepFreeze({
     ],
     disclaimer:
       "Şeffaflık Beyanı: GOOtester bağımsız bir Android kapalı test koordinasyon ve QA platformudur; Google LLC ile herhangi bir ortaklığı veya bağlantısı yoktur. Resmi gün sayaçları ve Üretim Erişimi onay kararları yalnızca Google Play tarafından belirlenir. Sahte Play Store yıldız/yorum satışı kesinlikle yapılmaz."
-  }
+  },
+  ...WAVE6_I18N_LANDING_HUBS
 });
 
-export const SUPPORTED_I18N_LANGS = Object.freeze(["vi", "pt", "es", "id", "tr"]);
+export const SUPPORTED_I18N_LANGS = Object.freeze([
+  "vi",
+  "pt",
+  "es",
+  "id",
+  "tr",
+  "ko",
+  "ja",
+  "de",
+  "fr",
+  "hi"
+]);
 
 const TOOLS_BY_SLUG = Object.freeze(
   Object.fromEntries(FREE_TOOLS_CATALOG.map((item) => [item.slug, item]))
