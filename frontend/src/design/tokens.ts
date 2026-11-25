@@ -139,6 +139,71 @@ export function safeLocalNextPath(raw: string | null | undefined, fallback = "/a
   return trimmed;
 }
 
+export const CANONICAL_ORIGINS = {
+  public: "https://gootester.com",
+  dashboard: "https://dashboard.gootester.com",
+  admin: "https://admin.gootester.com"
+} as const;
+
+export function resolveSubdomainAwareHref(rawHref: string, currentHostname?: string): string {
+  const trimmed = (rawHref || "").trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  const host = (
+    currentHostname ??
+    (typeof window !== "undefined" && window.location ? window.location.hostname : "")
+  )
+    .trim()
+    .toLowerCase();
+
+  const isMain = host === "gootester.com" || host === "www.gootester.com";
+  const isDash = host === "dashboard.gootester.com";
+  const isAdmin = host === "admin.gootester.com";
+  if (!isMain && !isDash && !isAdmin) {
+    return trimmed;
+  }
+
+  const pathOnly = trimmed.split("?")[0]?.split("#")[0] || "/";
+  const isAdminPath = pathOnly === "/admin" || pathOnly.startsWith("/admin/");
+  const isCustomerOrAuthPath =
+    pathOnly === "/app" ||
+    pathOnly.startsWith("/app/") ||
+    pathOnly === "/dashboard" ||
+    pathOnly === "/console" ||
+    pathOnly === "/login" ||
+    pathOnly === "/register" ||
+    pathOnly === "/verify-email" ||
+    pathOnly === "/forgot-password" ||
+    pathOnly === "/reset-password";
+  const isPublicMarketingPath =
+    pathOnly === "/" ||
+    pathOnly === "/pricing" ||
+    pathOnly === "/how-it-works" ||
+    pathOnly === "/faq" ||
+    pathOnly === "/support" ||
+    pathOnly.startsWith("/legal/");
+
+  if (isMain) {
+    if (isAdminPath) return `${CANONICAL_ORIGINS.admin}${trimmed}`;
+    if (isCustomerOrAuthPath) return `${CANONICAL_ORIGINS.dashboard}${trimmed}`;
+    return trimmed;
+  }
+  if (isDash) {
+    if (isAdminPath) return `${CANONICAL_ORIGINS.admin}${trimmed}`;
+    if (isPublicMarketingPath) return `${CANONICAL_ORIGINS.public}${trimmed}`;
+    return trimmed;
+  }
+  if (isAdmin) {
+    if (pathOnly === "/app" || pathOnly.startsWith("/app/") || pathOnly === "/register") {
+      return `${CANONICAL_ORIGINS.dashboard}${trimmed}`;
+    }
+    if (isPublicMarketingPath) return `${CANONICAL_ORIGINS.public}${trimmed}`;
+    return trimmed;
+  }
+  return trimmed;
+}
+
 export function safeExternalHref(
   raw: string | null | undefined,
   allowedHosts?: readonly string[]

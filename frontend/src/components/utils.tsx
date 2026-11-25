@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, UNSAFE_LocationContext, useInRouterContext } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
-import { safeExternalHref } from "../design/tokens";
+import { resolveSubdomainAwareHref, safeExternalHref } from "../design/tokens";
 
 export function useOptionalAuth() {
   try {
@@ -27,7 +27,8 @@ export interface SafeLinkProps extends React.AnchorHTMLAttributes<HTMLAnchorElem
  */
 export const SafeLink: React.FC<SafeLinkProps> = ({ to, children, ...rest }) => {
   const inRouter = useInRouterContext();
-  const safeHref = safeExternalHref(to) ?? "#";
+  const resolvedTo = resolveSubdomainAwareHref(to);
+  const safeHref = safeExternalHref(resolvedTo) ?? "#";
   const isInternal = safeHref.startsWith("/") && !safeHref.startsWith("//");
 
   if (inRouter && isInternal) {

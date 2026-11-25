@@ -286,6 +286,34 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "What happens if Google Play asks for more testing or rejects Production Access?",
     answer:
       "Retest and refund eligibility depends on our service terms and manual review of your campaign evidence and Google Play's feedback. You can record your Google Play decision in the Production Access tab and submit a retest or refund review request directly from your campaign without guessing."
+  },
+  {
+    id: "12-vs-20-testers-rule",
+    category: "eligibility",
+    question: "Did Google Play change the closed testing requirement from 20 testers to 12 testers for 14 days?",
+    answer:
+      "Yes. Google Play originally introduced a 20-tester, 14-day closed testing requirement for personal developer accounts created after November 13, 2023, and updated the baseline requirement to at least 12 testers continuously opted-in for 14 consecutive days. Our Basic plan ($6) targets 12 testers for 14 days, while Standard ($12, 15 testers + 2 buffer days) and Premium ($20, 25 testers for 21 days + 3 buffer days) add extra participant margin against dropouts."
+  },
+  {
+    id: "production-access-questionnaire-answers",
+    category: "retest",
+    question: "How do I answer Google Play's 3 Production Access questions and avoid 'Testers were not engaged' rejection?",
+    answer:
+      "Google Play reviewers evaluate three core questions: (1) how you recruited testers, (2) what feedback you received and what changes you shipped across releases, and (3) how you verified production readiness. GOOtester tracks attributable human feedback by release version, separate physical-device QA metrics, and observed opt-in days so you can export an honest, evidence-backed report draft before submitting your Production Access application."
+  },
+  {
+    id: "closed-testing-vs-internal-testing",
+    category: "eligibility",
+    question: "What is the difference between Google Play Closed Testing vs Internal Testing for the 12 testers / 14 days rule?",
+    answer:
+      "Google Play Internal Testing supports rapid distribution to up to 100 testers without review wait times, but Internal Testing does NOT count toward the mandatory 12-tester, 14-day Production Access requirement for new personal developer accounts. You must run your 12+ opted-in testers on a Closed Testing track for 14 consecutive days."
+  },
+  {
+    id: "closed-testing-item-not-found-review-time",
+    category: "setup",
+    question: "Why does my Google Play closed testing link show 'Item not found' and how long is Google Play review time?",
+    answer:
+      "A closed testing link shows 'Item not found' or 'App not available' if the Google Group (testers@gootester.com) or target countries were not published in Play Console -> Publishing Overview, or if the initial release is still in Google Play review (typically 1–7 days). After 14 consecutive days of 12+ opted-in testers, Google Play's Production Access review typically takes 2–7 days."
   }
 ];
 

@@ -15,6 +15,7 @@ export default defineConfig({
     sourcemap: false,
     target: "es2022",
     cssCodeSplit: true,
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, "index.html")
@@ -31,6 +32,12 @@ export default defineConfig({
             if (id.includes("lucide-react")) {
               return "vendor-icons";
             }
+          }
+          if (id.includes("/blog_articles") || id.includes("/src/lib/blog/")) {
+            return "chunk-blog-data";
+          }
+          if (id.includes("/routes/public/Blog")) {
+            return "chunk-blog-ui";
           }
           if (id.includes("/routes/admin/") || id.includes("/features/ops/")) {
             return "chunk-admin";

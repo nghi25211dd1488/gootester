@@ -12,6 +12,14 @@ import {
   LegalDocumentPage
 } from "../routes/public";
 
+// Blog routes (P07-P08) — code-split chunk
+const BlogIndexPage = lazy(() =>
+  import("../routes/public/BlogIndexPage").then((m) => ({ default: m.BlogIndexPage }))
+);
+const BlogPostPage = lazy(() =>
+  import("../routes/public/BlogPostPage").then((m) => ({ default: m.BlogPostPage }))
+);
+
 // Auth routes (U01-U04)
 import {
   LoginPage,
@@ -191,11 +199,13 @@ export function AppRouter() {
   return (
     <Suspense fallback={<RouteLoadingFallback />}>
       <Routes>
-        {/* PUBLIC ROUTES (P01-P06) */}
+        {/* PUBLIC ROUTES (P01-P08) */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/faq" element={<FaqPage />} />
+        <Route path="/blog" element={<BlogIndexPage />} />
+        <Route path="/blog/:slug" element={<BlogPostPage />} />
         <Route path="/support" element={<PublicSupportPage />} />
         <Route path="/legal/:document" element={<LegalDocumentPage />} />
 

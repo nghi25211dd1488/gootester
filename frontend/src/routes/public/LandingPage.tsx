@@ -310,7 +310,7 @@ export const LandingPage: React.FC = () => {
           {summaryQuery.data?.as_of ? (
             <p className="gt-small gt-muted gt-mt-md">
               Pricing verified as of {formatTimestampUtc(summaryQuery.data.as_of)}.{" "}
-              <Link to="/legal/refunds">Retest and refund eligibility depends on the service terms.</Link>
+              <Link to="/legal/refund">Retest and refund eligibility depends on the service terms.</Link>
             </p>
           ) : null}
         </div>
@@ -385,6 +385,87 @@ export const LandingPage: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        </div>
+      </section>
+
+      {/* ENGINEERING BLOG & PLAY CONSOLE GUIDES PREVIEW */}
+      <section id="blog-preview" className="gt-public-section" aria-labelledby="blog-preview-heading">
+        <div className="gt-container-public gt-stack-lg">
+          <div className="gt-row-between gt-section-header">
+            <div>
+              <h2 id="blog-preview-heading" className="gt-section-title">
+                Google Play Closed Testing &amp; Release Engineering Guides
+              </h2>
+              <p className="gt-muted">
+                Explore 36 long-form technical guides on the 12-tester / 14-day rule, opt-in 404 troubleshooting, rejection recovery, and framework builds.
+              </p>
+            </div>
+            <Link to="/blog" className="gt-cta-link gt-cta-secondary">
+              <span>Explore all 36 guides</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="gt-grid-3">
+            {[
+              {
+                num: "01",
+                slug: "google-play-12-testers-14-days-complete-guide",
+                category: "Play Console Policy",
+                title: "Google Play 12 Testers for 14 Days: Complete 2026 Compliance Blueprint",
+                summary:
+                  "How the 14-consecutive-day opt-in counter works, setting up testers@gootester.com, and preparing your Production Access application.",
+                img: "/assets/blog/google-play-12-testers-14-days-complete-guide.svg"
+              },
+              {
+                num: "07",
+                slug: "fix-google-play-closed-testing-item-not-found-404-error",
+                category: "Error Troubleshooting",
+                title: "How to Fix Google Play Closed Testing 'Item Not Found' & HTTP 404 Errors",
+                summary:
+                  "Diagnose all 7 causes of opt-in link failures: unpublished Google Group changes, Publishing Overview holds, and country locks.",
+                img: "/assets/blog/fix-google-play-closed-testing-item-not-found-404-error.svg"
+              },
+              {
+                num: "13",
+                slug: "fix-google-play-production-access-rejected-more-testing-required",
+                category: "Rejection Recovery",
+                title: "Google Play Production Access Rejected ('More Testing Required'): Recovery Playbook",
+                summary:
+                  "Forensic recovery protocol using a 15-to-25 tester buffer, 2–3 iterative AAB releases, and evidence-backed questionnaire answers.",
+                img: "/assets/blog/fix-google-play-production-access-rejected-more-testing-required.svg"
+              }
+            ].map((post) => (
+              <article key={post.slug} className="gt-plan-card gt-blog-card">
+                <div className="gt-stack-sm">
+                  <Link to={`/blog/${post.slug}`} className="gt-blog-card-thumb-link">
+                    <img
+                      src={post.img}
+                      alt={post.title}
+                      width={800}
+                      height={450}
+                      loading="lazy"
+                      decoding="async"
+                      className="gt-blog-card-img"
+                    />
+                  </Link>
+                  <span className="gt-preview-badge">
+                    Guide #{post.num} · {post.category}
+                  </span>
+                  <h3 className="gt-card-title">
+                    <Link to={`/blog/${post.slug}`} className="gt-blog-card-title-link">
+                      {post.title}
+                    </Link>
+                  </h3>
+                  <p className="gt-small gt-muted gt-m-0">{post.summary}</p>
+                </div>
+                <Link to={`/blog/${post.slug}`} className="gt-cta-link gt-cta-secondary gt-cta-full">
+                  <span>Read complete guide</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </article>
+            ))}
           </div>
         </div>
       </section>

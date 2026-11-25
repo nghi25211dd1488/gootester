@@ -10,6 +10,7 @@ import { SafeLink, cx, useOptionalAuth, useOptionalPathname } from "./utils";
 const PUBLIC_NAV_ITEMS = [
   { href: "/how-it-works", label: "How It Works" },
   { href: "/pricing", label: "Pricing" },
+  { href: "/blog", label: "Blog" },
   { href: "/faq", label: "FAQ" },
   { href: "/support", label: "Support" }
 ] as const;
@@ -181,6 +182,9 @@ export const PublicFooter: React.FC = () => {
             <h2 className="gt-public-footer__heading">Guidance &amp; Help</h2>
             <ul className="gt-public-footer__list">
               <li>
+                <SafeLink to="/blog">Engineering Blog (36 Guides)</SafeLink>
+              </li>
+              <li>
                 <SafeLink to="/support">Support</SafeLink>
               </li>
               <li>
@@ -227,6 +231,19 @@ export const PublicFooter: React.FC = () => {
   );
 };
 
+const PUBLIC_PAGE_TITLES: Record<string, string> = {
+  "/": "GOOtester — Google Play Closed Testing for Independent Android Developers",
+  "/pricing": "Per-App Pricing & Live Tester Capacity — GOOtester",
+  "/how-it-works": "How 14-Day Google Play Closed Testing Works — GOOtester",
+  "/faq": "Frequently Asked Questions (Google Play Closed Testing) — GOOtester",
+  "/blog": "Google Play Closed Testing & Android Release Engineering Blog (36 Guides) — GOOtester",
+  "/support": "Developer Support & Closed Testing Help — GOOtester",
+  "/legal/terms": "Terms of Service — GOOtester",
+  "/legal/privacy": "Privacy Policy — GOOtester",
+  "/legal/refund": "Retest & Refund Policy — GOOtester",
+  "/legal/refunds": "Retest & Refund Policy — GOOtester"
+};
+
 export interface PublicLayoutProps {
   children: React.ReactNode;
   user?: PublicHeaderProps["user"];
@@ -234,6 +251,26 @@ export interface PublicLayoutProps {
 }
 
 export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, user, currentPath }) => {
+  const pathname = useOptionalPathname(currentPath ?? "/");
+  const activePath = currentPath ?? pathname;
+
+  React.useEffect(() => {
+    if (typeof document === "undefined") return;
+    const nextTitle = PUBLIC_PAGE_TITLES[activePath];
+    if (nextTitle) {
+      document.title = nextTitle;
+    }
+    const canonicalPath = activePath === "/legal/refunds" ? "/legal/refund" : activePath;
+    const canonicalUrl = `https://gootester.com${canonicalPath === "/" ? "/" : canonicalPath}`;
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement("link");
+      canonicalLink.setAttribute("rel", "canonical");
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute("href", canonicalUrl);
+  }, [activePath]);
+
   return (
     <div>
       <PublicHeader user={user} currentPath={currentPath} />

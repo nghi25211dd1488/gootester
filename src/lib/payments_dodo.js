@@ -543,7 +543,14 @@ export async function createDodoCheckoutOrder(
     };
   }
 
-  const returnOrigin = String(origin || env?.PUBLIC_ORIGIN || "https://totentung.tech").replace(/\/+$/, "");
+  const rawReturnOrigin = String(origin || env?.DASHBOARD_ORIGIN || env?.PUBLIC_ORIGIN || "https://dashboard.gootester.com").replace(
+    /\/+$/,
+    ""
+  );
+  const returnOrigin =
+    rawReturnOrigin === "https://gootester.com" || rawReturnOrigin === "https://www.gootester.com"
+      ? String(env?.DASHBOARD_ORIGIN || "https://dashboard.gootester.com").replace(/\/+$/, "")
+      : rawReturnOrigin;
   const returnUrl = `${returnOrigin}/app?checkout=return&order_id=${encodeURIComponent(orderId)}`;
   const apiBase = getDodoApiBase(environment);
 
