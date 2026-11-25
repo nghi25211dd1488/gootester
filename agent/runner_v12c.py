@@ -49,9 +49,11 @@ from agent.adb_core import (
     capture_authorized_screenshot,
     capture_scoped_logcat,
     collect_app_vitals,
+    collect_app_vitals_compound,
     collect_device_preflight,
     dump_ui_nodes,
     ensure_device_awake_and_portrait,
+    ensure_device_awake_low_brightness,
     get_app_pid,
     get_foreground_package,
     get_installed_package_info,
@@ -62,6 +64,11 @@ from agent.adb_core import (
     validate_adb_command_safety,
 )
 from agent.app_runner import compute_manifest_sha256, is_ui_node_safe
+from agent.ram_governor import (
+    P780RamGovernor,
+    apply_duty_cycle_controls,
+    classify_thermal_battery_duty_cycle,
+)
 
 VALID_CASE_OUTCOMES = frozenset(
     {
@@ -315,6 +322,11 @@ def default_qa_intent_identity_switcher(
         or not QA_IDENTITY_ID_RE.match(opaque_id)
     ):
         return False, "invalid_qa_identity_id"
+
+    # V12-D: Verify wakefulness & dismiss keyguard before every `am start -W` to prevent P780 sleep hangs
+    wake_state = ensure_device_awake_low_brightness(serial, runner_fn=runner_fn, configure_display=False)
+    if not wake_state.get("ok"):
+        return False, f"qa_intent_wake_failed:{wake_state.get('reason', 'unknown')}"
 
     component = _resolve_launcher_component(serial, package_name, runner_fn=runner_fn)
     rc_start, out_start, err_start = safe_adb_exec(
@@ -645,6 +657,7 @@ def _execute_single_test_case(
     cancel_check_fn: Optional[Callable[[], bool]],
     capture_bytes_fn: Optional[Callable[[str], Optional[bytes]]],
     extra_secrets: Sequence[str],
+    use_compound_vitals: bool = False,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Execute one deterministic `TestCaseSpec` with bounded timeout, cancellation, and distinct outcomes."""
     start_dt = clock_fn()
@@ -813,7 +826,11 @@ def _execute_single_test_case(
                 step_logs.append({"step": idx, "action": action, "passed": True, "actual": f"tapped:{target_val}"})
 
             elif action == "collect_vitals":
-                vitals = collect_app_vitals(serial, case.package, runner_fn=runner_fn)
+                vitals = (
+                    collect_app_vitals_compound(serial, case.package, runner_fn=runner_fn)
+                    if use_compound_vitals
+                    else collect_app_vitals(serial, case.package, runner_fn=runner_fn)
+                )
                 step_logs.append(
                     {
                         "step": idx,
@@ -825,7 +842,11 @@ def _execute_single_test_case(
 
             elif action == "check_no_crash_anr":
                 if vitals is None:
-                    vitals = collect_app_vitals(serial, case.package, runner_fn=runner_fn)
+                    vitals = (
+                        collect_app_vitals_compound(serial, case.package, runner_fn=runner_fn)
+                        if use_compound_vitals
+                        else collect_app_vitals(serial, case.package, runner_fn=runner_fn)
+                    )
                 if vitals.get("anr_status") == "measured" and (vitals.get("anr_count") or 0) > 0:
                     outcome = "anr"
                     actual_summary = f"anr_count={vitals['anr_count']}"
@@ -996,6 +1017,9 @@ def run_v12c_qa_job(
     lease_lock: Optional[LocalDeviceLeaseLock] = None,
     capture_bytes_fn: Optional[Callable[[str], Optional[bytes]]] = None,
     extra_secrets_to_redact: Optional[Iterable[str]] = None,
+    ram_governor: Optional[P780RamGovernor] = None,
+    use_compound_vitals: bool = False,
+    runtime_permissions: Optional[Sequence[str]] = None,
 ) -> dict[str, Any]:
     """
     Execute a full V12-C sequential multi-identity hardware QA job following `02_RUNNER.md`.
@@ -1094,6 +1118,15 @@ def run_v12c_qa_job(
     top_reason = "OK"
     top_error: Optional[str] = None
     resumed_identities: list[str] = []
+    duty_cycle_report: Optional[dict[str, Any]] = None
+    ram_telemetry: dict[str, Any] = {
+        "initial_snapshot": None,
+        "inter_identity_cleanups": [],
+        "inter_app_hygiene": None,
+        "flags": [],
+    }
+    previous_aut_pss_mb: Optional[float] = None
+    device_was_ready = False
 
     try:
         # 4. Collect device preflight & check readiness / thermal / battery / storage (C-009, C-012, C-015)
@@ -1132,9 +1165,27 @@ def run_v12c_qa_job(
                 extra_secrets=extra_secrets,
             )
 
-        if not preflight["safe_to_run"]:
+        device_was_ready = True
+        duty_decision = classify_thermal_battery_duty_cycle(
+            preflight.get("thermal_c"),
+            preflight.get("battery_pct"),
+        )
+        duty_cycle_report = duty_decision.to_dict()
+        if ram_governor is not None:
+            dc_eval = ram_governor.evaluate_duty_cycle(
+                serial,
+                thermal_c=preflight.get("thermal_c"),
+                battery_pct=preflight.get("battery_pct"),
+                apply_controls=True,
+                apply_inter_app_pause=False,
+                runner_fn=runner_fn,
+                sleep_fn=_sleep,
+            )
+            duty_cycle_report = {**dc_eval["decision"], "controls": dc_eval["controls"]}
+
+        if not preflight["safe_to_run"] or (ram_governor is not None and not duty_decision.safe_to_run):
             top_reason = "BLOCKED_UNSAFE_DEVICE_CONDITION"
-            top_error = preflight["unsafe_halt_reason"]
+            top_error = preflight["unsafe_halt_reason"] or duty_decision.detail
             for rec in ledger.records:
                 rec.transition("blocked", reason_code=top_reason, error_message=top_error, timestamp=_iso(now_fn()))
             return _finalize_v12c_result(
@@ -1158,10 +1209,27 @@ def run_v12c_qa_job(
                 now_fn=now_fn,
                 serial=serial,
                 extra_secrets=extra_secrets,
+                duty_cycle=duty_cycle_report,
+                ram_telemetry=ram_telemetry if ram_governor is not None else None,
             )
 
-        # Wake screen & lock portrait safely
-        ensure_device_awake_and_portrait(serial, runner_fn=runner_fn)
+        # V12-D: Wake screen, enforce stayon usb, low brightness (1), portrait lock & animation scales=0
+        ensure_device_awake_low_brightness(serial, runner_fn=runner_fn, configure_display=True)
+
+        if ram_governor is not None:
+            init_snap = ram_governor.snapshot(
+                serial,
+                aut_package=package_name,
+                include_dumpsys_summary=False,
+                runner_fn=runner_fn,
+            )
+            ram_telemetry["initial_snapshot"] = init_snap.to_dict()
+            for fl in init_snap.flags:
+                if fl not in ram_telemetry["flags"]:
+                    ram_telemetry["flags"].append(fl)
+            if init_snap.pressure_state == "critical_reclaim_required":
+                pre_hyg = ram_governor.on_app_complete(serial, None, runner_fn=runner_fn)
+                ram_telemetry["pre_job_reclaim"] = pre_hyg
 
         # 5. Verify target package installed & expected version_code BEFORE testing (C-011)
         pkg_info = get_installed_package_info(serial, package_name, runner_fn=runner_fn)
@@ -1332,7 +1400,9 @@ def run_v12c_qa_job(
                             )
                     break
 
-            # Enter awaiting_identity
+            # Enter awaiting_identity (verify device awake before each identity launch)
+            if ident_idx > 0:
+                ensure_device_awake_low_brightness(serial, runner_fn=runner_fn, configure_display=False)
             rec.transition("awaiting_identity", timestamp=_iso(now_fn()))
 
             # Optional supported developer-provided identity switch hook (never bypasses security prompts!)
@@ -1543,6 +1613,7 @@ def run_v12c_qa_job(
                     cancel_check_fn=cancel_check_fn,
                     capture_bytes_fn=capture_bytes_fn,
                     extra_secrets=extra_secrets,
+                    use_compound_vitals=use_compound_vitals,
                 )
                 rec.case_results.append(case_res)
                 all_artifacts.extend(case_arts)
@@ -1593,6 +1664,36 @@ def run_v12c_qa_job(
             # Non-destructive cleanup: return to Home screen
             safe_adb_exec(serial, "shell", "input", "keyevent", "3", timeout=5, runner_fn=runner_fn)
 
+            # V12-D Tier 1 Inter-Identity RAM Hygiene & Leak Delta Tracking
+            if ram_governor is not None:
+                measured_pss: Optional[float] = None
+                for cr in reversed(rec.case_results):
+                    m = cr.get("metrics") or {}
+                    if isinstance(m, dict) and m.get("ram_status") == "measured" and m.get("ram_pss_mb") is not None:
+                        measured_pss = float(m["ram_pss_mb"])
+                        break
+                has_more_identities = any(
+                    not (ledger.get(nxt.id) and ledger.get(nxt.id).is_terminal)
+                    for nxt in plan.selected_identities[ident_idx + 1 :]
+                )
+                t1_res = ram_governor.on_identity_complete(
+                    serial,
+                    package_name,
+                    previous_pss_mb=previous_aut_pss_mb,
+                    current_pss_mb=measured_pss,
+                    allow_app_data_isolation=bool(allow_app_data_isolation and has_more_identities),
+                    authorized_packages=authorized_packages,
+                    runtime_permissions=runtime_permissions,
+                    runner_fn=runner_fn,
+                )
+                if measured_pss is not None:
+                    previous_aut_pss_mb = measured_pss
+                t1_res["opaque_id"] = ident.id
+                ram_telemetry["inter_identity_cleanups"].append(t1_res)
+                for fl in t1_res.get("flags") or []:
+                    if fl not in ram_telemetry["flags"]:
+                        ram_telemetry["flags"].append(fl)
+
             # Finalize per-identity terminal state
             ts_done = _iso(now_fn())
             if identity_cancelled:
@@ -1620,6 +1721,25 @@ def run_v12c_qa_job(
                         rem.transition("cancelled", reason_code=top_reason, timestamp=_iso(now_fn()))
                 break
 
+        # V12-D Tier 2 Inter-App Hygiene (+ Tier 3 deep maintenance every 50 apps or on low RAM)
+        if ram_governor is not None and device_was_ready:
+            app_hygiene = ram_governor.on_app_complete(serial, package_name, runner_fn=runner_fn)
+            ram_telemetry["inter_app_hygiene"] = app_hygiene
+            for fl in (app_hygiene.get("tier2") or {}).get("flags") or []:
+                if fl not in ram_telemetry["flags"]:
+                    ram_telemetry["flags"].append(fl)
+            if duty_cycle_report and duty_cycle_report.get("zone") == "YELLOW":
+                apply_duty_cycle_controls(
+                    serial,
+                    classify_thermal_battery_duty_cycle(
+                        preflight.get("thermal_c") if preflight else None,
+                        preflight.get("battery_pct") if preflight else None,
+                    ),
+                    apply_inter_app_pause=True,
+                    runner_fn=runner_fn,
+                    sleep_fn=_sleep,
+                )
+
         agg_outcome = ledger.compute_aggregate_outcome()
         return _finalize_v12c_result(
             job_id=job_id,
@@ -1642,6 +1762,8 @@ def run_v12c_qa_job(
             now_fn=now_fn,
             serial=serial,
             extra_secrets=extra_secrets,
+            duty_cycle=duty_cycle_report,
+            ram_telemetry=ram_telemetry if ram_governor is not None else None,
         )
     finally:
         lock.release(serial, job_id)
@@ -1770,6 +1892,8 @@ def _finalize_v12c_result(
     now_fn: Callable[[], datetime],
     serial: str,
     extra_secrets: Sequence[str],
+    duty_cycle: Optional[dict[str, Any]] = None,
+    ram_telemetry: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     completed_dt = now_fn()
     completed_iso = _iso(completed_dt)
@@ -1832,7 +1956,7 @@ def _finalize_v12c_result(
     ]
     v12a_outcome = "passed" if aggregate_outcome == "complete" else ("failed" if aggregate_outcome == "failed" else "inconclusive")
 
-    return {
+    result_payload: dict[str, Any] = {
         "ok": aggregate_outcome == "complete",
         "qa_classification": "automated_hardware_qa",
         "updates_human_tester_count": False,
@@ -1859,3 +1983,8 @@ def _finalize_v12c_result(
         "completed_at": completed_iso,
         "elapsed_sec": elapsed_sec,
     }
+    if duty_cycle is not None:
+        result_payload["duty_cycle"] = _redact_obj(duty_cycle, serials=[serial], extra_secrets=extra_secrets)
+    if ram_telemetry is not None:
+        result_payload["ram_telemetry"] = _redact_obj(ram_telemetry, serials=[serial], extra_secrets=extra_secrets)
+    return result_payload

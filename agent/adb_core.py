@@ -144,6 +144,122 @@ def ensure_device_awake_and_portrait(
     return True, "ok"
 
 
+def ensure_device_awake_low_brightness(
+    serial: str,
+    *,
+    runner_fn: Optional[RunnerFn] = None,
+    configure_display: bool = True,
+) -> dict[str, Any]:
+    """
+    V12-D 24/7 Display & Animation Guard:
+    - Verifies device online, wakes screen (`input keyevent 224`), and dismisses keyguard (`wm dismiss-keyguard`)
+      before every `am start -W` to eliminate >35s sleep-hang delays on TINNO P780.
+    - When `configure_display=True`, applies low-heat 24/7 settings: `svc power stayon usb`,
+      `screen_brightness 1`, portrait lock (`accelerometer_rotation 0`, `user_rotation 0`), and
+      zero window/transition/animator animation scales.
+    """
+    online, reason = is_device_online(serial, runner_fn=runner_fn)
+    if not online:
+        return {
+            "ok": False,
+            "reason": reason,
+            "awake_verified": False,
+            "display_configured": False,
+            "animations_disabled": False,
+        }
+
+    wake_steps: list[tuple[str, ...]] = [
+        ("shell", "input", "keyevent", "224"),
+        ("shell", "wm", "dismiss-keyguard"),
+    ]
+    for step_args in wake_steps:
+        rc, _, _ = adb_exec(serial, *step_args, timeout=5, runner_fn=runner_fn)
+        if rc == 124:
+            return {
+                "ok": False,
+                "reason": "adb_timeout",
+                "awake_verified": False,
+                "display_configured": False,
+                "animations_disabled": False,
+            }
+        if rc == 127:
+            return {
+                "ok": False,
+                "reason": "adb_missing",
+                "awake_verified": False,
+                "display_configured": False,
+                "animations_disabled": False,
+            }
+
+    display_configured = False
+    animations_disabled = False
+    if configure_display:
+        display_steps: tuple[tuple[str, ...], ...] = (
+            ("shell", "svc", "power", "stayon", "usb"),
+            ("shell", "settings", "put", "system", "screen_brightness", "1"),
+            ("shell", "settings", "put", "system", "accelerometer_rotation", "0"),
+            ("shell", "settings", "put", "system", "user_rotation", "0"),
+        )
+        anim_steps: tuple[tuple[str, ...], ...] = (
+            ("shell", "settings", "put", "global", "window_animation_scale", "0"),
+            ("shell", "settings", "put", "global", "transition_animation_scale", "0"),
+            ("shell", "settings", "put", "global", "animator_duration_scale", "0"),
+        )
+        all_display_ok = True
+        for step_args in display_steps:
+            rc, _, _ = adb_exec(serial, *step_args, timeout=5, runner_fn=runner_fn)
+            if rc == 124:
+                return {
+                    "ok": False,
+                    "reason": "adb_timeout",
+                    "awake_verified": True,
+                    "display_configured": False,
+                    "animations_disabled": False,
+                }
+            if rc == 127:
+                return {
+                    "ok": False,
+                    "reason": "adb_missing",
+                    "awake_verified": True,
+                    "display_configured": False,
+                    "animations_disabled": False,
+                }
+            if rc != 0:
+                all_display_ok = False
+        display_configured = all_display_ok
+
+        all_anim_ok = True
+        for step_args in anim_steps:
+            rc, _, _ = adb_exec(serial, *step_args, timeout=5, runner_fn=runner_fn)
+            if rc == 124:
+                return {
+                    "ok": False,
+                    "reason": "adb_timeout",
+                    "awake_verified": True,
+                    "display_configured": display_configured,
+                    "animations_disabled": False,
+                }
+            if rc == 127:
+                return {
+                    "ok": False,
+                    "reason": "adb_missing",
+                    "awake_verified": True,
+                    "display_configured": display_configured,
+                    "animations_disabled": False,
+                }
+            if rc != 0:
+                all_anim_ok = False
+        animations_disabled = all_anim_ok
+
+    return {
+        "ok": True,
+        "reason": "ok",
+        "awake_verified": True,
+        "display_configured": display_configured,
+        "animations_disabled": animations_disabled,
+    }
+
+
 def get_device_telemetry(
     serial: str,
     *,
@@ -350,18 +466,40 @@ def get_foreground_package(
 def dump_ui_nodes(
     serial: str,
     *,
+    compressed: bool = True,
     runner_fn: Optional[RunnerFn] = None,
 ) -> tuple[list[dict[str, Any]], str]:
-    """Dump current UI hierarchy XML and parse visible nodes."""
-    rc_dump, _, _ = adb_exec(
-        serial, "shell", "uiautomator", "dump", "/sdcard/gootester_ui.xml", timeout=10, runner_fn=runner_fn
-    )
+    """
+    Dump current UI hierarchy XML and parse visible nodes.
+    Uses `uiautomator dump --compressed` by default on V12-D with automatic fallback
+    to standard `uiautomator dump` when a device or mock does not accept `--compressed`.
+    """
+    dump_path = "/sdcard/gootester_ui.xml"
+    if compressed:
+        rc_dump, dump_out, dump_err = adb_exec(
+            serial, "shell", "uiautomator", "dump", "--compressed", dump_path, timeout=10, runner_fn=runner_fn
+        )
+        combined_dump = f"{dump_out} {dump_err}".lower()
+        if rc_dump != 124 and (
+            rc_dump != 0
+            or "unknown option" in combined_dump
+            or "invalid option" in combined_dump
+            or "usage:" in combined_dump
+        ):
+            rc_dump, _, _ = adb_exec(
+                serial, "shell", "uiautomator", "dump", dump_path, timeout=10, runner_fn=runner_fn
+            )
+    else:
+        rc_dump, _, _ = adb_exec(
+            serial, "shell", "uiautomator", "dump", dump_path, timeout=10, runner_fn=runner_fn
+        )
+
     if rc_dump == 124:
         return [], "adb_timeout"
     if rc_dump != 0:
         return [], "ui_dump_failed"
 
-    rc_cat, xml_text, _ = adb_exec(serial, "shell", "cat", "/sdcard/gootester_ui.xml", timeout=8, runner_fn=runner_fn)
+    rc_cat, xml_text, _ = adb_exec(serial, "shell", "cat", dump_path, timeout=8, runner_fn=runner_fn)
     if rc_cat == 124:
         return [], "adb_timeout"
     if rc_cat != 0 or "<hierarchy" not in xml_text:
@@ -415,6 +553,69 @@ def tap_xy(
     return res
 
 
+LOG_SINCE_SAFE_RE = re.compile(r"^[0-9T:\-.\s]{4,32}$")
+COMPOUND_MEMINFO_MARKER = "===GT_V12D_MEMINFO==="
+COMPOUND_GFXINFO_MARKER = "===GT_V12D_GFXINFO==="
+COMPOUND_LOGCAT_MARKER = "===GT_V12D_LOGCAT==="
+COMPOUND_LOGCAT_RC_RE = re.compile(r"===GT_V12D_LOGCAT_RC:(\d+)===")
+
+
+def _parse_meminfo_output(rc_mem: int, mem_out: str) -> tuple[Optional[float], str]:
+    if rc_mem == 124:
+        return None, "timeout"
+    if rc_mem != 0 or not mem_out or "no process found" in mem_out.lower():
+        return None, "not_measured"
+    m_pss = MEMINFO_PSS_RE.search(mem_out) or MEMINFO_TOTAL_RE.search(mem_out)
+    if m_pss:
+        kb = int(m_pss.group(1))
+        if kb >= 0:
+            return round(kb / 1024.0, 2), "measured"
+        return None, "parse_error"
+    return None, "parse_error"
+
+
+def _parse_gfxinfo_output(rc_gfx: int, gfx_out: str) -> tuple[Optional[float], str]:
+    if rc_gfx == 124:
+        return None, "timeout"
+    if rc_gfx != 0 or not gfx_out or "no process found" in gfx_out.lower():
+        return None, "not_measured"
+    m_total = GFXINFO_TOTAL_FRAMES_RE.search(gfx_out)
+    m_jank = GFXINFO_JANK_RE.search(gfx_out)
+    if m_total and int(m_total.group(1)) == 0:
+        return None, "not_measured"
+    if m_jank:
+        pct_val = float(m_jank.group(2))
+        if 0.0 <= pct_val <= 100.0:
+            return round(pct_val, 2), "measured"
+        return None, "parse_error"
+    return None, "parse_error"
+
+
+def _parse_crash_logcat_output(
+    rc_log: int,
+    crash_out: str,
+    package_name: str,
+) -> tuple[Optional[int], str, Optional[int], str, Optional[str]]:
+    if rc_log == 124:
+        return None, "timeout", None, "timeout", None
+    if rc_log != 0:
+        return None, "not_measured", None, "not_measured", None
+    pkg_re_escaped = re.escape(package_name)
+    proc_matches = re.findall(rf"Process:\s*{pkg_re_escaped}(?:\b|,)", crash_out)
+    anr_matches = re.findall(rf"ANR in\s+{pkg_re_escaped}(?:\b|\s|\()", crash_out)
+    crash_count = len(proc_matches)
+    anr_count = len(anr_matches)
+    redacted_crash_excerpt: Optional[str] = None
+    if crash_count > 0 or anr_count > 0:
+        scoped_lines = [
+            line
+            for line in crash_out.splitlines()
+            if package_name in line or "FATAL EXCEPTION" in line or "ANR in" in line
+        ][:15]
+        redacted_crash_excerpt = redact_log_text("\n".join(scoped_lines))[:1000]
+    return crash_count, "measured", anr_count, "measured", redacted_crash_excerpt
+
+
 def collect_app_vitals(
     serial: str,
     package_name: str,
@@ -428,62 +629,13 @@ def collect_app_vitals(
     - Unmeasured / parse_error / timeout metrics stay `None` with explicit status.
     - True `0` for crash_count / anr_count ONLY when logcat command succeeds (`rc == 0`).
     """
-    ram_mb: Optional[float] = None
-    ram_status = "not_measured"
-
-    jank_pct: Optional[float] = None
-    jank_status = "not_measured"
-
-    crash_count: Optional[int] = None
-    crash_status = "not_measured"
-
-    anr_count: Optional[int] = None
-    anr_status = "not_measured"
-
-    redacted_crash_excerpt: Optional[str] = None
-
     # 1. RAM PSS via `dumpsys meminfo <package>`
     rc_mem, mem_out, _ = adb_exec(serial, "shell", "dumpsys", "meminfo", package_name, timeout=10, runner_fn=runner_fn)
-    if rc_mem == 124:
-        ram_status = "timeout"
-    elif rc_mem != 0:
-        ram_status = "not_measured"
-    elif not mem_out or "no process found" in mem_out.lower():
-        ram_status = "not_measured"
-    else:
-        m_pss = MEMINFO_PSS_RE.search(mem_out) or MEMINFO_TOTAL_RE.search(mem_out)
-        if m_pss:
-            kb = int(m_pss.group(1))
-            if kb >= 0:
-                ram_mb = round(kb / 1024.0, 2)
-                ram_status = "measured"
-            else:
-                ram_status = "parse_error"
-        else:
-            ram_status = "parse_error"
+    ram_mb, ram_status = _parse_meminfo_output(rc_mem, mem_out)
 
     # 2. GFX Jank % via `dumpsys gfxinfo <package>`
     rc_gfx, gfx_out, _ = adb_exec(serial, "shell", "dumpsys", "gfxinfo", package_name, timeout=10, runner_fn=runner_fn)
-    if rc_gfx == 124:
-        jank_status = "timeout"
-    elif rc_gfx != 0 or not gfx_out or "no process found" in gfx_out.lower():
-        jank_status = "not_measured"
-    else:
-        m_total = GFXINFO_TOTAL_FRAMES_RE.search(gfx_out)
-        m_jank = GFXINFO_JANK_RE.search(gfx_out)
-        if m_total and int(m_total.group(1)) == 0:
-            # Zero frames rendered means jank ratio cannot be measured
-            jank_pct = None
-            jank_status = "not_measured"
-        elif m_jank:
-            pct_val = float(m_jank.group(2))
-            if 0.0 <= pct_val <= 100.0:
-                jank_pct = round(pct_val, 2)
-                jank_status = "measured"
-            else:
-                jank_status = "parse_error"
-        else:
-            jank_status = "parse_error"
+    jank_pct, jank_status = _parse_gfxinfo_output(rc_gfx, gfx_out)
 
     # 3. Scoped Crash & ANR count via `logcat -d -b crash` (NEVER clears global device logs!)
     logcat_args = ["shell", "logcat", "-d", "-b", "crash"]
@@ -493,27 +645,9 @@ def collect_app_vitals(
         logcat_args.extend(["-t", "200"])
 
     rc_log, crash_out, _ = adb_exec(serial, *logcat_args, timeout=8, runner_fn=runner_fn)
-    if rc_log == 124:
-        crash_status = "timeout"
-        anr_status = "timeout"
-    elif rc_log != 0:
-        crash_status = "not_measured"
-        anr_status = "not_measured"
-    else:
-        # Command succeeded (rc == 0) within scope: true 0 is valid!
-        pkg_re_escaped = re.escape(package_name)
-        proc_matches = re.findall(rf"Process:\s*{pkg_re_escaped}(?:\b|,)", crash_out)
-        anr_matches = re.findall(rf"ANR in\s+{pkg_re_escaped}(?:\b|\s|\()", crash_out)
-        crash_count = len(proc_matches)
-        anr_count = len(anr_matches)
-        crash_status = "measured"
-        anr_status = "measured"
-        if crash_count > 0 or anr_count > 0:
-            scoped_lines = [
-                line for line in crash_out.splitlines()
-                if package_name in line or "FATAL EXCEPTION" in line or "ANR in" in line
-            ][:15]
-            redacted_crash_excerpt = redact_log_text("\n".join(scoped_lines))[:1000]
+    crash_count, crash_status, anr_count, anr_status, redacted_crash_excerpt = _parse_crash_logcat_output(
+        rc_log, crash_out, package_name
+    )
 
     return {
         "ram_pss_mb": ram_mb,
@@ -526,6 +660,97 @@ def collect_app_vitals(
         "anr_status": anr_status,
         "redacted_crash_excerpt": redacted_crash_excerpt,
     }
+
+
+def collect_app_vitals_compound(
+    serial: str,
+    package_name: str,
+    *,
+    runner_fn: Optional[RunnerFn] = None,
+    log_since: Optional[str] = None,
+) -> dict[str, Any]:
+    """
+    V12-D Compound Vitals Shell Probe:
+    Collects `dumpsys meminfo`, `dumpsys gfxinfo`, and scoped `logcat -d -b crash` in ONE ADB shell
+    round-trip to cut per-identity ADB latency. Validates package name strictly before constructing
+    the shell command and falls back to `collect_app_vitals` if compound markers are absent.
+    """
+    if not is_valid_android_package(package_name):
+        return {
+            "ram_pss_mb": None,
+            "ram_status": "not_measured",
+            "jank_pct": None,
+            "jank_status": "not_measured",
+            "crash_count": None,
+            "crash_status": "not_measured",
+            "anr_count": None,
+            "anr_status": "not_measured",
+            "redacted_crash_excerpt": None,
+            "probe_mode": "invalid_package",
+        }
+
+    log_clause = "logcat -d -b crash -t 200"
+    if log_since and LOG_SINCE_SAFE_RE.match(log_since.strip()):
+        log_clause = f"logcat -d -b crash -T '{log_since.strip()}'"
+
+    script = (
+        f"echo {COMPOUND_MEMINFO_MARKER}; "
+        f"dumpsys meminfo {package_name}; "
+        f"echo {COMPOUND_GFXINFO_MARKER}; "
+        f"dumpsys gfxinfo {package_name}; "
+        f"echo {COMPOUND_LOGCAT_MARKER}; "
+        f"{log_clause}; "
+        f"echo ===GT_V12D_LOGCAT_RC:$?==="
+    )
+    rc, out, _ = adb_exec(serial, "shell", script, timeout=14, runner_fn=runner_fn)
+    if rc == 124:
+        return {
+            "ram_pss_mb": None,
+            "ram_status": "timeout",
+            "jank_pct": None,
+            "jank_status": "timeout",
+            "crash_count": None,
+            "crash_status": "timeout",
+            "anr_count": None,
+            "anr_status": "timeout",
+            "redacted_crash_excerpt": None,
+            "probe_mode": "compound_timeout",
+        }
+
+    if (
+        rc == 0
+        and COMPOUND_MEMINFO_MARKER in out
+        and COMPOUND_GFXINFO_MARKER in out
+        and COMPOUND_LOGCAT_MARKER in out
+    ):
+        _, after_mem = out.split(COMPOUND_MEMINFO_MARKER, 1)
+        mem_section, after_gfx = after_mem.split(COMPOUND_GFXINFO_MARKER, 1)
+        gfx_section, log_section_raw = after_gfx.split(COMPOUND_LOGCAT_MARKER, 1)
+        m_rc = COMPOUND_LOGCAT_RC_RE.search(log_section_raw)
+        log_rc = int(m_rc.group(1)) if m_rc else 0
+        log_section = COMPOUND_LOGCAT_RC_RE.sub("", log_section_raw).strip()
+
+        ram_mb, ram_status = _parse_meminfo_output(0, mem_section.strip())
+        jank_pct, jank_status = _parse_gfxinfo_output(0, gfx_section.strip())
+        crash_count, crash_status, anr_count, anr_status, redacted_crash_excerpt = _parse_crash_logcat_output(
+            log_rc, log_section, package_name
+        )
+        return {
+            "ram_pss_mb": ram_mb,
+            "ram_status": ram_status,
+            "jank_pct": jank_pct,
+            "jank_status": jank_status,
+            "crash_count": crash_count,
+            "crash_status": crash_status,
+            "anr_count": anr_count,
+            "anr_status": anr_status,
+            "redacted_crash_excerpt": redacted_crash_excerpt,
+            "probe_mode": "compound",
+        }
+
+    fallback = collect_app_vitals(serial, package_name, runner_fn=runner_fn, log_since=log_since)
+    fallback["probe_mode"] = "sequential_fallback"
+    return fallback
 
 
 # ---------------------------------------------------------------------------
@@ -566,6 +791,47 @@ SENSITIVE_SCREEN_KEYWORDS = (
     "payment method",
 )
 
+PROTECTED_RESIDENT_EXACT_PACKAGES = frozenset(
+    {
+        "com.takolingo.app",
+        "com.takolingo.app.staging",
+        "app.takolio.mobile",
+        "android",
+    }
+)
+
+PROTECTED_RESIDENT_PREFIXES = (
+    "com.android.",
+    "com.google.",
+    "com.qualcomm.",
+    "jp.co.rakuten.",
+    "com.tinno.",
+    "com.ape.",
+    "org.codeaurora.",
+    "vendor.",
+)
+
+PROTECTED_RESIDENT_PACKAGES = PROTECTED_RESIDENT_EXACT_PACKAGES | frozenset(
+    f"{prefix}*" for prefix in PROTECTED_RESIDENT_PREFIXES
+)
+
+
+def is_protected_resident_package(package_name: str) -> bool:
+    """
+    V12-D Non-Negotiable Safety Guard:
+    Returns True for owner resident packages (`com.takolingo.app`, `com.takolingo.app.staging`,
+    `app.takolio.mobile`) and OS/OEM system namespaces (`android`, `com.android.*`, `com.google.*`,
+    `com.qualcomm.*`, `jp.co.rakuten.*`, `com.tinno.*`, `com.ape.*`, `org.codeaurora.*`, `vendor.*`).
+    These packages MUST NEVER be uninstalled or wiped (`pm clear`) under any circumstances.
+    """
+    if not package_name or not isinstance(package_name, str):
+        return False
+    pkg = package_name.strip()
+    if pkg in PROTECTED_RESIDENT_EXACT_PACKAGES:
+        return True
+    return any(pkg.startswith(prefix) for prefix in PROTECTED_RESIDENT_PREFIXES)
+
+
 SHELL_METACHAR_RE = re.compile(r"(?:;|&&|\|\||\||`|\$\(|>|<|\n|\r)")
 
 FORBIDDEN_COMMAND_PATTERNS = (
@@ -575,6 +841,7 @@ FORBIDDEN_COMMAND_PATTERNS = (
     (re.compile(r"\b(?:reboot|shutdown)\b", re.IGNORECASE), "forbidden_device_power_control"),
     (re.compile(r"\bsvc\s+power\s+shutdown\b", re.IGNORECASE), "forbidden_device_power_control"),
     (re.compile(r"\bpm\s+(?:uninstall|disable(?:-user)?|hide)\b", re.IGNORECASE), "forbidden_package_mutation"),
+    (re.compile(r"\bcmd\s+package\s+(?:uninstall|disable(?:-user)?|hide)\b", re.IGNORECASE), "forbidden_package_mutation"),
     (re.compile(r"\blogcat\s+[^\n]*-c\b", re.IGNORECASE), "forbidden_global_logcat_clear"),
     (re.compile(r"\bdumpsys\s+account\b", re.IGNORECASE), "forbidden_account_scrape"),
     (re.compile(r"\b(?:locksettings|sqlite3|accounts\.db|/data/system)\b", re.IGNORECASE), "forbidden_credential_or_system_access"),
@@ -598,9 +865,10 @@ def validate_adb_command_safety(
     authorized_packages: Optional[Iterable[str]] = None,
 ) -> tuple[bool, Optional[str]]:
     """
-    C-016 — Validate ADB argv tokens before execution.
+    C-016 / V12-D — Validate ADB argv tokens before execution.
     Rejects destructive wipes, account/credential commands, Play Store automation, billing intents,
-    global logcat clears, device reboots, shell metacharacters, and unauthorized `pm clear`.
+    global logcat clears, device reboots, shell metacharacters, unauthorized `pm clear`, and ANY
+    `pm clear` / mutation against `PROTECTED_RESIDENT_PACKAGES`.
     """
     if not args:
         return False, "empty_adb_command"
@@ -617,10 +885,13 @@ def validate_adb_command_safety(
     if first_sub in ("reboot", "root", "remount", "sideload", "uninstall", "disable-verity"):
         return False, f"forbidden_adb_subcommand:{first_sub}"
 
-    # Check `pm clear <pkg>` carefully: forbidden by default unless explicitly authorized for owned package
+    # Check `pm clear <pkg>` carefully: NEVER allowed on protected resident packages;
+    # otherwise allowed only when explicitly authorized for an allowlisted customer AUT.
     m_clear = re.search(r"\bpm\s+clear\s+([^\s]+)", joined, re.IGNORECASE)
     if m_clear:
         target_pkg = m_clear.group(1).strip()
+        if is_protected_resident_package(target_pkg):
+            return False, "forbidden_protected_resident_package"
         auth_set = set(authorized_packages or [])
         if not allow_app_data_isolation or target_pkg not in auth_set:
             return False, "forbidden_unauthorized_pm_clear"
