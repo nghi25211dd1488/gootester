@@ -13,8 +13,16 @@
  * - Watchdog bounded exponential backoff + honest `dead_letter` on `MAX_ATTEMPTS_EXHAUSTED` (zero fake hot-spare failover).
  */
 
-import { evaluateRunEvidence, parseUtcMs, randomId, sha256Hex, MAX_CONCURRENT_CAMPAIGN_JOBS } from "./evidence_qa.js";
 import {
+  evaluateRunEvidence,
+  isValidAndroidPackage,
+  parseUtcMs,
+  randomId,
+  sha256Hex,
+  MAX_CONCURRENT_CAMPAIGN_JOBS,
+} from "./evidence_qa.js";
+import {
+  V12D_PROTECTED_RESIDENT_PACKAGES,
   computeJobIdentityAggregation,
   getCompletedIdentitiesForJob,
   getV12cEngineConfig,
@@ -34,6 +42,200 @@ export const V12D_WFQ_LANE_QUOTAS = Object.freeze({
   L1_standard: Object.freeze({ weight: 0.35, base_score: 200, target_accounts: 3 }),
   L2_deep: Object.freeze({ weight: 0.15, base_score: 100, target_accounts: 20 }),
 });
+
+const VALID_HOT_CACHE_POLICIES = new Set(["patrol_hot_cache", "one_off_uninstall", "resident_no_install"]);
+const VALID_HOT_CACHE_STATUSES = new Set(["cached", "evicted", "uninstalled"]);
+const HOT_CACHE_SHA256_RE = /^[0-9a-f]{64}$/;
+
+/**
+ * Returns `true` if `packageName` matches an inviolable protected resident package or prefix.
+ */
+export function isProtectedResidentPackage(packageName) {
+  const pkg = typeof packageName === "string" ? packageName.trim() : "";
+  if (!pkg) return false;
+  for (const rule of V12D_PROTECTED_RESIDENT_PACKAGES) {
+    if (rule.endsWith(".*")) {
+      const prefix = rule.slice(0, -1);
+      if (pkg.startsWith(prefix)) return true;
+    } else if (pkg === rule) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * V12-D — Mirror on-device 15-app hybrid hot-cache snapshot into D1 `qa_hot_cache_packages`.
+ * - Accepts an array of entries (`body.hot_cache_packages`) or `{ entries: [...] }`
+ *   (matching `DeviceHotCacheManager.get_hot_cache_summary()`).
+ * - Strictly ignores any package in `V12D_PROTECTED_RESIDENT_PACKAGES` (never tracked as evictable).
+ * - Upserts reported entries and transitions previously `cached` rows missing from the reported
+ *   snapshot to `status = 'evicted'` with `evicted_at = nowIso`.
+ * - Non-fatal on pre-0007 databases where `qa_hot_cache_packages` does not yet exist.
+ */
+export async function syncDeviceHotCachePackages(env, deviceId, rawHotCacheInput, nowIso) {
+  if (!rawHotCacheInput) return null;
+  let entries = null;
+  if (Array.isArray(rawHotCacheInput)) {
+    entries = rawHotCacheInput;
+  } else if (typeof rawHotCacheInput === "object" && Array.isArray(rawHotCacheInput.entries)) {
+    entries = rawHotCacheInput.entries;
+  }
+  if (!entries) return null;
+
+  const MAX_SYNC_ENTRIES = 30;
+  const bounded = entries.slice(0, MAX_SYNC_ENTRIES);
+  const normalizedByPkg = new Map();
+  let skippedProtected = 0;
+  let skippedInvalid = 0;
+
+  for (const raw of bounded) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      skippedInvalid += 1;
+      continue;
+    }
+    const rawPkg =
+      typeof raw.app_package === "string"
+        ? raw.app_package.trim()
+        : typeof raw.package_name === "string"
+          ? raw.package_name.trim()
+          : "";
+    if (!rawPkg || rawPkg.length > 160 || !isValidAndroidPackage(rawPkg)) {
+      skippedInvalid += 1;
+      continue;
+    }
+    if (isProtectedResidentPackage(rawPkg)) {
+      skippedProtected += 1;
+      continue;
+    }
+
+    const vCodeNum = Number(raw.version_code);
+    const versionCode = Number.isInteger(vCodeNum) && vCodeNum > 0 ? vCodeNum : null;
+
+    const rawSha = typeof raw.apk_sha256 === "string" ? raw.apk_sha256.trim().toLowerCase() : "";
+    const apkSha256 = HOT_CACHE_SHA256_RE.test(rawSha) ? rawSha : null;
+
+    const installedByDaemon = raw.installed_by_daemon === false || raw.installed_by_daemon === 0 ? 0 : 1;
+
+    const policyRaw = typeof raw.lifecycle_policy === "string" ? raw.lifecycle_policy.trim() : "";
+    const lifecyclePolicy = VALID_HOT_CACHE_POLICIES.has(policyRaw) ? policyRaw : "patrol_hot_cache";
+
+    const statusRaw = typeof raw.status === "string" ? raw.status.trim() : "";
+    const status = VALID_HOT_CACHE_STATUSES.has(statusRaw) ? statusRaw : "cached";
+
+    const hitNum = Number(raw.hit_count);
+    const hitCount = Number.isInteger(hitNum) && hitNum >= 0 ? hitNum : 0;
+
+    const installedAt =
+      typeof raw.installed_at === "string" && raw.installed_at.trim()
+        ? raw.installed_at.trim().slice(0, 64)
+        : nowIso;
+    const lastUsedAt =
+      typeof raw.last_used_at === "string" && raw.last_used_at.trim()
+        ? raw.last_used_at.trim().slice(0, 64)
+        : nowIso;
+    const evictedAt =
+      status === "cached"
+        ? null
+        : typeof raw.evicted_at === "string" && raw.evicted_at.trim()
+          ? raw.evicted_at.trim().slice(0, 64)
+          : nowIso;
+
+    normalizedByPkg.set(rawPkg, {
+      app_package: rawPkg,
+      version_code: versionCode,
+      apk_sha256: apkSha256,
+      installed_by_daemon: installedByDaemon,
+      lifecycle_policy: lifecyclePolicy,
+      status,
+      hit_count: hitCount,
+      installed_at: installedAt,
+      last_used_at: lastUsedAt,
+      evicted_at: evictedAt,
+    });
+  }
+
+  try {
+    const existingRes = await env.DB.prepare(
+      `SELECT app_package, status
+       FROM qa_hot_cache_packages
+       WHERE device_id = ?`
+    )
+      .bind(deviceId)
+      .all();
+    const existingRows = existingRes.results || [];
+
+    const stmts = [];
+    for (const entry of normalizedByPkg.values()) {
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO qa_hot_cache_packages (
+             id, device_id, app_package, version_code, apk_sha256,
+             installed_by_daemon, lifecycle_policy, status, hit_count,
+             installed_at, last_used_at, evicted_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(device_id, app_package) DO UPDATE SET
+             version_code = COALESCE(excluded.version_code, qa_hot_cache_packages.version_code),
+             apk_sha256 = COALESCE(excluded.apk_sha256, qa_hot_cache_packages.apk_sha256),
+             installed_by_daemon = excluded.installed_by_daemon,
+             lifecycle_policy = excluded.lifecycle_policy,
+             status = excluded.status,
+             hit_count = excluded.hit_count,
+             last_used_at = excluded.last_used_at,
+             evicted_at = excluded.evicted_at`
+        ).bind(
+          randomId("hcp_", 10),
+          deviceId,
+          entry.app_package,
+          entry.version_code,
+          entry.apk_sha256,
+          entry.installed_by_daemon,
+          entry.lifecycle_policy,
+          entry.status,
+          entry.hit_count,
+          entry.installed_at,
+          entry.last_used_at,
+          entry.evicted_at
+        )
+      );
+    }
+
+    let markedEvictedCount = 0;
+    for (const prev of existingRows) {
+      if (prev.status === "cached" && !normalizedByPkg.has(prev.app_package)) {
+        markedEvictedCount += 1;
+        stmts.push(
+          env.DB.prepare(
+            `UPDATE qa_hot_cache_packages
+             SET status = 'evicted',
+                 evicted_at = COALESCE(evicted_at, ?)
+             WHERE device_id = ? AND app_package = ? AND status = 'cached'`
+          ).bind(nowIso, deviceId, prev.app_package)
+        );
+      }
+    }
+
+    if (stmts.length > 0) {
+      await env.DB.batch(stmts);
+    }
+
+    let activeCachedCount = 0;
+    for (const entry of normalizedByPkg.values()) {
+      if (entry.status === "cached") activeCachedCount += 1;
+    }
+
+    return {
+      synced_count: normalizedByPkg.size,
+      active_cached_count: activeCachedCount,
+      marked_evicted_count: markedEvictedCount,
+      skipped_protected_count: skippedProtected,
+      skipped_invalid_count: skippedInvalid,
+    };
+  } catch {
+    // Non-fatal on pre-0007 schemas without qa_hot_cache_packages
+    return null;
+  }
+}
 
 /**
  * V12-D 3-Lane Weighted Fair Queuing (WDRR / Deficit + Anti-Starvation Aging):
@@ -698,6 +900,18 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
     }
   }
 
+  // V12-D: Optional on-device 15-app hot-cache state sync -> qa_hot_cache_packages
+  let hotCacheSync = null;
+  const rawHotCache =
+    body.hot_cache_packages !== undefined
+      ? body.hot_cache_packages
+      : body.hot_cache_summary !== undefined
+        ? body.hot_cache_summary
+        : null;
+  if (rawHotCache !== null) {
+    hotCacheSync = await syncDeviceHotCachePackages(env, auth.device_id, rawHotCache, hbAt);
+  }
+
   const engineCfg = await getV12cEngineConfig(env);
 
   return {
@@ -709,6 +923,7 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
     observed_android_ver: observedAndroidVer,
     capabilities: safeCaps,
     health_event: healthEvent,
+    ...(hotCacheSync ? { hot_cache_sync: hotCacheSync } : {}),
     engine_enabled: engineCfg.qa_v12c_engine_enabled,
     qa_max_identities_limit: engineCfg.qa_max_identities_limit,
     last_heartbeat_at: hbAt,
@@ -1972,6 +2187,18 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
 
   await env.DB.batch(stmts);
 
+  // V12-D: Optional post-job on-device 15-app hot-cache state sync -> qa_hot_cache_packages
+  let hotCacheSync = null;
+  const rawHotCache =
+    body.hot_cache_packages !== undefined
+      ? body.hot_cache_packages
+      : body.hot_cache_summary !== undefined
+        ? body.hot_cache_summary
+        : null;
+  if (rawHotCache !== null) {
+    hotCacheSync = await syncDeviceHotCachePackages(env, auth.device_id, rawHotCache, nowIso);
+  }
+
   return {
     ok: true,
     status: 200,
@@ -1988,6 +2215,7 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     job_status: finalJobStatus,
     aggregate_outcome: aggregateOutcome,
     identity_counts: identityCounts,
+    ...(hotCacheSync ? { hot_cache_sync: hotCacheSync } : {}),
     artifacts_summary: {
       total: v12cArtCheck.artifacts.length,
       missing: v12cArtCheck.artifacts.filter((a) => a.artifact_status === "missing").length,

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from agent.account_contract import ApprovedIdentity
-from agent.apk_lifecycle import HostApkCache
+from agent.apk_lifecycle import DeviceHotCacheManager, HostApkCache
 from agent.cloud_daemon import (
     DaemonConfig,
     fetch_verified_apk_v2,
@@ -306,6 +306,145 @@ class TestWP4DaemonYieldAndR2Helpers(unittest.TestCase):
             self.assertTrue(acq["ok"])
             self.assertEqual(acq["sha256"], apk_sha)
             self.assertTrue(Path(acq["apk_path"]).exists())
+
+    def test_daemon_syncs_hot_cache_packages_on_heartbeat_and_complete(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = DaemonConfig(
+                cloud_url="http://127.0.0.1:8787",
+                device_id="dev_p780_wp4",
+                device_secret="synthetic_v12d_wp4_device_secret_012345",
+                adb_serial=SIM_SERIAL,
+                state_dir=Path(td),
+                authorized_packages=(SIM_PKG,),
+            )
+            apk_file = Path(td) / "wfqapp.apk"
+            apk_bytes = b"PK\x03\x04HOT_CACHE_SYNC_APK"
+            apk_file.write_bytes(apk_bytes)
+            apk_sha = hashlib.sha256(apk_bytes).hexdigest()
+
+            mgr = DeviceHotCacheManager(state_dir=Path(td))
+            captured: dict[str, list[dict[str, Any]]] = {"heartbeat": [], "complete": []}
+            installed_pkgs: set[str] = set()
+
+            def fake_adb(cmd: list[str], _timeout: int) -> tuple[int, str, str]:
+                if cmd[:2] == ["adb", "devices"]:
+                    return 0, f"List of devices attached\n{SIM_SERIAL} device model:P780\n", ""
+                sub = " ".join(cmd[3:])
+                if sub == "get-state":
+                    return 0, "device", ""
+                if "ro.product.model" in sub:
+                    return 0, "TINNO P780", ""
+                if "ro.build.version.release" in sub:
+                    return 0, "11", ""
+                if "ro.build.version.sdk" in sub:
+                    return 0, "30", ""
+                if "dumpsys battery" in sub:
+                    return 0, "  level: 85\n  temperature: 340", ""
+                if "df -k /data" in sub:
+                    return 0, "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/dm-0 90000000 10000000 80000000 11% /data", ""
+                if "dumpsys connectivity" in sub:
+                    return 0, "WIFI state: CONNECTED/CONNECTED VALIDATED", ""
+                if cmd[3] == "install":
+                    installed_pkgs.add(SIM_PKG)
+                    return 0, "Success", ""
+                if "pm path" in sub:
+                    if SIM_PKG in installed_pkgs:
+                        return 0, f"package:/data/app/{SIM_PKG}/base.apk", ""
+                    return 1, "", ""
+                if "dumpsys package" in sub:
+                    return 0, "versionCode=10\nversionName=1.0.10", ""
+                if "dumpsys window" in sub:
+                    return 0, f"mCurrentFocus=Window{{1 u0 {SIM_PKG}/.MainActivity}}", ""
+                if "pidof" in sub:
+                    return 0, "9201", ""
+                if "uiautomator dump" in sub:
+                    return 0, "dumped", ""
+                if "cat /sdcard/gootester_ui.xml" in sub:
+                    return 0, f'<hierarchy><node package="{SIM_PKG}" content-desc="qa_identity:qa_acct_01" bounds="[0,0][200,100]" /></hierarchy>', ""
+                if "dumpsys meminfo" in sub:
+                    return 0, "TOTAL PSS: 88000", ""
+                if "dumpsys gfxinfo" in sub:
+                    return 0, "Total frames rendered: 60\nJanky frames: 0 (0.00%)", ""
+                if "logcat -d -b crash" in sub:
+                    return 0, "", ""
+                if "logcat -d -t" in sub:
+                    return 0, f"I ActivityManager: Displayed {SIM_PKG}", ""
+                return 0, "Success", ""
+
+            # Pre-seed an existing customer app into local hot cache before cycle starts
+            pre_res = mgr.prepare_app_for_job(
+                SIM_SERIAL,
+                SIM_PKG,
+                apk_path=apk_file,
+                expected_apk_sha256=apk_sha,
+                expected_version_code=10,
+                lifecycle_policy="patrol_hot_cache",
+                authorized_packages=[SIM_PKG],
+                runner_fn=fake_adb,
+            )
+            self.assertTrue(pre_res["ok"])
+
+            def fake_http(_method: str, url: str, _h: dict[str, str], body: bytes, _t: int) -> tuple[int, str]:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                if url.endswith("/heartbeat"):
+                    captured["heartbeat"].append(payload)
+                    return 200, json.dumps({"ok": True, "engine_enabled": True})
+                if url.endswith("/poll"):
+                    return 200, json.dumps({
+                        "ok": True,
+                        "job": {
+                            "job_id": "job_hc_sync_1",
+                            "campaign_id": "camp_hc",
+                            "release_id": "rel_hc",
+                            "app_package": SIM_PKG,
+                            "operation_type": "sequential_identity_qa",
+                            "queue_lane": "L1_standard",
+                            "expected_version_code": 10,
+                            "apk_sha256": apk_sha,
+                            "lifecycle_policy": "patrol_hot_cache",
+                            "attempt_no": 1,
+                            "fencing_token": 1,
+                            "lease_token": "lease_hc_sync_1",
+                            "selection_mode": "explicit_list",
+                            "requested_identities": ["qa_acct_01"],
+                            "already_completed_identities": [],
+                        },
+                    })
+                if url.endswith("/renew"):
+                    return 200, json.dumps({"ok": True, "yield_for_express": False})
+                if url.endswith("/checkpoint"):
+                    return 200, json.dumps({"ok": True, "yield_for_express": False})
+                if url.endswith("/complete"):
+                    captured["complete"].append(payload)
+                    return 200, json.dumps({"ok": True, "job_status": "succeeded"})
+                return 404, "{}"
+
+            res = run_v12c_daemon_cycle(
+                cfg,
+                runner_fn=fake_adb,
+                http_fn=fake_http,
+                sleep_fn=lambda _s: None,
+                identity_switch_fn=lambda _s, _p, _i: (True, "ok"),
+                lease_lock=LocalDeviceLeaseLock(),
+                apk_lifecycle_manager=mgr,
+            )
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["stage"], "completed")
+            self.assertEqual(len(captured["heartbeat"]), 1)
+            self.assertEqual(len(captured["complete"]), 1)
+
+            hb_entries = captured["heartbeat"][0]["hot_cache_packages"]
+            self.assertEqual(len(hb_entries), 1)
+            self.assertEqual(hb_entries[0]["package_name"], SIM_PKG)
+            self.assertEqual(hb_entries[0]["hit_count"], 0)
+            self.assertEqual(captured["heartbeat"][0]["capabilities"]["hot_cache_active_count"], 1)
+
+            comp_entries = captured["complete"][0]["hot_cache_packages"]
+            self.assertEqual(len(comp_entries), 1)
+            self.assertEqual(comp_entries[0]["package_name"], SIM_PKG)
+            # Prepare hit incremented hit_count from 0 -> 1 during the job cycle!
+            self.assertEqual(comp_entries[0]["hit_count"], 1)
+            self.assertEqual(comp_entries[0]["apk_sha256"], apk_sha)
 
 
 if __name__ == "__main__":

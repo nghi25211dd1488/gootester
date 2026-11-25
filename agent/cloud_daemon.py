@@ -289,7 +289,7 @@ def _unseal_token(sealed: str, secret: str) -> Optional[str]:
         return None
 
 
-PRESERVED_INTEGRITY_HASH_KEYS = frozenset({"manifest_sha256", "sha256", "expected_sha256"})
+PRESERVED_INTEGRITY_HASH_KEYS = frozenset({"manifest_sha256", "sha256", "expected_sha256", "apk_sha256"})
 
 
 def _redact_structure(obj: Any, *, key_name: Optional[str] = None) -> Any:
@@ -1066,7 +1066,7 @@ def run_v12c_daemon_cycle(
         }
 
     preflight = collect_device_preflight(config.adb_serial, runner_fn=runner_fn)
-    hb_payload = {
+    hb_payload: dict[str, Any] = {
         "device_id": config.device_id,
         "model": preflight["model"],
         "android_ver": preflight["os_version"],
@@ -1081,6 +1081,11 @@ def run_v12c_daemon_cycle(
         },
         "health": preflight["health"],
     }
+    if apk_lifecycle_manager is not None:
+        hc_summary = apk_lifecycle_manager.get_hot_cache_summary()
+        hb_payload["capabilities"]["hot_cache_active_count"] = hc_summary["active_count"]
+        hb_payload["capabilities"]["hot_cache_max_apps"] = hc_summary["max_hot_cache_apps"]
+        hb_payload["hot_cache_packages"] = hc_summary["entries"]
     hb_res = signed_worker_v2_call_with_retry(
         config,
         "POST",
@@ -1434,6 +1439,8 @@ def run_v12c_daemon_cycle(
         "started_at": run_res["started_at"],
         "completed_at": run_res["completed_at"],
     }
+    if apk_lifecycle_manager is not None:
+        completion_without_token["hot_cache_packages"] = apk_lifecycle_manager.get_hot_cache_summary()["entries"]
 
     pending_store.save(completion_without_token, lease_token)
     outgoing_complete = dict(completion_without_token)

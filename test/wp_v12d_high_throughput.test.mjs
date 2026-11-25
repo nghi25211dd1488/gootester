@@ -850,3 +850,164 @@ test("WP-D4.3 & WP-D4.4: Cloudflare R2 evidence upload, verified APK fetch/downl
     d1.close();
   }
 });
+
+test("WP-D4: /heartbeat and /complete sync hot_cache_packages into qa_hot_cache_packages, filter protected packages, and mark evictions", async () => {
+  const d1 = createMigratedD1();
+  const env = makeEnv(d1);
+  try {
+    const { customerUser } = await seedFixture(d1, { planTier: "standard" });
+    await seedWorkerDeviceWithSecret(d1);
+    const t0 = Date.UTC(2026, 4, 3, 14, 0, 0);
+    const shaA = await sha256Hex("apk_app_a");
+    const shaB = await sha256Hex("apk_app_b");
+    const shaC = await sha256Hex("apk_app_c");
+
+    // 1. /heartbeat syncs 2 customer apps and strictly ignores protected resident packages
+    const hbRes = await handleWorkerRequest(
+      await signedWorkerReq(
+        "POST",
+        "/api/worker/v2/heartbeat",
+        {
+          device_id: "dev_p780_01",
+          model: "TINNO P780",
+          android_ver: "11",
+          capabilities: { v12c_capable: true, hot_cache_active_count: 2, hot_cache_max_apps: 15 },
+          hot_cache_packages: [
+            {
+              package_name: "com.customer.highvol",
+              version_code: 12,
+              apk_sha256: shaA,
+              installed_by_daemon: true,
+              lifecycle_policy: "patrol_hot_cache",
+              hit_count: 4,
+              installed_at: "2026-05-03T12:00:00.000Z",
+              last_used_at: "2026-05-03T13:55:00.000Z",
+            },
+            {
+              package_name: "com.customer.legacy_lru",
+              version_code: 3,
+              apk_sha256: shaB,
+              installed_by_daemon: true,
+              lifecycle_policy: "patrol_hot_cache",
+              hit_count: 1,
+              installed_at: "2026-05-03T11:00:00.000Z",
+              last_used_at: "2026-05-03T11:30:00.000Z",
+            },
+            // Protected resident packages MUST be ignored and never persisted to qa_hot_cache_packages!
+            { package_name: "com.takolingo.app", version_code: 99, apk_sha256: shaC, hit_count: 9 },
+            { package_name: "com.android.vending", version_code: 50, apk_sha256: shaC, hit_count: 2 },
+          ],
+        },
+        { nowMs: t0 }
+      ),
+      env,
+      { nowMs: t0 }
+    );
+    assert.equal(hbRes.ok, true);
+    assert.deepEqual(hbRes.hot_cache_sync, {
+      synced_count: 2,
+      active_cached_count: 2,
+      marked_evicted_count: 0,
+      skipped_protected_count: 2,
+      skipped_invalid_count: 0,
+    });
+
+    const hcAfterHb = await getAdminV12dHotCacheOverview(env, { device_id: "dev_p780_01" });
+    assert.equal(hcAfterHb.active_cached_count, 2);
+    assert.equal(hcAfterHb.evicted_count, 0);
+    assert.equal(hcAfterHb.total_cache_hits, 5);
+    assert.equal(hcAfterHb.packages.some((p) => p.app_package === "com.takolingo.app"), false);
+    assert.equal(hcAfterHb.packages.some((p) => p.app_package === "com.android.vending"), false);
+
+    // 2. Enqueue, poll, and /complete with updated hot-cache snapshot where com.customer.legacy_lru was evicted
+    //    and com.customer.newapp was freshly cached
+    const jobRes = await createV12cQaJob(env, customerUser, {
+      campaign_id: "camp_v12d_1",
+      selection_mode: "single_identity",
+      identity_id: "qa_acct_01",
+      queue_lane: "L1_standard",
+      rotation_count: 3,
+    });
+    assert.equal(jobRes.ok, true);
+
+    const poll = await handleWorkerRequest(
+      await signedWorkerReq("POST", "/api/worker/v2/poll", { device_id: "dev_p780_01" }, { nowMs: t0 + 1000 }),
+      env,
+      { nowMs: t0 + 1000 }
+    );
+    assert.equal(poll.ok, true);
+
+    const manifestSha = await sha256Hex("manifest_hot_cache_sync_complete");
+    const compRes = await handleWorkerRequest(
+      await signedWorkerReq(
+        "POST",
+        "/api/worker/v2/complete",
+        {
+          job_id: jobRes.job.id,
+          campaign_id: "camp_v12d_1",
+          release_id: "rel_v12d_1",
+          attempt_no: poll.job.attempt_no,
+          fencing_token: poll.job.fencing_token,
+          lease_token: poll.job.lease_token,
+          outcome: "passed",
+          observed_package: "com.customer.highvol",
+          observed_version_code: 12,
+          manifest_sha256: manifestSha,
+          identity_results: [{ opaque_id: "qa_acct_01", lifecycle_state: "completed", session_verified: true }],
+          artifacts: [
+            { kind: "manifest", storage_ref: "r2://gootester-evidence/hc_sync.json", sha256: manifestSha, byte_size: 80, redacted: true },
+          ],
+          steps: [{ case_id: "smoke", passed: true }],
+          metrics: { ram_pss_mb: 112.0, ram_status: "measured", crash_count: 0, crash_status: "measured", anr_count: 0, anr_status: "measured" },
+          hot_cache_packages: [
+            {
+              package_name: "com.customer.highvol",
+              version_code: 12,
+              apk_sha256: shaA,
+              installed_by_daemon: true,
+              lifecycle_policy: "patrol_hot_cache",
+              hit_count: 5,
+              last_used_at: "2026-05-03T14:00:05.000Z",
+            },
+            {
+              package_name: "com.customer.newapp",
+              version_code: 7,
+              apk_sha256: shaC,
+              installed_by_daemon: true,
+              lifecycle_policy: "patrol_hot_cache",
+              hit_count: 0,
+              last_used_at: "2026-05-03T14:00:05.000Z",
+            },
+          ],
+        },
+        { nowMs: t0 + 2000 }
+      ),
+      env,
+      { nowMs: t0 + 2000 }
+    );
+    assert.equal(compRes.ok, true);
+    assert.deepEqual(compRes.hot_cache_sync, {
+      synced_count: 2,
+      active_cached_count: 2,
+      marked_evicted_count: 1,
+      skipped_protected_count: 0,
+      skipped_invalid_count: 0,
+    });
+
+    const hcAfterComp = await getAdminV12dHotCacheOverview(env, { device_id: "dev_p780_01" });
+    assert.equal(hcAfterComp.active_cached_count, 2);
+    assert.equal(hcAfterComp.evicted_count, 1);
+    const evictedRow = hcAfterComp.packages.find((p) => p.app_package === "com.customer.legacy_lru");
+    assert.ok(evictedRow);
+    assert.equal(evictedRow.status, "evicted");
+    assert.ok(evictedRow.evicted_at);
+    const highvolRow = hcAfterComp.packages.find((p) => p.app_package === "com.customer.highvol");
+    assert.equal(highvolRow.hit_count, 5);
+    assert.equal(highvolRow.status, "cached");
+    const newRow = hcAfterComp.packages.find((p) => p.app_package === "com.customer.newapp");
+    assert.equal(newRow.status, "cached");
+    assert.equal(newRow.version_code, 7);
+  } finally {
+    d1.close();
+  }
+});
