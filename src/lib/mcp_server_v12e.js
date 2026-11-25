@@ -23,8 +23,13 @@ import {
   agentUpsertTestAccounts,
   agentWhoAmI
 } from "./agent_api_v12e.js";
-import { buildHonestEvidenceReport } from "./evidence_qa.js";
-import { computeHumanSummaryDTO, computeServiceClockDTO } from "./human_testers_v12a.js";
+import {
+  SUPPORTED_QA_HOOK_FRAMEWORKS,
+  buildQaHookSnippetForFramework
+} from "./ide_bundle_v12e.js";
+import { getProductionAnswersForAgent } from "./production_composer_v12e.js";
+
+export { buildQaHookSnippetForFramework };
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
 export const MCP_SERVER_INFO = Object.freeze({
@@ -32,104 +37,7 @@ export const MCP_SERVER_INFO = Object.freeze({
   version: "12.5.0"
 });
 
-const SUPPORTED_HOOK_FRAMEWORKS = new Set([
-  "kotlin_compose",
-  "android_views",
-  "flutter",
-  "react_native"
-]);
-
-/**
- * Generate a non-invasive staging/QA-only QA Identity Hook snippet for `gootester_qa_identity`.
- * Preserves C-025 & Play Store compliance: strictly app-scoped QA fixture hook, zero Google login automation.
- */
-export function buildQaHookSnippetForFramework(framework = "kotlin_compose", appPackage = "com.example.app") {
-  const fw = SUPPORTED_HOOK_FRAMEWORKS.has(String(framework || "").trim().toLowerCase())
-    ? String(framework).trim().toLowerCase()
-    : "kotlin_compose";
-  const pkg = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(String(appPackage || "").trim())
-    ? String(appPackage).trim()
-    : "com.example.app";
-
-  const adbLaunchCommand =
-    `adb shell am start -n ${pkg}/.MainActivity --es gootester_qa_identity qa_acct_01`;
-
-  if (fw === "kotlin_compose") {
-    return {
-      framework: "kotlin_compose",
-      app_package: pkg,
-      intent_extra_key: "gootester_qa_identity",
-      semantic_tag_prefix: "qa_identity:",
-      adb_verify_command: adbLaunchCommand,
-      file_hint: "app/src/main/java/.../MainActivity.kt",
-      code: `// Staging / QA build variant ONLY (never enable in release Play builds)
-val qaIdentity = if (BuildConfig.DEBUG || BuildConfig.BUILD_TYPE == "staging") {
-    intent?.getStringExtra("gootester_qa_identity")?.takeIf { it.matches(Regex("^[a-zA-Z0-9._-]{2,64}$")) }
-} else null
-
-// Expose verified QA identity marker for P780 UIAutomator session verification:
-// Modifier.semantics { contentDescription = "qa_identity:\${qaIdentity}" }
-if (qaIdentity != null) {
-    QaSessionBootstrap.signInFixture(qaIdentity)
-}`
-    };
-  }
-
-  if (fw === "android_views") {
-    return {
-      framework: "android_views",
-      app_package: pkg,
-      intent_extra_key: "gootester_qa_identity",
-      semantic_tag_prefix: "qa_identity:",
-      adb_verify_command: adbLaunchCommand,
-      file_hint: "app/src/main/java/.../MainActivity.kt",
-      code: `// Staging / QA build variant ONLY (never enable in release Play builds)
-override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(savedInstanceState)
-    if (BuildConfig.DEBUG || BuildConfig.BUILD_TYPE == "staging") {
-        val qaIdentity = intent?.getStringExtra("gootester_qa_identity")
-        if (!qaIdentity.isNullOrBlank() && Regex("^[a-zA-Z0-9._-]{2,64}$").matches(qaIdentity)) {
-            QaSessionBootstrap.signInFixture(qaIdentity)
-            findViewById<View>(android.R.id.content).contentDescription = "qa_identity:$qaIdentity"
-        }
-    }
-}`
-    };
-  }
-
-  if (fw === "flutter") {
-    return {
-      framework: "flutter",
-      app_package: pkg,
-      intent_extra_key: "gootester_qa_identity",
-      semantic_tag_prefix: "qa_identity:",
-      adb_verify_command: adbLaunchCommand,
-      file_hint: "android/app/src/main/kotlin/.../MainActivity.kt + lib/qa_hook.dart",
-      code: `// 1) In Android MainActivity.kt (debug/staging only), pass intent extra over MethodChannel("gootester/qa_hook"):
-//    intent?.getStringExtra("gootester_qa_identity")
-// 2) In Flutter widget tree (guarded by !kReleaseMode):
-Semantics(
-  label: qaIdentity != null ? 'qa_identity:$qaIdentity' : null,
-  child: const MyAppHome(),
-)`
-    };
-  }
-
-  return {
-    framework: "react_native",
-    app_package: pkg,
-    intent_extra_key: "gootester_qa_identity",
-    semantic_tag_prefix: "qa_identity:",
-    adb_verify_command: adbLaunchCommand,
-    file_hint: "android/app/src/main/java/.../MainActivity.kt + src/QaIdentityBadge.tsx",
-    code: `// 1) Pass intent.getStringExtra("gootester_qa_identity") into React Native initialProps in debug/staging builds.
-// 2) Render semantic accessibilityLabel on root container when __DEV__ is true:
-export function QaIdentityMarker({ qaIdentity }: { qaIdentity?: string }) {
-  if (!__DEV__ || !qaIdentity) return null;
-  return <View accessible accessibilityLabel={\`qa_identity:\${qaIdentity}\`} testID="gootester-qa-identity" />;
-}`
-  };
-}
+const SUPPORTED_HOOK_FRAMEWORKS = new Set(SUPPORTED_QA_HOOK_FRAMEWORKS);
 
 export const MCP_TOOL_DEFINITIONS = Object.freeze([
   {
@@ -406,74 +314,10 @@ function buildPromptMessages(promptName, args = {}) {
 }
 
 /**
- * Fallback composer used in WP-E2 before WP-E3 registers `production_composer_v12e.js`.
- * Can be overridden cleanly by passing `composeProductionPacketFn` or updated directly in WP-E3.
+ * Compose factual Google Play Production Access packet via `production_composer_v12e.js`.
  */
 async function defaultComposeProductionPacket(env, apiKeyCtx, input = {}) {
-  const reqId = String(input.campaign_id || apiKeyCtx.campaign_id || "").trim();
-  if (!reqId) {
-    return { ok: false, status: 400, code: "CAMPAIGN_ID_REQUIRED", error: "campaign_id is required." };
-  }
-  if (apiKeyCtx.campaign_id && apiKeyCtx.campaign_id !== reqId) {
-    return {
-      ok: false,
-      status: 403,
-      code: "CAMPAIGN_SCOPE_MISMATCH",
-      error: "API key is scoped to a different campaign."
-    };
-  }
-  const camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? AND user_id = ? LIMIT 1")
-    .bind(reqId, apiKeyCtx.user_id)
-    .first();
-  if (!camp) {
-    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found for this API key owner." };
-  }
-
-  const [report, humanSummary, serviceClock, releasesRes] = await Promise.all([
-    buildHonestEvidenceReport(env, camp.id).catch(() => null),
-    computeHumanSummaryDTO(env, camp.id).catch(() => null),
-    computeServiceClockDTO(env, camp.id).catch(() => null),
-    env.DB.prepare(
-      "SELECT id, version_code, version_name, apk_sha256, created_at FROM app_releases WHERE campaign_id = ? ORDER BY version_code ASC"
-    )
-      .bind(camp.id)
-      .all()
-      .catch(() => ({ results: [] }))
-  ]);
-
-  const optedIn = Number(humanSummary?.opted_in_count ?? camp.testers_opted_in ?? 0);
-  const releases = releasesRes.results || [];
-
-  return {
-    ok: true,
-    status: 200,
-    campaign_id: camp.id,
-    app_package: camp.app_package,
-    app_name: camp.app_name,
-    provenance: {
-      counts_toward_human_testers_for_p780: false,
-      production_approval_guaranteed: false,
-      source: "observed_d1_records_only"
-    },
-    releases_count: releases.length,
-    human_testers_opted_in: optedIn,
-    service_clock: serviceClock?.service_clock || null,
-    honest_report_summary: report?.ok ? report.qa_summary : null,
-    answers: {
-      recruitment_and_tester_profile:
-        `Consented human testers opted into closed testing for ${camp.app_name} (${camp.app_package}) via Google Play closed testing opt-in URL and configured Google Group (${camp.google_group || "testers@gootester.com"}). Observed opted-in human testers: ${optedIn}.`,
-      engagement_and_testing_methodology:
-        `Closed testing tracked ${releases.length} release build(s) over the active testing window alongside separate automated physical TINNO P780 smoke checks (operational QA only; automated runs do not count toward human testers).`,
-      feedback_collected_and_iterations_shipped:
-        releases.length > 0
-          ? `Tracked releases: ${releases.map((r) => `v${r.version_name} (code ${r.version_code})`).join(", ")}.`
-          : "No app release rows have been registered yet.",
-      production_readiness_and_hardware_stability:
-        report?.ok && report.qa_summary
-          ? `Observed verified hardware QA runs: ${Number(report.qa_summary.verified_runs_count || 0)}. Unmeasured metrics remain explicitly reported as not_measured.`
-          : "No verified physical device QA runs have been recorded yet."
-    }
-  };
+  return getProductionAnswersForAgent(env, apiKeyCtx, input.campaign_id);
 }
 
 const MCP_SECRET_KEY_RE =

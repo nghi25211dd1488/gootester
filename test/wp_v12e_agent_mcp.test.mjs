@@ -851,3 +851,211 @@ test("WP-E2.2: Local Stdio MCP Bridge (scripts/gootester-mcp-stdio.mjs) proxies 
     d1.close();
   }
 });
+
+test("WP-E3.1: Android Studio IDE Bundle (/api/v1/agent/ide-bundle & /api/app/campaigns/:id/ide-bundle)", async () => {
+  const d1 = createMigratedD1();
+  try {
+    const env = makeEnv(d1);
+    const { userA, userB } = await seedV12eFixtures(d1, { planTier: "standard" });
+
+    const keyA = await createScopedApiKey(env, userA, {
+      label: "Alice IDE Key",
+      scopes: ["agent:campaign:read"]
+    });
+    const headersA = await createCustomerSessionHeaders(env, userA);
+    const headersB = await createCustomerSessionHeaders(env, userB);
+
+    // 1. Agent API key fetch
+    const agentRes = await worker.fetch(
+      makeJsonReq("/api/v1/agent/ide-bundle?campaign_id=camp_v12e_a&framework=flutter", {
+        headers: { Authorization: `Bearer ${keyA.raw_key}` }
+      }),
+      env
+    );
+    assert.equal(agentRes.status, 200);
+    const agentJson = await agentRes.json();
+    assert.equal(agentJson.ok, true);
+    assert.equal(agentJson.campaign_id, "camp_v12e_a");
+    assert.equal(agentJson.app_package, "com.alice.sampleapp");
+    assert.equal(agentJson.counts_toward_human_testers, false);
+
+    // Check gradle/gootester.gradle.kts
+    const gradleKts = agentJson.files["gradle/gootester.gradle.kts"];
+    assert.ok(gradleKts.includes('tasks.register("gootesterStatus")'));
+    assert.ok(gradleKts.includes('tasks.register("gootesterSyncRelease")'));
+    assert.ok(gradleKts.includes('tasks.register("gootesterVerifyOnP780")'));
+    assert.ok(gradleKts.includes("SHA-256"));
+    assert.ok(gradleKts.includes("/api/v1/agent/releases/upload-and-run"));
+    assert.ok(gradleKts.includes("/api/v1/agent/qa-jobs/"));
+    assert.ok(!gradleKts.includes(keyA.raw_key), "Gradle script must never embed plaintext API key");
+
+    // Check Android Studio Run Configuration XML
+    const runXml = agentJson.files[".idea/runConfigurations/GOOtester_Physical_P780.xml"];
+    assert.ok(runXml.includes('name="GOOtester: Verify on Physical P780"'));
+    assert.ok(runXml.includes('type="GradleRunConfiguration"'));
+    assert.ok(runXml.includes("gootesterVerifyOnP780"));
+
+    // Check .mcp.json parses as valid JSON with both HTTP and stdio
+    const mcpParsed = JSON.parse(agentJson.files[".mcp.json"]);
+    assert.equal(mcpParsed.mcpServers["gootester-http"].url, `${ORIGIN}/api/mcp`);
+    assert.equal(mcpParsed.mcpServers["gootester-stdio"].command, "node");
+    assert.deepEqual(mcpParsed.mcpServers["gootester-stdio"].args, ["scripts/gootester-mcp-stdio.mjs"]);
+
+    // Check .gemini/GOOTESTER_AGENT_GUIDE.md & all 4 QA hook snippets
+    const guide = agentJson.files[".gemini/GOOTESTER_AGENT_GUIDE.md"];
+    assert.ok(guide.includes("com.alice.sampleapp"));
+    assert.ok(guide.includes("counts_toward_human_testers = false"));
+    for (const fw of ["kotlin_compose", "android_views", "flutter", "react_native"]) {
+      assert.ok(agentJson.qa_hook_snippets[fw].code.includes("gootester_qa_identity"));
+      assert.ok(agentJson.qa_hook_snippets[fw].code.includes("qa_identity:"));
+    }
+    assert.equal(agentJson.selected_qa_hook.framework, "flutter");
+
+    // 2. Customer session fetch succeeds for owner & denies cross-tenant
+    const custRes = await worker.fetch(
+      makeJsonReq("/api/app/campaigns/camp_v12e_a/ide-bundle", { headers: headersA }),
+      env
+    );
+    assert.equal(custRes.status, 200);
+    assert.equal((await custRes.json()).campaign_id, "camp_v12e_a");
+
+    const crossCustRes = await worker.fetch(
+      makeJsonReq("/api/app/campaigns/camp_v12e_a/ide-bundle", { headers: headersB }),
+      env
+    );
+    assert.equal(crossCustRes.status, 404);
+  } finally {
+    d1.close();
+  }
+});
+
+test("WP-E3.2: Google Play Production Access Questionnaire Composer (Customer, Agent & MCP + INV-01 truthfulness)", async () => {
+  const d1 = createMigratedD1();
+  try {
+    const env = makeEnv(d1);
+    const { userA, userB } = await seedV12eFixtures(d1, { planTier: "standard" });
+
+    // Seed real releases, feedback, service window, and verified P780 run on camp_v12e_a
+    await d1
+      .prepare(
+        `INSERT INTO app_releases (id, campaign_id, app_package, version_name, version_code, source_origin)
+         VALUES ('rel_e3_1', 'camp_v12e_a', 'com.alice.sampleapp', '1.0.0', 10, 'agent_api_v12e'),
+                ('rel_e3_2', 'camp_v12e_a', 'com.alice.sampleapp', '1.1.0', 11, 'agent_api_v12e')`
+      )
+      .run();
+
+    await d1
+      .prepare(
+        `INSERT INTO v12b_tester_feedback (id, campaign_id, release_id, participant_alias, severity, category, body, status, customer_note)
+         VALUES ('fb_e3_1', 'camp_v12e_a', 'rel_e3_1', 'Tester-01', 'major', 'bug', 'Dark mode button contrast too low', 'resolved', 'Fixed contrast in v1.1.0')`
+      )
+      .run();
+
+    await d1
+      .prepare(
+        `INSERT INTO qa_jobs (id, campaign_id, release_id, app_package, status, aggregate_outcome, queue_lane, rotation_count)
+         VALUES ('job_e3_1', 'camp_v12e_a', 'rel_e3_2', 'com.alice.sampleapp', 'succeeded', 'complete', 'L0_express', 1)`
+      )
+      .run();
+
+    await d1
+      .prepare(
+        `INSERT INTO qa_runs (
+           id, job_id, attempt_no, campaign_id, release_id, device_id,
+           observed_package, observed_version_code, observed_version_name,
+           outcome, evidence_status, ram_pss_mb, ram_status, jank_pct, jank_status,
+           crash_count, crash_status, anr_count, anr_status
+         ) VALUES ('run_e3_1', 'job_e3_1', 1, 'camp_v12e_a', 'rel_e3_2', 'dev_p780_e1',
+                   'com.alice.sampleapp', 11, '1.1.0',
+                   'passed', 'verified', 118.4, 'measured', 1.2, 'measured',
+                   0, 'measured', 0, 'measured')`
+      )
+      .run();
+
+    const headersA = await createCustomerSessionHeaders(env, userA);
+    const headersB = await createCustomerSessionHeaders(env, userB);
+    const exportKeyA = await createScopedApiKey(env, userA, {
+      label: "Alice Export Key",
+      scopes: ["agent:packet:export"]
+    });
+    const readOnlyKeyA = await createScopedApiKey(env, userA, {
+      label: "Alice ReadOnly Key",
+      scopes: ["agent:campaign:read"]
+    });
+
+    // 1. Customer session endpoint returns 4 structured answers backed by real D1 rows
+    const custRes = await worker.fetch(
+      makeJsonReq("/api/app/campaigns/camp_v12e_a/production-answers", { headers: headersA }),
+      env
+    );
+    assert.equal(custRes.status, 200);
+    const custJson = await custRes.json();
+    assert.equal(custJson.ok, true);
+    assert.equal(custJson.provenance.counts_toward_human_testers, false);
+    assert.equal(custJson.provenance.production_approval_guaranteed, false);
+    assert.equal(custJson.p780_hardware_summary.counts_toward_human_testers, false);
+    assert.equal(custJson.p780_hardware_summary.avg_ram_pss_mb, 118.4);
+    assert.equal(custJson.p780_hardware_summary.avg_jank_pct, 1.2);
+    assert.equal(custJson.p780_hardware_summary.total_measured_crashes, 0);
+    assert.equal(custJson.p780_hardware_summary.total_measured_anrs, 0);
+    assert.equal(custJson.sections.length, 4);
+    assert.ok(custJson.answers.recruitment_and_tester_profile.includes("com.alice.sampleapp"));
+    assert.ok(custJson.answers.engagement_and_testing_methodology.includes("v1.1.0 (versionCode 11)"));
+    assert.ok(custJson.answers.feedback_collected_and_iterations_shipped.includes("Dark mode button contrast too low"));
+    assert.ok(custJson.answers.production_readiness_and_hardware_stability.includes("118.4 MB"));
+    assert.ok(custJson.answers.production_readiness_and_hardware_stability.includes("counts_toward_human_testers = false"));
+
+    // 2. Agent endpoint enforces `agent:packet:export` scope
+    const deniedScopeRes = await worker.fetch(
+      makeJsonReq("/api/v1/agent/campaigns/camp_v12e_a/production-answers", {
+        headers: { Authorization: `Bearer ${readOnlyKeyA.raw_key}` }
+      }),
+      env
+    );
+    assert.equal(deniedScopeRes.status, 403);
+    assert.equal((await deniedScopeRes.json()).error.code, "INSUFFICIENT_SCOPE");
+
+    const agentRes = await worker.fetch(
+      makeJsonReq("/api/v1/agent/campaigns/camp_v12e_a/production-answers", {
+        headers: { Authorization: `Bearer ${exportKeyA.raw_key}` }
+      }),
+      env
+    );
+    assert.equal(agentRes.status, 200);
+    const agentJson = await agentRes.json();
+    assert.equal(agentJson.sections.length, 4);
+
+    // 3. MCP tool gootester_compose_production_packet delegates to the same real composer
+    const mcpRes = await worker.fetch(
+      makeJsonReq("/api/mcp", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${exportKeyA.raw_key}` },
+        body: {
+          jsonrpc: "2.0",
+          id: "e3_mcp_prod",
+          method: "tools/call",
+          params: { name: "gootester_compose_production_packet", arguments: { campaign_id: "camp_v12e_a" } }
+        }
+      }),
+      env
+    );
+    assert.equal(mcpRes.status, 200);
+    const mcpJson = await mcpRes.json();
+    assert.equal(mcpJson.result.isError, false);
+    assert.equal(mcpJson.result.structuredContent.p780_hardware_summary.avg_ram_pss_mb, 118.4);
+
+    // 4. Untouched campaign (camp_v12e_b) preserves null unmeasured metrics (INV-01 — zero fabrication!)
+    const bobRes = await worker.fetch(
+      makeJsonReq("/api/app/campaigns/camp_v12e_b/production-answers", { headers: headersB }),
+      env
+    );
+    assert.equal(bobRes.status, 200);
+    const bobJson = await bobRes.json();
+    assert.equal(bobJson.p780_hardware_summary.avg_ram_pss_mb, null);
+    assert.equal(bobJson.p780_hardware_summary.total_measured_crashes, null);
+    assert.ok(bobJson.answers.production_readiness_and_hardware_stability.includes("not_measured"));
+    assert.ok(bobJson.missing_evidence_warnings.length >= 2);
+  } finally {
+    d1.close();
+  }
+});

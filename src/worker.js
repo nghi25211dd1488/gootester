@@ -178,6 +178,8 @@ import {
 } from "./lib/agent_api_v12e.js";
 
 import { handleMcpHttpRequest } from "./lib/mcp_server_v12e.js";
+import { getIdeBundleForAgent, getIdeBundleForCustomer } from "./lib/ide_bundle_v12e.js";
+import { getProductionAnswersForAgent, getProductionAnswersForCustomer } from "./lib/production_composer_v12e.js";
 
 const VALID_PLAN_PARAMS = new Set(["basic", "standard", "premium"]);
 
@@ -1377,6 +1379,34 @@ export default {
           return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
         }
 
+        if (url.pathname === "/api/v1/agent/ide-bundle") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:read" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const res = await getIdeBundleForAgent(env, authRes.apiKey, {
+            campaignId: url.searchParams.get("campaign_id") || "",
+            appPackage: url.searchParams.get("app_package") || "",
+            framework: url.searchParams.get("framework") || "kotlin_compose",
+            origin: url.origin
+          });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        const agentProdAnsMatch = url.pathname.match(
+          /^\/api\/v1\/agent\/campaigns\/([A-Za-z0-9_-]{3,80})\/production-answers$/
+        );
+        if (agentProdAnsMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:packet:export" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const res = await getProductionAnswersForAgent(env, authRes.apiKey, agentProdAnsMatch[1]);
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
         const diagMatch = url.pathname.match(/^\/api\/v1\/agent\/qa-jobs\/([A-Za-z0-9_-]{3,80})\/diagnostics$/);
         if (diagMatch) {
           if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
@@ -2157,13 +2187,26 @@ export default {
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
-        // V12-B Customer Campaign Sub-Routes (/api/app/campaigns/:id/{detail,production-status,retest-refund})
-        const custCampMatch = /^\/api\/app\/campaigns\/([^/]+)\/(detail|production-status|retest-refund)$/.exec(
+        // V12-B/E Customer Campaign Sub-Routes (/api/app/campaigns/:id/{detail,production-status,retest-refund,ide-bundle,production-answers})
+        const custCampMatch = /^\/api\/app\/campaigns\/([^/]+)\/(detail|production-status|retest-refund|ide-bundle|production-answers)$/.exec(
           url.pathname
         );
         if (custCampMatch) {
           const campaignId = decodeURIComponent(custCampMatch[1]);
           const sub = custCampMatch[2];
+          if (sub === "ide-bundle") {
+            if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+            const res = await getIdeBundleForCustomer(env, user, campaignId, {
+              origin: url.origin,
+              framework: url.searchParams.get("framework") || "kotlin_compose"
+            });
+            return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+          }
+          if (sub === "production-answers") {
+            if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+            const res = await getProductionAnswersForCustomer(env, user, campaignId);
+            return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+          }
           if (sub === "detail") {
             if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
             const defaultGroup = await getDefaultGoogleGroup(env);
