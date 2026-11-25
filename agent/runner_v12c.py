@@ -903,25 +903,26 @@ def _execute_single_test_case(
     )
     log_art_id = f"art_{case.case_id}_{identity.id}_logcat"
     evidence_artifact_id = log_art_id
-    artifacts.append(
-        {
-            "artifact_id": log_art_id,
-            "run_id": run_id,
-            "case_id": case.case_id,
-            "opaque_id": identity.id,
-            "kind": "scoped_logcat",
-            "storage_ref": f"local://v12c/{run_id}/{log_art_id}.log" if log_art.get("ok") else "missing://logcat_unavailable",
-            "source": "adb_logcat_scoped",
-            "sha256": log_art.get("sha256"),
-            "byte_size": log_art.get("byte_size", 0),
-            "redacted": True,
-            "status": "present" if log_art.get("ok") else "missing",
-            "reason": None if log_art.get("ok") else log_art.get("status"),
-            "created_at": _iso(clock_fn()),
-        }
-    )
+    log_entry: dict[str, Any] = {
+        "artifact_id": log_art_id,
+        "run_id": run_id,
+        "case_id": case.case_id,
+        "opaque_id": identity.id,
+        "kind": "scoped_logcat",
+        "storage_ref": f"local://v12c/{run_id}/{log_art_id}.log" if log_art.get("ok") else "missing://logcat_unavailable",
+        "source": "adb_logcat_scoped",
+        "sha256": log_art.get("sha256"),
+        "byte_size": log_art.get("byte_size", 0),
+        "redacted": True,
+        "status": "present" if log_art.get("ok") else "missing",
+        "reason": None if log_art.get("ok") else log_art.get("status"),
+        "created_at": _iso(clock_fn()),
+    }
+    if log_art.get("ok") and log_art.get("content"):
+        log_entry["content_text"] = log_art["content"]
+    artifacts.append(log_entry)
 
-    # Optional authorized non-sensitive screenshot evidence (C-022)
+    # Optional authorized non-sensitive screenshot evidence (C-022 + V12-F F-01)
     if "screenshot" in case.required_evidence or allow_screenshots:
         fg_ss, _ = get_foreground_package(serial, runner_fn=runner_fn)
         nodes_ss, _ = dump_ui_nodes(serial, runner_fn=runner_fn)
@@ -932,14 +933,24 @@ def _execute_single_test_case(
             foreground_package=fg_ss,
             ui_nodes=nodes_ss,
             capture_bytes_fn=capture_bytes_fn,
+            runner_fn=runner_fn,
         )
-        artifacts.append(
-            {
-                "artifact_id": f"art_{case.case_id}_{identity.id}_screenshot",
+        # Avoid noisy excluded entries in mock-runner unit tests when screenshot was not explicitly required
+        if not (ss.get("reason") == "screencap_not_configured_for_mock_runner" and "screenshot" not in case.required_evidence):
+            shot_stage = "failure" if outcome != "passed" else "journey"
+            shot_art_id = f"art_{case.case_id}_{shot_stage}_{identity.id}_screenshot"
+            shot_entry: dict[str, Any] = {
+                "artifact_id": shot_art_id,
                 "run_id": run_id,
-                "case_id": case.case_id,
+                "case_id": f"{case.case_id}:{shot_stage}" if outcome != "passed" else case.case_id,
                 "opaque_id": identity.id,
                 "kind": "screenshot",
+                "content_type": "image/png",
+                "storage_ref": (
+                    f"local://v12c/{run_id}/{shot_art_id}.png"
+                    if ss.get("captured")
+                    else f"excluded://{ss.get('reason') or 'redacted_excluded'}"
+                ),
                 "source": "adb_screencap",
                 "sha256": ss.get("sha256"),
                 "byte_size": ss.get("byte_size", 0),
@@ -948,7 +959,9 @@ def _execute_single_test_case(
                 "reason": ss.get("reason"),
                 "created_at": _iso(clock_fn()),
             }
-        )
+            if ss.get("captured") and ss.get("png_bytes"):
+                shot_entry["png_bytes"] = ss["png_bytes"]
+            artifacts.append(shot_entry)
 
     # Cleanup policy (C-014, C-016)
     if case.cleanup_policy == "authorized_isolation_clear":
@@ -1736,6 +1749,43 @@ def run_v12c_qa_job(
                 rec.session_verified = False
                 rec.reason_code = "anonymous_smoke_unverified_identity"
                 rec.transition("running", reason_code="anonymous_smoke_unverified_identity", timestamp=_iso(now_fn()))
+
+            # 7b. V12-F (F-01): Capture post-launch / post-login verification screenshot (`shot_01_launch`)
+            if allow_screenshots:
+                ss_launch = capture_authorized_screenshot(
+                    serial,
+                    package_name,
+                    authorized=True,
+                    foreground_package=fg_pkg,
+                    ui_nodes=ui_nodes,
+                    capture_bytes_fn=capture_bytes_fn,
+                    runner_fn=runner_fn,
+                )
+                if ss_launch.get("reason") != "screencap_not_configured_for_mock_runner":
+                    launch_art_id = f"art_shot_01_launch_{ident.id}_screenshot"
+                    launch_entry: dict[str, Any] = {
+                        "artifact_id": launch_art_id,
+                        "run_id": run_id,
+                        "case_id": "shot_01_launch",
+                        "opaque_id": ident.id,
+                        "kind": "screenshot",
+                        "content_type": "image/png",
+                        "storage_ref": (
+                            f"local://v12c/{run_id}/{launch_art_id}.png"
+                            if ss_launch.get("captured")
+                            else f"excluded://{ss_launch.get('reason') or 'redacted_excluded'}"
+                        ),
+                        "source": "adb_screencap",
+                        "sha256": ss_launch.get("sha256"),
+                        "byte_size": ss_launch.get("byte_size", 0),
+                        "redacted": True,
+                        "status": ss_launch.get("status", "redacted_excluded"),
+                        "reason": ss_launch.get("reason"),
+                        "created_at": _iso(now_fn()),
+                    }
+                    if ss_launch.get("captured") and ss_launch.get("png_bytes"):
+                        launch_entry["png_bytes"] = ss_launch["png_bytes"]
+                    all_artifacts.append(launch_entry)
 
             # 8. Execute declared deterministic test cases for this identity
             identity_failed_reason: Optional[str] = None

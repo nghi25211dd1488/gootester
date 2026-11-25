@@ -185,7 +185,9 @@ import {
 
 import {
   agentBootstrapCampaign,
+  agentFetchArtifactRaw,
   agentGetQaJobDiagnostics,
+  agentListCampaignArtifacts,
   agentUpsertTestAccounts,
   agentUploadReleaseAndRun,
   agentUploadReleaseBinary,
@@ -195,6 +197,8 @@ import {
   pollAgentDevicePairing,
   startAgentDevicePairing
 } from "./lib/agent_api_v12e.js";
+
+import { fetchArtifactRawForTenant, listCampaignArtifacts } from "./lib/r2_storage_v12d.js";
 
 import { handleMcpHttpRequest } from "./lib/mcp_server_v12e.js";
 import { getIdeBundleForAgent, getIdeBundleForCustomer } from "./lib/ide_bundle_v12e.js";
@@ -1803,8 +1807,52 @@ export default {
           if (!authRes.ok) {
             return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
           }
-          const res = await agentGetQaJobDiagnostics(env, authRes.apiKey, diagMatch[1], { clientIp, requestId });
+          const res = await agentGetQaJobDiagnostics(env, authRes.apiKey, diagMatch[1], {
+            clientIp,
+            requestId,
+            origin: url.origin
+          });
           return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        const agentArtifactsMatch = url.pathname.match(/^\/api\/v1\/agent\/campaigns\/([A-Za-z0-9_-]{3,80})\/artifacts$/);
+        if (agentArtifactsMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:read" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const res = await agentListCampaignArtifacts(env, authRes.apiKey, agentArtifactsMatch[1], {
+            kind: url.searchParams.get("kind") || null,
+            limit: url.searchParams.get("limit") || 100,
+            origin: url.origin
+          });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
+        const agentArtifactRawMatch = url.pathname.match(/^\/api\/v1\/agent\/artifacts\/([A-Za-z0-9._-]{3,96})\/raw$/);
+        if (agentArtifactRawMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:read" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const rawRes = await agentFetchArtifactRaw(env, authRes.apiKey, decodeURIComponent(agentArtifactRawMatch[1]));
+          if (!rawRes.ok) {
+            return mapAgentEnvelopeResponse(request, rawRes, requestId, corsHeaders);
+          }
+          return new Response(rawRes.bytes, {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              "Content-Type": rawRes.content_type,
+              "Content-Security-Policy": "default-src 'none'",
+              "X-Content-Type-Options": "nosniff",
+              "Cache-Control": "private, max-age=3600",
+              "X-Artifact-Sha256": rawRes.sha256,
+              "X-Request-Id": requestId
+            }
+          });
         }
 
         return errorEnvelope(request, 404, "API_ROUTE_NOT_FOUND", "Unknown Agent API v2 endpoint.", requestId, corsHeaders);
@@ -2574,6 +2622,41 @@ export default {
             }).catch(() => {});
           }
           return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // V12-F (F-01): Tenant-authenticated Visual Evidence Gallery & Raw R2 Artifact Streaming
+        const custArtifactsMatch = /^\/api\/app\/campaigns\/([^/]+)\/artifacts$/.exec(url.pathname);
+        if (custArtifactsMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const campaignId = decodeURIComponent(custArtifactsMatch[1]);
+          const res = await listCampaignArtifacts(env, user, campaignId, {
+            kind: url.searchParams.get("kind") || null,
+            limit: url.searchParams.get("limit") || 100,
+            origin: "",
+            routePrefix: "/api/app/artifacts"
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const custArtifactRawMatch = /^\/api\/app\/artifacts\/([A-Za-z0-9._-]{3,96})\/raw$/.exec(url.pathname);
+        if (custArtifactRawMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const rawRes = await fetchArtifactRawForTenant(env, user, decodeURIComponent(custArtifactRawMatch[1]));
+          if (!rawRes.ok) {
+            return mapResultToResponse(request, rawRes, requestId, corsHeaders);
+          }
+          return new Response(rawRes.bytes, {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              "Content-Type": rawRes.content_type,
+              "Content-Security-Policy": "default-src 'none'",
+              "X-Content-Type-Options": "nosniff",
+              "Cache-Control": "private, max-age=3600",
+              "X-Artifact-Sha256": rawRes.sha256,
+              "X-Request-Id": requestId
+            }
+          });
         }
 
         // V12-F Streaming Binary APK Upload for Customer Web Console (`PUT /api/app/campaigns/:id/releases/upload-binary`)

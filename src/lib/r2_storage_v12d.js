@@ -631,3 +631,200 @@ export async function getR2OffloadMetrics(env) {
     evidence_prefix: R2_EVIDENCE_BUCKET_URI_PREFIX,
   };
 }
+
+/**
+ * V12-F (F-01): List tenant-authorized, redacted QA artifacts (P780 PNG screenshots & redacted logs)
+ * for a campaign, enriching each R2-backed item with direct tenant-authenticated download URLs.
+ */
+export async function listCampaignArtifacts(
+  env,
+  actorUser,
+  campaignId,
+  { kind = null, limit = 100, origin = "", routePrefix = "/api/app/artifacts", scopedCampaignId = null } = {}
+) {
+  if (!actorUser || !actorUser.id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
+  }
+  const cleanCampId = typeof campaignId === "string" ? campaignId.trim() : "";
+  if (!cleanCampId) {
+    return { ok: false, status: 400, code: "CAMPAIGN_ID_REQUIRED", error: "campaign_id is required." };
+  }
+  if (scopedCampaignId && scopedCampaignId !== cleanCampId) {
+    return {
+      ok: false,
+      status: 403,
+      code: "CAMPAIGN_SCOPE_MISMATCH",
+      error: "API key is not authorized for this campaign.",
+    };
+  }
+
+  const camp = await env.DB.prepare("SELECT id, user_id, app_package, app_name FROM campaigns WHERE id = ? LIMIT 1")
+    .bind(cleanCampId)
+    .first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+  }
+  if (actorUser.role !== "admin" && camp.user_id !== actorUser.id) {
+    return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
+  }
+
+  const boundedLimit = Math.max(1, Math.min(200, Number(limit) || 100));
+  const cleanKind = typeof kind === "string" && kind.trim() && kind.trim() !== "all" ? kind.trim().slice(0, 48) : null;
+  const whereParts = ["r.campaign_id = ?", "a.redacted = 1"];
+  const binds = [camp.id];
+  if (cleanKind) {
+    whereParts.push("a.kind = ?");
+    binds.push(cleanKind);
+  }
+  binds.push(boundedLimit);
+
+  const rowsRes = await env.DB.prepare(
+    `SELECT a.id, a.run_id, r.job_id, r.attempt_no, r.observed_version_code, r.observed_version_name,
+            a.kind, a.storage_ref, a.sha256, a.byte_size, a.redacted, a.artifact_status,
+            a.case_id, a.opaque_id, a.source, a.r2_object_key, a.content_type,
+            a.storage_backend, a.created_at
+     FROM qa_artifacts a
+     JOIN qa_runs r ON r.id = a.run_id
+     WHERE ${whereParts.join(" AND ")}
+     ORDER BY a.created_at DESC
+     LIMIT ?`
+  )
+    .bind(...binds)
+    .all();
+
+  const cleanOrigin = typeof origin === "string" ? origin.replace(/\/+$/, "") : "";
+  const items = (rowsRes.results || []).map((a) => {
+    const isR2Backed = a.storage_backend === "r2_object" && Boolean(a.r2_object_key) && a.artifact_status === "present";
+    const rawPath = isR2Backed ? `${routePrefix}/${encodeURIComponent(a.id)}/raw` : null;
+    const downloadUrl = rawPath ? (cleanOrigin ? `${cleanOrigin}${rawPath}` : rawPath) : null;
+    return {
+      id: a.id,
+      run_id: a.run_id,
+      job_id: a.job_id,
+      attempt_no: Number(a.attempt_no || 1),
+      observed_version_code: a.observed_version_code ?? null,
+      observed_version_name: a.observed_version_name || null,
+      kind: a.kind,
+      case_id: a.case_id || null,
+      opaque_id: a.opaque_id || null,
+      sha256: a.sha256,
+      byte_size: Number(a.byte_size || 0),
+      redacted: Number(a.redacted) === 1,
+      artifact_status: a.artifact_status,
+      source: a.source || "adb_screencap",
+      storage_backend: a.storage_backend || "local_ref",
+      r2_object_key: a.r2_object_key || null,
+      content_type: a.content_type || (a.kind === "screenshot" ? "image/png" : "text/plain; charset=utf-8"),
+      raw_path: rawPath,
+      raw_url: downloadUrl,
+      download_url: downloadUrl,
+      created_at: a.created_at,
+    };
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    campaign_id: camp.id,
+    app_package: camp.app_package,
+    total: items.length,
+    screenshots_count: items.filter((i) => i.kind === "screenshot" && i.artifact_status === "present" && Boolean(i.raw_url)).length,
+    artifacts: items,
+    qa_category: "automated_device_qa",
+    counts_toward_human_testers: false,
+    counts_toward_google_play_eligibility: false,
+  };
+}
+
+/**
+ * V12-F (F-01): Stream raw R2 artifact bytes (`image/png` or redacted log) strictly after verifying:
+ * 1. Tenant ownership (`campaigns.user_id === actorUser.id` or admin) & optional API key campaign scope,
+ * 2. `redacted === 1` (fail-closed against serving unredacted artifacts),
+ * 3. SHA-256 digest integrity against D1 metadata before returning binary bytes.
+ */
+export async function fetchArtifactRawForTenant(env, actorUser, artifactId, { scopedCampaignId = null } = {}) {
+  if (!actorUser || !actorUser.id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
+  }
+  const cleanId = typeof artifactId === "string" ? artifactId.trim() : "";
+  if (!cleanId) {
+    return { ok: false, status: 400, code: "ARTIFACT_ID_REQUIRED", error: "artifact_id is required." };
+  }
+
+  const row = await env.DB.prepare(
+    `SELECT a.*, r.campaign_id, r.job_id, c.user_id AS campaign_owner_id
+     FROM qa_artifacts a
+     JOIN qa_runs r ON r.id = a.run_id
+     JOIN campaigns c ON c.id = r.campaign_id
+     WHERE a.id = ?
+     LIMIT 1`
+  )
+    .bind(cleanId)
+    .first();
+
+  if (!row) {
+    return { ok: false, status: 404, code: "ARTIFACT_NOT_FOUND", error: "Artifact not found." };
+  }
+  if (actorUser.role !== "admin" && row.campaign_owner_id !== actorUser.id) {
+    return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own the campaign for this artifact." };
+  }
+  if (scopedCampaignId && row.campaign_id !== scopedCampaignId) {
+    return { ok: false, status: 403, code: "CAMPAIGN_SCOPE_MISMATCH", error: "API key is not authorized for this campaign." };
+  }
+  if (Number(row.redacted) !== 1) {
+    return {
+      ok: false,
+      status: 403,
+      code: "UNREDACTED_ARTIFACT_FORBIDDEN",
+      error: "Only redacted artifacts may be served.",
+    };
+  }
+  if (!row.r2_object_key || row.storage_backend !== "r2_object") {
+    return {
+      ok: false,
+      status: 404,
+      code: "ARTIFACT_NOT_STORED_IN_R2",
+      error: "Artifact binary is not stored in R2 object storage.",
+    };
+  }
+
+  const { bucket } = resolveR2Bucket(env);
+  const obj = await bucket.get(row.r2_object_key);
+  if (!obj) {
+    return {
+      ok: false,
+      status: 404,
+      code: "ARTIFACT_OBJECT_MISSING",
+      error: "Artifact binary object is missing from R2 storage.",
+    };
+  }
+
+  const ab = await obj.arrayBuffer();
+  const bytes = new Uint8Array(ab);
+  const observedSha = await sha256BytesHex(bytes);
+  if (HEX64_RE.test(String(row.sha256 || "").toLowerCase()) && observedSha !== String(row.sha256).toLowerCase()) {
+    return {
+      ok: false,
+      status: 500,
+      code: "ARTIFACT_INTEGRITY_MISMATCH",
+      error: "Artifact SHA-256 verification failed before delivery.",
+    };
+  }
+
+  const contentType =
+    row.content_type ||
+    obj.httpMetadata?.contentType ||
+    (row.kind === "screenshot" ? "image/png" : "application/octet-stream");
+
+  return {
+    ok: true,
+    status: 200,
+    artifact_id: row.id,
+    campaign_id: row.campaign_id,
+    kind: row.kind,
+    content_type: contentType,
+    sha256: observedSha,
+    byte_size: bytes.byteLength,
+    bytes,
+  };
+}

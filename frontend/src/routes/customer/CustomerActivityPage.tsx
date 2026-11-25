@@ -14,6 +14,7 @@ import {
 import { ApiClientError, type Evidence, type QaRunItem } from "../../api/types";
 import { formatMeasuredMetric, formatTimestampUtc, safeExternalHref } from "../../design/tokens";
 import { CampaignSubNav } from "../../features/customer/CampaignSubNav";
+import { VisualEvidenceGallery } from "../../features/customer/VisualEvidenceGallery";
 import { useCampaignDetail } from "../../features/customer/hooks";
 import "../../features/customer/customer.css";
 
@@ -325,6 +326,9 @@ export const CustomerActivityPage: React.FC = () => {
               ]}
             />
           </Card>
+
+          {/* PHYSICAL P780 VISUAL SCREENSHOT GALLERY (V12-F F-01) */}
+          <VisualEvidenceGallery campaignId={campaignId} />
 
           {/* LEGACY UNVERIFIED RECORDS */}
           {detail.legacy_records.length > 0 ? (

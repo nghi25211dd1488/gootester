@@ -55,6 +55,8 @@ import {
 } from "./account_pool_v12d.js";
 import {
   MAX_BINARY_APK_BYTES,
+  fetchArtifactRawForTenant,
+  listCampaignArtifacts,
   readBoundedBinaryBody,
   resolveR2Bucket,
   sha256BytesHex,
@@ -2058,21 +2060,43 @@ export async function agentGetQaJobDiagnostics(env, apiKeyCtx, jobId, ctx = {}) 
   )
     .bind(detail.job.id)
     .all();
-  const artifacts = (artRowsRes.results || []).map((a) => ({
-    id: a.id,
-    run_id: a.run_id,
-    kind: a.kind,
-    sha256: a.sha256,
-    byte_size: Number(a.byte_size || 0),
-    redacted: Number(a.redacted) === 1,
-    artifact_status: a.artifact_status,
-    case_id: a.case_id || null,
-    opaque_id: a.opaque_id || null,
-    storage_backend: a.storage_backend || "local_ref",
-    r2_object_key: a.r2_object_key || null,
-    content_type: a.content_type || null,
-    created_at: a.created_at
-  }));
+  const cleanOrigin = typeof ctx.origin === "string" ? ctx.origin.replace(/\/+$/, "") : "";
+  const artifacts = (artRowsRes.results || []).map((a) => {
+    const isR2Present = a.storage_backend === "r2_object" && Boolean(a.r2_object_key) && Number(a.redacted) === 1 && a.artifact_status === "present";
+    const rawPath = isR2Present ? `/api/v1/agent/artifacts/${encodeURIComponent(a.id)}/raw` : null;
+    const downloadUrl = rawPath ? (cleanOrigin ? `${cleanOrigin}${rawPath}` : rawPath) : null;
+    return {
+      id: a.id,
+      run_id: a.run_id,
+      kind: a.kind,
+      sha256: a.sha256,
+      byte_size: Number(a.byte_size || 0),
+      redacted: Number(a.redacted) === 1,
+      artifact_status: a.artifact_status,
+      case_id: a.case_id || null,
+      opaque_id: a.opaque_id || null,
+      storage_backend: a.storage_backend || "local_ref",
+      r2_object_key: a.r2_object_key || null,
+      content_type: a.content_type || null,
+      raw_path: rawPath,
+      download_url: downloadUrl,
+      created_at: a.created_at
+    };
+  });
+  const screenshots = artifacts
+    .filter((a) => a.kind === "screenshot" && a.artifact_status === "present" && Boolean(a.download_url))
+    .map((a) => ({
+      artifact_id: a.id,
+      run_id: a.run_id,
+      opaque_id: a.opaque_id,
+      case_id: a.case_id,
+      sha256: a.sha256,
+      byte_size: a.byte_size,
+      content_type: a.content_type || "image/png",
+      raw_path: a.raw_path,
+      download_url: a.download_url,
+      created_at: a.created_at
+    }));
 
   // Compute honest vitals strictly from measured DB observations (NEVER fabricate values — INV-01)
   const latestRun = (detail.runs || [])[0] || null;
@@ -2196,8 +2220,31 @@ export async function agentGetQaJobDiagnostics(env, apiKeyCtx, jobId, ctx = {}) 
     identities: detail.identities,
     cases: detail.case_results,
     runs: detail.runs,
+    screenshots,
     artifacts
   };
+}
+
+export async function agentListCampaignArtifacts(env, apiKeyCtx, campaignId, opts = {}) {
+  const scopeCheck = assertApiKeyScopes(apiKeyCtx, "agent:campaign:read");
+  if (!scopeCheck.ok) return scopeCheck;
+  const actorUser = buildApiKeyCustomerActor(apiKeyCtx);
+  return listCampaignArtifacts(env, actorUser, campaignId, {
+    kind: opts.kind || null,
+    limit: opts.limit || 100,
+    origin: opts.origin || "",
+    routePrefix: "/api/v1/agent/artifacts",
+    scopedCampaignId: apiKeyCtx.campaign_id || null
+  });
+}
+
+export async function agentFetchArtifactRaw(env, apiKeyCtx, artifactId) {
+  const scopeCheck = assertApiKeyScopes(apiKeyCtx, "agent:campaign:read");
+  if (!scopeCheck.ok) return scopeCheck;
+  const actorUser = buildApiKeyCustomerActor(apiKeyCtx);
+  return fetchArtifactRawForTenant(env, actorUser, artifactId, {
+    scopedCampaignId: apiKeyCtx.campaign_id || null
+  });
 }
 
 // ============================================================================

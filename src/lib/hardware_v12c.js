@@ -1966,7 +1966,23 @@ export async function verifyV12cArtifacts(rawArtifacts = []) {
       continue;
     }
 
+    const safeArtId =
+      typeof a.artifact_id === "string" && /^[A-Za-z0-9._-]{3,96}$/.test(a.artifact_id.trim())
+        ? a.artifact_id.trim()
+        : null;
+    const r2ObjectKey =
+      typeof a.r2_object_key === "string" && a.r2_object_key.trim()
+        ? a.r2_object_key.trim().slice(0, 256)
+        : null;
+    const contentType =
+      typeof a.content_type === "string" && a.content_type.trim()
+        ? a.content_type.trim().slice(0, 120)
+        : null;
+    const storageBackend =
+      a.storage_backend === "r2_object" && r2ObjectKey ? "r2_object" : "local_ref";
+
     verifiedArtifacts.push({
+      artifact_id: safeArtId,
       kind,
       storage_ref: storageRef,
       sha256: sha,
@@ -1978,6 +1994,9 @@ export async function verifyV12cArtifacts(rawArtifacts = []) {
       opaque_id: opaqueId,
       retention_days: retentionDays,
       source,
+      r2_object_key: r2ObjectKey,
+      content_type: contentType,
+      storage_backend: storageBackend,
     });
   }
 

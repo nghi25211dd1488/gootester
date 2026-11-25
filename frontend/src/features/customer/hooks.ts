@@ -108,6 +108,24 @@ export function useCampaignDetail(campaignId: string | undefined) {
   });
 }
 
+export function useCampaignArtifacts(campaignId: string | undefined, kind?: string) {
+  const { user } = useAuth();
+  const tenantId = user?.id ?? "anonymous";
+
+  return useQuery({
+    queryKey: ["customer", tenantId, "campaign-artifacts", campaignId || "missing", kind || "all"],
+    queryFn: ({ signal }) => {
+      if (!campaignId) {
+        throw new Error("Campaign ID is missing.");
+      }
+      return apiClient.getCampaignArtifacts(campaignId, kind, signal);
+    },
+    enabled: Boolean(user?.id && campaignId),
+    staleTime: 15_000,
+    retry: false
+  });
+}
+
 export function isPaymentVerified(paymentState: string | null | undefined): boolean {
   const norm = (paymentState || "").toLowerCase();
   return norm === "paid" || norm === "paid_verified" || norm === "waived_admin";

@@ -1529,9 +1529,11 @@ def capture_authorized_screenshot(
     foreground_package: Optional[str] = None,
     ui_nodes: Optional[Sequence[Mapping[str, Any]]] = None,
     capture_bytes_fn: Optional[Callable[[str], Optional[bytes]]] = None,
+    runner_fn: Optional[RunnerFn] = None,
 ) -> dict[str, Any]:
     """
     C-022 — Capture a screenshot ONLY when explicitly authorized AND NOT on a sensitive/account screen.
+    V12-F (F-01): Returns `png_bytes` when captured so `cloud_daemon.py` can upload real PNG evidence to R2.
     """
     if not authorized:
         return {
@@ -1541,6 +1543,7 @@ def capture_authorized_screenshot(
             "sha256": None,
             "byte_size": 0,
             "redacted": True,
+            "png_bytes": None,
         }
 
     sensitive, sens_reason = is_sensitive_screen(foreground_package, target_package, ui_nodes)
@@ -1552,10 +1555,22 @@ def capture_authorized_screenshot(
             "sha256": None,
             "byte_size": 0,
             "redacted": True,
+            "png_bytes": None,
         }
 
     if capture_bytes_fn is not None:
         png_bytes = capture_bytes_fn(serial)
+    elif runner_fn is not None:
+        # Mock runner without explicit `capture_bytes_fn`: do not spawn host `adb` binary against synthetic serials.
+        return {
+            "captured": False,
+            "status": "redacted_excluded",
+            "reason": "screencap_not_configured_for_mock_runner",
+            "sha256": None,
+            "byte_size": 0,
+            "redacted": True,
+            "png_bytes": None,
+        }
     else:
         try:
             proc = subprocess.run(
@@ -1576,6 +1591,7 @@ def capture_authorized_screenshot(
             "sha256": None,
             "byte_size": 0,
             "redacted": True,
+            "png_bytes": None,
         }
 
     return {
@@ -1585,4 +1601,5 @@ def capture_authorized_screenshot(
         "sha256": hashlib.sha256(png_bytes).hexdigest(),
         "byte_size": len(png_bytes),
         "redacted": True,
+        "png_bytes": png_bytes,
     }

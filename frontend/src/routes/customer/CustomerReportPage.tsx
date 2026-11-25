@@ -14,6 +14,7 @@ import {
 import { ApiClientError, type Evidence } from "../../api/types";
 import { formatTimestampUtc } from "../../design/tokens";
 import { CampaignSubNav } from "../../features/customer/CampaignSubNav";
+import { VisualEvidenceGallery } from "../../features/customer/VisualEvidenceGallery";
 import { useCampaignDetail } from "../../features/customer/hooks";
 import "../../features/customer/customer.css";
 
@@ -230,6 +231,9 @@ export const CustomerReportPage: React.FC = () => {
               ]}
             />
           </Card>
+
+          {/* PHYSICAL P780 VISUAL SCREENSHOT GALLERY (V12-F F-01) */}
+          <VisualEvidenceGallery campaignId={campaignId} />
 
           <div className="gt-row-between">
             <Link

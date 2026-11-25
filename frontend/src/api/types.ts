@@ -1221,3 +1221,39 @@ export interface ProductionAccessAnswersResponse {
   };
   sections: ProductionAccessSection[];
 }
+
+export interface CampaignArtifactItem {
+  id: string;
+  run_id: string;
+  job_id: string;
+  attempt_no: number;
+  observed_version_code: number | null;
+  observed_version_name: string | null;
+  kind: string;
+  case_id: string | null;
+  opaque_id: string | null;
+  sha256: string;
+  byte_size: number;
+  redacted: boolean;
+  artifact_status: string;
+  source: string;
+  storage_backend: string;
+  r2_object_key: string | null;
+  content_type: string;
+  raw_path: string | null;
+  raw_url: string | null;
+  download_url: string | null;
+  created_at: string;
+}
+
+export interface CampaignArtifactsResponse {
+  ok: true;
+  campaign_id: string;
+  app_package: string;
+  total: number;
+  screenshots_count: number;
+  artifacts: CampaignArtifactItem[];
+  qa_category: string;
+  counts_toward_human_testers: false;
+  counts_toward_google_play_eligibility: false;
+}

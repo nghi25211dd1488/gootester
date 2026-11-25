@@ -2213,10 +2213,26 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
         `INSERT INTO qa_artifacts (
            id, run_id, kind, storage_ref, sha256, expected_sha256,
            byte_size, redacted, artifact_status, case_id, opaque_id,
-           retention_days, source, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           retention_days, source, r2_object_key, content_type, storage_backend, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           run_id = excluded.run_id,
+           storage_ref = CASE
+             WHEN qa_artifacts.storage_backend = 'r2_object' AND qa_artifacts.storage_ref LIKE 'r2://%' AND excluded.storage_backend <> 'r2_object'
+             THEN qa_artifacts.storage_ref
+             ELSE excluded.storage_ref
+           END,
+           sha256 = excluded.sha256,
+           byte_size = excluded.byte_size,
+           artifact_status = excluded.artifact_status,
+           r2_object_key = COALESCE(excluded.r2_object_key, qa_artifacts.r2_object_key),
+           content_type = COALESCE(excluded.content_type, qa_artifacts.content_type),
+           storage_backend = CASE
+             WHEN excluded.storage_backend = 'r2_object' OR qa_artifacts.storage_backend = 'r2_object' THEN 'r2_object'
+             ELSE excluded.storage_backend
+           END`
       ).bind(
-        randomId("art_", 10),
+        art.artifact_id || randomId("art_", 10),
         runId,
         art.kind,
         art.storage_ref,
@@ -2229,6 +2245,9 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
         art.opaque_id,
         art.retention_days,
         art.source,
+        art.r2_object_key || null,
+        art.content_type || null,
+        art.storage_backend || "local_ref",
         nowIso
       )
     );

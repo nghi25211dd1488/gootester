@@ -14,6 +14,7 @@ import {
   AlertItem,
   ApiClientError,
   ApiKeyItem,
+  CampaignArtifactsResponse,
   CampaignDetailResponse,
   CampaignSummary,
   CostRecord,
@@ -261,6 +262,16 @@ export const apiClient = {
     return apiFetch<CampaignDetailResponse>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/detail`, {
       signal
     });
+  },
+
+  getCampaignArtifacts(campaignId: string, kind?: string, signal?: AbortSignal) {
+    const qs = new URLSearchParams();
+    if (kind) qs.set("kind", kind);
+    const q = qs.toString();
+    return apiFetch<CampaignArtifactsResponse>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/artifacts${q ? `?${q}` : ""}`,
+      { signal }
+    );
   },
 
   parseConfig(payload: { raw_input: string; app_name?: string }) {

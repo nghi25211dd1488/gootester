@@ -1109,6 +1109,8 @@ def run_v12c_daemon_cycle(
     account_rotation_manager: Optional[AccountRotationManager] = None,
     enable_v12d_defaults: bool = False,
     allow_app_data_isolation: Optional[bool] = None,
+    allow_screenshots: Optional[bool] = None,
+    capture_bytes_fn: Optional[Callable[[str], Optional[bytes]]] = None,
 ) -> dict[str, Any]:
     """
     Execute one V12-C hardware daemon cycle aligned with `/api/worker/v2/*`:
@@ -1344,6 +1346,11 @@ def run_v12c_daemon_cycle(
         if allow_app_data_isolation is not None
         else bool(effective_rotation_mgr is not None and not is_protected_resident_package(app_package))
     )
+    effective_allow_screenshots = (
+        bool(allow_screenshots)
+        if allow_screenshots is not None
+        else (job.get("allow_screenshots") is not False)
+    )
 
     checkpoint_halted_status: list[int] = []
     yield_requested: list[bool] = [bool((renew_res.get("data") or {}).get("yield_for_express"))]
@@ -1447,6 +1454,7 @@ def run_v12c_daemon_cycle(
         test_cases=test_cases,
         allow_anonymous_smoke=allow_anon,
         allow_app_data_isolation=effective_data_isolation,
+        allow_screenshots=effective_allow_screenshots,
         runner_fn=runner_fn,
         sleep_fn=sleep_fn,
         session_verifier_fn=session_verifier_fn,
@@ -1456,6 +1464,7 @@ def run_v12c_daemon_cycle(
         already_completed_identities=already_done,
         on_checkpoint_fn=_send_remote_checkpoint,
         lease_lock=lease_lock,
+        capture_bytes_fn=capture_bytes_fn,
         extra_secrets_to_redact=effective_extra_secrets,
         ram_governor=ram_governor,
         apk_lifecycle_manager=apk_lifecycle_manager,
@@ -1535,6 +1544,65 @@ def run_v12c_daemon_cycle(
         "anr_status": "not_measured",
     }
 
+    # V12-F (F-01): Auto-upload captured PNG screenshots (and redacted logcat text) to R2 BEFORE saving
+    # pending_store or calling /complete; always strip raw `png_bytes` / `content_text` from JSON payload!
+    sanitized_artifacts: list[dict[str, Any]] = []
+    uploaded_r2_artifacts: list[str] = []
+    for raw_art in run_res.get("artifacts") or []:
+        if not isinstance(raw_art, Mapping):
+            continue
+        clean_art = dict(raw_art)
+        raw_png = clean_art.pop("png_bytes", None)
+        raw_text = clean_art.pop("content_text", None)
+
+        upload_bytes: Optional[bytes] = None
+        upload_ct = str(clean_art.get("content_type") or "application/octet-stream")
+        if isinstance(raw_png, (bytes, bytearray)) and len(raw_png) > 0:
+            upload_bytes = bytes(raw_png)
+            upload_ct = str(clean_art.get("content_type") or "image/png")
+        elif (
+            isinstance(raw_text, str)
+            and len(raw_text) > 0
+            and clean_art.get("kind") == "scoped_logcat"
+            and clean_art.get("redacted") is True
+            and not clean_art.get("r2_object_key")
+        ):
+            upload_bytes = raw_text.encode("utf-8")
+            upload_ct = "text/plain; charset=utf-8"
+
+        if upload_bytes is not None and clean_art.get("status") == "present":
+            up_res = upload_redacted_artifact_v2(
+                config,
+                job_id=job_id,
+                attempt_no=attempt_no,
+                fencing_token=fencing_token,
+                lease_token=lease_token,
+                kind=str(clean_art.get("kind") or "screenshot"),
+                content_bytes=upload_bytes,
+                content_type=upload_ct,
+                artifact_id=str(clean_art.get("artifact_id") or "") or None,
+                case_id=str(clean_art.get("case_id") or "") or None,
+                opaque_id=str(clean_art.get("opaque_id") or "") or None,
+                redacted=True,
+                max_retries=1,
+                http_fn=http_fn,
+                sleep_fn=sleep_fn,
+                clock_sec_fn=clock_sec_fn,
+                nonce_fn=nonce_fn,
+            )
+            if up_res.get("ok") and isinstance(up_res.get("data"), Mapping):
+                up_data = up_res["data"]
+                if up_data.get("r2_object_key"):
+                    clean_art["r2_object_key"] = up_data["r2_object_key"]
+                if up_data.get("storage_ref"):
+                    clean_art["storage_ref"] = up_data["storage_ref"]
+                clean_art["storage_backend"] = "r2_object"
+                clean_art["content_type"] = up_data.get("content_type") or upload_ct
+                if up_data.get("artifact_id"):
+                    clean_art["artifact_id"] = up_data["artifact_id"]
+                uploaded_r2_artifacts.append(str(clean_art.get("artifact_id") or ""))
+        sanitized_artifacts.append(clean_art)
+
     completion_without_token = {
         "job_id": job_id,
         "device_id": config.device_id,
@@ -1553,7 +1621,7 @@ def run_v12c_daemon_cycle(
         "steps": flat_steps,
         "counts": run_res["counts"],
         "identity_results": run_res["identity_results"],
-        "artifacts": run_res["artifacts"],
+        "artifacts": sanitized_artifacts,
         "device_health": (run_res.get("device_preflight") or {}).get("health"),
         "updates_human_tester_count": False,
         "manifest_sha256": run_res["manifest_sha256"],

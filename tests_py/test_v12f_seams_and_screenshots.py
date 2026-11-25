@@ -20,7 +20,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from agent.adb_core import PROTECTED_RESIDENT_PACKAGES, validate_adb_command_safety
+from agent.adb_core import PROTECTED_RESIDENT_PACKAGES, capture_authorized_screenshot, validate_adb_command_safety
 from agent.cloud_daemon import (
     DaemonConfig,
     _build_account_rotation_manager_from_job,
@@ -277,6 +277,125 @@ class TestV12fSeams(unittest.TestCase):
             self.assertEqual(rot_summary["quarantined_accounts"][0]["quarantine_reason"], "ACCOUNT_LOCKED")
             self.assertEqual(len(rot_summary.get("failover_events") or []), 1)
             self.assertEqual(rot_summary["failover_events"][0]["standby_opaque_id"], "pool_standby_01")
+
+    def test_f01_png_screenshot_capture_c022_exclusion_and_r2_auto_upload(self) -> None:
+        import base64
+        import hashlib
+
+        fake_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRSYNTHETIC_P780_PNG_BYTES"
+        expected_sha = hashlib.sha256(fake_png).hexdigest()
+
+        # 1. C-022 sensitive screen exclusion returns png_bytes=None
+        sens = capture_authorized_screenshot(
+            "P780F01SERIAL",
+            "com.customer.f01app",
+            authorized=True,
+            foreground_package="com.google.android.gms",
+            ui_nodes=[{"pkg": "com.google.android.gms", "text": "Sign in to Google"}],
+            capture_bytes_fn=lambda _s: fake_png,
+        )
+        self.assertFalse(sens["captured"])
+        self.assertEqual(sens["status"], "redacted_excluded")
+        self.assertIsNone(sens.get("png_bytes"))
+
+        # 2. Authorized non-sensitive screen returns actual png_bytes + exact sha256
+        ok_ss = capture_authorized_screenshot(
+            "P780F01SERIAL",
+            "com.customer.f01app",
+            authorized=True,
+            foreground_package="com.customer.f01app",
+            ui_nodes=[{"pkg": "com.customer.f01app", "text": "Dashboard"}],
+            capture_bytes_fn=lambda _s: fake_png,
+        )
+        self.assertTrue(ok_ss["captured"])
+        self.assertEqual(ok_ss["status"], "present")
+        self.assertEqual(ok_ss["png_bytes"], fake_png)
+        self.assertEqual(ok_ss["sha256"], expected_sha)
+
+        # 3. Full daemon cycle defaults allow_screenshots=True, auto-uploads PNGs to R2,
+        #    strips png_bytes before saving pending_store / calling /complete, and records r2_object_key!
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = DaemonConfig(
+                cloud_url="http://127.0.0.1:8787",
+                device_id="dev_p780_f01",
+                device_secret="secret_v12f_device_key_0003",
+                adb_serial="P780F01SERIAL",
+                state_dir=Path(tmp),
+            )
+            uploaded_artifacts: list[dict[str, Any]] = []
+            completed_payloads: list[dict[str, Any]] = []
+
+            def fake_http(method: str, url: str, headers: dict[str, str], body: bytes, timeout: int) -> tuple[int, str]:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                if url.endswith("/api/worker/v2/heartbeat"):
+                    return 200, json.dumps({"ok": True})
+                if url.endswith("/api/worker/v2/poll"):
+                    return 200, json.dumps(
+                        {
+                            "ok": True,
+                            "job": {
+                                "job_id": "job_f01_01",
+                                "campaign_id": "camp_f01_01",
+                                "release_id": "rel_f01_01",
+                                "app_package": "com.customer.f01app",
+                                "operation_type": "sequential_identity_qa",
+                                "attempt_no": 1,
+                                "fencing_token": 1,
+                                "lease_token": "lease_f01_token_xyz",
+                                "selection_mode": "explicit_list",
+                                "requested_identities": ["qa_acct_01"],
+                                "expected_version_code": 12,
+                                "expected_version_name": "1.2.0",
+                                "lifecycle_policy": "resident_no_install",
+                            },
+                        }
+                    )
+                if url.endswith("/api/worker/v2/renew"):
+                    return 200, json.dumps({"ok": True})
+                if url.endswith("/api/worker/v2/checkpoint"):
+                    return 200, json.dumps({"ok": True})
+                if url.endswith("/api/worker/v2/artifacts/upload"):
+                    uploaded_artifacts.append(payload)
+                    aid = payload.get("artifact_id") or f"art_up_{len(uploaded_artifacts)}"
+                    r2_key = f"job_f01_01/1/{aid}"
+                    return 201, json.dumps(
+                        {
+                            "ok": True,
+                            "artifact_id": aid,
+                            "r2_object_key": r2_key,
+                            "storage_ref": f"r2://gootester-evidence/{r2_key}",
+                            "content_type": payload.get("content_type"),
+                            "storage_backend": "r2_object",
+                        }
+                    )
+                if url.endswith("/api/worker/v2/complete"):
+                    completed_payloads.append(payload)
+                    return 200, json.dumps({"ok": True, "job_status": "succeeded"})
+                return 404, "{}"
+
+            res = run_v12c_daemon_cycle(
+                cfg,
+                runner_fn=_make_fake_adb_runner("com.customer.f01app"),
+                http_fn=fake_http,
+                sleep_fn=lambda _s: None,
+                session_verifier_fn=_stub_verifier,
+                capture_bytes_fn=lambda _s: fake_png,
+            )
+            self.assertTrue(res["ok"], f"Expected ok cycle, got: {res}")
+            png_uploads = [u for u in uploaded_artifacts if u.get("kind") == "screenshot"]
+            self.assertGreaterEqual(len(png_uploads), 2, "Expected launch + journey PNG uploads")
+            for u in png_uploads:
+                self.assertEqual(u["content_type"], "image/png")
+                self.assertEqual(u["sha256"], expected_sha)
+                self.assertEqual(base64.b64decode(u["content_base64"]), fake_png)
+
+            self.assertEqual(len(completed_payloads), 1)
+            comp_shots = [a for a in completed_payloads[0]["artifacts"] if a.get("kind") == "screenshot"]
+            self.assertGreaterEqual(len(comp_shots), 2)
+            for shot in comp_shots:
+                self.assertNotIn("png_bytes", shot)
+                self.assertEqual(shot["storage_backend"], "r2_object")
+                self.assertTrue(str(shot.get("r2_object_key") or "").startswith("job_f01_01/1/"))
 
 
 if __name__ == "__main__":
