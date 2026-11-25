@@ -1114,3 +1114,110 @@ export interface AdminPromoCreateResponse {
   promo: AdminPromoItem;
   issued_code: string;
 }
+
+export interface AgentPairApproveResponse {
+  ok: true;
+  status: "approved" | "denied";
+  pairing_id: string;
+  user_code: string;
+  client_name: string;
+  api_key_id?: string;
+  key_prefix?: string;
+  scopes?: string[];
+  campaign_id?: string | null;
+  expires_at?: string | null;
+}
+
+export interface QaHookSnippetItem {
+  framework: "kotlin_compose" | "android_views" | "flutter" | "react_native";
+  app_package: string;
+  intent_extra_key: string;
+  semantic_tag_prefix: string;
+  adb_verify_command: string;
+  file_hint: string;
+  code: string;
+}
+
+export interface IdeBundleResponse {
+  ok: true;
+  campaign_id: string | null;
+  app_package: string;
+  app_name: string;
+  version_code: number;
+  version_name: string;
+  mcp_endpoint: string;
+  pairing_start_endpoint: string;
+  gradle_tasks: string[];
+  gradle_kts: string;
+  android_studio_run_config_xml: string;
+  mcp_json: string;
+  agent_guide_md: string;
+  selected_qa_hook: QaHookSnippetItem;
+  qa_hook_snippets: Record<"kotlin_compose" | "android_views" | "flutter" | "react_native", QaHookSnippetItem>;
+  files: Record<string, string>;
+  counts_toward_human_testers: false;
+}
+
+export interface ProductionAccessSection {
+  key:
+    | "recruitment_and_tester_profile"
+    | "engagement_and_testing_methodology"
+    | "feedback_collected_and_iterations_shipped"
+    | "production_readiness_and_hardware_stability";
+  question_title: string;
+  answer_text: string;
+  word_count: number;
+  char_count: number;
+  facts_used: Record<string, unknown>;
+}
+
+export interface ProductionAccessAnswersResponse {
+  ok: true;
+  campaign_id: string;
+  app_package: string;
+  app_name: string;
+  plan_tier: PlanTier;
+  generated_at: string;
+  provenance: {
+    source: string;
+    counts_toward_human_testers: false;
+    automated_runs_count_as_human_testers: false;
+    production_approval_guaranteed: false;
+    truthfulness_invariant: string;
+  };
+  human_testers_summary: {
+    opted_in_count: number;
+    active_verified_count: number;
+    completed_14d_count: number;
+    target_testers: number;
+    service_window_status: string | null;
+    elapsed_service_days: number;
+    target_service_days: number;
+  };
+  p780_hardware_summary: {
+    qa_category: string;
+    counts_toward_human_testers: false;
+    counts_toward_google_play_eligibility: false;
+    total_jobs: number;
+    verified_runs: number;
+    passed_runs: number;
+    failed_runs: number;
+    total_measured_crashes: number | null;
+    total_measured_anrs: number | null;
+    avg_ram_pss_mb: number | null;
+    avg_jank_pct: number | null;
+    avg_cold_start_ms: number | null;
+    observed_device_models: string[];
+  };
+  releases_count: number;
+  feedback_count: number;
+  resolved_feedback_count: number;
+  missing_evidence_warnings: string[];
+  answers: {
+    recruitment_and_tester_profile: string;
+    engagement_and_testing_methodology: string;
+    feedback_collected_and_iterations_shipped: string;
+    production_readiness_and_hardware_stability: string;
+  };
+  sections: ProductionAccessSection[];
+}

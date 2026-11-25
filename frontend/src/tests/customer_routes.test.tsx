@@ -18,6 +18,7 @@ import {
   parseConfigLocally,
   scrubPossibleSecrets
 } from "../features/customer/configParser";
+import { parseApkBytesLocally } from "../features/customer/apkParser";
 import { extractPricingTiers } from "../features/customer/hooks";
 import {
   FaqPage,
@@ -1271,6 +1272,440 @@ describe("Wave 5 Open Sales ($6/$12/$20), 100% Promo Checkout & Calm 4-Step Rede
     );
     await waitFor(() => {
       expect(screen.getByText(/Step 3 of 4 — Connect your Google Play Closed testing track/i)).toBeInTheDocument();
+    });
+  });
+});
+
+function buildSyntheticBinaryAxml(params: {
+  pkg: string;
+  appName: string;
+  versionName: string;
+  versionCode: number;
+  minSdk: number;
+  targetSdk: number;
+  includeQaHook?: boolean;
+}): Uint8Array {
+  const strings = [
+    "manifest",
+    "package",
+    params.pkg,
+    "versionCode",
+    "versionName",
+    params.versionName,
+    "uses-sdk",
+    "minSdkVersion",
+    "targetSdkVersion",
+    "application",
+    "label",
+    params.appName,
+    ...(params.includeQaHook ? ["gootester_qa_identity"] : [])
+  ];
+
+  // Build UTF-8 RES_STRING_POOL_TYPE chunk
+  const enc = new TextEncoder();
+  const encodedStrings: Uint8Array[] = [];
+  const offsets: number[] = [];
+  let cursor = 0;
+  for (const s of strings) {
+    offsets.push(cursor);
+    const utf8 = enc.encode(s);
+    const entry = new Uint8Array(2 + utf8.byteLength + 1);
+    entry[0] = s.length;
+    entry[1] = utf8.byteLength;
+    entry.set(utf8, 2);
+    entry[2 + utf8.byteLength] = 0;
+    encodedStrings.push(entry);
+    cursor += entry.byteLength;
+  }
+  const paddedStrBytesLen = Math.ceil(cursor / 4) * 4;
+  const spHeaderSize = 28;
+  const offsetsSize = strings.length * 4;
+  const stringsStart = spHeaderSize + offsetsSize;
+  const spChunkSize = stringsStart + paddedStrBytesLen;
+  const spBuf = new Uint8Array(spChunkSize);
+  const spView = new DataView(spBuf.buffer);
+  spView.setUint16(0, 0x0001, true);
+  spView.setUint16(2, spHeaderSize, true);
+  spView.setUint32(4, spChunkSize, true);
+  spView.setUint32(8, strings.length, true);
+  spView.setUint32(12, 0, true);
+  spView.setUint32(16, 0x00000100, true); // UTF-8 flag
+  spView.setUint32(20, stringsStart, true);
+  spView.setUint32(24, 0, true);
+  for (let i = 0; i < offsets.length; i++) {
+    spView.setUint32(spHeaderSize + i * 4, offsets[i]!, true);
+  }
+  let sPos = stringsStart;
+  for (const e of encodedStrings) {
+    spBuf.set(e, sPos);
+    sPos += e.byteLength;
+  }
+
+  const makeStartElem = (
+    elemIdx: number,
+    attrs: Array<{ nameIdx: number; rawValIdx: number; type: number; data: number }>
+  ): Uint8Array => {
+    const size = 36 + attrs.length * 20;
+    const buf = new Uint8Array(size);
+    const v = new DataView(buf.buffer);
+    v.setUint16(0, 0x0102, true);
+    v.setUint16(2, 16, true);
+    v.setUint32(4, size, true);
+    v.setUint32(8, 1, true);
+    v.setInt32(12, -1, true);
+    v.setInt32(16, -1, true);
+    v.setInt32(20, elemIdx, true);
+    v.setUint16(24, 20, true); // attrStart relative to headerSize (16) -> 36
+    v.setUint16(26, 20, true); // attrSize
+    v.setUint16(28, attrs.length, true);
+    for (let i = 0; i < attrs.length; i++) {
+      const a = attrs[i]!;
+      const off = 36 + i * 20;
+      v.setInt32(off, -1, true);
+      v.setInt32(off + 4, a.nameIdx, true);
+      v.setInt32(off + 8, a.rawValIdx, true);
+      v.setUint16(off + 12, 8, true);
+      buf[off + 14] = 0;
+      buf[off + 15] = a.type;
+      v.setInt32(off + 16, a.data, true);
+    }
+    return buf;
+  };
+
+  const manifestElem = makeStartElem(0, [
+    { nameIdx: 1, rawValIdx: 2, type: 0x03, data: 2 },
+    { nameIdx: 3, rawValIdx: -1, type: 0x10, data: params.versionCode },
+    { nameIdx: 4, rawValIdx: 5, type: 0x03, data: 5 }
+  ]);
+  const usesSdkElem = makeStartElem(6, [
+    { nameIdx: 7, rawValIdx: -1, type: 0x10, data: params.minSdk },
+    { nameIdx: 8, rawValIdx: -1, type: 0x10, data: params.targetSdk }
+  ]);
+  const appElem = makeStartElem(9, [
+    { nameIdx: 10, rawValIdx: 11, type: 0x03, data: 11 }
+  ]);
+
+  const totalSize = 8 + spBuf.byteLength + manifestElem.byteLength + usesSdkElem.byteLength + appElem.byteLength;
+  const axml = new Uint8Array(totalSize);
+  const view = new DataView(axml.buffer);
+  view.setUint32(0, 0x00080003, true);
+  view.setUint32(4, totalSize, true);
+  let p = 8;
+  axml.set(spBuf, p);
+  p += spBuf.byteLength;
+  axml.set(manifestElem, p);
+  p += manifestElem.byteLength;
+  axml.set(usesSdkElem, p);
+  p += usesSdkElem.byteLength;
+  axml.set(appElem, p);
+  return axml;
+}
+
+function buildStoredZipSingleEntry(fileName: string, content: Uint8Array): Uint8Array {
+  const nameBytes = new TextEncoder().encode(fileName);
+  const localHeaderSize = 30 + nameBytes.byteLength;
+  const cdHeaderSize = 46 + nameBytes.byteLength;
+  const eocdSize = 22;
+  const total = localHeaderSize + content.byteLength + cdHeaderSize + eocdSize;
+  const out = new Uint8Array(total);
+  const v = new DataView(out.buffer);
+
+  // Local file header
+  v.setUint32(0, 0x04034b50, true);
+  v.setUint16(4, 20, true);
+  v.setUint16(8, 0, true); // stored
+  v.setUint32(18, content.byteLength, true);
+  v.setUint32(22, content.byteLength, true);
+  v.setUint16(26, nameBytes.byteLength, true);
+  out.set(nameBytes, 30);
+  out.set(content, localHeaderSize);
+
+  // Central directory header
+  const cdOffset = localHeaderSize + content.byteLength;
+  v.setUint32(cdOffset, 0x02014b50, true);
+  v.setUint16(cdOffset + 4, 20, true);
+  v.setUint16(cdOffset + 6, 20, true);
+  v.setUint16(cdOffset + 10, 0, true);
+  v.setUint32(cdOffset + 20, content.byteLength, true);
+  v.setUint32(cdOffset + 24, content.byteLength, true);
+  v.setUint16(cdOffset + 28, nameBytes.byteLength, true);
+  v.setUint32(cdOffset + 42, 0, true);
+  out.set(nameBytes, cdOffset + 46);
+
+  // End of central directory
+  const eocdOffset = cdOffset + cdHeaderSize;
+  v.setUint32(eocdOffset, 0x06054b50, true);
+  v.setUint16(eocdOffset + 8, 1, true);
+  v.setUint16(eocdOffset + 10, 1, true);
+  v.setUint32(eocdOffset + 12, cdHeaderSize, true);
+  v.setUint32(eocdOffset + 16, cdOffset, true);
+  return out;
+}
+
+describe("V12-E: Browser Binary APK Auto-Parser, AI/MCP Integration Hub & Production Answer Co-Pilot", () => {
+  it("parseApkBytesLocally decodes binary AXML AndroidManifest.xml, computes SHA-256 & detects QA hook", async () => {
+    const axml = buildSyntheticBinaryAxml({
+      pkg: "com.vibe.dropapk",
+      appName: "DropAPK Demo",
+      versionName: "2.4.0",
+      versionCode: 42,
+      minSdk: 24,
+      targetSdk: 35,
+      includeQaHook: true
+    });
+    const apkBytes = buildStoredZipSingleEntry("AndroidManifest.xml", axml);
+
+    const parsed = await parseApkBytesLocally(apkBytes);
+    expect(parsed.is_valid).toBe(true);
+    expect(parsed.source_format).toBe("axml");
+    expect(parsed.app_package).toBe("com.vibe.dropapk");
+    expect(parsed.app_name).toBe("DropAPK Demo");
+    expect(parsed.version_name).toBe("2.4.0");
+    expect(parsed.version_code).toBe(42);
+    expect(parsed.min_sdk).toBe(24);
+    expect(parsed.target_sdk).toBe(35);
+    expect(parsed.has_gootester_qa_hook).toBe(true);
+    expect(parsed.apk_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(parsed.apk_size_bytes).toBe(apkBytes.byteLength);
+
+    // Invalid non-ZIP bytes fail cleanly
+    const bad = await parseApkBytesLocally(new TextEncoder().encode("NOT_A_VALID_APK_BINARY_PAYLOAD_123456"));
+    expect(bad.is_valid).toBe(false);
+    expect(bad.apk_sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("CustomerAddAppPage Drop-APK dropzone auto-fills form fields and shows SHA-256 & QA hook badge", async () => {
+    const user = userEvent.setup();
+    const axml = buildSyntheticBinaryAxml({
+      pkg: "com.indie.zerotype",
+      appName: "ZeroType App",
+      versionName: "3.1.0",
+      versionCode: 31,
+      minSdk: 26,
+      targetSdk: 35,
+      includeQaHook: true
+    });
+    const apkBytes = buildStoredZipSingleEntry("AndroidManifest.xml", axml);
+    const apkFile = new File([apkBytes.buffer as ArrayBuffer], "app-staging.apk", {
+      type: "application/vnd.android.package-archive"
+    });
+    Object.defineProperty(apkFile, "arrayBuffer", {
+      value: async () => apkBytes.buffer.slice(apkBytes.byteOffset, apkBytes.byteOffset + apkBytes.byteLength)
+    });
+
+    renderWithProviders(<CustomerAddAppPage />, ["/app/new"]);
+    const input = screen.getByLabelText(/Drop \.apk file to auto-fill \(Zero Typing\)/i);
+    await user.upload(input, apkFile);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Android Package ID/i)).toHaveValue("com.indie.zerotype");
+      expect(screen.getByLabelText(/App display name/i)).toHaveValue("ZeroType App");
+      expect(screen.getByLabelText(/Version name/i)).toHaveValue("3.1.0");
+      expect(screen.getByLabelText(/Version code/i)).toHaveValue(31);
+      expect(screen.getByText(/QA Identity Hook Detected/i)).toBeInTheDocument();
+    });
+  });
+
+  it("CustomerIntegrationsPage supports ?pair_code= 1-click Device Pairing, agent:* scopes & Android Studio MCP Starter Kit", async () => {
+    const user = userEvent.setup();
+    const approveSpy = vi.spyOn(apiClient, "approveAgentDevicePairing").mockResolvedValue({
+      ok: true,
+      status: "approved",
+      pairing_id: "pair_01",
+      user_code: "GT-7K4M-9P",
+      client_name: "Android Studio Gemini",
+      api_key_id: "key_pair_01",
+      key_prefix: "gt_live_pair...",
+      scopes: ["agent:campaign:read", "agent:qa:trigger"],
+      campaign_id: "cmp_demo_001",
+      expires_at: "2027-02-20T00:00:00Z"
+    });
+    vi.spyOn(apiClient, "getCampaignIdeBundle").mockResolvedValue({
+      ok: true,
+      campaign_id: "cmp_demo_001",
+      app_package: "com.indiedev.habitspark",
+      app_name: "Habit Spark",
+      version_code: 2,
+      version_name: "1.0.2",
+      mcp_endpoint: "https://gootester.totentung.tech/api/mcp",
+      pairing_start_endpoint: "https://gootester.totentung.tech/api/v1/agent/pair/start",
+      gradle_tasks: ["gootesterStatus", "gootesterSyncRelease", "gootesterVerifyOnP780"],
+      gradle_kts: 'tasks.register("gootesterVerifyOnP780") { /* P780 */ }',
+      android_studio_run_config_xml: '<configuration name="GOOtester: Verify on Physical P780" />',
+      mcp_json: '{"mcpServers":{"gootester-http":{"url":"https://gootester.totentung.tech/api/mcp"}}}',
+      agent_guide_md: "# Agent Guide",
+      selected_qa_hook: {
+        framework: "kotlin_compose",
+        app_package: "com.indiedev.habitspark",
+        intent_extra_key: "gootester_qa_identity",
+        semantic_tag_prefix: "qa_identity:",
+        adb_verify_command: "adb shell am start -n com.indiedev.habitspark/.MainActivity --es gootester_qa_identity qa_acct_01",
+        file_hint: "MainActivity.kt",
+        code: 'intent?.getStringExtra("gootester_qa_identity")'
+      },
+      qa_hook_snippets: {
+        kotlin_compose: {
+          framework: "kotlin_compose",
+          app_package: "com.indiedev.habitspark",
+          intent_extra_key: "gootester_qa_identity",
+          semantic_tag_prefix: "qa_identity:",
+          adb_verify_command: "",
+          file_hint: "MainActivity.kt",
+          code: 'intent?.getStringExtra("gootester_qa_identity")'
+        },
+        android_views: {
+          framework: "android_views",
+          app_package: "com.indiedev.habitspark",
+          intent_extra_key: "gootester_qa_identity",
+          semantic_tag_prefix: "qa_identity:",
+          adb_verify_command: "",
+          file_hint: "MainActivity.kt",
+          code: 'intent?.getStringExtra("gootester_qa_identity")'
+        },
+        flutter: {
+          framework: "flutter",
+          app_package: "com.indiedev.habitspark",
+          intent_extra_key: "gootester_qa_identity",
+          semantic_tag_prefix: "qa_identity:",
+          adb_verify_command: "",
+          file_hint: "MainActivity.kt",
+          code: 'gootester_qa_identity'
+        },
+        react_native: {
+          framework: "react_native",
+          app_package: "com.indiedev.habitspark",
+          intent_extra_key: "gootester_qa_identity",
+          semantic_tag_prefix: "qa_identity:",
+          adb_verify_command: "",
+          file_hint: "MainActivity.kt",
+          code: 'gootester_qa_identity'
+        }
+      },
+      files: {},
+      counts_toward_human_testers: false
+    });
+
+    renderWithProviders(<CustomerIntegrationsPage />, ["/app/integrations?pair_code=GT-7K4M-9P"]);
+
+    const codeInput = await screen.findByLabelText(/Device pairing code/i);
+    expect(codeInput).toHaveValue("GT-7K4M-9P");
+
+    await user.click(screen.getByRole("button", { name: /Approve AI Agent/i }));
+    await waitFor(() => {
+      expect(approveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ user_code: "GT-7K4M-9P", action: "approve" })
+      );
+      expect(screen.getByText(/AI Agent paired \(GT-7K4M-9P\)/i)).toBeInTheDocument();
+    });
+
+    // Verify all 5 agent:* scopes and Android Studio / MCP Starter Kit copy blocks are present
+    expect(screen.getByText("agent:campaign:read")).toBeInTheDocument();
+    expect(screen.getByText("agent:qa:trigger")).toBeInTheDocument();
+    expect(screen.getByText("agent:packet:export")).toBeInTheDocument();
+    expect(screen.getByText(/Android Studio & AI Agent \(MCP\) Starter Kit/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/gootesterVerifyOnP780/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/GOOtester_Physical_P780\.xml/i)).toBeInTheDocument();
+  });
+
+  it("CustomerProductionPage renders 4 evidence-backed Production Access Co-Pilot answers with truthful provenance", async () => {
+    vi.spyOn(apiClient, "getCampaignProductionAnswers").mockResolvedValue({
+      ok: true,
+      campaign_id: "cmp_demo_001",
+      app_package: "com.indiedev.habitspark",
+      app_name: "Habit Spark",
+      plan_tier: "standard",
+      generated_at: "2026-11-25T12:00:00Z",
+      provenance: {
+        source: "observed_d1_records_only",
+        counts_toward_human_testers: false,
+        automated_runs_count_as_human_testers: false,
+        production_approval_guaranteed: false,
+        truthfulness_invariant: "INV-01"
+      },
+      human_testers_summary: {
+        opted_in_count: 15,
+        active_verified_count: 15,
+        completed_14d_count: 15,
+        target_testers: 15,
+        service_window_status: "completed",
+        elapsed_service_days: 14,
+        target_service_days: 14
+      },
+      p780_hardware_summary: {
+        qa_category: "automated_device_qa",
+        counts_toward_human_testers: false,
+        counts_toward_google_play_eligibility: false,
+        total_jobs: 3,
+        verified_runs: 3,
+        passed_runs: 3,
+        failed_runs: 0,
+        total_measured_crashes: 0,
+        total_measured_anrs: 0,
+        avg_ram_pss_mb: 112.4,
+        avg_jank_pct: 1.1,
+        avg_cold_start_ms: 610,
+        observed_device_models: ["TINNO P780"]
+      },
+      releases_count: 2,
+      feedback_count: 2,
+      resolved_feedback_count: 2,
+      missing_evidence_warnings: [],
+      answers: {
+        recruitment_and_tester_profile: "Answer 1 observed recruitment.",
+        engagement_and_testing_methodology: "Answer 2 observed engagement.",
+        feedback_collected_and_iterations_shipped: "Answer 3 observed iterations.",
+        production_readiness_and_hardware_stability: "Answer 4 observed stability (112.4 MB RAM, 0 crashes)."
+      },
+      sections: [
+        {
+          key: "recruitment_and_tester_profile",
+          question_title: "1. How did you recruit testers for your closed test?",
+          answer_text: "Answer 1 observed recruitment.",
+          word_count: 4,
+          char_count: 30,
+          facts_used: {}
+        },
+        {
+          key: "engagement_and_testing_methodology",
+          question_title: "2. How did testers engage with your app during closed testing?",
+          answer_text: "Answer 2 observed engagement.",
+          word_count: 4,
+          char_count: 29,
+          facts_used: {}
+        },
+        {
+          key: "feedback_collected_and_iterations_shipped",
+          question_title: "3. What feedback did you receive from testers and what changes did you make?",
+          answer_text: "Answer 3 observed iterations.",
+          word_count: 4,
+          char_count: 29,
+          facts_used: {}
+        },
+        {
+          key: "production_readiness_and_hardware_stability",
+          question_title: "4. How did you decide that your app is ready for production?",
+          answer_text: "Answer 4 observed stability (112.4 MB RAM, 0 crashes).",
+          word_count: 9,
+          char_count: 54,
+          facts_used: {}
+        }
+      ]
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/app/campaigns/:id/production" element={<CustomerProductionPage />} />
+      </Routes>,
+      ["/app/campaigns/cmp_demo_001/production"]
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Google Play Production Access Answer Co-Pilot/i)).toBeInTheDocument();
+      expect(screen.getByText(/counts_toward_human_testers = false/i)).toBeInTheDocument();
+      expect(screen.getByText("Answer 1 observed recruitment.")).toBeInTheDocument();
+      expect(screen.getByText("Answer 2 observed engagement.")).toBeInTheDocument();
+      expect(screen.getByText("Answer 3 observed iterations.")).toBeInTheDocument();
+      expect(screen.getByText("Answer 4 observed stability (112.4 MB RAM, 0 crashes).")).toBeInTheDocument();
     });
   });
 });

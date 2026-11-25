@@ -6,6 +6,9 @@ import {
   AdminPromoItem,
   AdminPromosListResponse,
   AdminV12cHardwareOverviewResponse,
+  AgentPairApproveResponse,
+  IdeBundleResponse,
+  ProductionAccessAnswersResponse,
   PromoPreviewResponse,
   PromoRedeemResponse,
   AlertItem,
@@ -448,6 +451,39 @@ export const apiClient = {
       method: "POST",
       body: { id: keyId, expires_in_days: expiresInDays }
     });
+  },
+
+  approveAgentDevicePairing(payload: {
+    user_code: string;
+    campaign_id?: string | null;
+    scopes?: string[];
+    label?: string;
+    expires_in_days?: number;
+    action?: "approve" | "deny";
+  }) {
+    return apiFetch<AgentPairApproveResponse>("/api/app/agent-pair/approve", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  getCampaignIdeBundle(
+    campaignId: string,
+    framework: "kotlin_compose" | "android_views" | "flutter" | "react_native" = "kotlin_compose",
+    signal?: AbortSignal
+  ) {
+    const qs = new URLSearchParams({ framework });
+    return apiFetch<IdeBundleResponse>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/ide-bundle?${qs.toString()}`,
+      { signal }
+    );
+  },
+
+  getCampaignProductionAnswers(campaignId: string, signal?: AbortSignal) {
+    return apiFetch<ProductionAccessAnswersResponse>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/production-answers`,
+      { signal }
+    );
   },
 
   // ---------------- ADMIN OPERATIONS PORTAL ----------------

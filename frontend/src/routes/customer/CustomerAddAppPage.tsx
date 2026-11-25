@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, FileCode2, ShieldAlert, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileCode2, ShieldAlert, Sparkles, Upload } from "lucide-react";
 import {
   AlertBanner,
   Button,
@@ -9,12 +9,14 @@ import {
   CustomerShell,
   FormField,
   InlineErrorSummary,
-  Modal
+  Modal,
+  StatusChip
 } from "../../components";
 import { apiClient } from "../../api/client";
 import { campaignDraftSchema, playOptInUrlSchema } from "../../api/schemas";
 import { ApiClientError, type PlanTier } from "../../api/types";
 import { VIBE_CODER_FRAMEWORK_GUIDES } from "../../content/copy";
+import { parseApkFileLocally, type ParsedApkManifest } from "../../features/customer/apkParser";
 import {
   parseConfigLocally,
   scrubPossibleSecrets,
@@ -42,6 +44,13 @@ export const CustomerAddAppPage: React.FC = () => {
   const [versionCode, setVersionCode] = useState("");
   const [playOptInUrl, setPlayOptInUrl] = useState("");
   const [planTier, setPlanTier] = useState<PlanTier>(initialPlan);
+
+  // Zero-Typing binary APK parser state (runs 100% locally in browser)
+  const [apkParsing, setApkParsing] = useState(false);
+  const [apkDragActive, setApkDragActive] = useState(false);
+  const [apkParsed, setApkParsed] = useState<ParsedApkManifest | null>(null);
+  const [apkFileName, setApkFileName] = useState<string>("");
+  const [apkError, setApkError] = useState<string | null>(null);
 
   // Smart config importer state
   const [rawConfig, setRawConfig] = useState("");
@@ -77,6 +86,30 @@ export const CustomerAddAppPage: React.FC = () => {
     if (!pkg) return null;
     return (dashboardQuery.data?.campaigns ?? []).find((c) => c.app_package.toLowerCase() === pkg) ?? null;
   }, [appPackage, dashboardQuery.data?.campaigns]);
+
+  const handleApkFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    setApkError(null);
+    setApkParsing(true);
+    setApkFileName(file.name);
+    try {
+      const parsed = await parseApkFileLocally(file);
+      setApkParsed(parsed);
+      if (!parsed.is_valid) {
+        setApkError(parsed.error || "Could not decode AndroidManifest.xml from this .apk file.");
+        return;
+      }
+      if (parsed.app_name) setAppName(parsed.app_name);
+      if (parsed.app_package) setAppPackage(parsed.app_package);
+      if (parsed.version_name) setVersionName(parsed.version_name);
+      if (parsed.version_code !== null) setVersionCode(String(parsed.version_code));
+    } catch {
+      setApkParsed(null);
+      setApkError("Unable to read this .apk file locally. You can still paste config text or fill the form below.");
+    } finally {
+      setApkParsing(false);
+    }
+  };
 
   const handleLocalPreview = () => {
     setParseError(null);
@@ -233,6 +266,113 @@ export const CustomerAddAppPage: React.FC = () => {
 
         <div className="gt-split-layout">
           <div className="gt-stack-lg">
+            {/* ZERO-TYPING LOCAL APK DROPZONE */}
+            <Card
+              title="Drop .apk file to auto-fill (Zero Typing)"
+              subtitle="Parses binary AndroidManifest.xml and computes SHA-256 locally in your browser (< 150 ms) without uploading your binary during draft setup."
+            >
+              <div className="gt-stack-md">
+                <div
+                  className="gt-card gt-card-muted"
+                  data-drag-active={apkDragActive ? "true" : "false"}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setApkDragActive(true);
+                  }}
+                  onDragLeave={() => setApkDragActive(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setApkDragActive(false);
+                    const file = e.dataTransfer?.files?.[0];
+                    void handleApkFile(file);
+                  }}
+                >
+                  <div className="gt-stack-sm">
+                    <FormField
+                      id="apk-dropzone-input"
+                      label="Drop .apk file to auto-fill (Zero Typing)"
+                      hint="Extracts Package ID, App Name, versionName, versionCode, min/target SDK, SHA-256, and gootester_qa_identity hook status."
+                    >
+                      <input
+                        id="apk-dropzone-input"
+                        type="file"
+                        accept=".apk,application/vnd.android.package-archive"
+                        className="gt-input"
+                        disabled={apkParsing}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          void handleApkFile(file);
+                        }}
+                      />
+                    </FormField>
+                    <div className="gt-row">
+                      <Upload size={15} className="gt-muted" aria-hidden="true" />
+                      <span className="gt-small gt-muted">
+                        {apkParsing
+                          ? `Reading ${apkFileName || "APK"} locally...`
+                          : "Drag and drop a built debug/staging/release .apk here or choose a file above."}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {apkError ? <AlertBanner tone="warning" message={apkError} /> : null}
+
+                {apkParsed && apkParsed.is_valid ? (
+                  <Card muted padding="sm" title={`APK parsed locally (${apkFileName || apkParsed.app_package})`}>
+                    <div className="gt-stack-sm">
+                      <div className="gt-row">
+                        <StatusChip
+                          status="verified"
+                          label={`versionCode ${apkParsed.version_code ?? "—"}`}
+                          tone="success"
+                        />
+                        <StatusChip
+                          status={apkParsed.has_gootester_qa_hook ? "verified" : "unknown"}
+                          label={
+                            apkParsed.has_gootester_qa_hook
+                              ? "QA Identity Hook Detected (gootester_qa_identity)"
+                              : "QA Identity Hook Not Detected"
+                          }
+                          tone={apkParsed.has_gootester_qa_hook ? "success" : "neutral"}
+                        />
+                      </div>
+                      <dl className="gt-meta-list">
+                        <div>
+                          <dt>Package ID</dt>
+                          <dd className="gt-mono">{apkParsed.app_package}</dd>
+                        </div>
+                        <div>
+                          <dt>Version</dt>
+                          <dd className="gt-mono">
+                            {apkParsed.version_name || "—"} ({apkParsed.version_code ?? "—"})
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>SDK levels</dt>
+                          <dd className="gt-mono">
+                            minSdk {apkParsed.min_sdk ?? "—"} / targetSdk {apkParsed.target_sdk ?? "—"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>SHA-256</dt>
+                          <dd className="gt-mono" title={apkParsed.apk_sha256}>
+                            {apkParsed.apk_sha256.slice(0, 16)}…{apkParsed.apk_sha256.slice(-8)}
+                          </dd>
+                        </div>
+                      </dl>
+                      <div className="gt-row">
+                        <CheckCircle2 size={14} className="gt-pill-icon" aria-hidden="true" />
+                        <span className="gt-small gt-muted">
+                          Form fields below have been auto-filled. Review and click Save draft &amp; choose plan.
+                        </span>
+                      </div>
+                    </div>
+                  </Card>
+                ) : null}
+              </div>
+            </Card>
+
             {/* SMART CONFIG IMPORTER */}
             <Card
               title="Optional: Smart Config Importer"

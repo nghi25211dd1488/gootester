@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ClipboardCheck, ExternalLink, ShieldAlert } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, ClipboardCheck, ExternalLink, ShieldAlert, Sparkles } from "lucide-react";
 import {
   AlertBanner,
   Button,
   Card,
+  CopyBlock,
   CustomerShell,
   FormField,
   ProvenanceBadge,
@@ -14,7 +15,11 @@ import {
 } from "../../components";
 import { apiClient } from "../../api/client";
 import { googleDecisionSchema } from "../../api/schemas";
-import { ApiClientError, type GoogleOutcomeState } from "../../api/types";
+import {
+  ApiClientError,
+  type GoogleOutcomeState,
+  type ProductionAccessAnswersResponse
+} from "../../api/types";
 import { formatTimestampUtc, OFFICIAL_GOOGLE_CLOSED_TESTING_URL } from "../../design/tokens";
 import { CampaignSubNav } from "../../features/customer/CampaignSubNav";
 import { useCampaignDetail } from "../../features/customer/hooks";
@@ -25,6 +30,14 @@ export const CustomerProductionPage: React.FC = () => {
   const queryClient = useQueryClient();
   const detailQuery = useCampaignDetail(campaignId);
   const detail = detailQuery.data;
+
+  const productionAnswersQuery = useQuery<ProductionAccessAnswersResponse>({
+    queryKey: ["customer", "production-answers", campaignId],
+    queryFn: ({ signal }) => apiClient.getCampaignProductionAnswers(campaignId!, signal),
+    enabled: Boolean(campaignId),
+    retry: false
+  });
+  const composedPacket = productionAnswersQuery.data;
 
   const [editedAnswers, setEditedAnswers] = useState<Record<number, string>>({});
   const [developerReviewed, setDeveloperReviewed] = useState(false);
@@ -199,6 +212,52 @@ export const CustomerProductionPage: React.FC = () => {
               ) : null}
             </div>
           </Card>
+
+          {/* PRODUCTION ACCESS ANSWER CO-PILOT (V12-E D1 EVIDENCE COMPOSER) */}
+          {composedPacket && composedPacket.sections.length > 0 ? (
+            <Card
+              title="Google Play Production Access Answer Co-Pilot"
+              subtitle="4 factual, copy-ready English draft answers synthesized directly from your observed Cloudflare D1 campaign, release, feedback, and physical TINNO P780 records."
+            >
+              <div className="gt-stack-md">
+                <div className="gt-row">
+                  <Sparkles size={15} className="gt-pill-icon" aria-hidden="true" />
+                  <StatusChip
+                    status="verified"
+                    label={`Source: ${composedPacket.provenance.source}`}
+                    tone="info"
+                  />
+                  <StatusChip
+                    status="unknown"
+                    label="P780 Hardware QA: counts_toward_human_testers = false"
+                    tone="neutral"
+                  />
+                  <span className="gt-small gt-muted">
+                    Human opted-in: {composedPacket.human_testers_summary.opted_in_count} /{" "}
+                    {composedPacket.human_testers_summary.target_testers} · Verified P780 runs:{" "}
+                    {composedPacket.p780_hardware_summary.verified_runs}
+                  </span>
+                </div>
+
+                {composedPacket.missing_evidence_warnings.length > 0 ? (
+                  <AlertBanner
+                    tone="warning"
+                    title="Truthful provenance & missing-evidence notice (INV-01)"
+                    message={composedPacket.missing_evidence_warnings.join(" · ")}
+                  />
+                ) : null}
+
+                {composedPacket.sections.map((section) => (
+                  <CopyBlock
+                    key={section.key}
+                    label={section.question_title}
+                    value={section.answer_text}
+                    hint={`${section.word_count} words · ${section.char_count} characters · Verify against your own Google Play Console before submitting.`}
+                  />
+                ))}
+              </div>
+            </Card>
+          ) : null}
 
           {/* EVIDENCE-BACKED DRAFT NOTES */}
           <Card
