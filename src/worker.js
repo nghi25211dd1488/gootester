@@ -177,6 +177,8 @@ import {
   startAgentDevicePairing
 } from "./lib/agent_api_v12e.js";
 
+import { handleMcpHttpRequest } from "./lib/mcp_server_v12e.js";
+
 const VALID_PLAN_PARAMS = new Set(["basic", "standard", "premium"]);
 
 function normalizeEnv(env) {
@@ -1387,6 +1389,31 @@ export default {
         }
 
         return errorEnvelope(request, 404, "API_ROUTE_NOT_FOUND", "Unknown Agent API v2 endpoint.", requestId, corsHeaders);
+      }
+
+      // =====================================================================
+      // 4c. V12-E NATIVE STREAMABLE HTTP MCP SERVER (POST /api/mcp)
+      // =====================================================================
+      if (url.pathname === "/api/mcp") {
+        if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+        const rl = await enforceRateLimit(env, `mcp_api:${clientIp}`, 180, 60, true);
+        if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+
+        const authRes = await authenticateApiKeyV12(request, env);
+        if (!authRes.ok) {
+          return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+        }
+        const parsed = await readValidatedJson(request, 24 * 1024 * 1024);
+        if (!parsed.ok) {
+          return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+        }
+        return handleMcpHttpRequest(env, authRes.apiKey, parsed.data, {
+          origin: url.origin,
+          clientIp,
+          requestId,
+          fetchFn,
+          corsHeaders
+        });
       }
 
       // =====================================================================

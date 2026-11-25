@@ -10,6 +10,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
 
 import { createMigratedD1 } from "./helpers/local_d1.mjs";
 import {
@@ -33,6 +34,7 @@ import {
   uploadRedactedArtifactToR2
 } from "../src/lib/r2_storage_v12d.js";
 import { bytesToBase64, sha256Hex } from "../src/lib/crypto_utils.js";
+import { forwardMcpLine, runStdioProxy } from "../scripts/gootester-mcp-stdio.mjs";
 import worker from "../src/worker.js";
 
 const ORIGIN = "http://127.0.0.1:8787";
@@ -581,6 +583,270 @@ test("WP-E1.3: Agentic API v2 bootstrap, encrypted account upsert, R2 APK upload
       env
     );
     assert.equal(crossDiagRes.status, 403);
+  } finally {
+    d1.close();
+  }
+});
+
+test("WP-E2.1: Native HTTP MCP Server (/api/mcp) handshake, 10 tools, 3 prompts, scope & tenant isolation", async () => {
+  const d1 = createMigratedD1();
+  try {
+    const env = makeEnv(d1, {
+      __TEST_FETCH: async (url) => {
+        if (String(url).startsWith("https://play.google.com/apps/testing/")) {
+          return new Response("<html>Play Closed Track Testing Opt-In</html>", { status: 200 });
+        }
+        return new Response("not found", { status: 404 });
+      }
+    });
+    const { userA, userB } = await seedV12eFixtures(d1, { planTier: "standard" });
+
+    // Seed one human feedback item for gootester_list_feedback_and_bugs
+    await d1
+      .prepare(
+        `INSERT INTO v12b_tester_feedback (id, campaign_id, participant_alias, severity, category, body, status, observed_at)
+         VALUES ('fb_e2_1', 'camp_v12e_a', 'Tester-01', 'major', 'crash', 'Crash on settings tap on Android 11', 'open', datetime('now'))`
+      )
+      .run();
+
+    const fullKeyA = await createScopedApiKey(env, userA, {
+      label: "Alice MCP Full",
+      scopes: [...AGENT_API_KEY_SCOPES]
+    });
+    const readOnlyKeyA = await createScopedApiKey(env, userA, {
+      label: "Alice MCP ReadOnly",
+      scopes: ["agent:campaign:read"]
+    });
+    const fullKeyB = await createScopedApiKey(env, userB, {
+      label: "Bob MCP Full",
+      scopes: [...AGENT_API_KEY_SCOPES]
+    });
+
+    const mcpPost = (rawKey, payload) =>
+      worker.fetch(
+        makeJsonReq("/api/mcp", {
+          method: "POST",
+          headers: rawKey ? { Authorization: `Bearer ${rawKey}` } : {},
+          body: payload
+        }),
+        env
+      );
+
+    // 1. Unauthenticated rejected (401)
+    const noAuth = await mcpPost(null, { jsonrpc: "2.0", id: 1, method: "initialize" });
+    assert.equal(noAuth.status, 401);
+
+    // 2. initialize, notifications/initialized, ping
+    const initRes = await mcpPost(fullKeyA.raw_key, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    assert.equal(initRes.status, 200);
+    const initJson = await initRes.json();
+    assert.equal(initJson.jsonrpc, "2.0");
+    assert.equal(initJson.id, 1);
+    assert.equal(initJson.result.protocolVersion, "2024-11-05");
+    assert.deepEqual(initJson.result.serverInfo, { name: "gootester-mcp", version: "12.5.0" });
+    assert.deepEqual(initJson.result.capabilities, { tools: {}, prompts: {} });
+
+    const notifRes = await mcpPost(fullKeyA.raw_key, { jsonrpc: "2.0", method: "notifications/initialized" });
+    assert.equal(notifRes.status, 202);
+
+    const pingRes = await mcpPost(fullKeyA.raw_key, { jsonrpc: "2.0", id: 2, method: "ping" });
+    assert.equal(pingRes.status, 200);
+    assert.deepEqual((await pingRes.json()).result, {});
+
+    // 3. tools/list returns all 10 tools
+    const toolsListRes = await mcpPost(fullKeyA.raw_key, { jsonrpc: "2.0", id: 3, method: "tools/list" });
+    const toolsList = (await toolsListRes.json()).result.tools;
+    const expectedTools = [
+      "gootester_whoami_and_quota",
+      "gootester_bootstrap_campaign",
+      "gootester_get_qa_hook_snippet",
+      "gootester_upsert_test_accounts",
+      "gootester_upload_release_and_run_p780",
+      "gootester_get_p780_run_diagnostics",
+      "gootester_check_play_setup",
+      "gootester_list_feedback_and_bugs",
+      "gootester_get_14day_progress",
+      "gootester_compose_production_packet"
+    ];
+    assert.deepEqual(
+      toolsList.map((t) => t.name),
+      expectedTools
+    );
+
+    // 4. prompts/list & prompts/get for all 3 prompts
+    const promptsListRes = await mcpPost(fullKeyA.raw_key, { jsonrpc: "2.0", id: 4, method: "prompts/list" });
+    const promptsList = (await promptsListRes.json()).result.prompts;
+    assert.deepEqual(
+      promptsList.map((p) => p.name),
+      ["gootester-preflight", "gootester-add-qa-hook", "gootester-fix-feedback"]
+    );
+    for (const pName of ["gootester-preflight", "gootester-add-qa-hook", "gootester-fix-feedback"]) {
+      const pGetRes = await mcpPost(fullKeyA.raw_key, {
+        jsonrpc: "2.0",
+        id: `p_${pName}`,
+        method: "prompts/get",
+        params: { name: pName, arguments: { campaign_id: "camp_v12e_a", app_package: "com.alice.sampleapp" } }
+      });
+      const pGetJson = await pGetRes.json();
+      assert.ok(Array.isArray(pGetJson.result.messages) && pGetJson.result.messages.length >= 1);
+      assert.ok(pGetJson.result.messages[0].content.text.length > 30);
+    }
+
+    // 5. Execute all 10 tools via tools/call
+    const callTool = async (rawKey, name, args = {}) => {
+      const r = await mcpPost(rawKey, {
+        jsonrpc: "2.0",
+        id: `call_${name}`,
+        method: "tools/call",
+        params: { name, arguments: args }
+      });
+      assert.equal(r.status, 200);
+      return (await r.json()).result;
+    };
+
+    const r1 = await callTool(fullKeyA.raw_key, "gootester_whoami_and_quota", {});
+    assert.equal(r1.isError, false);
+    assert.equal(r1.structuredContent.developer.user_id, "usr_v12e_a");
+    assert.equal(r1.structuredContent.p780_hardware_queue.counts_toward_human_testers, false);
+
+    const r2 = await callTool(fullKeyA.raw_key, "gootester_bootstrap_campaign", {
+      app_package: "com.alice.mcpapp",
+      app_name: "Alice MCP App",
+      version_code: 3,
+      version_name: "0.3.0",
+      plan_tier: "standard"
+    });
+    assert.equal(r2.isError, false);
+    assert.equal(r2.structuredContent.campaign.app_package, "com.alice.mcpapp");
+
+    const r3 = await callTool(fullKeyA.raw_key, "gootester_get_qa_hook_snippet", {
+      framework: "kotlin_compose",
+      app_package: "com.alice.sampleapp"
+    });
+    assert.equal(r3.isError, false);
+    assert.ok(r3.structuredContent.code.includes("gootester_qa_identity"));
+    assert.ok(r3.structuredContent.code.includes("qa_identity:"));
+
+    const r4 = await callTool(fullKeyA.raw_key, "gootester_upsert_test_accounts", {
+      campaign_id: "camp_v12e_a",
+      login_recipe_mode: "ui_credential_form",
+      accounts: [{ opaque_id: "mcp_acct_01", username: "qa@example.test", password: "SuperSecretPassword123!" }]
+    });
+    assert.equal(r4.isError, false);
+    assert.equal(r4.structuredContent.upserted_count, 1);
+    assert.ok(!JSON.stringify(r4).includes("SuperSecretPassword123!"), "MCP output must never leak plaintext password");
+
+    const apkBytes = new TextEncoder().encode("PK\x03\x04MCP_SYNTHETIC_APK");
+    const apkSha = await sha256BytesHex(apkBytes);
+    const r5 = await callTool(fullKeyA.raw_key, "gootester_upload_release_and_run_p780", {
+      campaign_id: "camp_v12e_a",
+      version_code: 12,
+      version_name: "1.2.0",
+      apk_sha256: apkSha,
+      apk_base64_or_r2_token: bytesToBase64(apkBytes),
+      queue_lane: "L0_express",
+      rotation_count: 1
+    });
+    assert.equal(r5.isError, false);
+    assert.equal(r5.structuredContent.counts_toward_human_testers, false);
+    const mcpJobId = r5.structuredContent.job.id;
+
+    const r6 = await callTool(fullKeyA.raw_key, "gootester_get_p780_run_diagnostics", { job_id: mcpJobId });
+    assert.equal(r6.isError, false);
+    assert.equal(r6.structuredContent.job_id, mcpJobId);
+    assert.equal(r6.structuredContent.counts_toward_human_testers, false);
+
+    const r7 = await callTool(fullKeyA.raw_key, "gootester_check_play_setup", { campaign_id: "camp_v12e_a" });
+    assert.equal(r7.isError, false);
+    assert.equal(r7.structuredContent.google_group_to_add, "testers@gootester.com");
+
+    const r8 = await callTool(fullKeyA.raw_key, "gootester_list_feedback_and_bugs", {
+      campaign_id: "camp_v12e_a",
+      unresolved_only: true
+    });
+    assert.equal(r8.isError, false);
+    assert.equal(r8.structuredContent.human_tester_feedback.length, 1);
+
+    const r9 = await callTool(fullKeyA.raw_key, "gootester_get_14day_progress", { campaign_id: "camp_v12e_a" });
+    assert.equal(r9.isError, false);
+    assert.equal(r9.structuredContent.production_approval_guaranteed, false);
+    assert.equal(r9.structuredContent.automated_runs_count_as_human_testers, false);
+
+    const r10 = await callTool(fullKeyA.raw_key, "gootester_compose_production_packet", { campaign_id: "camp_v12e_a" });
+    assert.equal(r10.isError, false);
+    assert.ok(r10.structuredContent.answers.recruitment_and_tester_profile.includes("com.alice.sampleapp"));
+
+    // 6. Per-tool scope enforcement & cross-tenant denial
+    const scopeDenied = await callTool(readOnlyKeyA.raw_key, "gootester_compose_production_packet", {
+      campaign_id: "camp_v12e_a"
+    });
+    assert.equal(scopeDenied.isError, true);
+    assert.equal(scopeDenied.structuredContent.error_code, "INSUFFICIENT_SCOPE");
+
+    const crossTenantDenied = await callTool(fullKeyB.raw_key, "gootester_get_p780_run_diagnostics", {
+      job_id: mcpJobId
+    });
+    assert.equal(crossTenantDenied.isError, true);
+    assert.equal(crossTenantDenied.structuredContent.error_code, "FORBIDDEN");
+  } finally {
+    d1.close();
+  }
+});
+
+test("WP-E2.2: Local Stdio MCP Bridge (scripts/gootester-mcp-stdio.mjs) proxies JSON-RPC over stdin/stdout", async () => {
+  const d1 = createMigratedD1();
+  try {
+    const env = makeEnv(d1);
+    const { userA } = await seedV12eFixtures(d1);
+    const keyA = await createScopedApiKey(env, userA, {
+      label: "Stdio Bridge Key",
+      scopes: [...AGENT_API_KEY_SCOPES]
+    });
+
+    const mockFetch = async (url, init) => {
+      assert.equal(url, `${ORIGIN}/api/mcp`);
+      return worker.fetch(new Request(url, init), env);
+    };
+
+    // Missing key produces clean JSON-RPC error
+    const missingKeyLine = await forwardMcpLine(JSON.stringify({ jsonrpc: "2.0", id: 99, method: "initialize" }), {
+      apiUrl: ORIGIN,
+      apiKey: "",
+      fetchFn: mockFetch
+    });
+    assert.equal(JSON.parse(missingKeyLine).error.code, -32001);
+
+    // Pipe multiple JSON-RPC lines through PassThrough stdin/stdout streams
+    const stdinStream = new PassThrough();
+    const stdoutStream = new PassThrough();
+    const stderrStream = new PassThrough();
+    let stdoutBuf = "";
+    stdoutStream.on("data", (chunk) => {
+      stdoutBuf += chunk.toString("utf8");
+    });
+
+    const proxyPromise = runStdioProxy({
+      input: stdinStream,
+      output: stdoutStream,
+      errorOutput: stderrStream,
+      apiUrl: ORIGIN,
+      apiKey: keyA.raw_key,
+      fetchFn: mockFetch
+    });
+
+    stdinStream.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" })}\n`);
+    stdinStream.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+    stdinStream.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" })}\n`);
+    stdinStream.end();
+
+    await proxyPromise;
+
+    const outLines = stdoutBuf.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    assert.equal(outLines.length, 2, "Notification (202) should emit no stdout line; 2 requests -> 2 responses");
+    assert.equal(outLines[0].id, 1);
+    assert.equal(outLines[0].result.serverInfo.name, "gootester-mcp");
+    assert.equal(outLines[1].id, 2);
+    assert.equal(outLines[1].result.tools.length, 10);
   } finally {
     d1.close();
   }

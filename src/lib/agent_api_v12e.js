@@ -1815,9 +1815,9 @@ export async function agentListFeedbackAndBugs(env, apiKeyCtx, input = {}, ctx =
 
   const [v12bFbRes, v12aFbRes, failedCasesRes] = await Promise.all([
     env.DB.prepare(
-      `SELECT id, tester_alias, severity, category, summary, detail, app_version_code, observed_at, created_at
+      `SELECT id, release_id, participant_alias, severity, category, body, provenance, status, customer_note, observed_at, created_at
        FROM v12b_tester_feedback
-       WHERE campaign_id = ?
+       WHERE campaign_id = ? AND status != 'redacted'
        ORDER BY observed_at DESC
        LIMIT 50`
     )
@@ -1825,9 +1825,9 @@ export async function agentListFeedbackAndBugs(env, apiKeyCtx, input = {}, ctx =
       .all()
       .catch(() => ({ results: [] })),
     env.DB.prepare(
-      `SELECT id, severity, category, summary, details, app_version_code, status, developer_response, created_at
+      `SELECT id, pseudonym_alias, release_id, task_attempted, observed_behavior, severity, content, issue_status, fix_release_id, developer_note, provenance, created_at
        FROM tester_feedback
-       WHERE campaign_id = ?
+       WHERE campaign_id = ? AND provenance != 'legacy_unverified'
        ORDER BY created_at DESC
        LIMIT 50`
     )
@@ -1849,32 +1849,39 @@ export async function agentListFeedbackAndBugs(env, apiKeyCtx, input = {}, ctx =
 
   const humanFeedback = [];
   for (const r of v12bFbRes.results || []) {
+    const st = String(r.status || "open").toLowerCase();
+    if (unresolvedOnly && st === "resolved") continue;
     humanFeedback.push({
       id: r.id,
       source: "human_tester_v12b",
-      tester_alias: r.tester_alias || "Consented Tester",
+      tester_alias: r.participant_alias || "Consented Tester",
       severity: r.severity || "minor",
-      category: r.category || "ux",
-      summary: redactString(r.summary || "", 300),
-      detail: redactString(r.detail || "", 800),
-      app_version_code: r.app_version_code ?? null,
-      status: "open",
+      category: r.category || "general",
+      summary: redactString(r.body || "", 300),
+      detail: redactString(r.body || "", 800),
+      release_id: r.release_id || null,
+      status: st,
+      developer_note: r.customer_note ? redactString(r.customer_note, 400) : null,
+      provenance: r.provenance || "human_attested",
       observed_at: r.observed_at || r.created_at
     });
   }
   for (const r of v12aFbRes.results || []) {
-    const st = String(r.status || "open").toLowerCase();
-    if (unresolvedOnly && ["resolved", "closed", "fixed"].includes(st)) continue;
+    const st = String(r.issue_status || "open").toLowerCase();
+    if (unresolvedOnly && ["fixed", "wont_fix"].includes(st)) continue;
     humanFeedback.push({
       id: r.id,
       source: "human_tester_v12a",
-      severity: r.severity || "minor",
-      category: r.category || "functional",
-      summary: redactString(r.summary || "", 300),
-      detail: redactString(r.details || "", 800),
-      app_version_code: r.app_version_code ?? null,
+      tester_alias: r.pseudonym_alias || "Consented Tester",
+      severity: r.severity || "medium",
+      category: r.task_attempted || "functional",
+      summary: redactString(r.observed_behavior || r.content || "", 300),
+      detail: redactString(r.content || "", 800),
+      release_id: r.release_id || null,
+      fix_release_id: r.fix_release_id || null,
       status: st,
-      developer_response: r.developer_response ? redactString(r.developer_response, 400) : null,
+      developer_note: r.developer_note ? redactString(r.developer_note, 400) : null,
+      provenance: r.provenance || "tester_attested",
       observed_at: r.created_at
     });
   }
