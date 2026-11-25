@@ -28,6 +28,7 @@ import {
   buildQaHookSnippetForFramework
 } from "./ide_bundle_v12e.js";
 import { getProductionAnswersForAgent } from "./production_composer_v12e.js";
+import { agentReportPlayTrackSynced } from "./play_console_sync_v12f.js";
 
 export { buildQaHookSnippetForFramework };
 
@@ -209,6 +210,32 @@ export const MCP_TOOL_DEFINITIONS = Object.freeze([
       type: "object",
       properties: {
         campaign_id: { type: "string" }
+      },
+      required: ["campaign_id"]
+    }
+  },
+  {
+    name: "gootester_sync_play_closed_track",
+    description:
+      "Zero-trust Google Play Developer API v3 Closed Testing track sync: return local CLI/Gradle commands so Service Account JSON never leaves the developer's machine, OR report verified local track discovery & testers@gootester.com Google Group merge to auto-complete setup and launch.",
+    requiredScopes: ["agent:campaign:write"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        campaign_id: { type: "string" },
+        report_local_sync: {
+          type: "boolean",
+          description: "Set true after running scripts/gootester-play-sync.mjs locally to record non-secret track metadata & auto-launch."
+        },
+        track: { type: "string", description: "Closed testing track name (e.g. alpha)" },
+        google_group: { type: "string", description: "Merged Google Group email (default testers@gootester.com)" },
+        google_groups_count: { type: "integer", minimum: 1 },
+        google_group_added: { type: "boolean" },
+        latest_version_code: { type: "integer", minimum: 1 },
+        latest_version_name: { type: "string" },
+        release_status: { type: "string" },
+        edit_committed: { type: "boolean" },
+        auto_launch: { type: "boolean" }
       },
       required: ["campaign_id"]
     }
@@ -554,6 +581,40 @@ export async function executeMcpRpcMessage(env, apiKeyCtx, rpc, ctx = {}) {
               ? ctx.composeProductionPacketFn
               : defaultComposeProductionPacket;
           res = await composer(env, apiKeyCtx, args, ctx);
+          break;
+        }
+        case "gootester_sync_play_closed_track": {
+          const campId = String(args.campaign_id || "").trim();
+          if (args.report_local_sync === true) {
+            res = await agentReportPlayTrackSynced(env, apiKeyCtx, campId, args, ctx);
+          } else {
+            const camp = await env.DB.prepare("SELECT id, user_id, app_package, google_group FROM campaigns WHERE id = ? LIMIT 1")
+              .bind(campId)
+              .first();
+            if (!camp) {
+              res = { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+            } else if (camp.user_id !== apiKeyCtx.user_id) {
+              res = { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
+            } else if (apiKeyCtx.campaign_id && apiKeyCtx.campaign_id !== camp.id) {
+              res = { ok: false, status: 403, code: "CAMPAIGN_SCOPE_MISMATCH", error: "API key is not authorized for this campaign." };
+            } else {
+              const grp = camp.google_group || "testers@gootester.com";
+              const originBase = (ctx.origin || "https://gootester.com").replace(/\/+$/, "");
+              res = {
+                ok: true,
+                status: 200,
+                mode: "local_delegated_zero_trust",
+                campaign_id: camp.id,
+                app_package: camp.app_package,
+                google_group: grp,
+                report_endpoint: `${originBase}/api/v1/agent/campaigns/${encodeURIComponent(camp.id)}/play-track-synced`,
+                local_cli_command: `node scripts/gootester-play-sync.mjs --package ${camp.app_package} --campaign-id ${camp.id} --group ${grp} --service-account "$GOOGLE_APPLICATION_CREDENTIALS" --api-url "${originBase}"`,
+                gradle_task: "./gradlew gootesterAutoSetupPlayTrack",
+                zero_key_retention: true,
+                counts_toward_human_testers: false
+              };
+            }
+          }
           break;
         }
         default:

@@ -666,7 +666,8 @@ test("WP-E2.1: Native HTTP MCP Server (/api/mcp) handshake, 10 tools, 3 prompts,
       "gootester_check_play_setup",
       "gootester_list_feedback_and_bugs",
       "gootester_get_14day_progress",
-      "gootester_compose_production_packet"
+      "gootester_compose_production_packet",
+      "gootester_sync_play_closed_track"
     ];
     assert.deepEqual(
       toolsList.map((t) => t.name),
@@ -846,7 +847,7 @@ test("WP-E2.2: Local Stdio MCP Bridge (scripts/gootester-mcp-stdio.mjs) proxies 
     assert.equal(outLines[0].id, 1);
     assert.equal(outLines[0].result.serverInfo.name, "gootester-mcp");
     assert.equal(outLines[1].id, 2);
-    assert.equal(outLines[1].result.tools.length, 10);
+    assert.equal(outLines[1].result.tools.length, 11);
   } finally {
     d1.close();
   }

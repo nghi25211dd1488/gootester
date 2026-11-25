@@ -419,6 +419,32 @@ export const apiClient = {
     });
   },
 
+  playAutoSyncCampaign(
+    campaignId: string,
+    payload: { service_account_json: string; track?: string; auto_launch?: boolean }
+  ) {
+    return apiFetch<{
+      ok: true;
+      campaign_id: string;
+      app_package: string;
+      track: string;
+      google_group: string;
+      google_groups_count: number;
+      google_group_added: boolean;
+      latest_version_code: number | null;
+      latest_version_name: string | null;
+      release_status: string;
+      edit_committed: boolean;
+      play_optin_url: string;
+      launched: boolean;
+      zero_key_retention: true;
+    }>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/play-auto-sync`, {
+      method: "POST",
+      body: payload,
+      timeoutMs: 30000
+    });
+  },
+
   launchCampaign(
     payload: {
       campaign_id: string;

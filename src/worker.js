@@ -203,6 +203,7 @@ import { fetchArtifactRawForTenant, listCampaignArtifacts } from "./lib/r2_stora
 import { handleMcpHttpRequest } from "./lib/mcp_server_v12e.js";
 import { getIdeBundleForAgent, getIdeBundleForCustomer } from "./lib/ide_bundle_v12e.js";
 import { getProductionAnswersForAgent, getProductionAnswersForCustomer } from "./lib/production_composer_v12e.js";
+import { agentReportPlayTrackSynced, ephemeralWebPlayAutoSync } from "./lib/play_console_sync_v12f.js";
 
 const VALID_PLAN_PARAMS = new Set(["basic", "standard", "premium"]);
 
@@ -1787,6 +1788,24 @@ export default {
           return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
         }
 
+        const agentPlaySyncedMatch = url.pathname.match(
+          /^\/api\/v1\/agent\/campaigns\/([A-Za-z0-9_-]{3,80})\/play-track-synced$/
+        );
+        if (agentPlaySyncedMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScope: "agent:campaign:write" });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const parsed = await readValidatedJson(request, 16384);
+          if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+          const res = await agentReportPlayTrackSynced(env, authRes.apiKey, agentPlaySyncedMatch[1], parsed.data, {
+            clientIp,
+            requestId
+          });
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
         const agentProdAnsMatch = url.pathname.match(
           /^\/api\/v1\/agent\/campaigns\/([A-Za-z0-9_-]{3,80})\/production-answers$/
         );
@@ -2621,6 +2640,23 @@ export default {
               countriesSavedAttested: Boolean(parsedBody.data?.countries_saved_attested ?? false)
             }).catch(() => {});
           }
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // V12-F (WP-F3): One-Shot Ephemeral Google Play Developer API v3 Auto-Sync (`POST /api/app/campaigns/:id/play-auto-sync`)
+        const custPlayAutoSyncMatch = /^\/api\/app\/campaigns\/([^/]+)\/play-auto-sync$/.exec(url.pathname);
+        if (custPlayAutoSyncMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const campaignId = decodeURIComponent(custPlayAutoSyncMatch[1]);
+          const parsedBody = await readValidatedJson(request, 65536);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await ephemeralWebPlayAutoSync(env, user, campaignId, parsedBody.data, {
+            fetchFn,
+            clientIp,
+            requestId
+          });
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 

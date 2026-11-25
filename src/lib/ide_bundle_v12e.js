@@ -397,6 +397,40 @@ tasks.register("gootesterVerifyOnP780") {
         println(finalDiag)
     }
 }
+
+tasks.register("gootesterAutoSetupPlayTrack") {
+    group = "gootester"
+    description = "Zero-Trust Local Play Developer API v3 Sync: discovers Closed Testing track, idempotently merges testers@gootester.com into googleGroups[], commits edit, and notifies GOOtester without ever uploading your Service Account JSON."
+    doLast {
+        val apiKey = resolveGootesterApiKey()
+        val saPath = providers.gradleProperty("gootester.serviceAccountPath").orNull
+            ?: System.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+            ?: throw GradleException("Set GOOGLE_APPLICATION_CREDENTIALS or pass -Pgootester.serviceAccountPath=/path/to/play-sa.json")
+        val track = providers.gradleProperty("gootester.track").orNull
+        val cmd = mutableListOf(
+            "node",
+            "scripts/gootester-play-sync.mjs",
+            "--package", gootesterAppPackage,
+            "--campaign-id", gootesterCampaignId,
+            "--service-account", saPath,
+            "--api-url", gootesterApiUrl
+        )
+        if (!track.isNullOrBlank()) {
+            cmd.addAll(listOf("--track", track))
+        }
+        val proc = ProcessBuilder(cmd)
+            .directory(rootProject.projectDir)
+            .redirectErrorStream(true)
+            .apply { environment()["GOOTESTER_API_KEY"] = apiKey }
+            .start()
+        val out = proc.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val exitCode = proc.waitFor()
+        println(out)
+        if (exitCode != 0) {
+            throw GradleException("gootesterAutoSetupPlayTrack failed (exit $exitCode)")
+        }
+    }
+}
 `;
 }
 
@@ -553,7 +587,12 @@ export function buildIdeBundlePayload({
     version_name: versionName,
     mcp_endpoint: `${baseUrl}/api/mcp`,
     pairing_start_endpoint: `${baseUrl}/api/v1/agent/pair/start`,
-    gradle_tasks: ["gootesterStatus", "gootesterSyncRelease", "gootesterVerifyOnP780"],
+    gradle_tasks: [
+      "gootesterStatus",
+      "gootesterSyncRelease",
+      "gootesterVerifyOnP780",
+      "gootesterAutoSetupPlayTrack"
+    ],
     gradle_kts: gradleKts,
     android_studio_run_config_xml: runConfigXml,
     mcp_config: mcpObj,

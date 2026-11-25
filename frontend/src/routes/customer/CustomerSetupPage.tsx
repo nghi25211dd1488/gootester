@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink, Rocket, SearchCheck } from "lucide-react";
+import { CheckCircle2, ExternalLink, KeyRound, Rocket, SearchCheck, Sparkles, Upload } from "lucide-react";
 import {
   AlertBanner,
   Button,
@@ -53,6 +53,24 @@ export const CustomerSetupPage: React.FC = () => {
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<{ message: string; requestId?: string } | null>(null);
   const [launchSuccess, setLaunchSuccess] = useState<string | null>(null);
+
+  // V12-F (WP-F3): 1-Click Ephemeral Google Play Developer API v3 Auto-Setup state (zero key retention)
+  const [saJsonInput, setSaJsonInput] = useState("");
+  const [playTrackInput, setPlayTrackInput] = useState("");
+  const [playSyncing, setPlaySyncing] = useState(false);
+  const [playSyncError, setPlaySyncError] = useState<{ message: string; requestId?: string } | null>(null);
+  const [playSyncResult, setPlaySyncResult] = useState<{
+    track: string;
+    google_group: string;
+    google_groups_count: number;
+    latest_version_code: number | null;
+    latest_version_name: string | null;
+    release_status: string;
+    edit_committed: boolean;
+    play_optin_url: string;
+    launched: boolean;
+  } | null>(null);
+
   const idempotencyKeyRef = useRef<string>(`launch_${campaignId || "c"}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
   useEffect(() => {
@@ -102,6 +120,56 @@ export const CustomerSetupPage: React.FC = () => {
       }
     } finally {
       setCheckingPreflight(false);
+    }
+  };
+
+  const handleSaFileUpload = async (file: File | null | undefined) => {
+    if (!file) return;
+    setPlaySyncError(null);
+    try {
+      const text = await file.text();
+      setSaJsonInput(text);
+    } catch {
+      setPlaySyncError({ message: "Could not read the selected Service Account JSON file." });
+    }
+  };
+
+  const handlePlayAutoSync = async () => {
+    if (!campaign || playSyncing) return;
+    setPlaySyncError(null);
+    setPlaySyncResult(null);
+    const trimmed = saJsonInput.trim();
+    if (!trimmed) {
+      setPlaySyncError({ message: "Drop or paste your Google Play Service Account JSON first." });
+      return;
+    }
+    setPlaySyncing(true);
+    try {
+      const res = await apiClient.playAutoSyncCampaign(campaign.id, {
+        service_account_json: trimmed,
+        track: playTrackInput.trim() || undefined,
+        auto_launch: paid
+      });
+      // Immediately clear ephemeral key text from React state (zero retention)
+      setSaJsonInput("");
+      setPlaySyncResult(res);
+      if (res.play_optin_url) setOptInUrl(res.play_optin_url);
+      setGroupAttested(true);
+      setCountriesAttested(true);
+      if (res.launched) {
+        setLaunchSuccess(
+          `Synced track '${res.track}' via Google Play Developer API v3, merged ${res.google_group}, and queued your campaign for ops review & recruitment.`
+        );
+      }
+      await queryClient.invalidateQueries({ queryKey: ["customer"] });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setPlaySyncError({ message: err.message, requestId: err.requestId });
+      } else {
+        setPlaySyncError({ message: "Google Play API sync could not complete right now. Check Service Account permissions and retry." });
+      }
+    } finally {
+      setPlaySyncing(false);
     }
   };
 
@@ -200,6 +268,110 @@ export const CustomerSetupPage: React.FC = () => {
                   }
                 />
               ) : null}
+
+              {/* STEP 0 (V12-F WP-F3): 1-CLICK ZERO-RETENTION GOOGLE PLAY DEVELOPER API V3 AUTO-SETUP */}
+              <Card
+                title="1-Click Auto-Setup via Google Play Developer API"
+                subtitle="Automatically discover your Closed Testing track, merge testers@gootester.com into googleGroups[], commit the edit, and launch — zero manual Play Console clicking."
+              >
+                <div className="gt-stack-md">
+                  <AlertBanner
+                    tone="info"
+                    title="Zero-Retention Security Guarantee"
+                    message="Your Service Account JSON is executed once in ephemeral memory to call androidpublisher v3 and immediately discarded — zero private keys or access tokens are ever stored in D1, R2, browser storage, or logs. For 100% local execution, run ./gradlew gootesterAutoSetupPlayTrack instead."
+                  />
+
+                  <div className="gt-row">
+                    <label htmlFor="play-sa-file-input" className="gt-cta-link gt-cta-secondary" style={{ cursor: "pointer" }}>
+                      <Upload size={15} aria-hidden="true" />
+                      <span>Load Service Account .json file</span>
+                    </label>
+                    <input
+                      id="play-sa-file-input"
+                      type="file"
+                      accept=".json,application/json"
+                      className="gt-sr-only"
+                      onChange={(e) => void handleSaFileUpload(e.target.files?.[0])}
+                    />
+                    <span className="gt-small gt-muted">
+                      <KeyRound size={14} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: 4 }} />
+                      Requires Release Manager access for <span className="gt-mono">{campaign.app_package}</span>
+                    </span>
+                  </div>
+
+                  <FormField
+                    id="play-sa-json"
+                    label="Google Play Service Account JSON (ephemeral one-shot)"
+                    hint="Cleared from memory immediately after API sync completes."
+                  >
+                    <textarea
+                      id="play-sa-json"
+                      className="gt-textarea gt-mono"
+                      rows={4}
+                      placeholder='{"type":"service_account","client_email":"...","private_key":"..."}'
+                      value={saJsonInput}
+                      onChange={(e) => {
+                        setSaJsonInput(e.target.value);
+                        setPlaySyncError(null);
+                      }}
+                    />
+                  </FormField>
+
+                  <FormField
+                    id="play-track-override"
+                    label="Closed testing track name (optional)"
+                    hint="Leave blank to auto-discover 'alpha' or your active custom Closed Testing track."
+                  >
+                    <input
+                      id="play-track-override"
+                      type="text"
+                      className="gt-input gt-mono"
+                      placeholder="alpha (auto-discover)"
+                      value={playTrackInput}
+                      onChange={(e) => setPlayTrackInput(e.target.value)}
+                    />
+                  </FormField>
+
+                  <div className="gt-row">
+                    <Button
+                      variant="primary"
+                      loading={playSyncing}
+                      disabled={playSyncing || !saJsonInput.trim()}
+                      onClick={() => void handlePlayAutoSync()}
+                    >
+                      <Sparkles size={16} aria-hidden="true" />
+                      <span>Auto-discover track &amp; add {googleGroup}</span>
+                    </Button>
+                  </div>
+
+                  {playSyncError ? (
+                    <AlertBanner tone="error" message={playSyncError.message} requestId={playSyncError.requestId} />
+                  ) : null}
+
+                  {playSyncResult ? (
+                    <Card muted padding="sm" title="Google Play Developer API v3 sync complete">
+                      <div className="gt-stack-xs">
+                        <div className="gt-row">
+                          <StatusChip status="verified" label={`Track: ${playSyncResult.track}`} />
+                          <StatusChip
+                            status="verified"
+                            label={playSyncResult.edit_committed ? "Edit committed" : "Dry run"}
+                          />
+                          {playSyncResult.latest_version_code !== null ? (
+                            <StatusChip
+                              status="info"
+                              label={`Version ${playSyncResult.latest_version_name || ""} (${playSyncResult.latest_version_code})`.trim()}
+                            />
+                          ) : null}
+                        </div>
+                        <p className="gt-small gt-muted gt-m-0">
+                          Google Group <span className="gt-mono">{playSyncResult.google_group}</span> synced ({playSyncResult.google_groups_count} total group{playSyncResult.google_groups_count === 1 ? "" : "s"} preserved). Opt-in URL: <span className="gt-mono">{playSyncResult.play_optin_url}</span>.
+                        </p>
+                      </div>
+                    </Card>
+                  ) : null}
+                </div>
+              </Card>
 
               {/* STEP A: GOOGLE GROUP */}
               <Card
