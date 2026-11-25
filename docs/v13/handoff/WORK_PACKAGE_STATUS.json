@@ -1,12 +1,12 @@
 {
   "baseline": "c73a12725a44f8a835449389858a7106101cac4e",
-  "current_gate": "G2_DONE_READY_FOR_STAGE2_FRONTEND",
+  "current_gate": "G4_FRONTEND_UNIT_A11Y_DONE_READY_FOR_BROWSER_E2E",
   "packages": [
     {
       "id": "V13-A",
       "status": "COMPLETE",
       "sha": "aa5a968ba8816a1c998a8bab2fdc96efd41001d6",
-      "next_action": "Owner signoff on O01 (brand assets) & O02/O04 (retention/cost); Stage 2 frontend builds against frozen G1 specs",
+      "next_action": "Owner signoff on O01 (brand assets) & O02/O04 (retention/cost)",
       "evidence": [
         "docs/v13/BASELINE.md",
         "docs/v13/CI_FAILURES.md",
@@ -24,16 +24,25 @@
     },
     {
       "id": "V13-B",
-      "status": "NOT_STARTED",
-      "sha": null,
-      "next_action": "Stage 2 Frontend: Build conversational shell, theme tokens, WAAPI motion (M01..M15) & responsive inspector against frozen G1/G2 contracts",
-      "evidence": []
+      "status": "COMPLETE_UNIT_VERIFIED",
+      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
+      "next_action": "Stage 2 Browser QA: real Chromium/Playwright screenshot & responsive viewport audit (320/390/768/1024/1440/1920, dark/light)",
+      "evidence": [
+        "frontend/src/workspace/WorkspaceApp.tsx",
+        "frontend/src/workspace/WorkspaceRouteGate.tsx",
+        "frontend/src/workspace/workspace.css",
+        "frontend/src/workspace/i18n.ts",
+        "frontend/src/app/router.tsx",
+        "frontend/vite.config.ts",
+        "docs/v13/ROUTE_PARITY.csv",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
+      ]
     },
     {
       "id": "V13-C",
       "status": "COMPLETE",
       "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
-      "next_action": "Stage 2 Frontend consumes W01..W14 endpoints & OpenAPI schemas",
+      "next_action": "Consumed by Stage 2 Frontend client W01..W14 methods in frontend/src/api/client.ts",
       "evidence": [
         "migrations/0011_v13_conversational_workspace.sql",
         "schema.sql",
@@ -51,58 +60,79 @@
     },
     {
       "id": "V13-D",
-      "status": "BACKEND_COMPLETE_UI_PENDING",
-      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
-      "next_action": "Stage 2 Frontend builds conversational commerce cards (M01..M08, S01..S09) wired to W06/W07 ActionRegistry A01..A08 & A17",
+      "status": "COMPLETE_UNIT_VERIFIED",
+      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
+      "next_action": "Stage 2 Browser QA: live Playwright E2E commerce walkthrough on v12b_local_server.mjs",
       "evidence": [
         "src/lib/workspace_v13.js",
+        "frontend/src/api/client.ts",
+        "frontend/src/workspace/types.ts",
+        "frontend/src/workspace/MessageCardRenderer.tsx",
+        "frontend/src/workspace/WorkspaceApp.tsx",
+        "frontend/src/tests/v13_workspace_ux.test.tsx",
+        "frontend/src/tests/v122_commerce_ux.test.tsx",
         "test/wp_v13_workspace_matrix.test.mjs",
         "test/wp_v122_commerce_matrix.test.mjs",
-        "docs/v13/CHECKPOINT-G2-e2420f4.md"
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
       ]
     },
     {
       "id": "V13-E",
-      "status": "BACKEND_COMPAT_COMPLETE_UI_PENDING",
-      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
-      "next_action": "Stage 2 Frontend builds operational cards (M09..M22, S10..S32); E19 PUT+POST APK binary upload & E18 revoked-artifact guard ready in G2",
+      "status": "COMPLETE_UNIT_VERIFIED",
+      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
+      "next_action": "Stage 2 Browser QA: live Playwright operational panels, gallery, Play Auto-Sync, APK upload & support E2E",
       "evidence": [
         "src/lib/workspace_v13.js",
         "src/lib/agent_api_v12e.js",
         "src/lib/r2_storage_v12d.js",
-        "src/worker.js",
-        "test/wp_v13_workspace_matrix.test.mjs"
+        "frontend/src/workspace/MessageCardRenderer.tsx",
+        "frontend/src/workspace/WorkspacePanels.tsx",
+        "frontend/src/workspace/WorkspaceModals.tsx",
+        "frontend/src/workspace/security.ts",
+        "frontend/src/tests/v13_workspace_ux.test.tsx",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
       ]
     },
     {
       "id": "V13-F",
-      "status": "BACKEND_COMPLETE_CLIENT_SYNC_PENDING",
-      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
-      "next_action": "Stage 2 Frontend wires incremental W05 event polling, visibility backoff, multi-tab BroadcastChannel invalidation & virtualized transcript",
+      "status": "COMPLETE_UNIT_VERIFIED",
+      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
+      "next_action": "Stage 2 Browser QA: real multi-tab Chromium sync & 10k scroll perf trace (24h/72h soak blocked pending O07)",
       "evidence": [
         "migrations/0011_v13_conversational_workspace.sql",
         "src/lib/workspace_v13.js",
+        "frontend/src/workspace/sync.ts",
+        "frontend/src/workspace/MessageList.tsx",
+        "frontend/src/hooks/useAuth.tsx",
+        "frontend/src/tests/v13_workspace_ux.test.tsx",
         "test/wp_v13_workspace_matrix.test.mjs",
-        "docs/v13/CHECKPOINT-G2-e2420f4.md"
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
       ]
     },
     {
       "id": "V13-G",
-      "status": "NOT_STARTED",
-      "sha": null,
-      "next_action": "Stage 2 Frontend: CSP-safe WAAPI motion (M01..M15), reduced-motion compliance, WCAG 2.1 AA, keyboard & IME tests",
-      "evidence": []
+      "status": "COMPLETE_UNIT_VERIFIED",
+      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
+      "next_action": "Stage 2 Browser QA: live Chromium frame-time p95 (<=33ms), CLS (<=0.1), INP/LCP, 200% zoom & manual dark/light contrast verification",
+      "evidence": [
+        "frontend/src/workspace/motion.tsx",
+        "frontend/src/workspace/workspace.css",
+        "frontend/src/workspace/WorkspaceModals.tsx",
+        "frontend/src/tests/v13_workspace_ux.test.tsx",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
+      ]
     },
     {
       "id": "V13-H",
       "status": "IN_PROGRESS",
-      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
-      "next_action": "Stage 2 Frontend E2E, browser matrix, V12.2 125-row full mapping & Independent Reviewer audit; staging/sandbox/hardware/soak blocked pending O05/O07",
+      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
+      "next_action": "Execute real headless Playwright browser E2E, 320..1920 dark/light screenshot manifest, FPS/CLS/INP traces, V12.2 125-row V13 UI mapping & Independent Reviewer audit; staging/sandbox/P780/soak remain BLOCKED pending O05/O07",
       "evidence": [
         "docs/v13/handoff/TEST_RESULTS.csv",
         "docs/v13/handoff/MIGRATION_RECONCILIATION.csv",
         "docs/v13/handoff/TRACEABILITY.csv",
-        "docs/v13/CHECKPOINT-G2-e2420f4.md"
+        "docs/v13/CHECKPOINT-G2-e2420f4.md",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
       ]
     }
   ]
