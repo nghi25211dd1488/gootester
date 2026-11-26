@@ -2509,7 +2509,7 @@ async function main() {
 
     const v132MetricChecks = {
       mobile_390_s01_idle_le_56: (v132Metrics.mobile_s01_idle?.composerWrapHeightPx ?? 999) <= 56,
-      mobile_390_s01_cta_above_fold: Boolean(v132Metrics.mobile_s01_idle?.basicCtaAboveFold),
+      mobile_390_s01_cta_above_fold: Boolean(v132Metrics.mobile_s01_idle?.firstPlanCtaAboveFold),
       mobile_390_s13_idle_le_56: (v132Metrics.mobile_s13_idle?.composerWrapHeightPx ?? 999) <= 56,
       mobile_390_s13_hidden_canvas_ge_80: (v132Metrics.mobile_s13_scroll_hidden?.canvasSharePct ?? 0) >= 80,
       mobile_390_s13_fab_visible: Boolean(v132Metrics.mobile_s13_scroll_hidden?.askFabVisible),
