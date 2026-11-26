@@ -1,0 +1,165 @@
+# GOOtester V13 — Conversational Operating Workspace Final Handoff Report
+
+> **Release Discipline:** Local engineering, full automated regression (`344/344`), live 32-screen browser E2E (`82` screenshots, `3` videos, `9/9` WCAG AA axe audits), and `181.04s` real burn-in soak are **COMPLETE** and ready for **Gate G7 Independent Auditor Review (`@v13-auditor`)**. **NO automatic deployment** has occurred; staging/sandbox/physical/soak verification (`G6`) and production rollout remain strictly gated on explicit owner approvals `O01..O07` (`docs/v13/handoff/DECISIONS.csv`).
+
+---
+
+## 1. Baseline SHA, Final Code SHA, Branch, CI & Environment Status
+- **Verified Baseline SHA (`main`):** `c73a12725a44f8a835449389858a7106101cac4e` (`docs/v13/BASELINE.md`)
+- **Gate G0 Baseline CI Fix (`V13-201`):** `b4b8749fbec249faeff5f5f98c7fac0a1c9cf3ba` (`SUBDOMAIN-3` root-cause fix in `src/lib/seo_meta.js` + `.github/workflows/ci.yml`; `docs/v13/CI_FAILURES.md`)
+- **Gate G1 Architecture & Storyboards:** `aa5a968ba8816a1c998a8bab2fdc96efd41001d6` (`docs/v13/CHECKPOINT-G1-aa5a968.md`)
+- **Gate G2 Backend, Migration `0011` & Security:** `e2420f45ec25c6a85801966335a9b5c4b9006669` (`docs/v13/CHECKPOINT-G2-e2420f4.md`)
+- **Gate G3+G4 Frontend Studio Chat Shell, Motion & Unit/A11y:** `b111133fb2c1e90f8c5800c47df7ae9e54fb62f9` (`docs/v13/CHECKPOINT-G3-G4-b111133.md`)
+- **Gate G5 Verified Code SHA (QA Fixes & Full Browser Matrix/Soak):** `bde1860a2de35e0a0e7294f41d28a8639e92887f` (`bde1860`, following QA fixes in `e997de9` + `bde1860`)
+- **Branch:** `feat/v13-conversational-workspace` (isolated worktree; **zero `git push`**, **zero merge to `main`**)
+- **CI URL / Deployed Environment:** Local-only — remote CI push and Cloudflare Workers/D1/R2 staging or production deploys are **NOT authorized** until after Gate G7 reviewer signoff and owner approvals `O05` & `O07`.
+
+---
+
+## 2. Scope Shipped, Explicitly Deferred & Pending Owner Decisions (`O01..O07`)
+- **Shipped (Local Verified):**
+  - Full Studio Chat Conversational Operating Workspace (`frontend/src/workspace/*`): 64px Navigation Rail, 264px Conversation Sidebar, 72px/60px Header (conditional Sandbox badge strictly on `payment_environment === 'test'`), 860px Conversation Canvas, optional 344px Context Inspector (hidden by default), responsive Tablet/Mobile (`320..1920px`, Dark + Light themes).
+  - Complete backend workspace layer (`migrations/0011_v13_conversational_workspace.sql`, `src/lib/workspace_v13.js`, `src/worker.js`, `scripts/v12b_local_server.mjs`): `W01..W14` endpoints, `A01..A32` idempotent ActionRegistry with `expected_revision` & single-use `confirmation_nonce`, `M01..M24` discriminated-union rich messages, deterministic EN/VI/JA slash/intent parser (AI **OFF** by default), 8-category secret scanner, additive 7-table D1 journal, and instant fail-closed `v13_workspace_enabled` feature flag + `?view=classic` escape hatch.
+- **Explicitly Deferred / External Gated:**
+  - Remote staging rollout & rollback rehearsal (`V13-212` — `BLOCKED`, `O05`)
+  - Live Dodo sandbox end-to-end checkout (`V13-213` — `BLOCKED`, `O07`)
+  - Dedicated physical `TINNO P780` V13 QA smoke (`V13-214` — `BLOCKED`, `O07`; strictly non-interference with live production `agent.cloud_daemon`)
+  - Real elapsed 24h (`V13-215`) & 72h (`V13-216`) wall-clock browser soaks (`NOT_RUN` — `181.04s` real burn-in completed; full runs pending `O07`)
+  - Physical iOS Safari & Android Chrome device touch/keyboard verification (`V13-218` — `BLOCKED`, `O07`)
+  - Optional AI adapter (`O03` — remains **OFF** by default, `$0.00/mo`) and Cloudflare Durable Objects (`O04` — remains **OFF** by default)
+- **Pending Owner Decisions (`docs/v13/handoff/DECISIONS.csv` — `V13-222` `BLOCKED`):**
+  - `O01`: Brand/mascot & intentional production visual deviations (`PENDING`)
+  - `O02`: Message/draft retention & export/delete rules (`PENDING`)
+  - `O03`: Optional AI adapter vendor/privacy/budget (`PENDING`; default OFF)
+  - `O04`: Additional Cloudflare resources / DO (`PENDING`; default existing Workers/D1/R2)
+  - `O05`: Staging/canary & production release authorization (`PENDING`)
+  - `O06`: Commercial terms preservation (`PENDING`; current verified terms preserved unchanged)
+  - `O07`: Staging, Dodo sandbox, physical P780/mobile & 24h/72h soak environment authorization (`PENDING`)
+
+---
+
+## 3. Route/API Parity & Schema/Migration Reconciliation (Exact Counts)
+- **Customer Route Parity (`docs/v13/ROUTE_PARITY.csv`):** **`29 / 29 PASS`** verified in live Chromium `158.0.8127.18` at `bde1860` (`200 OK`, `0px` overflow, `0` inline styles, query preservation across `/app`, `/app/workspace/:conversationId`, `/dashboard`, `/console`, `/app.html`, all `/app/campaigns/:id/*`, and `?view=classic` fallback).
+- **Backend API Contract (`docs/v13/API_REALITY.csv`, `docs/openapi.v12.json`, `docs/v12a/API_CONTRACT.openapi.json`):** `14 / 14` V13 endpoints (`W01..W14`), `32 / 32` registered server actions (`A01..A32`), and all preserved V12.2 / V12-F commerce, QA, artifact, webhook, and support routes verified.
+- **Schema & Additive Migration `0011` (`docs/v13/handoff/MIGRATION_RECONCILIATION.csv`):**
+  - Migration file SHA-256: `0a402ea3f4a02bb087ba084b763fa2b00edf3f049a37af3f2a455e59f75136c7`
+  - **7 additive tables** created (`workspace_threads`, `workspace_messages`, `workspace_events`, `workspace_action_receipts`, `workspace_read_states`, `workspace_drafts`, `workspace_preferences`) with `ON DELETE RESTRICT` foreign keys.
+  - **`0` destructive DDL** (`DROP`/`TRUNCATE`) across all `13` SQL files.
+  - **`0` `PRAGMA foreign_key_check` violations**; **`0` difference** on legacy canonical table counts & byte-for-byte legacy `$14/$24/$49` historical orders (`legacy_checksum_equal = true`); interrupted migration `0011` resume + idempotent rerun + backup/restore SHA-256 rehearsal **`PASS`**.
+
+---
+
+## 4. Commerce & Event Journal Invariants (Concurrency & Receipt Proof)
+- **Purchase-First Commerce (`V13-097..126` — `30 / 30 PASS`):** Verified in `test/wp_v13_workspace_matrix.test.mjs` & `test/wp_v122_commerce_matrix.test.mjs`:
+  - `20-parallel x3` checkout double-click (`V13-102`) -> strictly `1` order & `1` provider call.
+  - `20-parallel x3` duplicate signed `payment.succeeded` webhook (`V13-104`) -> strictly `1` fulfillment & `1` entitlement.
+  - `20-parallel x3` single-use `$0` promo redemption (`V13-109`) -> strictly `1` grant & `0` Dodo calls.
+  - `20-parallel x3` promo-vs-checkout race (`V13-110`), refund-vs-bind race (`V13-118`), and bind double-click (`V13-121`) -> strictly legal single-winner DB cardinality proof.
+  - Stale `terms_version` rejected `409`; expired quote resets terms; forged return query grants `0` entitlements; amount/currency mismatch routed to `review_required`.
+- **Event Journal & Client Sync (`V13-127..150` — `24 / 24 PASS`):**
+  - `20-parallel x3` source event reconciliation (`V13-127`), duplicate `client_message_id` (`V13-137`), and unordered `W09` mark-read races (`V13-138`) all enforce exact-once deduplication and monotonic `MAX(last_read_seq)`.
+  - `35` QA runs + `25` webhook deliveries sharing identical timestamps paginate completely via monotonic `AUTOINCREMENT` cursors with `0` loss (`V13-128..129`).
+  - Stale cursors return `410 CURSOR_RESET_REQUIRED`; foreign cursors return `403 FOREIGN_CURSOR_FORBIDDEN`; partial source outages return `partial: true` + `degraded_sources` (zero false empty welcome); unknown `schema_version` downgrades to safe read-only `M20` card (`0` actions).
+
+---
+
+## 5. Screen Inventory, Screenshot Manifest, Visual Deviations & Motion Videos
+- **32-Screen Browser E2E Coverage (`S01..S32`, `V13-001..096` — `96 / 96 PASS`):**
+  - Positive flow: **`32 / 32 PASS`**
+  - Injected HTTP `500`/network error recovery (zero false `"no plan"`, zero false success): **`32 / 32 PASS`**
+  - Responsive (`320, 390, 768, 1024, 1440, 1920`) + Dark/Light themes (`0px` overflow, `0` clipped primary CTAs): **`32 / 32 PASS`**
+- **Screenshot Manifest (`docs/v13/handoff/SCREENSHOT_MANIFEST.json`):** **`82` real settled PNGs** in `docs/v13/screenshots/` with SHA-256, dimensions, theme, and `overflow_px = 0` recorded per capture.
+- **Visual Deviation Audit (`docs/v13/handoff/VISUAL_DEVIATIONS.csv`):** All `21` reference comparisons documented against `design/screenshots/*`:
+  - Core shell geometry (`rail 64px`, `sidebar 264px`, `header 72px/60px`, `composer`) matches reference within `0px..+1px` desktop (`<= ±4px` budget) and `+0px..+4px` mobile (`<= ±6px` budget).
+  - Chrome-masked pixel diffs on key screens: `S01` dark `1.57%` / light `1.60%`; `S06` dark `2.05%` / light `1.61%`; `S13` dark `2.60%` / light `2.17%`.
+  - Intentional production differences (live `Sandbox` badge replacing static `DEMO` pill, real server plan quotes & versioned terms instead of `DEMO-001`, dedicated `S11` secure Play Auto-Sync modal outside chat, live authorized R2 evidence lightbox) documented with `PENDING_O01`.
+- **Recorded Motion Videos (`docs/v13/videos/`):**
+  - `m01_m03_m06_onboarding_promo_connect.webm` (`1,575,531` bytes, SHA-256 `bdd76ff2011c310de024693bcd9b31e1bd6309e93e97f64358e67a035d1cc0fd`)
+  - `m04_m05_m10_m15_tools_inspector_theme_palette.webm` (`1,662,374` bytes, SHA-256 `3b5de4a9032d9706a28d3a5fdcc18aa10db239ca4fcf0def5bfe75e5c28330e4`)
+  - `reduced_motion_instant.webm` (`770,273` bytes, SHA-256 `bf40ba321f047d2d232deaa648bce2c540a37953c003ff59c20f7267aaf3a01d`)
+
+---
+
+## 6. Test Results Summary (All 222 V13 Acceptance Rows + 125 V12.2 Rows)
+
+| Ledger | PASS | FAIL | NOT_RUN | BLOCKED | Total | Evidence File |
+|---|---:|---:|---:|---:|---:|---|
+| **V13 Acceptance Matrix (`V13-001..222`)** | **`215`** | **`0`** | **`2`** (`V13-215`, `V13-216`) | **`5`** (`V13-212..214`, `V13-218`, `V13-222`) | **`222`** | `docs/v13/handoff/TEST_RESULTS.csv` & `TRACEABILITY.csv` |
+| **V12.2 Regression Mapping (`V13-203`)** | **`118`** | **`0`** | **`0`** | **`7`** (external staging/sandbox/device) | **`125`** | `docs/v13/V122_REGRESSION_MAP.csv` |
+| **Automated Unit / API / UI / Python Suite** | **`344`** | **`0`** | **`0`** | **`0`** | **`344`** | `npm run test:all` (221) + `test:v12b:api` (3) + `test:v12b:ui` (120) |
+
+**Exact Verification Commands (All `0` exit code at `bde1860`):**
+```bash
+npm run lint
+npm run typecheck:frontend
+npm run build
+npm run test:all
+npm run test:v12b:api
+npm run test:v12b:ui
+node scripts/verify_v13_browser_matrix.mjs
+node scripts/soak_v13_workspace.mjs --duration-sec=180
+```
+
+---
+
+## 7. Performance, Device/Network, Soak & Memory/DOM Telemetry
+- **Performance & Motion (`docs/v13/PERFORMANCE_AND_MOTION_REPORT.md`):**
+  - Apple M1 Pro (`darwin arm64`, Chromium `158.0.8127.18`, 1x desktop lab): rAF `p50 = 16.7ms`, **`p95 = 16.7ms`** (`<= 33ms`), `max = 16.8ms`, **`0` Long Tasks `> 100ms`**.
+  - Lab Web Vitals: **LCP = `412ms`** (`<= 2500ms`), **CLS = `0.0114`** (`<= 0.1`), **max INP = `88.4ms`** (`<= 200ms`).
+  - 10,000-message live thread: `60` mounted rows, **`1,038` DOM nodes** (`< 1,500`), `0` inline styles, `0` remount re-animations.
+  - Bundle delta: `55.94 kB` gzip JS + `5.29 kB` gzip CSS = **`61.23 kB` gzip total** (`<= 200 KiB` budget).
+  - Multi-browser (`V13-217`): Chromium `158.0.8127.18` **PASS**, WebKit `27.2` **PASS** (`0px` overflow, `0` errors), Firefox `UNAVAILABLE_LOCAL_BINARY_MISMATCH` (cached `firefox-1543` vs `playwright-core 1.65.1` expecting `firefox-1572`; offline policy prohibits download).
+- **Burn-In Soak (`docs/v13/SOAK_REPORT.md`, `docs/v13/SOAK_METRICS.json`):**
+  - Real wall-clock burn-in: **`181.04s`** (`2026-11-26T00:23:32.353Z` -> `2026-11-26T00:26:33.392Z`, `37` cycles).
+  - Heap: `6.63 MB -> 8.50 MB` (`max 8.87 MB`, `+1.87 MB`), DOM: `331 -> 286` (`max 418`), `W05` polls: `13` (`4.31/min`), `0` 5xx/console/page errors, offline/online reconnect `PASS`, `401` reauth halt `PASS`.
+  - **24h (`V13-215`) & 72h (`V13-216`) real wall-clock soaks remain strictly `NOT_RUN`** pending `O07`.
+
+---
+
+## 8. Security Review, Tenant/Privacy/Secret Handling & AI Governance
+- Full security matrix published in `docs/v13/SECURITY_AND_PRIVACY_REPORT.md` (`V13-151..178` **`28 / 28 PASS`**).
+- Strict CSP (`script-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'`, `csp_checked: true`).
+- `0` uses of `localStorage`/`sessionStorage`/`IndexedDB` or `dangerouslySetInnerHTML`.
+- 8-category secret scanner enforced on client pre-flight AND server (`W04`, `W10`, `/api/app/support` -> `422 SECRET_MATERIAL_REJECTED`, zero persistence/raw echo).
+- Dedicated `S11` Play Auto-Sync modal outside chat wipes Service Account JSON immediately; one-time API keys/webhook secrets shown only in `OneTimeSecretModal` outside transcript.
+- `internal_only` support notes strictly excluded from workspace projection, search, and browser DOM; cross-tenant cache/ObjectURL/XHR-abort purge verified on logout & account switch.
+- **Optional AI Adapter (`V13-220..221`, `O03`):** **OFF by default (`$0.00/mo`)**; deterministic EN/VI/JA commands & full commerce/ops operate without AI; opt-in adapter bounded to allowlisted read-only intents (`<= 20/user/day`, `<= 500 tokens/call`) with zero secret or privileged tool access.
+
+---
+
+## 9. Actual Measured Cost, Resource Usage, Capacity & Release Blockers
+- **Cost & Resource Projections (`docs/v13/COST_MODEL.md`, `V13-219` `PASS`):**
+  - Measured local burn-in `W05` poll rate: **`4.31 polls/min`** while active/visible, **`0 polls/min`** while hidden/offline (aligns directly with `COST_MODEL.md` 12–18s jittered incremental cursor query assumptions).
+  - Measured `chunk-workspace` transfer size: **`61.23 kB` gzip** (`<= 200 KiB`).
+  - Default infrastructure uses existing Cloudflare Workers + D1 + R2 (**DO = OFF**, **AI = OFF** -> `$0` incremental AI/DO spend at launch).
+- **Release Blockers Before Production Rollout:**
+  1. Gate G7 Independent Auditor signoff (`@v13-auditor`).
+  2. Owner approvals `O01..O07` (`docs/v13/handoff/DECISIONS.csv`).
+  3. Gate G6 external verification (`V13-212` staging migration/rollback, `V13-213` Dodo sandbox checkout, `V13-214` authorized physical P780 QA smoke, `V13-215`/`V13-216` real 24h/72h soaks, `V13-218` physical iOS/Android devices).
+
+---
+
+## 10. Staging, Sandbox & Physical Evidence (Honest Blocker Reasons)
+- **`V13-212` (Staging Migration & Rollback Rehearsal):** `BLOCKED` — remote Cloudflare/D1 mutations prohibited locally; requires staging authorization (`O05`). Local equivalent (`scripts/migrate_reconcile.mjs` + `V13-207..211`) verified `PASS`.
+- **`V13-213` (Live Dodo Sandbox Checkout):** `BLOCKED` — requires authorized Dodo sandbox credentials & `O07`. Local signed webhook/commerce concurrency suite (`V13-097..126`) verified `PASS`.
+- **`V13-214` (Dedicated Physical `TINNO P780` V13 QA Smoke):** `BLOCKED` — strict non-interference guardrail protects running production host `agent.cloud_daemon`; requires authorized test slot (`O07`).
+- **`V13-218` (Physical iOS Safari & Android Chrome Devices):** `BLOCKED` — no physical mobile handsets attached to local test host (`O07`). Desktop WebKit `27.2` + `320/390px` responsive & `visualViewport` virtual-keyboard checks verified `PASS`.
+
+---
+
+## 11. Rollout & Rollback Runbook, Feature Flag, Stop Conditions & Recovery Owners
+- Full operational procedure documented in `docs/v13/DEPLOYMENT_AND_ROLLBACK_RUNBOOK.md`.
+- **Feature Flag:** `v13_workspace_enabled` (default **OFF**; instant `< 60s` non-destructive rollback via Admin Step-Up setting or `V13_WORKSPACE_ENABLED="false"` with zero redeploy and zero destructive SQL).
+- **Rollout Stages:** Stage 0 Dark Deploy (`0%`, `24h`) -> Stage 1 Internal Cohort (`24h`) -> Stage 2 `10%` Canary (`48h`) -> Stage 3 `50% -> 100%` (`72h` per step), keeping `?view=classic` available throughout.
+- **Stop Conditions:** Any duplicate charge/grant or webhook mismatch, any tenant/CSP/secret privacy incident, checkout conversion drop `> 5%`, `/api/app/workspace/*` 5xx `> 0.5%`, or D1 read amplification `> 2x` `COST_MODEL.md`.
+- **Recovery Owners:** Platform On-Call / Product Owner (`O05`).
+
+---
+
+## 12. Residual Risks, Next Actions & Independent Reviewer Verdict
+- **Residual Risks:**
+  1. Local Firefox Playwright binary mismatch (`firefox-1543` vs `playwright-core 1.65.1`) — execute full Firefox check on CI/staging runner with synced Playwright browsers.
+  2. Real elapsed 24h/72h wall-clock soak (`V13-215`/`V13-216`) and physical iOS/Android virtual keyboard testing (`V13-218`) remain to be executed on authorized Gate G6 infrastructure.
+  3. Pending owner decisions `O01..O07` (visual deviations, retention policy, AI/DO governance, rollout authorization).
+- **Immediate Next Action:** **Gate G7 Independent Auditor Review (`@v13-auditor`)** against the pinned Gate G5 commit SHA.
+- **Independent Reviewer Verdict:** `PENDING_G7_AUDITOR_REVIEW` (awaiting `@v13-auditor` verdict under `handoff/REVIEWER_PROMPT.md`). **No automatic deployment permitted.**

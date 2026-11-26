@@ -1,0 +1,1486 @@
+{
+  "ok": true,
+  "started_at_utc": "2026-11-26T00:21:06.798Z",
+  "finished_at_utc": "2026-11-26T00:23:29.663Z",
+  "commit_sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+  "environment": "local-isolated Chromium 158.0.8127.18 + WebKit 27.2 (http://127.0.0.1:4211)",
+  "counts": {
+    "screens_covered": 32,
+    "positive_pass": 32,
+    "recovery_pass": 32,
+    "responsive_pass": 32,
+    "screenshots_captured": 82,
+    "videos_recorded": 3,
+    "routes_verified": 29,
+    "routes_pass": 29,
+    "axe_audits_run": 9,
+    "axe_violations": 0,
+    "overflow_failures": 0,
+    "inline_style_violations": 0,
+    "console_errors": 0,
+    "page_errors": 0
+  },
+  "failures": {
+    "positive": [],
+    "recovery": [],
+    "responsive": [],
+    "motion_a11y": [],
+    "routes": [],
+    "console_errors": [],
+    "page_errors": []
+  },
+  "multi_browser": {
+    "chromium": {
+      "status": "PASS",
+      "version": "158.0.8127.18",
+      "executable": "Google Chrome for Testing"
+    },
+    "webkit": {
+      "status": "PASS",
+      "version": "27.2",
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "page_errors": []
+    },
+    "firefox": {
+      "status": "UNAVAILABLE_LOCAL_BINARY_MISMATCH",
+      "note": "Cached firefox-1543 binary incompatible with playwright-core 1.65.1 (expects firefox-1572); offline policy prohibits downloading new binaries. Documented honestly per V13-217.",
+      "error": "Error: browser.newContext: Protocol error (Browser.setDownloadOptions): ERROR: failed to call method 'Browser.setDownloadOptions' with parameters {\n  \"browserContextId\": \"f350b555-"
+    }
+  },
+  "motion_a11y": {
+    "V13-192": {
+      "status": "PASS",
+      "zoom_720x450_overflow": 0,
+      "zoom_640x360": {
+        "ov": 0,
+        "scrollH": 100,
+        "sendVisible": true
+      }
+    },
+    "V13-189": {
+      "status": "PASS",
+      "stillOnS09": true,
+      "alertText": "Enter a valid Android applicationId (e.g. com.company.myapp).",
+      "activeTag": "INPUT"
+    },
+    "V13-190": {
+      "status": "PASS",
+      "pending_order_celebrations": 0
+    },
+    "V13-194": {
+      "status": "PASS",
+      "keyboard_file_input_present": true
+    },
+    "V13-184": {
+      "status": "PASS",
+      "focused_input_id": "ws-palette-input",
+      "highlighted_item": "Connect an Android app/connect · Bind an available purchased"
+    },
+    "V13-185": {
+      "status": "PASS",
+      "restored_active_element_class": "ws-search-trigger"
+    },
+    "V13-186": {
+      "status": "PASS",
+      "close_button_visible": true,
+      "closed_cleanly": true
+    },
+    "V13-195": {
+      "status": "PASS",
+      "tabsHiddenWhenKeyboardOpen": true,
+      "composerVisible": true,
+      "sendVisible": true
+    },
+    "V13-179": {
+      "status": "PASS",
+      "full_accessible_text_immediately_present": true
+    },
+    "V13-191": {
+      "status": "PASS",
+      "polite_live_region_count": 1
+    },
+    "V13-196": {
+      "status": "PASS",
+      "sampleCount": 128,
+      "p50FrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "maxFrameMs": 16.8,
+      "lcpMs": 412,
+      "cls": 0.0114,
+      "longTasksOver100Ms": [],
+      "device": "darwin arm64 Apple M1 Pro",
+      "browser": "Chromium 158.0.8127.18",
+      "cpu_throttling": "1x (unthrottled desktop lab)"
+    },
+    "V13-197": {
+      "status": "PASS",
+      "lab_cls": 0.0114
+    },
+    "V13-198": {
+      "status": "PASS",
+      "lab_lcp_ms": 412,
+      "lab_inp_max_ms": 88.4,
+      "lab_inp_samples_ms": [
+        88.4,
+        60.4,
+        62.6,
+        69.2,
+        60.4,
+        42.7
+      ]
+    },
+    "V13-180": {
+      "status": "PASS",
+      "skip_button_count_on_replay": 0
+    },
+    "V13-182": {
+      "status": "PASS",
+      "hasReduceClass": true,
+      "runningAnimations": 0
+    },
+    "V13-181": {
+      "status": "PASS",
+      "hasReduceClass": true,
+      "runningAnimations": 0,
+      "skipBtns": 0
+    },
+    "V13-183": {
+      "status": "PASS",
+      "distinct_tab_targets": 6,
+      "shift_tab_restored_prev": "ws-search-trigger"
+    },
+    "V13-187": {
+      "status": "PASS",
+      "sends_during_ime_composing": 0,
+      "sends_after_commit_enter": 1
+    },
+    "V13-199": {
+      "status": "PASS",
+      "running_animations_hidden": 0,
+      "w05_polls_while_hidden": 0
+    },
+    "V13-188": {
+      "status": "PASS",
+      "scroll_top_before": 1800,
+      "scroll_top_after": 1712,
+      "new_update_pill_visible": true
+    },
+    "V13-200": {
+      "status": "PASS",
+      "before_10k": {
+        "totalDomNodes": 1038,
+        "mountedRows": 60,
+        "inlineStyles": 0
+      },
+      "after_load_earlier": {
+        "mountedRows": 60,
+        "totalDomNodes": 1040,
+        "hasShowNewerBtn": true
+      },
+      "remount_running_animations": 0
+    },
+    "V13-193": {
+      "status": "PASS",
+      "axe_audits_run": 9,
+      "axe_total_violations": 0,
+      "min_computed_contrast_dark": 5.99,
+      "min_computed_contrast_light": 5.53,
+      "dark_samples": [
+        {
+          "name": "header_title",
+          "fg": "rgb(240, 246, 238)",
+          "bg": "rgb(26, 37, 30)",
+          "fontSize": "17px",
+          "contrast": 14.41
+        },
+        {
+          "name": "header_sub",
+          "fg": "rgb(154, 172, 157)",
+          "bg": "rgb(26, 37, 30)",
+          "fontSize": "12px",
+          "contrast": 6.6
+        },
+        {
+          "name": "assistant_bubble",
+          "fg": "rgb(240, 246, 238)",
+          "bg": "rgb(39, 56, 44)",
+          "fontSize": "15px",
+          "contrast": 11.33
+        },
+        {
+          "name": "primary_btn",
+          "fg": "rgb(23, 33, 20)",
+          "bg": "rgb(193, 250, 69)",
+          "fontSize": "14px",
+          "contrast": 13.47
+        },
+        {
+          "name": "secondary_btn",
+          "fg": "rgb(240, 246, 238)",
+          "bg": "rgb(45, 60, 48)",
+          "fontSize": "14px",
+          "contrast": 10.62
+        },
+        {
+          "name": "muted_small",
+          "fg": "rgb(154, 172, 157)",
+          "bg": "rgb(32, 45, 37)",
+          "fontSize": "13px",
+          "contrast": 5.99
+        },
+        {
+          "name": "badge",
+          "fg": "rgb(180, 231, 141)",
+          "bg": "rgb(45, 60, 48)",
+          "fontSize": "12px",
+          "contrast": 8.19
+        }
+      ],
+      "light_samples": [
+        {
+          "name": "header_title",
+          "fg": "rgb(24, 35, 26)",
+          "bg": "rgb(255, 255, 255)",
+          "fontSize": "17px",
+          "contrast": 16.23
+        },
+        {
+          "name": "header_sub",
+          "fg": "rgb(82, 102, 87)",
+          "bg": "rgb(255, 255, 255)",
+          "fontSize": "12px",
+          "contrast": 6.18
+        },
+        {
+          "name": "assistant_bubble",
+          "fg": "rgb(24, 35, 26)",
+          "bg": "rgb(232, 239, 229)",
+          "fontSize": "15px",
+          "contrast": 13.84
+        },
+        {
+          "name": "primary_btn",
+          "fg": "rgb(23, 33, 20)",
+          "bg": "rgb(182, 242, 62)",
+          "fontSize": "14px",
+          "contrast": 12.47
+        },
+        {
+          "name": "secondary_btn",
+          "fg": "rgb(24, 35, 26)",
+          "bg": "rgb(234, 240, 231)",
+          "fontSize": "14px",
+          "contrast": 14
+        },
+        {
+          "name": "muted_small",
+          "fg": "rgb(82, 102, 87)",
+          "bg": "rgb(255, 255, 255)",
+          "fontSize": "13px",
+          "contrast": 6.18
+        },
+        {
+          "name": "badge",
+          "fg": "rgb(53, 107, 34)",
+          "bg": "rgb(234, 240, 231)",
+          "fontSize": "12px",
+          "contrast": 5.53
+        }
+      ]
+    }
+  },
+  "axe_audits": [
+    {
+      "label": "S01-dark-1440",
+      "passes": 24,
+      "violations": []
+    },
+    {
+      "label": "S01-light-1440",
+      "passes": 24,
+      "violations": []
+    },
+    {
+      "label": "S11-autosync-dark",
+      "passes": 23,
+      "violations": []
+    },
+    {
+      "label": "S14-results-dark",
+      "passes": 23,
+      "violations": []
+    },
+    {
+      "label": "S19-billing-dark",
+      "passes": 21,
+      "violations": []
+    },
+    {
+      "label": "S19-billing-light",
+      "passes": 20,
+      "violations": []
+    },
+    {
+      "label": "S23-tools-dark",
+      "passes": 21,
+      "violations": []
+    },
+    {
+      "label": "S24-settings-dark",
+      "passes": 23,
+      "violations": []
+    },
+    {
+      "label": "S24-settings-light",
+      "passes": 22,
+      "violations": []
+    }
+  ],
+  "responsive_matrix": [
+    {
+      "screen": "S01",
+      "theme": "dark",
+      "width": 320,
+      "height": 568,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "dark",
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "dark",
+      "width": 1024,
+      "height": 768,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "dark",
+      "width": 1920,
+      "height": 1080,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "light",
+      "width": 320,
+      "height": 568,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "light",
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "light",
+      "width": 1024,
+      "height": 768,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    },
+    {
+      "screen": "S01",
+      "theme": "light",
+      "width": 1920,
+      "height": 1080,
+      "overflowPx": 0,
+      "hasOverflow": false,
+      "primaryClipped": false,
+      "inlineStyleCount": 0
+    }
+  ],
+  "route_parity": [
+    {
+      "route": "/app/entitlements/:id/connect",
+      "final_url": "/app/entitlements/sent_p_mwwt4i8k_ebd1f11a7546/connect",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app",
+      "final_url": "/app",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/workspace/wth_mwwt4m6v_cce1d30728c919b23918",
+      "final_url": "/app/workspace/wth_mwwt4m6v_cce1d30728c919b23918",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/apps",
+      "final_url": "/app/apps",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/plans",
+      "final_url": "/app/plans",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/plans/owned",
+      "final_url": "/app/plans/owned",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/purchases/checkout",
+      "final_url": "/app/purchases/checkout",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/checkout/return?order_id=ord_demo_01",
+      "final_url": "/app/checkout/return?order_id=ord_demo_01",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/billing",
+      "final_url": "/app/billing",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/billing/orders/ord_demo_01",
+      "final_url": "/app/billing/orders/ord_demo_01",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/support",
+      "final_url": "/app/support",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/settings",
+      "final_url": "/app/settings",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/integrations",
+      "final_url": "/app/integrations",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_active_01",
+      "final_url": "/app/campaigns/cmp_active_01",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_active_01/results",
+      "final_url": "/app/campaigns/cmp_active_01/results",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_active_01/settings",
+      "final_url": "/app/campaigns/cmp_active_01/settings",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_setup_02/setup",
+      "final_url": "/app/campaigns/cmp_setup_02/setup",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_active_01/testers",
+      "final_url": "/app/campaigns/cmp_active_01/testers",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_active_01/activity",
+      "final_url": "/app/campaigns/cmp_active_01/activity",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_active_01/feedback",
+      "final_url": "/app/campaigns/cmp_active_01/feedback",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_active_01/report",
+      "final_url": "/app/campaigns/cmp_active_01/report",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_rejected_04/production",
+      "final_url": "/app/campaigns/cmp_rejected_04/production",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_rejected_04/retest",
+      "final_url": "/app/campaigns/cmp_rejected_04/retest",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/new",
+      "final_url": "/app/plans",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_draft_03/plan",
+      "final_url": "/app/campaigns/cmp_draft_03/plan",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app/campaigns/cmp_draft_03/checkout",
+      "final_url": "/app/campaigns/cmp_draft_03/checkout",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/dashboard?plan=standard",
+      "final_url": "/app?plan=standard",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/console?tier=basic",
+      "final_url": "/app?tier=basic",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    },
+    {
+      "route": "/app.html?plan=standard",
+      "final_url": "/app?plan=standard",
+      "http_status": 200,
+      "overflow_px": 0,
+      "inline_styles": 0,
+      "status": "PASS"
+    }
+  ],
+  "screen_results": {
+    "S01": {
+      "screen_id": "S01",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Welcome bubble + guidance + 3 live plan cards + Choose Standard primary CTA"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "bootstrap 500 -> S29 safe recovery (zero false no-plan) (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0",
+          "320x568-dark:ov=0",
+          "768x1024-dark:ov=0",
+          "1024x768-dark:ov=0",
+          "1920x1080-dark:ov=0",
+          "320x568-light:ov=0",
+          "768x1024-light:ov=0",
+          "1024x768-light:ov=0",
+          "1440x900-light:ov=0",
+          "1920x1080-light:ov=0",
+          "720x450-dark:ov=0"
+        ]
+      }
+    },
+    "S06": {
+      "screen_id": "S06",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Collapsed promo disclosure",
+          "0 app fields before payment",
+          "Primary Pay disabled until terms accepted"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "plans 500 -> error recovery card without invented prices (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0",
+          "320x568-dark:ov=0",
+          "768x1024-dark:ov=0",
+          "1024x768-dark:ov=0",
+          "1920x1080-dark:ov=0",
+          "1440x900-light:ov=0"
+        ]
+      }
+    },
+    "S07": {
+      "screen_id": "S07",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "100% discount previewed",
+          "$0.00 due today",
+          "Preview does not auto-redeem"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "plans 500 -> error recovery card without invented prices (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S08": {
+      "screen_id": "S08",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Authoritative $0 redemption granted entitlement",
+          "VerifiedGrantStamp rendered",
+          "Connect app CTA available"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "verify 500 -> recovery card with 0 false grant (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S04": {
+      "screen_id": "S04",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "2 distinct available entitlements shown explicitly without silent auto-selection"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "entitlements 500 -> honest error without false empty (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S09": {
+      "screen_id": "S09",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Connect form renders name/package/collapsed advanced",
+          "Invalid package blocked with inline alert",
+          "Valid package ready for immutable confirmation"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "entitlements 500 -> honest error without false empty (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S12": {
+      "screen_id": "S12",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Setup submitted -> Waiting for testers card",
+          "Service clock: Not started",
+          "No fabricated start date or ETA"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "campaign detail 500 -> safe inspector error with 0 fake telemetry (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S02": {
+      "screen_id": "S02",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Pending order status card rendered",
+          "0 success celebration",
+          "0 duplicate Pay button"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "bootstrap 500 -> S29 safe recovery (zero false no-plan) (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S03": {
+      "screen_id": "S03",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Neutral review required card with real order reference",
+          "View order CTA",
+          "0 success celebration"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "bootstrap 500 -> S29 safe recovery (zero false no-plan) (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S05": {
+      "screen_id": "S05",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "3 responsive live quote plan cards on /app/plans",
+          "Primary Choose Standard CTA"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "plans 500 -> error recovery card without invented prices (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S10": {
+      "screen_id": "S10",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Checklist with testers@gootester.com",
+          "Opt-in URL field & preflight disclaimer",
+          "Submit setup CTA"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "campaign detail 500 -> safe inspector error with 0 fake telemetry (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S11": {
+      "screen_id": "S11",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Dedicated dialog outside chat transcript",
+          "Zero credential retention disclosure",
+          "Confirm authorized sync disabled until consent+JSON"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "campaign detail 500 -> safe inspector error with 0 fake telemetry (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S13": {
+      "screen_id": "S13",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Day 6 of 14 service window",
+          "Human opt-ins separated from QA & Play eligibility"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "campaign detail 500 -> safe inspector error with 0 fake telemetry (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0",
+          "1440x900-light:ov=0"
+        ]
+      }
+    },
+    "S14": {
+      "screen_id": "S14",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Observed package/version + 74.5 MB measured RAM",
+          "Unmeasured jank shown as Not measured (never 0)",
+          "Human vs QA clearly separated"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "campaign detail 500 -> safe inspector error with 0 fake telemetry (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S15": {
+      "screen_id": "S15",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Authorized R2 blob loaded into revocable ObjectURL lightbox",
+          "naturalWidth > 0",
+          "SHA-256 metadata displayed"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "artifact 403 -> Artifact unavailable or access revoked (Artifact unavailable or access revoked.)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S16": {
+      "screen_id": "S16",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Filter chips + real human/QA feedback rows",
+          "XSS payload rendered inert as escaped text"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "campaign detail 500 -> safe inspector error with 0 fake telemetry (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S17": {
+      "screen_id": "S17",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Honest service report card & Download CTA",
+          "No Google Play approval guarantee"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "campaign detail 500 -> safe inspector error with 0 fake telemetry (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S18": {
+      "screen_id": "S18",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Bound app APK upload panel",
+          "Explicit consent checkbox",
+          "Keyboard-accessible file input"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "campaign detail 500 -> safe inspector error with 0 fake telemetry (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S19": {
+      "screen_id": "S19",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Dual-read historical orders ($24/$14 preserved)",
+          "Filter chips & View order CTA",
+          "0 fake invoices"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "billing purchases 500 -> safe error without fake empty/invoice (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0",
+          "1440x900-light:ov=0"
+        ]
+      }
+    },
+    "S20": {
+      "screen_id": "S20",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Historical quote snapshot rendered",
+          "No automatic refund claim"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "order detail 500 -> safe error without false refund (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S21": {
+      "screen_id": "S21",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Real support ticket tkt_demo_01 listed",
+          "New request CTA",
+          "0 fabricated staff online"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "support 500 -> safe error without fake staff online (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S22": {
+      "screen_id": "S22",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Support thread messages rendered with Support team / Customer badges",
+          "INTERNAL_OPS_ONLY_NOTE strictly excluded"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "support 500 -> safe error without fake staff online (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S23": {
+      "screen_id": "S23",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Webhooks, 1-click pairing, customer-scoped MCP/Gradle starter rendered",
+          "Zero privileged agent tools exposed"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "tools webhooks 500 -> safe error with zero privileged exposure (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S24": {
+      "screen_id": "S24",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Theme, Reduce movement, profile, dedicated API key management & logout rendered"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "preferences/settings failure handled safely without crash (Preferences PATCH 500 handled cleanly without crash or data loss)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0",
+          "1440x900-light:ov=0"
+        ]
+      }
+    },
+    "S25": {
+      "screen_id": "S25",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Ctrl+K opens palette and synchronously focuses input",
+          "ArrowDown highlights without mutation"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "W14 search 500 -> local deterministic commands stay usable (local commands usable (1 options) despite W14 500)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S26": {
+      "screen_id": "S26",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Multiple owned apps with independent statuses",
+          "Zero global max progress",
+          "Keyboard pin reorder buttons present"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "preferences/settings failure handled safely without crash (Preferences PATCH 500 handled cleanly without crash or data loss)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S30": {
+      "screen_id": "S30",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Bottom sheet tools picker rendered cleanly on mobile 390x844",
+          "Safe-area bottom tabs & composer unobstructed"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "preferences/settings failure handled safely without crash (Preferences PATCH 500 handled cleanly without crash or data loss)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "390x844-dark:ov=0",
+          "1440x900-dark:ov=0"
+        ]
+      }
+    },
+    "S32": {
+      "screen_id": "S32",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Evidence limitations & policy guidance rendered",
+          "Zero auto-submit button for Google Play form"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "production answers 500 -> safe fallback without Google auto-submit (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S31": {
+      "screen_id": "S31",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Legacy /dashboard redirects to /app preserving ?plan=standard&view=classic",
+          "Classic V12.2 view renders cleanly with 0 nested shell"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "503 WORKSPACE_CONFIG_UNAVAILABLE -> fails closed to authorized classic V12.2 (503 failed closed cleanly to classic route (h1=Your testing overview))"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S27": {
+      "screen_id": "S27",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Offline status strip rendered",
+          "Reconnect CTA visible",
+          "High-risk actions disabled"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "events 401 -> halts polling and opens S28 Sign in again (401 on W05 events opened S28 Sign in again modal)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S28": {
+      "screen_id": "S28",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "401 renders Sign in again modal with safe local return path",
+          "No stale account leakage"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "events 401 -> halts polling and opens S28 Sign in again (401 on W05 events opened S28 Sign in again modal)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    },
+    "S29": {
+      "screen_id": "S29",
+      "positive": {
+        "status": "PASS",
+        "checks": [
+          "Bootstrap 500 renders safe recovery card with Retry & Classic fallback",
+          "Technical details reveals Request ID",
+          "Never falsely claims no plan"
+        ]
+      },
+      "recovery": {
+        "status": "PASS",
+        "checks": [
+          "bootstrap 500 -> S29 safe recovery (zero false no-plan) (noFalseEmpty=true, recoveryUI=true)"
+        ]
+      },
+      "responsive": {
+        "status": "PASS",
+        "viewports_checked": [
+          "1440x900-dark:ov=0",
+          "390x844-dark:ov=0"
+        ]
+      }
+    }
+  },
+  "videos": [
+    {
+      "file": "docs/v13/videos/m01_m03_m06_onboarding_promo_connect.webm",
+      "bytes": 1575531,
+      "sha256": "bdd76ff2011c310de024693bcd9b31e1bd6309e93e97f64358e67a035d1cc0fd",
+      "reduced_motion": "no-preference"
+    },
+    {
+      "file": "docs/v13/videos/m04_m05_m10_m15_tools_inspector_theme_palette.webm",
+      "bytes": 1662374,
+      "sha256": "3b5de4a9032d9706a28d3a5fdcc18aa10db239ca4fcf0def5bfe75e5c28330e4",
+      "reduced_motion": "no-preference"
+    },
+    {
+      "file": "docs/v13/videos/reduced_motion_instant.webm",
+      "bytes": 770273,
+      "sha256": "bf40ba321f047d2d232deaa648bce2c540a37953c003ff59c20f7267aaf3a01d",
+      "reduced_motion": "reduce"
+    }
+  ]
+}

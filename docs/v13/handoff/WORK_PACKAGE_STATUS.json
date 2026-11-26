@@ -1,6 +1,6 @@
 {
   "baseline": "c73a12725a44f8a835449389858a7106101cac4e",
-  "current_gate": "G4_FRONTEND_UNIT_A11Y_DONE_READY_FOR_BROWSER_E2E",
+  "current_gate": "G5_QA_VISUAL_SOAK_HANDOFF_COMPLETE_READY_FOR_G7_AUDIT",
   "packages": [
     {
       "id": "V13-A",
@@ -24,9 +24,9 @@
     },
     {
       "id": "V13-B",
-      "status": "COMPLETE_UNIT_VERIFIED",
-      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
-      "next_action": "Stage 2 Browser QA: real Chromium/Playwright screenshot & responsive viewport audit (320/390/768/1024/1440/1920, dark/light)",
+      "status": "COMPLETE_BROWSER_VERIFIED",
+      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "next_action": "Gate G7 Independent Auditor review; physical mobile Safari/Chrome (V13-218) remains BLOCKED pending O07",
       "evidence": [
         "frontend/src/workspace/WorkspaceApp.tsx",
         "frontend/src/workspace/WorkspaceRouteGate.tsx",
@@ -35,7 +35,10 @@
         "frontend/src/app/router.tsx",
         "frontend/vite.config.ts",
         "docs/v13/ROUTE_PARITY.csv",
-        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/handoff/SCREENSHOT_MANIFEST.json",
+        "docs/v13/handoff/VISUAL_DEVIATIONS.csv",
+        "docs/v13/BROWSER_QA_SUMMARY.json"
       ]
     },
     {
@@ -60,9 +63,9 @@
     },
     {
       "id": "V13-D",
-      "status": "COMPLETE_UNIT_VERIFIED",
-      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
-      "next_action": "Stage 2 Browser QA: live Playwright E2E commerce walkthrough on v12b_local_server.mjs",
+      "status": "COMPLETE_BROWSER_VERIFIED",
+      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "next_action": "Gate G7 Independent Auditor review; live Dodo sandbox checkout (V13-213) remains BLOCKED pending O07",
       "evidence": [
         "src/lib/workspace_v13.js",
         "frontend/src/api/client.ts",
@@ -73,14 +76,16 @@
         "frontend/src/tests/v122_commerce_ux.test.tsx",
         "test/wp_v13_workspace_matrix.test.mjs",
         "test/wp_v122_commerce_matrix.test.mjs",
-        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/BROWSER_QA_SUMMARY.json",
+        "docs/v13/V122_REGRESSION_MAP.csv"
       ]
     },
     {
       "id": "V13-E",
-      "status": "COMPLETE_UNIT_VERIFIED",
-      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
-      "next_action": "Stage 2 Browser QA: live Playwright operational panels, gallery, Play Auto-Sync, APK upload & support E2E",
+      "status": "COMPLETE_BROWSER_VERIFIED",
+      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "next_action": "Gate G7 Independent Auditor review; dedicated physical P780 QA smoke (V13-214) remains BLOCKED pending O07",
       "evidence": [
         "src/lib/workspace_v13.js",
         "src/lib/agent_api_v12e.js",
@@ -90,14 +95,16 @@
         "frontend/src/workspace/WorkspaceModals.tsx",
         "frontend/src/workspace/security.ts",
         "frontend/src/tests/v13_workspace_ux.test.tsx",
-        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/BROWSER_QA_SUMMARY.json",
+        "docs/v13/SECURITY_AND_PRIVACY_REPORT.md"
       ]
     },
     {
       "id": "V13-F",
-      "status": "COMPLETE_UNIT_VERIFIED",
-      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
-      "next_action": "Stage 2 Browser QA: real multi-tab Chromium sync & 10k scroll perf trace (24h/72h soak blocked pending O07)",
+      "status": "COMPLETE_BROWSER_VERIFIED",
+      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "next_action": "Full 24h (V13-215) & 72h (V13-216) wall-clock browser soaks remain NOT_RUN pending O07 (180s real burn-in verified)",
       "evidence": [
         "migrations/0011_v13_conversational_workspace.sql",
         "src/lib/workspace_v13.js",
@@ -106,33 +113,49 @@
         "frontend/src/hooks/useAuth.tsx",
         "frontend/src/tests/v13_workspace_ux.test.tsx",
         "test/wp_v13_workspace_matrix.test.mjs",
-        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/SOAK_REPORT.md",
+        "docs/v13/SOAK_METRICS.json",
+        "scripts/soak_v13_workspace.mjs"
       ]
     },
     {
       "id": "V13-G",
-      "status": "COMPLETE_UNIT_VERIFIED",
-      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
-      "next_action": "Stage 2 Browser QA: live Chromium frame-time p95 (<=33ms), CLS (<=0.1), INP/LCP, 200% zoom & manual dark/light contrast verification",
+      "status": "COMPLETE_BROWSER_VERIFIED",
+      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "next_action": "Gate G7 Independent Auditor review & owner signoff on O01 visual deviations",
       "evidence": [
         "frontend/src/workspace/motion.tsx",
         "frontend/src/workspace/workspace.css",
         "frontend/src/workspace/WorkspaceModals.tsx",
         "frontend/src/tests/v13_workspace_ux.test.tsx",
-        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/PERFORMANCE_AND_MOTION_REPORT.md",
+        "docs/v13/videos/m01_m03_m06_onboarding_promo_connect.webm",
+        "docs/v13/videos/m04_m05_m10_m15_tools_inspector_theme_palette.webm",
+        "docs/v13/videos/reduced_motion_instant.webm"
       ]
     },
     {
       "id": "V13-H",
-      "status": "IN_PROGRESS",
-      "sha": "b111133fb2c1e90f8c5800c47df7ae9e54fb62f9",
-      "next_action": "Execute real headless Playwright browser E2E, 320..1920 dark/light screenshot manifest, FPS/CLS/INP traces, V12.2 125-row V13 UI mapping & Independent Reviewer audit; staging/sandbox/P780/soak remain BLOCKED pending O05/O07",
+      "status": "COMPLETE_LOCAL_READY_FOR_G7_AUDIT",
+      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "next_action": "Gate G7 Independent Auditor review (@v13-auditor); G6 staging/sandbox/physical/24h-72h soak & prod rollout remain gated on owner approvals O01..O07",
       "evidence": [
         "docs/v13/handoff/TEST_RESULTS.csv",
         "docs/v13/handoff/MIGRATION_RECONCILIATION.csv",
         "docs/v13/handoff/TRACEABILITY.csv",
         "docs/v13/CHECKPOINT-G2-e2420f4.md",
-        "docs/v13/CHECKPOINT-G3-G4-b111133.md"
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/FINAL_HANDOFF_REPORT.md",
+        "docs/v13/PERFORMANCE_AND_MOTION_REPORT.md",
+        "docs/v13/SOAK_REPORT.md",
+        "docs/v13/SECURITY_AND_PRIVACY_REPORT.md",
+        "docs/v13/DEPLOYMENT_AND_ROLLBACK_RUNBOOK.md",
+        "docs/v13/V122_REGRESSION_MAP.csv",
+        "docs/v13/handoff/SCREENSHOT_MANIFEST.json",
+        "docs/v13/handoff/VISUAL_DEVIATIONS.csv",
+        "docs/v13/CHECKPOINT-G5-bde1860.md"
       ]
     }
   ]
