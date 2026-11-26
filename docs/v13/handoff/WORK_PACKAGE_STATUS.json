@@ -141,7 +141,7 @@
     {
       "id": "V13-H",
       "status": "COMPLETE_O01_O07_CODIFIED_READY_FOR_G7_R2_AUDIT",
-      "sha": "b8cd669",
+      "sha": "53a4f5dd6e5cec1e2be38aa7af6d6b8019027a91",
       "next_action": "Gate G7 Round 2 Independent Auditor review (@v13-auditor-r2) on pinned HEAD SHA prior to executing Gate G6 staging/sandbox/physical/24h-72h soak & progressive canary rollout",
       "evidence": [
         "docs/v13/handoff/DECISIONS.csv",
