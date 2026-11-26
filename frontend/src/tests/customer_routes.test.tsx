@@ -657,8 +657,23 @@ describe("Auth routes (U01-U04)", () => {
     });
   });
 
-  it("U03 VerifyEmail verifies token and supports resend", async () => {
-    const verifySpy = vi.spyOn(apiClient, "verifyEmail").mockResolvedValue({ ok: true, verified: true });
+  it("U03 VerifyEmail supports both 6-digit OTP submission and legacy token verification", async () => {
+    const user = userEvent.setup();
+    const verifySpy = vi
+      .spyOn(apiClient, "verifyEmail")
+      .mockResolvedValue({ ok: true, verified: true, message: "Email verified!" });
+
+    const { unmount } = renderWithProviders(<VerifyEmailPage />, [
+      "/verify-email?pending=1&email=newdev@example.test"
+    ]);
+    await user.type(screen.getByLabelText(/Digit 1 of 6/i), "482915");
+    await waitFor(() => {
+      expect(verifySpy).toHaveBeenCalledWith({ email: "newdev@example.test", code: "482915" });
+      expect(screen.getByText(/Verification complete/i)).toBeInTheDocument();
+    });
+    unmount();
+
+    verifySpy.mockClear();
     renderWithProviders(<VerifyEmailPage />, ["/verify-email?token=verify_tok_001"]);
     await waitFor(() => {
       expect(verifySpy).toHaveBeenCalledWith({ token: "verify_tok_001" });
@@ -666,19 +681,33 @@ describe("Auth routes (U01-U04)", () => {
     });
   });
 
-  it("U04 ForgotPassword and ResetPassword submit non-enumerating requests", async () => {
+  it("U04 ForgotPassword and ResetPassword submit 6-digit OTP and legacy token resets", async () => {
     const user = userEvent.setup();
     const reqSpy = vi.spyOn(apiClient, "requestPasswordReset").mockResolvedValue({ ok: true });
+    const confSpy = vi.spyOn(apiClient, "confirmPasswordReset").mockResolvedValue({ ok: true });
     const { unmount } = renderWithProviders(<ForgotPasswordPage />, ["/forgot-password"]);
     await user.type(screen.getByLabelText(/Email address/i), "dev1@example.test");
-    await user.click(screen.getByRole("button", { name: /Send reset instructions/i }));
+    await user.click(screen.getByRole("button", { name: /Send 6-digit reset code/i }));
     await waitFor(() => {
       expect(reqSpy).toHaveBeenCalledWith({ email: "dev1@example.test" });
       expect(screen.getByText(/If an account is registered/i)).toBeInTheDocument();
     });
+
+    await user.type(screen.getByLabelText(/Digit 1 of 6/i), "739204");
+    await user.type(screen.getByLabelText(/^New password/i), "NewStrongPass99!");
+    await user.type(screen.getByLabelText(/Confirm new password/i), "NewStrongPass99!");
+    await user.click(screen.getByRole("button", { name: /Update password/i }));
+    await waitFor(() => {
+      expect(confSpy).toHaveBeenCalledWith({
+        email: "dev1@example.test",
+        code: "739204",
+        new_password: "NewStrongPass99!"
+      });
+      expect(screen.getByText(/Password reset complete/i)).toBeInTheDocument();
+    });
     unmount();
 
-    const confSpy = vi.spyOn(apiClient, "confirmPasswordReset").mockResolvedValue({ ok: true });
+    confSpy.mockClear();
     renderWithProviders(<ResetPasswordPage />, ["/reset-password?token=reset_tok_001"]);
     await user.type(screen.getByLabelText(/^New password/i), "NewStrongPass99!");
     await user.type(screen.getByLabelText(/Confirm new password/i), "NewStrongPass99!");

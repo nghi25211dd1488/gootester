@@ -90,8 +90,11 @@ export const CSRF_COOKIE_NAME = "gootester_csrf";
 
 export const DEFAULT_SESSION_ABSOLUTE_SECONDS = 7 * 24 * 60 * 60; // 7 days
 export const DEFAULT_SESSION_IDLE_SECONDS = 24 * 60 * 60; // 24 hours
-export const EMAIL_VERIFY_TTL_MINUTES = 30;
-export const PASSWORD_RESET_TTL_MINUTES = 30;
+export const EMAIL_VERIFY_TTL_MINUTES = 10;
+export const EMAIL_VERIFY_OTP_TTL_MINUTES = 10;
+export const PASSWORD_RESET_TTL_MINUTES = 10;
+export const PASSWORD_RESET_OTP_TTL_MINUTES = 10;
+export const OTP_MAX_ATTEMPTS = 5;
 export const LINK_IDENTITY_TTL_MINUTES = 15;
 export const OAUTH_STATE_TTL_MINUTES = 10;
 export const ADMIN_STEPUP_TTL_MINUTES = 10;
@@ -809,13 +812,59 @@ export async function logoutAllSessions(env, user, reqMeta = {}) {
 }
 
 // ============================================================================
-// Purpose-Bound Single-Use Auth Tokens (A01, A04, A06)
+// Purpose-Bound Single-Use Auth Tokens & 6-Digit OTPs (A01, A04, A06)
 // ============================================================================
 
-async function issueAuthToken(env, { userId, purpose, ttlMinutes, metadata = {} }) {
+/**
+ * Generates a cryptographically uniform numeric OTP using rejection sampling
+ * (zero modulo bias) backed by Web Crypto CSPRNG.
+ */
+export function generateNumericOtp(digits = 6) {
+  const len = Math.max(4, Math.min(8, Math.floor(digits)));
+  const max = 10 ** len;
+  const limit = Math.floor(0x100000000 / max) * max;
+  const buf = new Uint32Array(1);
+  while (true) {
+    crypto.getRandomValues(buf);
+    if (buf[0] < limit) {
+      return String(buf[0] % max).padStart(len, "0");
+    }
+  }
+}
+
+export function normalizeOtpCode(rawCode) {
+  if (typeof rawCode !== "string" && typeof rawCode !== "number") return "";
+  const cleaned = String(rawCode).trim().replace(/[\s-]+/g, "");
+  return /^\d{6}$/.test(cleaned) ? cleaned : "";
+}
+
+export async function hashAuthOtp(purpose, userId, otpCode) {
+  return sha256Hex(`otp:v1:${purpose}:${userId}:${otpCode}`);
+}
+
+function safeParseJsonObject(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function issueAuthToken(env, { userId, purpose, ttlMinutes, metadata = {}, withOtp = false }) {
   const rawToken = randomOpaqueToken("tok_", 32);
   const tokenHash = await sha256Hex(rawToken);
   const tokenId = `atok_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+  let otpCode = null;
+  const mergedMeta = { ...(metadata || {}) };
+  if (withOtp) {
+    otpCode = generateNumericOtp(6);
+    mergedMeta.otp_hash = await hashAuthOtp(purpose, userId, otpCode);
+    mergedMeta.otp_attempts = 0;
+    mergedMeta.otp_max_attempts = OTP_MAX_ATTEMPTS;
+    mergedMeta.delivery_mode = "otp_6";
+  }
   await env.DB.prepare(`
     INSERT INTO auth_tokens (id, user_id, purpose, token_hash, metadata_json, expires_at, consumed_at)
     VALUES (?, ?, ?, ?, ?, datetime('now', ?), NULL)
@@ -824,10 +873,170 @@ async function issueAuthToken(env, { userId, purpose, ttlMinutes, metadata = {} 
     userId,
     purpose,
     tokenHash,
-    JSON.stringify(metadata),
+    JSON.stringify(mergedMeta),
     `+${Math.max(1, Math.floor(ttlMinutes))} minutes`
   ).run();
-  return { tokenId, rawToken, tokenHash };
+  return { tokenId, rawToken, tokenHash, otpCode };
+}
+
+async function consumeAuthOtp(env, { email, code, purpose }) {
+  const normalizedEmail = normalizeEmail(email);
+  const normalizedCode = normalizeOtpCode(code);
+  if (!normalizedEmail) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_EMAIL",
+      message: "Please enter a valid email address."
+    };
+  }
+  if (!normalizedCode) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_OTP_FORMAT",
+      message: "Enter the 6-digit verification code sent to your email."
+    };
+  }
+
+  const user = await env.DB.prepare("SELECT * FROM users WHERE email = ? LIMIT 1")
+    .bind(normalizedEmail)
+    .first();
+
+  if (!user) {
+    // Perform dummy hash work so timing stays uniform
+    await hashAuthOtp(purpose, "usr_dummy_timing", normalizedCode);
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_OR_EXPIRED_OTP",
+      message: "This 6-digit code is invalid or has expired. Request a new code."
+    };
+  }
+
+  const activeToken = await env.DB.prepare(`
+    SELECT id, user_id, purpose, metadata_json, expires_at
+    FROM auth_tokens
+    WHERE user_id = ?
+      AND purpose = ?
+      AND consumed_at IS NULL
+      AND expires_at > datetime('now')
+    ORDER BY created_at DESC, rowid DESC
+    LIMIT 1
+  `)
+    .bind(user.id, purpose)
+    .first();
+
+  if (!activeToken) {
+    await hashAuthOtp(purpose, user.id, normalizedCode);
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_OR_EXPIRED_OTP",
+      message: "This 6-digit code is invalid or has expired. Request a new code."
+    };
+  }
+
+  const meta = safeParseJsonObject(activeToken.metadata_json);
+  const storedOtpHash = typeof meta.otp_hash === "string" ? meta.otp_hash : "";
+  const attempts = Math.max(0, Number(meta.otp_attempts || 0));
+  const maxAttempts = Math.max(1, Number(meta.otp_max_attempts || OTP_MAX_ATTEMPTS));
+
+  if (!storedOtpHash) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_OR_EXPIRED_OTP",
+      message: "This verification request predates 6-digit codes. Request a fresh 6-digit code."
+    };
+  }
+
+  if (attempts >= maxAttempts) {
+    await env.DB.prepare(`
+      UPDATE auth_tokens
+      SET consumed_at = datetime('now')
+      WHERE id = ? AND consumed_at IS NULL
+    `)
+      .bind(activeToken.id)
+      .run();
+    return {
+      ok: false,
+      status: 429,
+      code: "OTP_ATTEMPTS_EXCEEDED",
+      message: "Too many incorrect code attempts. Request a new 6-digit code."
+    };
+  }
+
+  const candidateHash = await hashAuthOtp(purpose, user.id, normalizedCode);
+  const matched = timingSafeEqualStr(candidateHash, storedOtpHash);
+
+  if (!matched) {
+    const nextAttempts = attempts + 1;
+    const remaining = Math.max(0, maxAttempts - nextAttempts);
+    const updatedMeta = JSON.stringify({ ...meta, otp_attempts: nextAttempts });
+    if (remaining === 0) {
+      await env.DB.prepare(`
+        UPDATE auth_tokens
+        SET metadata_json = ?, consumed_at = datetime('now')
+        WHERE id = ? AND consumed_at IS NULL
+      `)
+        .bind(updatedMeta, activeToken.id)
+        .run();
+      return {
+        ok: false,
+        status: 429,
+        code: "OTP_ATTEMPTS_EXCEEDED",
+        remaining_attempts: 0,
+        user_id: user.id,
+        message: "Too many incorrect code attempts. Request a new 6-digit code."
+      };
+    }
+
+    await env.DB.prepare(`
+      UPDATE auth_tokens
+      SET metadata_json = ?
+      WHERE id = ? AND consumed_at IS NULL
+    `)
+      .bind(updatedMeta, activeToken.id)
+      .run();
+
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_OR_EXPIRED_OTP",
+      remaining_attempts: remaining,
+      user_id: user.id,
+      message:
+        remaining === 1
+          ? "Incorrect 6-digit code. 1 attempt remaining before this code expires."
+          : `Incorrect 6-digit code. ${remaining} attempts remaining.`
+    };
+  }
+
+  // Atomic single-use consumption prevents concurrent replay races
+  const consumed = await env.DB.prepare(`
+    UPDATE auth_tokens
+    SET consumed_at = datetime('now')
+    WHERE id = ?
+      AND user_id = ?
+      AND purpose = ?
+      AND consumed_at IS NULL
+      AND expires_at > datetime('now')
+    RETURNING id, user_id, purpose, metadata_json
+  `)
+    .bind(activeToken.id, user.id, purpose)
+    .first();
+
+  if (!consumed) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_OR_EXPIRED_OTP",
+      message: "This 6-digit code has already been used or expired. Request a new code."
+    };
+  }
+
+  return { ok: true, user, consumed };
 }
 
 async function consumeAuthToken(env, { rawToken, purpose, expectedUserId = null }) {
@@ -916,7 +1125,7 @@ export async function registerEmailUser(env, input, reqMeta = {}) {
   const safeName = (rawName || email.split("@")[0] || "Developer").slice(0, 100);
 
   const genericMessage =
-    "If this email is eligible for registration, a verification link has been prepared. Check your inbox to activate your account.";
+    "If this email is eligible for registration, a 6-digit verification code has been sent to your inbox.";
 
   const existing = await env.DB.prepare("SELECT id, email_verified FROM users WHERE email = ? LIMIT 1")
     .bind(email)
@@ -937,6 +1146,8 @@ export async function registerEmailUser(env, input, reqMeta = {}) {
       ok: true,
       status: 202,
       verification_required: true,
+      verification_mode: "otp_6",
+      expires_in_minutes: EMAIL_VERIFY_OTP_TTL_MINUTES,
       message: genericMessage
     };
   }
@@ -946,6 +1157,8 @@ export async function registerEmailUser(env, input, reqMeta = {}) {
   const passHash = await hashPasswordV12(input.password);
   const rawVerifyToken = randomOpaqueToken("ver_", 32);
   const verifyTokenHash = await sha256Hex(rawVerifyToken);
+  const otpCode = generateNumericOtp(6);
+  const otpHash = await hashAuthOtp("verify_email", userId, otpCode);
   const tokenId = `atok_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
 
   await env.DB.batch([
@@ -964,8 +1177,14 @@ export async function registerEmailUser(env, input, reqMeta = {}) {
       tokenId,
       userId,
       verifyTokenHash,
-      JSON.stringify({ identity_id: identityId }),
-      `+${EMAIL_VERIFY_TTL_MINUTES} minutes`
+      JSON.stringify({
+        identity_id: identityId,
+        otp_hash: otpHash,
+        otp_attempts: 0,
+        otp_max_attempts: OTP_MAX_ATTEMPTS,
+        delivery_mode: "otp_6"
+      }),
+      `+${EMAIL_VERIFY_OTP_TTL_MINUTES} minutes`
     )
   ]);
 
@@ -976,7 +1195,7 @@ export async function registerEmailUser(env, input, reqMeta = {}) {
     targetId: userId,
     ipAddress: reqMeta.ipAddress || "0.0.0.0",
     requestId: reqMeta.requestId,
-    metadata: { auth_provider: "email", email_verified: 0 },
+    metadata: { auth_provider: "email", email_verified: 0, verification_mode: "otp_6" },
     outcome: "success"
   });
 
@@ -984,6 +1203,8 @@ export async function registerEmailUser(env, input, reqMeta = {}) {
     ok: true,
     status: 202,
     verification_required: true,
+    verification_mode: "otp_6",
+    expires_in_minutes: EMAIL_VERIFY_OTP_TTL_MINUTES,
     message: genericMessage,
     user: {
       id: userId,
@@ -992,8 +1213,84 @@ export async function registerEmailUser(env, input, reqMeta = {}) {
       email_verified: 0,
       role: "customer"
     },
-    // Internal delivery token for outbound mailer / isolated test harness — NEVER echo in production HTTP JSON!
-    verification_token_for_delivery: rawVerifyToken
+    // Internal delivery fields for outbound mailer / isolated test harness — NEVER echo in production HTTP JSON!
+    verification_token_for_delivery: rawVerifyToken,
+    verification_otp_for_delivery: otpCode,
+    recipient_name: safeName
+  };
+}
+
+export async function verifyEmailOtp(env, request, { email, code }, reqMeta = {}) {
+  const otpCheck = await consumeAuthOtp(env, { email, code, purpose: "verify_email" });
+  if (!otpCheck.ok) {
+    await writeRedactedAuditLog(env, {
+      userId: otpCheck.user_id || null,
+      actorType: "anonymous",
+      eventType: "auth.verify_email_otp_failed",
+      targetId: otpCheck.user_id || null,
+      ipAddress: reqMeta.ipAddress || "0.0.0.0",
+      requestId: reqMeta.requestId,
+      metadata: {
+        code: otpCheck.code,
+        remaining_attempts: otpCheck.remaining_attempts ?? null
+      },
+      outcome: "denied"
+    });
+    return {
+      ok: false,
+      status: otpCheck.status || 400,
+      code: otpCheck.code || "INVALID_OR_EXPIRED_OTP",
+      remaining_attempts: otpCheck.remaining_attempts,
+      message: otpCheck.message || "Verification code is invalid or expired."
+    };
+  }
+
+  const user = otpCheck.user;
+  await env.DB.batch([
+    env.DB.prepare("UPDATE users SET email_verified = 1, last_login_at = datetime('now') WHERE id = ?").bind(user.id),
+    env.DB.prepare(`
+      UPDATE user_identities
+      SET email_verified = 1
+      WHERE user_id = ? AND provider = 'email' AND revoked_at IS NULL
+    `).bind(user.id)
+  ]);
+
+  let session = null;
+  if (request) {
+    session = await createSessionForUserV12(env, user.id, request);
+  }
+
+  await writeRedactedAuditLog(env, {
+    userId: user.id,
+    actorType: "user",
+    eventType: "auth.email_verified",
+    targetId: user.id,
+    ipAddress: reqMeta.ipAddress || (request ? getClientIp(request) : "0.0.0.0"),
+    requestId: reqMeta.requestId,
+    metadata: { method: "otp_6", auto_login: Boolean(session) },
+    outcome: "success"
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    verified: true,
+    user_id: user.id,
+    email_verified: 1,
+    ...(session ? { setCookieHeader: session.setCookieHeader } : {}),
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      avatar_url: user.avatar_url || null,
+      auth_provider: user.auth_provider,
+      email_verified: 1,
+      credits: Number(user.credits || 0),
+      role: user.role
+    },
+    message: session
+      ? "Email verified! Your developer workspace is ready."
+      : "Email verified successfully. You may now sign in."
   };
 }
 
@@ -1048,14 +1345,16 @@ export async function requestEmailVerificationResend(env, rawEmail, reqMeta = {}
   const genericResponse = {
     ok: true,
     status: 200,
-    message: "If an unverified account exists for that email, a fresh verification link has been prepared."
+    verification_mode: "otp_6",
+    expires_in_minutes: EMAIL_VERIFY_OTP_TTL_MINUTES,
+    message: "If an unverified account exists for that email, a fresh 6-digit verification code has been sent."
   };
 
   if (!email) {
     return genericResponse;
   }
 
-  const user = await env.DB.prepare("SELECT id, email_verified FROM users WHERE email = ? LIMIT 1")
+  const user = await env.DB.prepare("SELECT id, name, email_verified FROM users WHERE email = ? LIMIT 1")
     .bind(email)
     .first();
 
@@ -1063,17 +1362,18 @@ export async function requestEmailVerificationResend(env, rawEmail, reqMeta = {}
     return genericResponse;
   }
 
-  // Invalidate prior unconsumed verification tokens for this user
+  // Invalidate prior unconsumed verification tokens/OTPs for this user
   await env.DB.prepare(`
     UPDATE auth_tokens
     SET consumed_at = datetime('now')
     WHERE user_id = ? AND purpose = 'verify_email' AND consumed_at IS NULL
   `).bind(user.id).run();
 
-  const { rawToken } = await issueAuthToken(env, {
+  const { rawToken, otpCode } = await issueAuthToken(env, {
     userId: user.id,
     purpose: "verify_email",
-    ttlMinutes: EMAIL_VERIFY_TTL_MINUTES
+    ttlMinutes: EMAIL_VERIFY_OTP_TTL_MINUTES,
+    withOtp: true
   });
 
   await writeRedactedAuditLog(env, {
@@ -1083,12 +1383,15 @@ export async function requestEmailVerificationResend(env, rawEmail, reqMeta = {}
     targetId: user.id,
     ipAddress: reqMeta.ipAddress || "0.0.0.0",
     requestId: reqMeta.requestId,
+    metadata: { verification_mode: "otp_6" },
     outcome: "success"
   });
 
   return {
     ...genericResponse,
-    verification_token_for_delivery: rawToken
+    verification_token_for_delivery: rawToken,
+    verification_otp_for_delivery: otpCode,
+    recipient_name: user.name || ""
   };
 }
 
@@ -1206,29 +1509,32 @@ export async function requestPasswordReset(env, rawEmail, reqMeta = {}) {
   const genericResponse = {
     ok: true,
     status: 200,
-    message: "If an account exists for that email, password reset instructions have been prepared."
+    verification_mode: "otp_6",
+    expires_in_minutes: PASSWORD_RESET_OTP_TTL_MINUTES,
+    message: "If an account exists for that email, a 6-digit password reset code has been sent."
   };
 
   if (!email) {
     return genericResponse;
   }
 
-  const user = await env.DB.prepare("SELECT id FROM users WHERE email = ? LIMIT 1").bind(email).first();
+  const user = await env.DB.prepare("SELECT id, name FROM users WHERE email = ? LIMIT 1").bind(email).first();
   if (!user) {
     return genericResponse;
   }
 
-  // Revoke previous unconsumed reset tokens for this user
+  // Revoke previous unconsumed reset tokens/OTPs for this user
   await env.DB.prepare(`
     UPDATE auth_tokens
     SET consumed_at = datetime('now')
     WHERE user_id = ? AND purpose = 'reset_password' AND consumed_at IS NULL
   `).bind(user.id).run();
 
-  const { rawToken } = await issueAuthToken(env, {
+  const { rawToken, otpCode } = await issueAuthToken(env, {
     userId: user.id,
     purpose: "reset_password",
-    ttlMinutes: PASSWORD_RESET_TTL_MINUTES
+    ttlMinutes: PASSWORD_RESET_OTP_TTL_MINUTES,
+    withOtp: true
   });
 
   await writeRedactedAuditLog(env, {
@@ -1238,16 +1544,19 @@ export async function requestPasswordReset(env, rawEmail, reqMeta = {}) {
     targetId: user.id,
     ipAddress: reqMeta.ipAddress || "0.0.0.0",
     requestId: reqMeta.requestId,
+    metadata: { verification_mode: "otp_6" },
     outcome: "success"
   });
 
   return {
     ...genericResponse,
-    reset_token_for_delivery: rawToken
+    reset_token_for_delivery: rawToken,
+    reset_otp_for_delivery: otpCode,
+    recipient_name: user.name || ""
   };
 }
 
-export async function confirmPasswordReset(env, { token, new_password }, reqMeta = {}) {
+export async function confirmPasswordReset(env, { token, email, code, otp, new_password }, reqMeta = {}) {
   const pwdCheck = validatePasswordInput(new_password);
   if (!pwdCheck.ok) {
     return {
@@ -1258,46 +1567,77 @@ export async function confirmPasswordReset(env, { token, new_password }, reqMeta
     };
   }
 
-  const consumed = await consumeAuthToken(env, { rawToken: token, purpose: "reset_password" });
-  if (!consumed) {
-    await writeRedactedAuditLog(env, {
-      actorType: "anonymous",
-      eventType: "auth.password_reset_failed",
-      ipAddress: reqMeta.ipAddress || "0.0.0.0",
-      requestId: reqMeta.requestId,
-      outcome: "denied"
-    });
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_OR_EXPIRED_TOKEN",
-      message: "Password reset token is invalid, expired, or already used."
-    };
+  const rawOtp = code ?? otp;
+  let targetUserId = null;
+  let method = "token";
+
+  if (rawOtp !== undefined && rawOtp !== null && String(rawOtp).trim() !== "") {
+    method = "otp_6";
+    const otpCheck = await consumeAuthOtp(env, { email, code: rawOtp, purpose: "reset_password" });
+    if (!otpCheck.ok) {
+      await writeRedactedAuditLog(env, {
+        userId: otpCheck.user_id || null,
+        actorType: "anonymous",
+        eventType: "auth.password_reset_failed",
+        targetId: otpCheck.user_id || null,
+        ipAddress: reqMeta.ipAddress || "0.0.0.0",
+        requestId: reqMeta.requestId,
+        metadata: { method: "otp_6", code: otpCheck.code, remaining_attempts: otpCheck.remaining_attempts ?? null },
+        outcome: "denied"
+      });
+      return {
+        ok: false,
+        status: otpCheck.status || 400,
+        code: otpCheck.code || "INVALID_OR_EXPIRED_OTP",
+        remaining_attempts: otpCheck.remaining_attempts,
+        message: otpCheck.message || "Password reset code is invalid or expired."
+      };
+    }
+    targetUserId = otpCheck.user.id;
+  } else {
+    const consumed = await consumeAuthToken(env, { rawToken: token, purpose: "reset_password" });
+    if (!consumed) {
+      await writeRedactedAuditLog(env, {
+        actorType: "anonymous",
+        eventType: "auth.password_reset_failed",
+        ipAddress: reqMeta.ipAddress || "0.0.0.0",
+        requestId: reqMeta.requestId,
+        metadata: { method: "token" },
+        outcome: "denied"
+      });
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_OR_EXPIRED_TOKEN",
+        message: "Password reset token is invalid, expired, or already used."
+      };
+    }
+    targetUserId = consumed.user_id;
   }
 
   const newHash = await hashPasswordV12(new_password);
   await env.DB.batch([
     env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = NULL WHERE id = ?")
-      .bind(newHash, consumed.user_id),
+      .bind(newHash, targetUserId),
     env.DB.prepare("UPDATE sessions SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL")
-      .bind(consumed.user_id)
+      .bind(targetUserId)
   ]);
 
   await writeRedactedAuditLog(env, {
-    userId: consumed.user_id,
+    userId: targetUserId,
     actorType: "user",
     eventType: "auth.password_reset_completed",
-    targetId: consumed.user_id,
+    targetId: targetUserId,
     ipAddress: reqMeta.ipAddress || "0.0.0.0",
     requestId: reqMeta.requestId,
-    metadata: { sessions_revoked: true },
+    metadata: { sessions_revoked: true, method },
     outcome: "success"
   });
 
   return {
     ok: true,
     status: 200,
-    user_id: consumed.user_id,
+    user_id: targetUserId,
     sessions_revoked: true,
     message: "Password updated and all prior sessions revoked. Please sign in again."
   };

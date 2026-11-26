@@ -85,12 +85,40 @@ export const CustomerSetupPage: React.FC = () => {
     if (setup.countries_saved_attested) setCountriesAttested(true);
   }, [setup, optInUrl]);
 
+  const normalizeAndExtractOptInPackage = (raw: string): { canonicalUrl: string; detectedPkg: string } => {
+    try {
+      const u = new URL(raw.trim());
+      const cleanPath = u.pathname.replace(/\/+$/, "");
+      if (cleanPath.startsWith("/apps/testing/")) {
+        const pkg = cleanPath.slice("/apps/testing/".length).trim();
+        return {
+          canonicalUrl: pkg ? `https://play.google.com/apps/testing/${pkg}` : raw.trim(),
+          detectedPkg: pkg
+        };
+      }
+      if (cleanPath === "/store/apps/details") {
+        const pkg = (u.searchParams.get("id") || "").trim();
+        return {
+          canonicalUrl: pkg ? `https://play.google.com/apps/testing/${pkg}` : raw.trim(),
+          detectedPkg: pkg
+        };
+      }
+    } catch {
+      // Handled by schema validation below
+    }
+    return { canonicalUrl: raw.trim(), detectedPkg: "" };
+  };
+
   const validateOptInForPackage = (raw: string): string | null => {
     const parsed = playOptInUrlSchema.safeParse(raw);
     if (!parsed.success) {
       return parsed.error.issues[0]?.message || "Enter a valid Google Play closed-testing opt-in URL.";
     }
-    if (campaign?.app_package && !raw.includes(campaign.app_package)) {
+    const { detectedPkg } = normalizeAndExtractOptInPackage(raw);
+    if (campaign?.app_package && detectedPkg !== campaign.app_package) {
+      if (detectedPkg) {
+        return `This URL is for "${detectedPkg}", which does not match this campaign's registered Android package ID (${campaign.app_package}). Switch to or connect a plan for "${detectedPkg}" in My Apps.`;
+      }
       return `This URL does not match your registered Android package ID (${campaign.app_package}).`;
     }
     return null;
@@ -102,12 +130,16 @@ export const CustomerSetupPage: React.FC = () => {
     const errMsg = validateOptInForPackage(optInUrl.trim());
     setUrlError(errMsg);
     if (errMsg) return;
+    const { canonicalUrl } = normalizeAndExtractOptInPackage(optInUrl.trim());
+    if (canonicalUrl !== optInUrl.trim()) {
+      setOptInUrl(canonicalUrl);
+    }
 
     setCheckingPreflight(true);
     try {
       const res = await apiClient.runPreflight({
         campaign_id: campaign.id,
-        play_optin_url: optInUrl.trim()
+        play_optin_url: canonicalUrl
       });
       setPreflightResult({
         play_store_http_status: res.play_store_http_status,
@@ -187,6 +219,10 @@ export const CustomerSetupPage: React.FC = () => {
     const errMsg = validateOptInForPackage(optInUrl.trim());
     setUrlError(errMsg);
     if (errMsg) return;
+    const { canonicalUrl } = normalizeAndExtractOptInPackage(optInUrl.trim());
+    if (canonicalUrl !== optInUrl.trim()) {
+      setOptInUrl(canonicalUrl);
+    }
 
     if (!groupAttested) {
       setLaunchError({
@@ -200,7 +236,7 @@ export const CustomerSetupPage: React.FC = () => {
       await apiClient.launchCampaign(
         {
           campaign_id: campaign.id,
-          play_optin_url: optInUrl.trim(),
+          play_optin_url: canonicalUrl,
           group_saved_attested: groupAttested,
           countries_saved_attested: countriesAttested
         },

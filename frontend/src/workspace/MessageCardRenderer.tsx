@@ -741,14 +741,38 @@ const SetupChecklistCard: React.FC<{
   const [preflightResult, setPreflightResult] = useState<{ status?: number | null; note?: string } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const normalizePlayOptInUrl = (raw: string): string => {
+    const trimmed = raw.trim();
+    try {
+      const u = new URL(trimmed);
+      const cleanPath = u.pathname.replace(/\/+$/, "");
+      if (cleanPath.startsWith("/apps/testing/")) {
+        const pkg = cleanPath.slice("/apps/testing/".length).trim();
+        return pkg ? `https://play.google.com/apps/testing/${pkg}` : trimmed;
+      }
+      if (cleanPath === "/store/apps/details") {
+        const pkg = (u.searchParams.get("id") || "").trim();
+        return pkg ? `https://play.google.com/apps/testing/${pkg}` : trimmed;
+      }
+    } catch {
+      // Handled by schema validation below
+    }
+    return trimmed;
+  };
+
   const handlePreflight = async () => {
     setErrorMsg(null);
-    const check = playOptInUrlSchema.safeParse(optInUrl.trim());
+    const trimmed = optInUrl.trim();
+    const check = playOptInUrlSchema.safeParse(trimmed);
     if (!check.success) {
       setErrorMsg(check.error.issues[0]?.message || "Enter a valid Google Play closed-testing opt-in URL.");
       return;
     }
-    const res = await handlers.onRunPreflight(campaignId, optInUrl.trim());
+    const canonicalUrl = normalizePlayOptInUrl(trimmed);
+    if (canonicalUrl !== trimmed) {
+      setOptInUrl(canonicalUrl);
+    }
+    const res = await handlers.onRunPreflight(campaignId, canonicalUrl);
     if (!res.ok) {
       setErrorMsg(res.error || "Reachability check could not complete.");
       return;
@@ -759,17 +783,22 @@ const SetupChecklistCard: React.FC<{
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    const check = playOptInUrlSchema.safeParse(optInUrl.trim());
+    const trimmed = optInUrl.trim();
+    const check = playOptInUrlSchema.safeParse(trimmed);
     if (!check.success) {
       setErrorMsg(check.error.issues[0]?.message || "Enter a valid Google Play closed-testing opt-in URL.");
       return;
+    }
+    const canonicalUrl = normalizePlayOptInUrl(trimmed);
+    if (canonicalUrl !== trimmed) {
+      setOptInUrl(canonicalUrl);
     }
     if (!groupConfirmed) {
       setErrorMsg(`Confirm that ${googleGroup} has been saved in your Google Play Closed Testing track.`);
       return;
     }
     const res = await handlers.onSubmitSetup(campaignId, {
-      play_optin_url: optInUrl.trim(),
+      play_optin_url: canonicalUrl,
       group_confirmed: groupConfirmed,
       countries_confirmed: countriesConfirmed
     });

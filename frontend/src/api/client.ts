@@ -214,34 +214,59 @@ export const apiClient = {
   },
 
   register(payload: { name: string; email: string; password: string }) {
-    return apiFetch<{ ok: true; verification_required?: boolean; message?: string }>("/api/auth/register", {
+    return apiFetch<{
+      ok: true;
+      verification_required?: boolean;
+      verification_mode?: string;
+      expires_in_minutes?: number;
+      delivery_warning?: string;
+      message?: string;
+    }>("/api/auth/register", {
       method: "POST",
       body: payload
     });
   },
 
-  verifyEmail(payload: { token: string }) {
-    return apiFetch<{ ok: true; verified: boolean; message?: string }>("/api/auth/verify-email", {
+  verifyEmail(payload: { token: string } | { email: string; code: string }) {
+    return apiFetch<{
+      ok: true;
+      verified?: boolean;
+      email_verified?: number;
+      user?: UserProfile;
+      message?: string;
+    }>("/api/auth/verify-email", {
       method: "POST",
       body: payload
     });
   },
 
   resendVerification(payload: { email: string }) {
-    return apiFetch<{ ok: true; message?: string }>("/api/auth/resend-verification", {
+    return apiFetch<{
+      ok: true;
+      verification_mode?: string;
+      expires_in_minutes?: number;
+      message?: string;
+    }>("/api/auth/resend-verification", {
       method: "POST",
       body: payload
     });
   },
 
   requestPasswordReset(payload: { email: string }) {
-    return apiFetch<{ ok: true; message?: string }>("/api/auth/password-reset/request", {
+    return apiFetch<{
+      ok: true;
+      verification_mode?: string;
+      expires_in_minutes?: number;
+      message?: string;
+    }>("/api/auth/password-reset/request", {
       method: "POST",
       body: payload
     });
   },
 
-  confirmPasswordReset(payload: { token: string; new_password: string }) {
+  confirmPasswordReset(
+    payload: { token: string; new_password: string } | { email: string; code: string; new_password: string }
+  ) {
     return apiFetch<{ ok: true; message?: string }>("/api/auth/password-reset/confirm", {
       method: "POST",
       body: payload

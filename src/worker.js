@@ -97,9 +97,12 @@ import {
   updateUserRoleV12,
   verifyAdminStepUp,
   verifyCsrf,
+  verifyEmailOtp,
   verifyEmailToken,
   writeRedactedAuditLog
 } from "./lib/auth_security.js";
+
+import { sendAuthOtpEmail } from "./lib/email_service.js";
 
 import {
   PRICING_PLANS_V12,
@@ -371,10 +374,13 @@ function mapResultToResponse(request, res, requestId, corsHeaders, extraHeaders 
   delete payload.status;
   delete payload.setCookieHeader;
   delete payload.setCookieHeaders;
-  // Never echo outbound delivery tokens in HTTP JSON responses
+  // Never echo outbound delivery tokens or OTP codes in HTTP JSON responses
   delete payload.verification_token_for_delivery;
+  delete payload.verification_otp_for_delivery;
   delete payload.reset_token_for_delivery;
+  delete payload.reset_otp_for_delivery;
   delete payload.link_token_for_confirmation;
+  delete payload.recipient_name;
   return jsonEnvelope(request, payload, res.status || 200, requestId, mergedHeaders);
 }
 
@@ -408,6 +414,18 @@ function methodNotAllowed(request, allowedMethods, requestId, corsHeaders) {
 }
 
 async function deliverAuthTokenIfHooked(env, payload) {
+  if (payload?.purpose === "verify_email" || payload?.purpose === "reset_password") {
+    return sendAuthOtpEmail(env, {
+      purpose: payload.purpose,
+      email: payload.email,
+      otpCode: payload.otp_code || "",
+      token: payload.token || "",
+      expiresInMinutes: payload.expires_in_minutes || 10,
+      recipientName: payload.recipient_name || "",
+      requestId: payload.request_id || null,
+      auditLogger: writeRedactedAuditLog
+    });
+  }
   if (typeof env?.EMAIL_DELIVERY_HOOK === "function") {
     try {
       await env.EMAIL_DELIVERY_HOOK(payload);
@@ -415,6 +433,7 @@ async function deliverAuthTokenIfHooked(env, payload) {
       // Delivery hook failures never leak secrets to client
     }
   }
+  return { ok: true, provider: "hook_only", messageId: null };
 }
 
 async function serveProtectedStaticHtml(
@@ -1636,13 +1655,19 @@ export default {
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
 
           const res = await registerEmailUser(env, parsed.data, { ipAddress: clientIp, requestId });
-          if (res.ok && res.verification_token_for_delivery) {
-            await deliverAuthTokenIfHooked(env, {
+          if (res.ok && (res.verification_otp_for_delivery || res.verification_token_for_delivery)) {
+            const delivery = await deliverAuthTokenIfHooked(env, {
               purpose: "verify_email",
               email: normalizeEmail(parsed.data?.email),
+              otp_code: res.verification_otp_for_delivery,
               token: res.verification_token_for_delivery,
+              expires_in_minutes: res.expires_in_minutes || 10,
+              recipient_name: res.recipient_name || "",
               request_id: requestId
             });
+            if (delivery && delivery.provider === "cloudflare_email_sending" && !delivery.ok) {
+              res.delivery_warning = "Email delivery is temporarily delayed. You can resend your 6-digit code on the next screen.";
+            }
           }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
@@ -1658,7 +1683,16 @@ export default {
           const parsed = await readValidatedJson(request, 8192);
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
 
-          const res = await verifyEmailToken(env, parsed.data?.token, { ipAddress: clientIp, requestId });
+          const rawOtp = parsed.data?.code ?? parsed.data?.otp;
+          const res =
+            rawOtp !== undefined && rawOtp !== null && String(rawOtp).trim() !== ""
+              ? await verifyEmailOtp(
+                  env,
+                  request,
+                  { email: parsed.data?.email, code: rawOtp },
+                  { ipAddress: clientIp, requestId }
+                )
+              : await verifyEmailToken(env, parsed.data?.token, { ipAddress: clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -1677,13 +1711,26 @@ export default {
             ipAddress: clientIp,
             requestId
           });
-          if (res.ok && res.verification_token_for_delivery) {
-            await deliverAuthTokenIfHooked(env, {
+          if (res.ok && (res.verification_otp_for_delivery || res.verification_token_for_delivery)) {
+            const delivery = await deliverAuthTokenIfHooked(env, {
               purpose: "verify_email",
               email: normalizeEmail(parsed.data?.email),
+              otp_code: res.verification_otp_for_delivery,
               token: res.verification_token_for_delivery,
+              expires_in_minutes: res.expires_in_minutes || 10,
+              recipient_name: res.recipient_name || "",
               request_id: requestId
             });
+            if (delivery && delivery.provider === "cloudflare_email_sending" && !delivery.ok) {
+              return errorEnvelope(
+                request,
+                503,
+                "EMAIL_DELIVERY_FAILED",
+                "We could not deliver your verification code right now. Please try again in a moment.",
+                requestId,
+                corsHeaders
+              );
+            }
           }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
@@ -1700,13 +1747,26 @@ export default {
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
 
           const res = await requestPasswordReset(env, parsed.data?.email, { ipAddress: clientIp, requestId });
-          if (res.ok && res.reset_token_for_delivery) {
-            await deliverAuthTokenIfHooked(env, {
+          if (res.ok && (res.reset_otp_for_delivery || res.reset_token_for_delivery)) {
+            const delivery = await deliverAuthTokenIfHooked(env, {
               purpose: "reset_password",
               email: normalizeEmail(parsed.data?.email),
+              otp_code: res.reset_otp_for_delivery,
               token: res.reset_token_for_delivery,
+              expires_in_minutes: res.expires_in_minutes || 10,
+              recipient_name: res.recipient_name || "",
               request_id: requestId
             });
+            if (delivery && delivery.provider === "cloudflare_email_sending" && !delivery.ok) {
+              return errorEnvelope(
+                request,
+                503,
+                "EMAIL_DELIVERY_FAILED",
+                "We could not deliver your password reset code right now. Please try again in a moment.",
+                requestId,
+                corsHeaders
+              );
+            }
           }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
@@ -1726,6 +1786,8 @@ export default {
             env,
             {
               token: parsed.data?.token,
+              email: parsed.data?.email,
+              code: parsed.data?.code ?? parsed.data?.otp,
               new_password: parsed.data?.new_password ?? parsed.data?.password
             },
             { ipAddress: clientIp, requestId }

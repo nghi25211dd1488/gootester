@@ -41,6 +41,9 @@ migrations_dir = "migrations"
 binding = "QA_ARTIFACTS_BUCKET"
 bucket_name = "gootester-evidence"
 
+[[send_email]]
+name = "EMAIL"
+
 [triggers]
 crons = ["0 */6 * * *"]
 
@@ -54,6 +57,9 @@ PUBLIC_ORIGIN = "https://gootester.com"
 DASHBOARD_ORIGIN = "https://dashboard.gootester.com"
 ADMIN_ORIGIN = "https://admin.gootester.com"
 COOKIE_DOMAIN = ".gootester.com"
+EMAIL_FROM = "noreply@gootester.com"
+EMAIL_FROM_NAME = "GOOtester"
+EMAIL_REPLY_TO = "support@gootester.com"
 GSC_VERIFICATION_TOKEN = "ytrMS-apUyXuT6sQHMmQWT1U1WMI53W-5wmYw-_V1sI"
 ALLOWED_ORIGINS = "https://gootester.com,https://www.gootester.com,https://dashboard.gootester.com,https://admin.gootester.com,https://totentung.tech,https://gootester.totentung.tech"
 WORKER_PROTOCOL_MIN_VERSION = "v2"
@@ -87,6 +93,9 @@ migrations_dir = "migrations"
 binding = "QA_ARTIFACTS_BUCKET"
 bucket_name = "gootester-evidence-staging"
 
+[[env.staging.send_email]]
+name = "EMAIL"
+
 [env.staging.triggers]
 crons = ["0 */6 * * *"]
 
@@ -100,6 +109,9 @@ PUBLIC_ORIGIN = "https://staging.gootester.com"
 DASHBOARD_ORIGIN = "https://staging-dashboard.gootester.com"
 ADMIN_ORIGIN = "https://staging-admin.gootester.com"
 COOKIE_DOMAIN = ".gootester.com"
+EMAIL_FROM = "noreply@gootester.com"
+EMAIL_FROM_NAME = "GOOtester"
+EMAIL_REPLY_TO = "support@gootester.com"
 GSC_VERIFICATION_TOKEN = "ytrMS-apUyXuT6sQHMmQWT1U1WMI53W-5wmYw-_V1sI"
 ALLOWED_ORIGINS = "https://staging.gootester.com,https://staging-dashboard.gootester.com,https://staging-admin.gootester.com"
 WORKER_PROTOCOL_MIN_VERSION = "v2"
