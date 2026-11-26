@@ -2,7 +2,7 @@
   "baseline": "c73a12725a44f8a835449389858a7106101cac4e",
   "main_merged": "f512911",
   "owner_decisions_status": "ALL_APPROVED_2026-11-26 (O01..O07)",
-  "current_gate": "G7_ROUND2_INDEPENDENT_AUDIT_PRE_G6_ROLLOUT",
+  "current_gate": "G6_COMPLETE_STAGING_AND_PROD_CANARY_10PCT_LIVE",
   "packages": [
     {
       "id": "V13-A",
@@ -26,9 +26,9 @@
     },
     {
       "id": "V13-B",
-      "status": "COMPLETE_BROWSER_VERIFIED",
-      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
-      "next_action": "O07 approved 2026-11-26; physical mobile Safari/Chrome (V13-218) remains BLOCKED pre-G6 until after Gate G7 Round 2 sign-off",
+      "status": "COMPLETE_BROWSER_AND_ANDROID11_VERIFIED",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "next_action": "Physical Android 11 Chrome (TINNO P780, 720x1520) PASS across 4 real PNGs; V13-218 remains BLOCKED pending physical iOS Safari handset",
       "evidence": [
         "frontend/src/workspace/WorkspaceApp.tsx",
         "frontend/src/workspace/WorkspaceRouteGate.tsx",
@@ -65,9 +65,9 @@
     },
     {
       "id": "V13-D",
-      "status": "COMPLETE_BROWSER_VERIFIED",
-      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
-      "next_action": "O07 approved 2026-11-26; live Dodo sandbox checkout (V13-213) remains BLOCKED pre-G6 until after Gate G7 Round 2 sign-off",
+      "status": "COMPLETE_STAGING_WEBHOOK_HMAC_VERIFIED",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "next_action": "Signed Standard Webhooks HMAC settlement (ord_stg_hmac_mwxjjfio -> sent_mwxjku9r_cdfb4cac2f69) + $0 FREE100 verified live on gootester-staging; V13-213 remains BLOCKED pending DODO_PAYMENTS_TEST_API_KEY",
       "evidence": [
         "src/lib/workspace_v13.js",
         "frontend/src/api/client.ts",
@@ -85,9 +85,9 @@
     },
     {
       "id": "V13-E",
-      "status": "COMPLETE_BROWSER_VERIFIED",
-      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
-      "next_action": "O07 approved 2026-11-26; dedicated physical P780 QA smoke (V13-214) remains BLOCKED pre-G6 until after Gate G7 Round 2 sign-off",
+      "status": "COMPLETE_PHYSICAL_P780_R2_VERIFIED",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "next_action": "V13-214 PASS on live physical TINNO P780 (job_4532fcd26fd7ee56595e -> run_3970ef19ad9c9f368a7f -> wmsg_mwxk237o_4247f3664c467bc323bc + R2 PNG stream)",
       "evidence": [
         "src/lib/workspace_v13.js",
         "src/lib/agent_api_v12e.js",
@@ -140,10 +140,11 @@
     },
     {
       "id": "V13-H",
-      "status": "COMPLETE_O01_O07_CODIFIED_READY_FOR_G7_R2_AUDIT",
-      "sha": "737e5d373d6d6924dbd75502e9d6e402f831fac9",
-      "next_action": "Gate G7 Round 2 Independent Auditor review (@v13-auditor-r2) on pinned HEAD SHA prior to executing Gate G6 staging/sandbox/physical/24h-72h soak & progressive canary rollout",
+      "status": "COMPLETE_G6_STAGING_AND_PROD_CANARY_10PCT_LIVE",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "next_action": "Monitor 10% production canary (48h) and execute persistent 24h/72h wall-clock browser soak (V13-215 / V13-216)",
       "evidence": [
+        "docs/v13/G6_STAGING_AND_CANARY_ROLLOUT_REPORT.md",
         "docs/v13/handoff/DECISIONS.csv",
         "docs/v13/handoff/TEST_RESULTS.csv",
         "docs/v13/handoff/MIGRATION_RECONCILIATION.csv",

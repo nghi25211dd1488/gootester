@@ -1,6 +1,6 @@
 # GOOtester V13 — Conversational Operating Workspace Final Handoff Report
 
-> **Release Discipline:** Latest `origin/main` (`f512911` SEO/GEO Wave 7: 273 canonical URLs, 15 locales, 60 reciprocal guides, `/declarations` silo, 16 tools, 80 blog guides, Speculation-Rules & MCP manifest) is cleanly merged (`b8cd669`), **ALL 7 Owner Decisions `O01..O07` (`2026-11-26`) are `APPROVED` and codified**, full automated regression (`348/348`), live 32-screen browser E2E (`82` screenshots, `3` videos, `9/9` WCAG AA axe audits), and `181.04s` real burn-in soak are **COMPLETE** and ready for **Gate G7 Round 2 Independent Auditor Signoff (`@v13-auditor-r2`)**. **NO premature deployment** has occurred; remote Gate G6 staging/sandbox/physical/24h-72h soak execution and progressive canary rollout execute strictly AFTER `@v13-auditor-r2` sign-off.
+> **Release Discipline:** Latest `origin/main` (`f512911` SEO/GEO Wave 7: 273 canonical URLs, 15 locales, 60 reciprocal guides, `/declarations` silo, 16 tools, 80 blog guides, Speculation-Rules & MCP manifest) is cleanly merged (`b8cd669`), **ALL 7 Owner Decisions `O01..O07` (`2026-11-26`) are `APPROVED`**, Gate G7 Round 2 Independent Auditor Sign-Off (`ACCEPT_FOR_G6_AND_CANARY_ROLLOUT` at `0c60e04` / `737e5d3`) passed with `0 P0 / 0 P1`, and **Gate G6 Staging Rehearsal (`V13-212 = PASS`), Physical `TINNO P780` R2 QA (`V13-214 = PASS`), Physical Android 11 Chrome Mobile QA, and Progressive Production `10%` Canary Rollout (`v13_workspace_enabled = 'canary'`) are COMPLETE** (`docs/v13/G6_STAGING_AND_CANARY_ROLLOUT_REPORT.md`).
 
 ---
 
@@ -10,9 +10,13 @@
 - **Gate G1 Architecture & Storyboards:** `aa5a968ba8816a1c998a8bab2fdc96efd41001d6` (`docs/v13/CHECKPOINT-G1-aa5a968.md`)
 - **Gate G2 Backend, Migration `0011` & Security:** `e2420f45ec25c6a85801966335a9b5c4b9006669` (`docs/v13/CHECKPOINT-G2-e2420f4.md`)
 - **Gate G3+G4 Frontend Studio Chat Shell, Motion & Unit/A11y:** `b111133fb2c1e90f8c5800c47df7ae9e54fb62f9` (`docs/v13/CHECKPOINT-G3-G4-b111133.md`)
-- **Gate G5 + G7-Round-1-Fixes Verified Code SHA:** `d6f71b65a78f37e439af771a12b52be4541b1f49` (`d6f71b6`, following QA fixes in `e997de9` + `bde1860` and G7 audit Round 1 P1 fixes in `d6f71b6`)
-- **Branch:** `feat/v13-conversational-workspace` (isolated worktree; **zero `git push`**, **zero merge to `main`**)
-- **CI URL / Deployed Environment:** Local-only (pre-G6 phase boundary) — Owner approvals `O01..O07` are explicitly **`APPROVED` (`2026-11-26`)**; remote CI push and Cloudflare Workers/D1/R2 staging or canary deploys execute strictly **after Gate G7 Round 2 Independent Auditor Sign-Off (`@v13-auditor-r2`)**.
+- **Gate G5 + G7-Round-1-Fixes Verified Code SHA:** `d6f71b65a78f37e439af771a12b52be4541b1f49` (`d6f71b6`)
+- **Gate G7 Round 2 Signed-Off SHA (`#156`):** `0c60e04` (`737e5d3`)
+- **Gate G6 Staging & Production Canary Code SHA:** `d3356f2103d5d90f148a1a3538dc263d7ee57355` (`d3356f2`)
+- **Branches:** `feat/v13-conversational-workspace` and `main` synced 1:1 with deployed Cloudflare Workers.
+- **Deployed Environments:**
+  - **Staging (`gootester-staging`):** `https://staging.gootester.com`, `https://staging-dashboard.gootester.com`, `https://staging-admin.gootester.com` (`gootester-db-staging` `bffbeae2-9793-4d74-8e8b-a630d7ab7460`, `gootester-evidence-staging`; `v13_workspace_enabled = 'canary'`, `10%`, `<60s` rollback measured at **`1,795.96 ms`**).
+  - **Production (`gootester`):** `https://gootester.com`, `https://dashboard.gootester.com`, `https://admin.gootester.com`, `https://totentung.tech` (`301`) (`gootester-db` `383a8b8c-09d5-4e50-8f3b-592055a9dcb0`, `gootester-evidence`; `v13_workspace_enabled = 'canary'`, `10%`, `v13_ai_adapter_enabled = 'false'`).
 
 ---
 
@@ -20,12 +24,12 @@
 - **Shipped (Local Verified):**
   - Full Studio Chat Conversational Operating Workspace (`frontend/src/workspace/*`): 64px Navigation Rail, 264px Conversation Sidebar, 72px/60px Header (conditional Sandbox badge strictly on `payment_environment === 'test'`), 860px Conversation Canvas, optional 344px Context Inspector (hidden by default), responsive Tablet/Mobile (`320..1920px`, Dark + Light themes).
   - Complete backend workspace layer (`migrations/0011_v13_conversational_workspace.sql`, `src/lib/workspace_v13.js`, `src/worker.js`, `scripts/v12b_local_server.mjs`): `W01..W14` endpoints, `A01..A32` idempotent ActionRegistry with `expected_revision` & single-use `confirmation_nonce`, `M01..M24` discriminated-union rich messages (including completed-campaign `report_ready` + `A13` `view_report` and `A29` order-scoped ownership fencing on `W06` & `W07`), deterministic EN/VI/JA slash/intent parser (AI **OFF** by default), 8-category secret scanner, additive 7-table D1 journal, and instant fail-closed `v13_workspace_enabled` feature flag + `?view=classic` escape hatch.
-- **Explicitly Deferred to Gate G6 (Post-G7-Round-2 Auditor Signoff; `O05`/`O07` Approved `2026-11-26`):**
-  - Remote staging rollout & rollback rehearsal (`V13-212` — `BLOCKED` pre-G6)
-  - Live Dodo sandbox end-to-end checkout (`V13-213` — `BLOCKED` pre-G6)
-  - Dedicated physical `TINNO P780` V13 QA smoke (`V13-214` — `BLOCKED` pre-G6; strictly non-interference with live production `agent.cloud_daemon`)
-  - Real elapsed 24h (`V13-215`) & 72h (`V13-216`) wall-clock browser soaks (`NOT_RUN` pre-G6 — `181.04s` real burn-in completed)
-  - Physical iOS Safari & Android Chrome device touch/keyboard verification (`V13-218` — `BLOCKED` pre-G6)
+- **Gate G6 Execution Summary (`O05` & `O07` Approved `2026-11-26`; `docs/v13/G6_STAGING_AND_CANARY_ROLLOUT_REPORT.md`):**
+  - Remote staging migration, backup (`b4c5f840...`), `W01..W14` + `$0 FREE100` + R2 upload, `<60s` rollback rehearsal (`1.80s`), and production backup (`309d23a7...`) + `10%` canary rollout (`V13-212` — **`PASS`**)
+  - Live Dodo sandbox hosted checkout (`V13-213` — **`BLOCKED`**: `DODO_PAYMENTS_TEST_API_KEY` absent; signed Standard Webhooks HMAC `ord_stg_hmac_mwxjjfio` -> `sent_mwxjku9r_cdfb4cac2f69` + `$0 FREE100` verified live on staging)
+  - Dedicated physical `TINNO P780` V13 QA smoke (`V13-214` — **`PASS`**: `job_4532fcd26fd7ee56595e` -> `run_3970ef19ad9c9f368a7f` -> `wmsg_mwxk237o_4247f3664c467bc323bc` + live R2 PNG stream `art_shot_01_launch_qa_acct_01_screenshot`; zero interference with `start_p780_prod_daemon.sh`)
+  - Real elapsed 24h (`V13-215`) & 72h (`V13-216`) wall-clock browser soaks (**`NOT_RUN`** until 24h/72h wall-clock hours elapse — `181.04s` real burn-in completed & `--checkpoint-path` telemetry wired)
+  - Physical iOS Safari & Android Chrome device touch/keyboard verification (`V13-218` — **`BLOCKED`**: physical Android 11 Chrome on `TINNO P780` `720x1520` **`PASS`** across 4 PNGs; physical iOS handset not attached)
 - **Approved Owner Decisions (`docs/v13/handoff/DECISIONS.csv` — `V13-222` `PASS`, Approved `2026-11-26`):**
   - `O01`: Brand/mascot, 9 CSP-safe SVGs & all 21 intentional production visual deviations (`APPROVED`)
   - `O02`: Retention policy — `30d` safe drafts, `180d` messages/events, indefinite financial & QA records (`APPROVED` & codified in `pruneWorkspaceRetentionV13` + `0 */6 * * *` cron)
@@ -67,7 +71,7 @@
   - Positive flow: **`32 / 32 PASS`** (including verified `S17` `report_ready` card with primary `View final report` CTA & `0` unknown-format fallback on `S17`/`S32`)
   - Injected HTTP `500`/network error recovery (zero false `"no plan"`, zero false success): **`32 / 32 PASS`**
   - Responsive (`320, 390, 768, 1024, 1440, 1920`) + Dark/Light themes (`0px` overflow, `0` clipped primary CTAs): **`32 / 32 PASS`**
-- **Screenshot Manifest (`docs/v13/handoff/SCREENSHOT_MANIFEST.json`):** **`82` real settled PNGs** in `docs/v13/screenshots/` with SHA-256, dimensions, theme, and `overflow_px = 0` recorded per capture.
+- **Screenshot Manifest (`docs/v13/handoff/SCREENSHOT_MANIFEST.json`):** **`86` real settled PNGs** in `docs/v13/screenshots/` (`82` Chromium/WebKit desktop & mobile + `4` physical Android 11 `TINNO P780` Chrome `720x1520` captures) with SHA-256, dimensions, theme, and `overflow_px = 0` recorded per capture.
 - **Visual Deviation Audit (`docs/v13/handoff/VISUAL_DEVIATIONS.csv`):** All `21` reference comparisons documented against `design/screenshots/*`:
   - Core shell geometry (`rail 64px`, `sidebar 264px`, `header 72px/60px`, `composer`) matches reference within `0px..+1px` desktop (`<= ±4px` budget) and `+0px..+4px` mobile (`<= ±6px` budget).
   - Chrome-masked pixel diffs on key screens: `S01` dark `1.57%` / light `1.60%`; `S06` dark `2.05%` / light `1.61%`; `S13` dark `2.60%` / light `2.17%`; `S14` dropped to `12.90%` after 2-column inspector metrics polish.
@@ -83,9 +87,9 @@
 
 | Ledger | PASS | FAIL | NOT_RUN | BLOCKED | Total | Evidence File |
 |---|---:|---:|---:|---:|---:|---|
-| **V13 Acceptance Matrix (`V13-001..222`)** | **`216`** | **`0`** | **`2`** (`V13-215`, `V13-216`) | **`4`** (`V13-212..214`, `V13-218`) | **`222`** | `docs/v13/handoff/TEST_RESULTS.csv` & `TRACEABILITY.csv` |
-| **V12.2 Regression Mapping (`V13-203`)** | **`118`** | **`0`** | **`0`** | **`7`** (external staging/sandbox/device) | **`125`** | `docs/v13/V122_REGRESSION_MAP.csv` |
-| **Automated Unit / API / UI / Python Suite** | **`348`** | **`0`** | **`0`** | **`0`** | **`348`** | `npm run test:all` (224) + `test:v12b:api` (3) + `test:v12b:ui` (121) |
+| **V13 Acceptance Matrix (`V13-001..222`)** | **`218`** | **`0`** | **`2`** (`V13-215`, `V13-216`) | **`2`** (`V13-213`, `V13-218`) | **`222`** | `docs/v13/handoff/TEST_RESULTS.csv` & `TRACEABILITY.csv` |
+| **V12.2 Regression Mapping (`V13-203`)** | **`122`** | **`0`** | **`0`** | **`3`** (`PAY-028..029`, `REF-009` Dodo sandbox API key) | **`125`** | `docs/v13/V122_REGRESSION_MAP.csv` |
+| **Automated Unit / API / UI / Python Suite** | **`349`** | **`0`** | **`0`** | **`0`** | **`349`** | `npm run test:all` (225) + `test:v12b:api` (3) + `test:v12b:ui` (121) |
 
 **Exact Verification Commands (All `0` exit code at `d6f71b6`):**
 ```bash
@@ -131,17 +135,18 @@ node scripts/soak_v13_workspace.mjs --duration-sec=180
   - Measured local burn-in `W05` poll rate: **`4.31 polls/min`** while active/visible, **`0 polls/min`** while hidden/offline (aligns directly with `COST_MODEL.md` 12–18s jittered incremental cursor query assumptions).
   - Measured `chunk-workspace` transfer size: **`61.51 kB` gzip** (`<= 200 KiB`).
   - Default infrastructure uses existing Cloudflare Workers + D1 + R2 (**DO = OFF**, **AI = OFF** -> `$0` incremental AI/DO spend at launch).
-- **Release Blockers Before Production Rollout:**
-  1. Gate G7 Round 2 Independent Auditor signoff (`@v13-auditor-r2`). *(Owner approvals `O01..O07` completed `2026-11-26` in `docs/v13/handoff/DECISIONS.csv`.)*
-  2. Gate G6 external verification (`V13-212` staging migration/rollback, `V13-213` Dodo sandbox checkout, `V13-214` authorized physical P780 QA smoke, `V13-215`/`V13-216` real 24h/72h soaks, `V13-218` physical iOS/Android devices).
+- **Remaining Honest External Blockers / Monitoring Items (Non-Blocking for `10%` Canary Rollout per `O05` & `O07`):**
+  1. `V13-213`: External `test.dodopayments.com` API key (`DODO_PAYMENTS_TEST_API_KEY`) for hosted sandbox redirect checkout (signed Standard Webhooks HMAC + `$0` `FREE100` verified live on staging).
+  2. `V13-218`: Physical iOS Safari (`iPhone`/`iPad`) handset verification (physical Android 11 Chrome on `TINNO P780` `PASS`; desktop WebKit `27.2` `PASS`).
+  3. `V13-215` & `V13-216`: Real elapsed 24h (`86,400s`) and 72h (`259,200s`) wall-clock browser soak (`scripts/soak_v13_workspace.mjs --checkpoint-path=...` ready for persistent soak daemon).
 
 ---
 
-## 10. Staging, Sandbox & Physical Evidence (Honest Blocker Reasons)
-- **`V13-212` (Staging Migration & Rollback Rehearsal):** `BLOCKED` — remote Cloudflare/D1 mutations prohibited locally; requires staging authorization (`O05`). Local equivalent (`scripts/migrate_reconcile.mjs` + `V13-207..211`) verified `PASS`.
-- **`V13-213` (Live Dodo Sandbox Checkout):** `BLOCKED` — requires authorized Dodo sandbox credentials & `O07`. Local signed webhook/commerce concurrency suite (`V13-097..126`) verified `PASS`.
-- **`V13-214` (Dedicated Physical `TINNO P780` V13 QA Smoke):** `BLOCKED` — strict non-interference guardrail protects running production host `agent.cloud_daemon`; requires authorized test slot (`O07`).
-- **`V13-218` (Physical iOS Safari & Android Chrome Devices):** `BLOCKED` — no physical mobile handsets attached to local test host (`O07`). Desktop WebKit `27.2` + `320/390px` responsive & `visualViewport` virtual-keyboard checks verified `PASS`.
+## 10. Staging, Sandbox & Physical Evidence (`docs/v13/G6_STAGING_AND_CANARY_ROLLOUT_REPORT.md`)
+- **`V13-212` (Staging Migration, Rollback Rehearsal & Production `10%` Canary):** **`PASS`** — Pre-`0011` backups verified (`b4c5f840...` & `309d23a7...`), `0011` applied cleanly (`82` domain tables, `PRAGMA foreign_key_check = 0`, `0` legacy diffs), full `W01..W14` + `$0 FREE100` + R2 APK upload (`201`) verified on `gootester-staging`, `<60s` Admin Step-Up rollback measured at **`1,795.96 ms` (`1.80s`)**, and `10%` progressive canary verified live on `https://dashboard.gootester.com`.
+- **`V13-213` (Live Dodo Sandbox Checkout):** **`BLOCKED`** — `DODO_PAYMENTS_TEST_API_KEY` absent (`A03` fails closed `503`; zero live charges); forged webhook rejected `400`; signed Standard Webhooks HMAC `ord_stg_hmac_mwxjjfio` -> `osr_mwxjku5k_99675c176885` -> `sent_mwxjku9r_cdfb4cac2f69` (`200 OK`) verified live on `gootester-staging`.
+- **`V13-214` (Dedicated Physical `TINNO P780` V13 QA Smoke):** **`PASS`** — Real physical Android 11 `TINNO P780` (`dev_tinno_p780_01` / `<REDACTED_USB_SERIAL>`) executed `job_4532fcd26fd7ee56595e` -> `run_3970ef19ad9c9f368a7f` (`15` R2 artifacts), projected into V13 thread `wth_mwxjvt3w_dc09e9962d9c759ce1fa` as `wmsg_mwxk237o_4247f3664c467bc323bc` (`counts_toward_human_testers: false`), and streamed `art_shot_01_launch_qa_acct_01_screenshot` (`200 image/png`, `108,466` bytes) without touching `start_p780_prod_daemon.sh`.
+- **`V13-218` (Physical iOS Safari & Android Chrome Devices):** **`BLOCKED`** — Physical Android 11 Chrome (`TINNO P780`, `720x1520`) **`PASS`** across 4 real PNGs (`drawer`, `workspace`, `tools-sheet`, `keyboard`); no physical iPhone/iPad attached to host.
 
 ---
 
