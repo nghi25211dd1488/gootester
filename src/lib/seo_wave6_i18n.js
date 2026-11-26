@@ -20,6 +20,11 @@
  * - Email allowlist strictly enforced: only @gootester.com and @example.com addresses appear in examples.
  */
 
+import {
+  WAVE7_I18N_PILLAR_GUIDES,
+  WAVE7_NEW_GUIDE_TOPIC_META
+} from "./seo_wave7_i18n.js";
+
 function deepFreeze(obj) {
   if (!obj || typeof obj !== "object" || Object.isFrozen(obj)) {
     return obj;
@@ -48,13 +53,19 @@ export const ALL_SUPPORTED_I18N_LANGS = Object.freeze([
   "ja",
   "de",
   "fr",
-  "hi"
+  "hi",
+  "pl",
+  "it",
+  "nl",
+  "th",
+  "zh"
 ]);
 
 export const I18N_GUIDE_TOPIC_SLUGS = Object.freeze([
   "12-testers-14-days",
   "fix-item-not-found-404",
-  "production-access-rejected-fix"
+  "production-access-rejected-fix",
+  "developer-verification-2027"
 ]);
 
 export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
@@ -921,7 +932,8 @@ export const I18N_GUIDE_TOPICS = deepFreeze({
     englishTitle:
       "Fix 'Apply for Production Access: More Testing Required' Rejection in Play Console",
     category: "Production Access Recovery"
-  }
+  },
+  "developer-verification-2027": WAVE7_NEW_GUIDE_TOPIC_META
 });
 
 export const I18N_PILLAR_GUIDES = deepFreeze([
@@ -3303,7 +3315,8 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
           "कोई भी ईमानदार प्लेटफ़ॉर्म अप्रूवल की गारंटी नहीं दे सकता क्योंकि अंतिम अधिकार केवल Google LLC का है। Premium प्लान 25 असली टेस्टर्स, 24 दिन की अवधि, मल्टी-रिलीज़ इतिहास और अलग ADB QA डेटा देकर आपके तकनीकी साक्ष्य को सबसे मज़बूत बनाता है।"
       }
     ]
-  }
+  },
+  ...WAVE7_I18N_PILLAR_GUIDES
 ]);
 
 const EMPTY_FROZEN_LIST = Object.freeze([]);

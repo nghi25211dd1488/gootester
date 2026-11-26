@@ -348,6 +348,18 @@ const InteractiveToolSwitch: React.FC<{ slug: string; startHref: string }> = ({ 
   if (slug === "play-store-metadata-character-policy-checker") {
     return <PlayMetadataPolicyLinterWidget />;
   }
+  if (slug === "google-play-pre-submission-readiness-audit") {
+    return <PreSubmissionReadinessAuditWidget startHref={startHref} />;
+  }
+  if (slug === "android-developer-verification-2027-checker") {
+    return <DeveloperVerification2027CheckerWidget startHref={startHref} />;
+  }
+  if (slug === "play-console-app-content-declaration-finder") {
+    return <AppContentDeclarationFinderWidget />;
+  }
+  if (slug === "aab-version-code-abi-scheme-calculator") {
+    return <VersionCodeAbiCalculatorWidget />;
+  }
   return <AndroidBundleAuditorWidget />;
 };
 
@@ -1471,6 +1483,385 @@ const PlayMetadataPolicyLinterWidget: React.FC = () => {
               </li>
             ))}
           </ul>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+/* ============================================================================
+ * WAVE 7 INTERACTIVE DEVELOPER TOOLS (#13–#16)
+ * ========================================================================== */
+const READINESS_ITEMS = [
+  { id: "closed_track", weight: 15, label: "Release uploaded to Closed Testing track (NOT Internal Testing)" },
+  { id: "pub_overview", weight: 15, label: "Google Group & countries pushed live in Publishing Overview (zero HTTP 404)" },
+  { id: "buffer_cohort", weight: 15, label: "15 to 25 consented human testers queued (+3 to +13 dropout buffer above 12)" },
+  { id: "health_decl", weight: 10, label: "Mandatory Health Apps declaration submitted in App Content (even if none)" },
+  { id: "data_safety", weight: 10, label: "Data Safety + public web Account Deletion URL submitted (if app has login)" },
+  { id: "app_access", weight: 10, label: "Non-expiring demo credentials / OTP bypass provided in App Access" },
+  { id: "elf_16kb", weight: 10, label: "Signed .aab built with AGP 8.5.1+ / NDK r28+ for 16 KB (0x4000) ELF alignment" },
+  { id: "dual_sha", weight: 5, label: "Both Play App Signing & Upload Key SHA-1/SHA-256 registered in OAuth / assetlinks.json" },
+  { id: "multi_release", weight: 5, label: "Plan for 2–3 iterative versionCode updates during the 14-day window" },
+  { id: "dev_verified", weight: 5, label: "Play Console Identity & Payments profile name match verified (2026/2027 mandate)" }
+] as const;
+
+const PreSubmissionReadinessAuditWidget: React.FC<{ startHref: string }> = ({ startHref }) => {
+  const [checkedIds, setCheckedIds] = useState<Record<string, boolean>>({
+    closed_track: true,
+    health_decl: true,
+    elf_16kb: true,
+    dev_verified: true
+  });
+  const [copied, setCopied] = useState(false);
+
+  const toggleItem = (id: string) => {
+    setCheckedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const score = useMemo(
+    () => READINESS_ITEMS.reduce((acc, item) => acc + (checkedIds[item.id] ? item.weight : 0), 0),
+    [checkedIds]
+  );
+
+  const missingItems = useMemo(
+    () => READINESS_ITEMS.filter((item) => !checkedIds[item.id]),
+    [checkedIds]
+  );
+
+  const reportMd = useMemo(() => {
+    const lines = [
+      `# Google Play Pre-Submission Readiness Audit (${score}/100)`,
+      "",
+      ...READINESS_ITEMS.map((item) => `- [${checkedIds[item.id] ? "x" : " "}] (${item.weight} pts) ${item.label}`),
+      "",
+      "Generated via https://gootester.com/tools/google-play-pre-submission-readiness-audit"
+    ];
+    return lines.join("\n");
+  }, [checkedIds, score]);
+
+  return (
+    <Card title="Interactive 100-Point Google Play Closed Testing Readiness Scorer">
+      <div className="gt-grid-2">
+        <div className="gt-stack-xs">
+          {READINESS_ITEMS.map((item) => (
+            <label key={item.id} className="gt-row gt-small">
+              <input
+                type="checkbox"
+                checked={Boolean(checkedIds[item.id])}
+                onChange={() => toggleItem(item.id)}
+              />
+              <span>
+                <strong>+{item.weight} pts:</strong> {item.label}
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className="gt-stack-md">
+          <div className="gt-blog-takeaways-box">
+            <h3 className="gt-card-title">Readiness Score: {score} / 100</h3>
+            <p className="gt-small gt-muted gt-m-0">
+              {score >= 90
+                ? "Launch-ready: High protection against HTTP 404 stalls, Day-9 dropouts, and App Content rejections."
+                : score >= 70
+                  ? `Almost ready: Resolve the remaining ${missingItems.length} checkpoint(s) before inviting testers so your 14-day clock never stalls.`
+                  : `High rejection risk: ${missingItems.length} critical pre-flight gates are still open.`}
+            </p>
+          </div>
+          <div className="gt-row">
+            <button
+              type="button"
+              className="gt-btn gt-btn--secondary gt-btn--sm"
+              onClick={async () => {
+                if (navigator?.clipboard?.writeText) {
+                  await navigator.clipboard.writeText(reportMd);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }
+              }}
+            >
+              {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              <span>{copied ? "Copied Audit Markdown" : "Copy Audit Report"}</span>
+            </button>
+            <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
+              <span>Start 14-Day Cohort ($6–$20)</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </SafeLink>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+const DeveloperVerification2027CheckerWidget: React.FC<{ startHref: string }> = ({ startHref }) => {
+  const [region, setRegion] = useState<"wave1" | "global">("wave1");
+  const [tier, setTier] = useState<"personal_post2023" | "org_duns" | "limited_hobbyist">("personal_post2023");
+  const [playSigning, setPlaySigning] = useState(true);
+
+  const evaluation = useMemo(() => {
+    const enforcementStatus =
+      region === "wave1"
+        ? "ACTIVE NOW (Enforced since September 30, 2026 on certified Android 8+ devices in Brazil, Indonesia, Singapore & Thailand)."
+        : "GLOBAL ROLLOUT (Enforced starting January 2027 across certified Android devices worldwide).";
+
+    const closedTestingRule =
+      tier === "personal_post2023"
+        ? "REQUIRED: Must complete 12+ consented human testers for 14 consecutive days on a Closed Testing track before Production Access unlocks."
+        : tier === "org_duns"
+          ? "EXEMPT from 12-tester gate once D-U-N-S Organization verification is approved (optional pre-release QA still recommended)."
+          : "LIMITED TIER: Restricted device cap for student/hobbyist testing; full government ID verification + 14-day closed testing required before public Play Store distribution.";
+
+    const packageRegStatus = playSigning
+      ? "AUTOMATICALLY COVERED: Apps enrolled in Play App Signing have their package name & signing key ownership registered automatically in Play Console."
+      : "MANUAL REGISTRATION REQUIRED: Sideloaded or externally signed APKs must manually register package ownership & signing key certificates in Google's Developer Console or Android OS blocks installation.";
+
+    return { enforcementStatus, closedTestingRule, packageRegStatus };
+  }, [region, tier, playSigning]);
+
+  return (
+    <Card title="2026–2027 Certified Android Developer & Package Verification Evaluator">
+      <div className="gt-grid-2">
+        <div className="gt-stack-sm">
+          <div>
+            <label htmlFor="dv-region" className="gt-label-block">Target User Region</label>
+            <select
+              id="dv-region"
+              className="gt-select"
+              value={region}
+              onChange={(e) => setRegion(e.target.value as "wave1" | "global")}
+            >
+              <option value="wave1">Brazil, Indonesia, Singapore, or Thailand (Wave 1)</option>
+              <option value="global">Global / US / EU / Korea / Japan / India (Jan 2027 Wave)</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="dv-tier" className="gt-label-block">Developer Account Tier</label>
+            <select
+              id="dv-tier"
+              className="gt-select"
+              value={tier}
+              onChange={(e) => setTier(e.target.value as "personal_post2023" | "org_duns" | "limited_hobbyist")}
+            >
+              <option value="personal_post2023">Personal Play Console Account (Created Nov 13, 2023+)</option>
+              <option value="org_duns">D-U-N-S Organization Play Console Account</option>
+              <option value="limited_hobbyist">Student / Hobbyist Limited Distribution Account</option>
+            </select>
+          </div>
+          <label className="gt-row gt-small">
+            <input
+              type="checkbox"
+              checked={playSigning}
+              onChange={(e) => setPlaySigning(e.target.checked)}
+            />
+            <span>Distributed via Google Play App Signing (.aab)</span>
+          </label>
+        </div>
+
+        <div className="gt-stack-sm">
+          <div className="gt-blog-takeaways-box">
+            <h3 className="gt-card-title">Compliance & Verification Matrix</h3>
+            <dl className="gt-meta-list gt-mt-sm">
+              <div>
+                <dt>Certified Android OS Gate</dt>
+                <dd className="gt-small">{evaluation.enforcementStatus}</dd>
+              </div>
+              <div>
+                <dt>12-Tester / 14-Day Closed Track Rule</dt>
+                <dd className="gt-small">{evaluation.closedTestingRule}</dd>
+              </div>
+              <div>
+                <dt>Package & Signing Key Registration</dt>
+                <dd className="gt-small">{evaluation.packageRegStatus}</dd>
+              </div>
+            </dl>
+          </div>
+          <SafeLink to={startHref} className="gt-cta-link gt-cta-primary gt-cta-full">
+            <span>Coordinate 12–25 Verified Testers ($6–$20)</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </SafeLink>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+const AppContentDeclarationFinderWidget: React.FC = () => {
+  const [hasAuth, setHasAuth] = useState(true);
+  const [hasAi, setHasAi] = useState(true);
+  const [hasUgc, setHasUgc] = useState(false);
+  const [hasHealth, setHasHealth] = useState(false);
+  const [hasFinance, setHasFinance] = useState(false);
+  const [hasAds, setHasAds] = useState(true);
+  const [hasFgs, setHasFgs] = useState(false);
+
+  const requiredDeclarations = useMemo(() => {
+    const list: Array<{ title: string; path: string; note: string; requiresOrg?: boolean }> = [
+      {
+        title: "Health Apps Declaration (Mandatory for ALL Apps)",
+        path: "/declarations/health-apps-declaration",
+        note: hasHealth
+          ? "Clinical, medical, or Health Connect features trigger strict review and often require a D-U-N-S Organization account."
+          : "Even with zero health features, you MUST open Health Apps in App Content and declare 'My app does not provide any health features'.",
+        requiresOrg: hasHealth
+      },
+      {
+        title: "Target Audience & Content",
+        path: "/declarations/target-audience-and-families-policy",
+        note: "Select 18+ unless you intentionally comply with Google Play Families Policy SDK restrictions."
+      }
+    ];
+    if (hasAuth) {
+      list.push({
+        title: "Data Safety + Web Account Deletion URL",
+        path: "/declarations/data-safety-and-account-deletion",
+        note: "Apps allowing account creation must provide BOTH in-app deletion AND a public web deletion request link."
+      });
+    }
+    if (hasAi) {
+      list.push({
+        title: "AI-Generated Content Declaration",
+        path: "/declarations/ai-generated-content-policy",
+        note: "Requires in-app user reporting/flagging of offensive AI outputs and Data Safety disclosure for third-party LLM APIs."
+      });
+    }
+    if (hasUgc) {
+      list.push({
+        title: "Child Safety Standards (Anti-CSAE Self-Certification)",
+        path: "/declarations/child-safety-standards-csae",
+        note: "Mandatory for social, chat, dating, or community apps with user-generated content."
+      });
+    }
+    if (hasFinance) {
+      list.push({
+        title: "Financial Features Declaration",
+        path: "/declarations/financial-features-declaration",
+        note: "Regulated banking, lending, EWA, or tokenized digital assets require explicit licensing/Organization verification.",
+        requiresOrg: true
+      });
+    }
+    if (hasAds) {
+      list.push({
+        title: "Advertising ID (AD_ID) Declaration",
+        path: "/declarations/advertising-id-ad-id-declaration",
+        note: "Must match com.google.android.gms.permission.AD_ID in your merged AndroidManifest.xml."
+      });
+    }
+    if (hasFgs) {
+      list.push({
+        title: "Foreground Service (FGS) Permissions & Video Proof",
+        path: "/declarations/foreground-service-permissions",
+        note: "Android 14/15/16 requires exact foregroundServiceType justification + screen-recorded demo URL."
+      });
+    }
+    return list;
+  }, [hasAuth, hasAi, hasUgc, hasHealth, hasFinance, hasAds, hasFgs]);
+
+  return (
+    <Card title="Interactive Play Console App Content Declaration Finder">
+      <div className="gt-grid-2">
+        <div className="gt-stack-xs">
+          <p className="gt-small gt-muted gt-m-0">Select every capability present in your `.aab` build:</p>
+          <label className="gt-row gt-small"><input type="checkbox" checked={hasAuth} onChange={(e) => setHasAuth(e.target.checked)} /><span>User sign-up / OAuth / Email / Phone login</span></label>
+          <label className="gt-row gt-small"><input type="checkbox" checked={hasAi} onChange={(e) => setHasAi(e.target.checked)} /><span>Generative AI / LLM chat, text, or image output</span></label>
+          <label className="gt-row gt-small"><input type="checkbox" checked={hasUgc} onChange={(e) => setHasUgc(e.target.checked)} /><span>Social feed, user-generated posts, or messaging</span></label>
+          <label className="gt-row gt-small"><input type="checkbox" checked={hasHealth} onChange={(e) => setHasHealth(e.target.checked)} /><span>Fitness, sleep, nutrition, medical, or Health Connect</span></label>
+          <label className="gt-row gt-small"><input type="checkbox" checked={hasFinance} onChange={(e) => setHasFinance(e.target.checked)} /><span>Loans, crypto/NFTs, wallets, or regulated finance</span></label>
+          <label className="gt-row gt-small"><input type="checkbox" checked={hasAds} onChange={(e) => setHasAds(e.target.checked)} /><span>AdMob, Firebase Analytics, or Advertising ID SDKs</span></label>
+          <label className="gt-row gt-small"><input type="checkbox" checked={hasFgs} onChange={(e) => setHasFgs(e.target.checked)} /><span>Background audio, location, sync, or Foreground Service</span></label>
+        </div>
+        <div className="gt-stack-sm">
+          <h3 className="gt-card-title">{requiredDeclarations.length} Required Play Console Declarations</h3>
+          <ul className="gt-feature-list">
+            {requiredDeclarations.map((d) => (
+              <li key={d.path} className="gt-blog-step-item">
+                {d.requiresOrg ? (
+                  <ShieldAlert size={18} className="gt-icon-danger" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 size={18} className="gt-pill-icon" aria-hidden="true" />
+                )}
+                <div className="gt-stack-xs">
+                  <SafeLink to={d.path} className="gt-blog-card-title-link">
+                    <strong>{d.title}</strong>
+                  </SafeLink>
+                  <p className="gt-small gt-muted gt-m-0">{d.note}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+const VersionCodeAbiCalculatorWidget: React.FC = () => {
+  const [major, setMajor] = useState(1);
+  const [minor, setMinor] = useState(2);
+  const [patch, setPatch] = useState(0);
+  const [buildNum, setBuildNum] = useState(3);
+  const [copied, setCopied] = useState(false);
+
+  const semanticVersionCode = major * 1000000 + minor * 10000 + patch * 100 + buildNum;
+  const versionName = `${major}.${minor}.${patch}`;
+  const validRange = semanticVersionCode >= 1 && semanticVersionCode <= 2100000000;
+
+  const gradleSnippet = `// android/app/build.gradle.kts (Monotonic Play Console versionCode)
+android {
+    defaultConfig {
+        versionCode = ${semanticVersionCode} // ${major}*1_000_000 + ${minor}*10_000 + ${patch}*100 + ${buildNum}
+        versionName = "${versionName}"
+    }
+}`;
+
+  return (
+    <Card title="Android Monotonic versionCode & CI Release Calculator">
+      <div className="gt-grid-2">
+        <div className="gt-stack-sm">
+          <div className="gt-grid-2">
+            <div>
+              <label htmlFor="vc-major" className="gt-label-block">Major (0–2000)</label>
+              <input id="vc-major" type="number" min={0} max={2000} className="gt-input" value={major} onChange={(e) => setMajor(Math.max(0, Number(e.target.value) || 0))} />
+            </div>
+            <div>
+              <label htmlFor="vc-minor" className="gt-label-block">Minor (0–99)</label>
+              <input id="vc-minor" type="number" min={0} max={99} className="gt-input" value={minor} onChange={(e) => setMinor(Math.min(99, Math.max(0, Number(e.target.value) || 0)))} />
+            </div>
+          </div>
+          <div className="gt-grid-2">
+            <div>
+              <label htmlFor="vc-patch" className="gt-label-block">Patch (0–99)</label>
+              <input id="vc-patch" type="number" min={0} max={99} className="gt-input" value={patch} onChange={(e) => setPatch(Math.min(99, Math.max(0, Number(e.target.value) || 0)))} />
+            </div>
+            <div>
+              <label htmlFor="vc-build" className="gt-label-block">Closed Track Iteration (0–99)</label>
+              <input id="vc-build" type="number" min={0} max={99} className="gt-input" value={buildNum} onChange={(e) => setBuildNum(Math.min(99, Math.max(0, Number(e.target.value) || 0)))} />
+            </div>
+          </div>
+          <p className="gt-small gt-muted gt-m-0">
+            Computed <span className="gt-mono">versionCode</span>: <strong className="gt-mono">{semanticVersionCode}</strong> ({validRange ? "Valid <= 2,100,000,000 Play limit" : "EXCEEDS Play Console 2.1B ceiling!"})
+          </p>
+        </div>
+        <div className="gt-blog-code-card">
+          <div className="gt-row-between gt-blog-code-header">
+            <span className="gt-small gt-mono">build.gradle.kts</span>
+            <button
+              type="button"
+              className="gt-btn gt-btn--ghost gt-btn--sm"
+              onClick={async () => {
+                if (navigator?.clipboard?.writeText) {
+                  await navigator.clipboard.writeText(gradleSnippet);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }
+              }}
+            >
+              {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              <span>{copied ? "Copied" : "Copy Kotlin DSL"}</span>
+            </button>
+          </div>
+          <pre className="gt-code-pre">
+            <code>{gradleSnippet}</code>
+          </pre>
         </div>
       </div>
     </Card>

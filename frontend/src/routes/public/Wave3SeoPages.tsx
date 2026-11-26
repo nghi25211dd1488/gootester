@@ -300,11 +300,11 @@ export const FrameworkDetailPage: React.FC = () => {
             <AlertBanner
               tone="warning"
               title="Framework playbook not found"
-              message="Choose one of our 12 Android & cross-platform framework playbooks below."
+              message={`Choose one of our ${FRAMEWORK_PLAYBOOKS.length} Android & cross-platform framework playbooks below.`}
             />
             <SafeLink to="/frameworks" className="gt-cta-link gt-cta-primary">
               <ArrowLeft size={16} aria-hidden="true" />
-              <span>All 12 framework playbooks</span>
+              <span>All {FRAMEWORK_PLAYBOOKS.length} framework playbooks</span>
             </SafeLink>
           </div>
         </section>
@@ -454,7 +454,7 @@ export const FrameworkDetailPage: React.FC = () => {
                 </div>
               </Card>
 
-              <Card title="All 12 Supported Stacks">
+              <Card title={`All ${FRAMEWORK_PLAYBOOKS.length} Supported Stacks`}>
                 <ul className="gt-legal-toc">
                   {FRAMEWORK_PLAYBOOKS.map((item) => (
                     <li key={item.slug}>
@@ -773,7 +773,7 @@ export const MethodologyPage: React.FC = () => {
               <span className="gt-hero-highlight">Zero-Conflation</span> Methodology
             </h1>
             <p className="gt-hero-sub">
-              How GOOtester verifies Play Console setups, separates consented human closed testers from physical-device ADB hardware telemetry, protects developer credentials, and maintains our 66-guide Android engineering library and 2026 statistical benchmark dataset.
+              How GOOtester verifies Play Console setups, separates consented human closed testers from physical-device ADB hardware telemetry, protects developer credentials, and maintains our 80-guide Android engineering library and 2026 statistical benchmark dataset.
             </p>
             <div className="gt-row">
               <SafeLink to="/sample-reports" className="gt-cta-link gt-cta-primary">

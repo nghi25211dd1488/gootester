@@ -61,6 +61,11 @@ import {
   buildEmbeddableBadgeSvg,
   buildPublicOpenApiJson
 } from "./lib/seo_wave6_specs.js";
+import { getDeclarationBySlug } from "./lib/seo_wave7_hubs.js";
+import {
+  buildSpeculationRulesJson,
+  buildWellKnownMcpJson
+} from "./lib/seo_wave7_specs.js";
 
 import {
   authenticateApiKeyV12,
@@ -442,8 +447,11 @@ async function serveProtectedStaticHtml(
   const effectiveNoIndex = Boolean(noIndex || hostInfo.isDashboardHost || hostInfo.isAdminHost);
   if (effectiveNoIndex) {
     headers.set("X-Robots-Tag", "noindex, nofollow");
-  } else if (normPath === "/" || normPath === "/index.html") {
-    headers.set("Link", "</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image");
+  } else {
+    headers.set("Speculation-Rules", '"/speculation-rules.json"');
+    if (normPath === "/" || normPath === "/index.html") {
+      headers.set("Link", "</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image");
+    }
   }
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     headers.set(k, v);
@@ -480,6 +488,8 @@ function isPublicMarketingSeoPath(normPath) {
     normPath.startsWith("/frameworks/") ||
     normPath === "/errors" ||
     normPath.startsWith("/errors/") ||
+    normPath === "/declarations" ||
+    normPath.startsWith("/declarations/") ||
     normPath === "/methodology" ||
     normPath === "/integrations" ||
     normPath === "/benchmarks/google-play-closed-testing-2026" ||
@@ -506,6 +516,7 @@ function isPublicSpaRoutePath(normPath) {
     normPath === "/tools" ||
     normPath === "/frameworks" ||
     normPath === "/errors" ||
+    normPath === "/declarations" ||
     normPath === "/methodology" ||
     normPath === "/integrations" ||
     normPath === "/benchmarks/google-play-closed-testing-2026" ||
@@ -530,6 +541,9 @@ function isPublicSpaRoutePath(normPath) {
   }
   if (normPath.startsWith("/errors/")) {
     return Boolean(getPlayConsoleErrorBySlug(normPath.slice("/errors/".length)));
+  }
+  if (normPath.startsWith("/declarations/")) {
+    return Boolean(getDeclarationBySlug(normPath.slice("/declarations/".length)));
   }
   if (normPath.startsWith("/compare/")) {
     return Boolean(getCompareGuideBySlug(normPath.slice("/compare/".length)));
@@ -904,6 +918,7 @@ export default {
         "/sitemap-tools.xml": "tools",
         "/sitemap-frameworks.xml": "frameworks",
         "/sitemap-errors.xml": "errors",
+        "/sitemap-declarations.xml": "declarations",
         "/sitemap-i18n.xml": "i18n"
       };
       if (normPath === "/sitemap-index.xml" || Object.prototype.hasOwnProperty.call(sitemapSectionMap, normPath)) {
@@ -922,6 +937,45 @@ export default {
           headers: {
             "Content-Type": "application/xml; charset=utf-8",
             "Cache-Control": "public, max-age=3600",
+            "X-Request-Id": requestId,
+            ...SECURITY_HEADERS
+          }
+        });
+      }
+
+      if (normPath === "/speculation-rules.json") {
+        if (method !== "GET" && method !== "HEAD") {
+          return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+        }
+        if (hostInfo.isDashboardHost || hostInfo.isAdminHost) {
+          return buildRedirectResponse(`${publicOrigin}/speculation-rules.json`, 301);
+        }
+        const specBody = JSON.stringify(buildSpeculationRulesJson(), null, 2);
+        return new Response(method === "HEAD" ? null : specBody, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/speculationrules+json; charset=utf-8",
+            "Cache-Control": "public, max-age=86400",
+            "X-Request-Id": requestId,
+            ...SECURITY_HEADERS
+          }
+        });
+      }
+
+      if (normPath === "/.well-known/mcp.json" || normPath === "/.well-known/ai-plugin.json") {
+        if (method !== "GET" && method !== "HEAD") {
+          return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+        }
+        if (hostInfo.isDashboardHost || hostInfo.isAdminHost) {
+          return buildRedirectResponse(`${publicOrigin}${normPath}`, 301);
+        }
+        const mcpBody = JSON.stringify(buildWellKnownMcpJson({ publicOrigin, dashboardOrigin }), null, 2);
+        return new Response(method === "HEAD" ? null : mcpBody, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
+            "Access-Control-Allow-Origin": "*",
             "X-Request-Id": requestId,
             ...SECURITY_HEADERS
           }

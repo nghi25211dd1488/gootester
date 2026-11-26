@@ -505,7 +505,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const blogApiResp = await worker.fetch(new Request("https://gootester.com/api/public/blog"), env);
     assert.equal(blogApiResp.status, 200);
     const blogApiJson = await blogApiResp.json();
-    assert.equal(blogApiJson.data.total_articles, 66);
+    assert.equal(blogApiJson.data.total_articles, 80);
     assert.equal(blogApiJson.data.categories.length, 6);
 
     // 8. Phase 2 SEO/GEO v2: RSS 2.0, .md Markdown Mirrors, Tools, Compare, Glossary, BOFU & 5 Hreflang Hubs
@@ -579,13 +579,15 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const factsResp = await worker.fetch(new Request("https://gootester.com/facts.json"), env);
     assert.equal(factsResp.status, 200);
     const factsJson = await factsResp.json();
-    assert.equal(factsJson.knowledge_hubs.blog_guides_count, 66);
-    assert.equal(factsJson.knowledge_hubs.free_tools_count, 12);
-    assert.equal(factsJson.knowledge_hubs.framework_playbooks_count, 12);
-    assert.equal(factsJson.knowledge_hubs.error_diagnostics_count, 18);
+    assert.equal(factsJson.knowledge_hubs.blog_guides_count, 80);
+    assert.equal(factsJson.knowledge_hubs.free_tools_count, 16);
+    assert.equal(factsJson.knowledge_hubs.framework_playbooks_count, 18);
+    assert.equal(factsJson.knowledge_hubs.error_diagnostics_count, 24);
+    assert.equal(factsJson.knowledge_hubs.app_content_declarations_count, 10);
+    assert.equal(factsJson.knowledge_hubs.compare_guides_count, 10);
     assert.equal(factsJson.knowledge_hubs.bofu_solutions_count, 9);
-    assert.equal(factsJson.knowledge_hubs.i18n_pillar_guides_count, 30);
-    assert.equal(factsJson.knowledge_hubs.supported_locales.length, 11);
+    assert.equal(factsJson.knowledge_hubs.i18n_pillar_guides_count, 60);
+    assert.equal(factsJson.knowledge_hubs.supported_locales.length, 16);
 
     const smIdxResp = await worker.fetch(new Request("https://gootester.com/sitemap-index.xml"), env);
     assert.equal(smIdxResp.status, 200);
@@ -663,11 +665,33 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
       "/tools/google-play-privacy-policy-data-deletion-generator",
       "/errors/closed-testing-days-counter-not-updating",
       "/for-agencies-and-freelancers",
-      "/google-play-closed-testing-cost"
+      "/google-play-closed-testing-cost",
+      "/declarations",
+      "/declarations/health-apps-declaration",
+      "/tools/google-play-pre-submission-readiness-audit",
+      "/frameworks/replit-agent-android",
+      "/errors/testers-opted-in-count-stuck-at-zero",
+      "/compare/gootester-vs-reddit-r-androidclosedtesting-swaps",
+      "/pl",
+      "/it",
+      "/nl",
+      "/th",
+      "/zh",
+      "/th/guides/developer-verification-2027"
     ]) {
       const r = await worker.fetch(new Request(`https://gootester.com${w6Path}`), env);
       assert.equal(r.status, 200, `Expected 200 for ${w6Path}`);
     }
+
+    assert.equal(homeResp.headers.get("Speculation-Rules"), '"/speculation-rules.json"');
+    const specResp = await worker.fetch(new Request("https://gootester.com/speculation-rules.json"), env);
+    assert.equal(specResp.status, 200);
+    assert.ok((specResp.headers.get("Content-Type") || "").includes("application/speculationrules+json"));
+
+    const mcpResp = await worker.fetch(new Request("https://gootester.com/.well-known/mcp.json"), env);
+    assert.equal(mcpResp.status, 200);
+    const mcpJson = await mcpResp.json();
+    assert.equal(mcpJson.name_for_model, "gootester");
   } finally {
     db.close();
   }

@@ -204,13 +204,16 @@ export const PublicFooter: React.FC = () => {
             <h2 className="gt-public-footer__heading">Guidance &amp; Tools</h2>
             <ul className="gt-public-footer__list">
               <li>
-                <SafeLink to="/tools">Free developer tools (12)</SafeLink>
+                <SafeLink to="/tools">Free developer tools (16)</SafeLink>
               </li>
               <li>
-                <SafeLink to="/frameworks">Framework playbooks (12)</SafeLink>
+                <SafeLink to="/declarations">App Content declarations (10)</SafeLink>
               </li>
               <li>
-                <SafeLink to="/errors">Play Console error fixes (18)</SafeLink>
+                <SafeLink to="/frameworks">Framework playbooks (18)</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/errors">Play Console error fixes (24)</SafeLink>
               </li>
               <li>
                 <SafeLink to="/benchmarks/google-play-closed-testing-2026">2026 Statistical Benchmarks</SafeLink>
@@ -219,7 +222,7 @@ export const PublicFooter: React.FC = () => {
                 <SafeLink to="/integrations">GitHub Action &amp; CI/CD</SafeLink>
               </li>
               <li>
-                <SafeLink to="/blog">Engineering Blog (66 Guides)</SafeLink>
+                <SafeLink to="/blog">Engineering Blog (80 Guides)</SafeLink>
               </li>
               <li>
                 <SafeLink to="/glossary">Play Console Glossary</SafeLink>
@@ -251,7 +254,7 @@ export const PublicFooter: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="gt-public-footer__heading">Policies &amp; Global (10)</h2>
+            <h2 className="gt-public-footer__heading">Policies &amp; Global (15)</h2>
             <ul className="gt-public-footer__list">
               <li>
                 <SafeLink to="/legal/terms">Terms of Service</SafeLink>
@@ -284,6 +287,17 @@ export const PublicFooter: React.FC = () => {
                 <SafeLink to="/fr">Français</SafeLink>
                 {" · "}
                 <SafeLink to="/hi">हिन्दी</SafeLink>
+                {" · "}
+                <SafeLink to="/pl">Polski</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/it">Italiano</SafeLink>
+                {" · "}
+                <SafeLink to="/nl">Nederlands</SafeLink>
+                {" · "}
+                <SafeLink to="/th">ไทย</SafeLink>
+                {" · "}
+                <SafeLink to="/zh">简体中文</SafeLink>
               </li>
               <li>
                 <SafeLink to="/login">Customer console sign in</SafeLink>
@@ -310,10 +324,11 @@ const PUBLIC_PAGE_TITLES: Record<string, string> = {
   "/pricing": "Per-App Pricing ($6 Basic · $12 Standard · $20 Premium) & Live Tester Capacity — GOOtester",
   "/how-it-works": "How 14-Day Google Play Closed Testing Works (12 Testers & Production Access Guide) — GOOtester",
   "/faq": "Frequently Asked Questions (Google Play 12 Testers 14 Days & Rejection Recovery) — GOOtester",
-  "/blog": "Google Play Closed Testing & Android Release Engineering Blog (66 In-Depth Guides) — GOOtester",
-  "/tools": "12 Free Google Play Closed Testing Developer Tools (Timeline Calculator, Privacy Policy Generator & SDK Mapper) — GOOtester",
-  "/frameworks": "Google Play Closed Testing by Framework & Stack (12 Signed .aab Playbooks) — GOOtester",
-  "/errors": "Google Play Console Error & Rejection Encyclopedia (18 Root-Cause Fixes) — GOOtester",
+  "/blog": "Google Play Closed Testing & Android Release Engineering Blog (80 In-Depth Guides) — GOOtester",
+  "/tools": "16 Free Google Play Closed Testing Developer Tools (Readiness Audit, 2027 Verification Checker & SDK Mapper) — GOOtester",
+  "/declarations": "Google Play Console App Content Declarations Guide (10 Mandatory Policy Forms) — GOOtester",
+  "/frameworks": "Google Play Closed Testing by Framework & Vibe-Coding Stack (18 Signed .aab Playbooks) — GOOtester",
+  "/errors": "Google Play Console Error & Rejection Encyclopedia (24 Root-Cause Fixes) — GOOtester",
   "/benchmarks/google-play-closed-testing-2026": "2026 Google Play Closed Testing Benchmark Dataset (Cohort Survival & Android Vitals Thresholds) — GOOtester",
   "/integrations": "Android Closed Testing CI/CD & Official GitHub Action (gootester-ci-release-action) — GOOtester",
   "/methodology": "Truthful Evidence, Provenance Separation & Editorial Methodology — GOOtester",

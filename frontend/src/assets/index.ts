@@ -301,7 +301,35 @@ export const LANDING_STUDIO_ASSETS = {
     src: "/assets/landing/hub-global-i18n-3d.png",
     width: 840,
     height: 468,
-    alt: "3D architectural developer globe connecting 11 international Google Play closed testing language hubs"
+    alt: "3D architectural developer globe connecting 15 international Google Play closed testing language hubs"
+  },
+  hubDeclarations3d: {
+    id: "hub-declarations-3d",
+    src: "/assets/landing/hub-declarations-3d.png",
+    width: 840,
+    height: 468,
+    alt: "3D Android App Content policy compliance shield uniting Health, Financial, Child Safety, and AI declaration modules"
+  },
+  hubReadinessAudit3d: {
+    id: "hub-readiness-audit-3d",
+    src: "/assets/landing/hub-readiness-audit-3d.png",
+    width: 840,
+    height: 468,
+    alt: "3D 100-point Google Play pre-submission readiness gauge beside an Android device and signed .aab package"
+  },
+  blogCoverDevVerification: {
+    id: "blog-cover-dev-verification",
+    src: "/assets/landing/blog-cover-dev-verification.png",
+    width: 840,
+    height: 468,
+    alt: "3D Android developer cryptographic identity passkey card, signing key, and verified OS installation shield"
+  },
+  hubVibeBuilders3d: {
+    id: "hub-vibe-builders-3d",
+    src: "/assets/landing/hub-vibe-builders-3d.png",
+    width: 840,
+    height: 468,
+    alt: "3D AI vibe-coding pipeline converting prompt and code blocks into a signed Google Play Android App Bundle (.aab)"
   }
 } as const satisfies Record<string, BrandAssetEntry>;
 
@@ -381,6 +409,33 @@ export function resolveBlogArticlePngCover(slug: string, category: string): Bran
     s.includes("pre-registration")
   ) {
     return LANDING_STUDIO_ASSETS.blogCoverPostLaunch;
+  }
+  if (
+    s.includes("verification") ||
+    s.includes("trader-status") ||
+    s.includes("duns") ||
+    s.includes("dormant") ||
+    s.includes("limited-distribution")
+  ) {
+    return LANDING_STUDIO_ASSETS.blogCoverDevVerification;
+  }
+  if (
+    s.includes("declaration") ||
+    s.includes("data-safety") ||
+    s.includes("child-safety") ||
+    s.includes("privacy-policy")
+  ) {
+    return LANDING_STUDIO_ASSETS.hubDeclarations3d;
+  }
+  if (
+    s.includes("vibe-cod") ||
+    s.includes("ai-studio") ||
+    s.includes("bolt") ||
+    s.includes("lovable") ||
+    s.includes("replit") ||
+    s.includes("appfunctions")
+  ) {
+    return LANDING_STUDIO_ASSETS.hubVibeBuilders3d;
   }
   return BLOG_CLUSTER_PNG_COVERS[category] ?? BLOG_CLUSTER_PNG_COVERS["policy-compliance"]!;
 }

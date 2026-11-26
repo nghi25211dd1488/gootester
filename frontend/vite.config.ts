@@ -42,8 +42,11 @@ export default defineConfig({
           if (id.includes("cluster_7_") || id.includes("cluster_8_") || id.includes("cluster_9_")) {
             return "chunk-blog-c7-9";
           }
-          if (id.includes("cluster_10_") || id.includes("cluster_11_") || id.includes("/blog_articles")) {
+          if (id.includes("cluster_10_") || id.includes("cluster_11_")) {
             return "chunk-blog-c10-11";
+          }
+          if (id.includes("cluster_12_") || id.includes("cluster_13_") || id.includes("/blog_articles")) {
+            return "chunk-blog-c12-13";
           }
           if (id.includes("/seo_hubs_data")) {
             return "chunk-seo-hubs-data";
@@ -56,6 +59,12 @@ export default defineConfig({
           }
           if (id.includes("/seo_wave6_i18n")) {
             return "chunk-seo-wave6-i18n";
+          }
+          if (id.includes("/seo_wave7_hubs")) {
+            return "chunk-seo-wave7-hubs";
+          }
+          if (id.includes("/seo_wave7_i18n")) {
+            return "chunk-seo-wave7-i18n";
           }
           if (id.includes("/routes/admin/") || id.includes("/features/ops/")) {
             return "chunk-admin";

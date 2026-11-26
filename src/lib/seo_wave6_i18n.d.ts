@@ -10,17 +10,24 @@ export type AllI18nLangCode =
   | "ja"
   | "de"
   | "fr"
-  | "hi";
+  | "hi"
+  | "pl"
+  | "it"
+  | "nl"
+  | "th"
+  | "zh";
 
 export type I18nGuideTopicSlug =
   | "12-testers-14-days"
   | "fix-item-not-found-404"
-  | "production-access-rejected-fix";
+  | "production-access-rejected-fix"
+  | "developer-verification-2027";
 
 export type I18nEnglishCanonicalEquivalent =
   | "/blog/google-play-12-testers-14-days-complete-guide"
   | "/errors/item-not-found-testing-url"
-  | "/errors/production-access-more-testing-required";
+  | "/errors/production-access-more-testing-required"
+  | "/blog/android-certified-device-developer-verification-2027-guide";
 
 export interface Wave6FaqItem {
   readonly question: string;

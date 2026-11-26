@@ -32,6 +32,10 @@ import {
 } from "./seo_wave3_data.js";
 import { BENCHMARK_2026_DATASET } from "./seo_wave6_hubs.js";
 import {
+  APP_CONTENT_DECLARATIONS,
+  getDeclarationBySlug
+} from "./seo_wave7_hubs.js";
+import {
   I18N_GUIDE_TOPICS,
   I18N_PILLAR_GUIDES,
   getI18nGuidesByLang,
@@ -106,6 +110,11 @@ export const SUPPORTED_HREFLANG_HUBS = Object.freeze([
   Object.freeze({ hreflang: "de", path: "/de" }),
   Object.freeze({ hreflang: "fr", path: "/fr" }),
   Object.freeze({ hreflang: "hi", path: "/hi" }),
+  Object.freeze({ hreflang: "pl", path: "/pl" }),
+  Object.freeze({ hreflang: "it", path: "/it" }),
+  Object.freeze({ hreflang: "nl", path: "/nl" }),
+  Object.freeze({ hreflang: "th", path: "/th" }),
+  Object.freeze({ hreflang: "zh", path: "/zh" }),
   Object.freeze({ hreflang: "x-default", path: "/" })
 ]);
 
@@ -213,9 +222,9 @@ export const PUBLIC_ROUTE_SEO = Object.freeze({
     priority: "0.8"
   }),
   "/blog": Object.freeze({
-    title: "Google Play Closed Testing & Android Release Engineering Blog (66 In-Depth Guides) — GOOtester",
+    title: "Google Play Closed Testing & Android Release Engineering Blog (80 In-Depth Guides) — GOOtester",
     description:
-      "66 comprehensive engineering guides on Google Play's 12-tester / 14-day closed testing rule, fixing 'Item not found' 404 opt-in errors, Production Access rejection recovery, EU DSA Trader Status, physical-device ADB QA, and Expo/Flutter/AI Studio builds.",
+      "80 comprehensive engineering guides on Google Play's 12-tester / 14-day closed testing rule, 2026–2027 Certified Android Developer Verification, App Content declarations, HTTP 404 opt-in errors, ADB QA, and Expo/Flutter/AI Studio builds.",
     canonicalPath: "/blog",
     ogType: "website",
     ogImagePath: "/assets/og/og-blog-policy.png",
@@ -223,9 +232,9 @@ export const PUBLIC_ROUTE_SEO = Object.freeze({
     priority: "0.95"
   }),
   "/tools": Object.freeze({
-    title: "12 Free Google Play Closed Testing Developer Tools (Timeline Calculator, Privacy Policy Generator & SDK Mapper) — GOOtester",
+    title: "16 Free Google Play Closed Testing Developer Tools (Readiness Audit, 2027 Verification Checker & SDK Mapper) — GOOtester",
     description:
-      "12 free browser-based utilities for Android developers: 14-day timeline & dropout calculator, privacy policy & data deletion generator, Data Safety SDK mapper, assetlinks.json builder, app-ads.txt validator, and API 35/16KB auditor.",
+      "16 free browser-based utilities for Android developers: 100-point readiness scorer, 2027 developer verification checker, App Content declaration finder, 14-day timeline calculator, privacy policy generator, and 16 KB auditor.",
     canonicalPath: "/tools",
     ogType: "website",
     ogImagePath: "/assets/og/og-tools.png",
@@ -233,9 +242,9 @@ export const PUBLIC_ROUTE_SEO = Object.freeze({
     priority: "0.9"
   }),
   "/compare": Object.freeze({
-    title: "Google Play Closed Testing Models Compared ($6–$20 Managed vs. P2P Apps, Device Farms & D-U-N-S) — GOOtester",
+    title: "Google Play Closed Testing Models Compared (10 Matrices: Managed $6–$20 vs. Reddit, Fiverr, P2P & D-U-N-S) — GOOtester",
     description:
-      "Objective side-by-side comparison matrices evaluating Google Play closed testing options: managed per-app cohorts ($6–$20 one-time), free P2P credit-exchange apps, freelance device farms, Reddit DIY recruitment, and D-U-N-S incorporation.",
+      "10 objective comparison matrices evaluating Google Play closed testing options: managed per-app cohorts ($6–$20 one-time) vs. r/AndroidClosedTesting swaps, Fiverr gigs, P2P apps, Closed vs Open vs Internal tracks, and D-U-N-S.",
     canonicalPath: "/compare",
     ogType: "website",
     ogImagePath: "/assets/og/og-compare.png",
@@ -263,9 +272,9 @@ export const PUBLIC_ROUTE_SEO = Object.freeze({
     priority: "0.82"
   }),
   "/frameworks": Object.freeze({
-    title: "Google Play Closed Testing by Framework & Stack (12 Signed .aab Playbooks) — GOOtester",
+    title: "Google Play Closed Testing by Framework & Vibe-Coding Stack (18 Signed .aab Playbooks) — GOOtester",
     description:
-      "Production Android App Bundle (.aab) configs, package ID rules, and 14-day closed testing playbooks for Flutter, Expo, React Native, Kotlin/KMP, Capacitor, Google AI Studio, Cursor/Lovable, Unity, Godot 4, .NET MAUI, and Tauri/TWA.",
+      "18 production Android App Bundle (.aab) playbooks for Flutter, Expo, React Native, Kotlin/Compose, Replit Agent, Windsurf/Claude Code, Bolt.new, Lovable+Supabase, Lynx, Google AI Studio, Unity, Godot 4, and Capacitor.",
     canonicalPath: "/frameworks",
     ogType: "website",
     ogImagePath: "/assets/og/og-blog-frameworks.png",
@@ -273,12 +282,23 @@ export const PUBLIC_ROUTE_SEO = Object.freeze({
     priority: "0.9"
   }),
   "/errors": Object.freeze({
-    title: "Google Play Console Error & Rejection Encyclopedia (18 Root-Cause Fixes) — GOOtester",
+    title: "Google Play Console Error & Rejection Encyclopedia (24 Root-Cause Fixes) — GOOtester",
     description:
-      "18 exact-match diagnostic fixes for Google Play closed testing errors: 'Item not found' 404, days counter stuck at 0, 'More testing required', ApiException 10 (SHA-1), EU DSA Trader verification, account deletion URL, and 16 KB alignment.",
+      "24 exact-match diagnostic fixes for Google Play closed testing errors: opted-in count stuck at 0, 'Item not found' 404, days counter stuck, 2026/2027 unverified developer block, Health Apps org requirement, and 16 KB alignment.",
     canonicalPath: "/errors",
     ogType: "website",
     ogImagePath: "/assets/og/og-blog-troubleshooting.png",
+    changefreq: "weekly",
+    priority: "0.9"
+  }),
+  "/declarations": Object.freeze({
+    title: "Google Play Console App Content Declarations Guide (10 Mandatory Policy Forms) — GOOtester",
+    description:
+      "Complete step-by-step walkthroughs for all 10 mandatory Google Play Console App Content declarations: Health apps, Child Safety Standards (CSAE), AI-generated content, Financial features, Data Safety, AD_ID, and Foreground Services.",
+    canonicalPath: "/declarations",
+    ogType: "website",
+    ogImagePath: "/assets/og/og-blog-policy.png",
+    markdownMirrorPath: "/declarations.md",
     changefreq: "weekly",
     priority: "0.9"
   }),
@@ -571,6 +591,24 @@ export function getSeoMetaForPath(normPath, { hostInfo = {}, noIndex = false } =
     }
   }
 
+  if (normalized.startsWith("/declarations/")) {
+    const declItem = getDeclarationBySlug(normalized.slice("/declarations/".length));
+    if (declItem && !noIndex) {
+      return {
+        title: declItem.metaTitle,
+        description: declItem.metaDescription,
+        canonicalPath: declItem.canonicalPath,
+        ogType: "article",
+        ogImagePath: "/assets/og/og-blog-policy.png",
+        markdownMirrorPath: `${declItem.canonicalPath}.md`,
+        changefreq: "weekly",
+        priority: "0.88",
+        noIndex: false,
+        declarationGuide: declItem
+      };
+    }
+  }
+
   const i18nGuideMatch = normalized.match(/^\/([a-z]{2})\/guides\/([a-z0-9-]+)$/);
   if (i18nGuideMatch && !noIndex) {
     const guide = getI18nPillarGuide(i18nGuideMatch[1], i18nGuideMatch[2]);
@@ -659,7 +697,7 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
       "@type": "ContactPoint",
       email: "support@gootester.com",
       contactType: "customer support",
-      availableLanguage: ["en", "vi", "pt", "es", "id", "tr", "ko", "ja", "de", "fr", "hi"]
+      availableLanguage: ["en", "vi", "pt", "es", "id", "tr", "ko", "ja", "de", "fr", "hi", "pl", "it", "nl", "th", "zh"]
     },
     description:
       "Independent Google Play closed testing coordination (12 to 25 real human testers for 14 to 21 consecutive days), Play Console setup guidance, physical-device Android QA, and evidence tracking service for Android developers."
@@ -764,7 +802,7 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
           provider: { "@id": `${base}/#organization` },
           serviceType: "Android Closed Testing & QA Coordination",
           areaServed: "Worldwide",
-          availableLanguage: ["en", "vi", "pt", "es", "id", "tr", "ko", "ja", "de", "fr", "hi"],
+          availableLanguage: ["en", "vi", "pt", "es", "id", "tr", "ko", "ja", "de", "fr", "hi", "pl", "it", "nl", "th", "zh"],
           url: `${base}/`,
           hasOfferCatalog: offerCatalogNode,
           offers: {
@@ -1306,6 +1344,91 @@ export function buildStructuredDataForRoute(normPath, publicOrigin = CANONICAL_P
     };
   }
 
+  if (normalized === "/declarations") {
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        orgNode,
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+            {
+              "@type": "ListItem",
+              position: 2,
+              name: "App Content Declarations",
+              item: `${base}/declarations`
+            }
+          ]
+        },
+        {
+          "@type": "CollectionPage",
+          name: PUBLIC_ROUTE_SEO["/declarations"].title,
+          description: PUBLIC_ROUTE_SEO["/declarations"].description,
+          url: `${base}/declarations`,
+          mainEntity: {
+            "@type": "ItemList",
+            itemListElement: APP_CONTENT_DECLARATIONS.map((d, idx) => ({
+              "@type": "ListItem",
+              position: idx + 1,
+              name: d.title,
+              url: `${base}${d.canonicalPath}`
+            }))
+          }
+        }
+      ]
+    };
+  }
+
+  if (normalized.startsWith("/declarations/")) {
+    const decl = getDeclarationBySlug(normalized.slice("/declarations/".length));
+    if (decl) {
+      return {
+        "@context": "https://schema.org",
+        "@graph": [
+          orgNode,
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
+              {
+                "@type": "ListItem",
+                position: 2,
+                name: "App Content Declarations",
+                item: `${base}/declarations`
+              },
+              {
+                "@type": "ListItem",
+                position: 3,
+                name: decl.title,
+                item: `${base}${decl.canonicalPath}`
+              }
+            ]
+          },
+          {
+            "@type": "HowTo",
+            name: decl.title,
+            description: decl.metaDescription,
+            step: (decl.stepByStepAnswers || []).map((st, idx) => ({
+              "@type": "HowToStep",
+              position: idx + 1,
+              name: st.title,
+              text: st.detail
+            }))
+          },
+          {
+            "@type": "FAQPage",
+            mainEntity: (decl.faqs || []).map((f) => ({
+              "@type": "Question",
+              name: f.question,
+              acceptedAnswer: { "@type": "Answer", text: f.answer }
+            }))
+          }
+        ]
+      };
+    }
+  }
+
   if (normalized === "/benchmarks/google-play-closed-testing-2026") {
     return {
       "@context": "https://schema.org",
@@ -1663,6 +1786,9 @@ export function buildPrerenderedBodyHtml(
   const errorItem = normalized.startsWith("/errors/")
     ? getPlayConsoleErrorBySlug(normalized.slice("/errors/".length))
     : null;
+  const declarationItem = normalized.startsWith("/declarations/")
+    ? getDeclarationBySlug(normalized.slice("/declarations/".length))
+    : null;
   const i18nGuideMatchBody = normalized.match(/^\/([a-z]{2})\/guides\/([a-z0-9-]+)$/);
   const i18nGuideItem = i18nGuideMatchBody
     ? getI18nPillarGuide(i18nGuideMatchBody[1], i18nGuideMatchBody[2])
@@ -1680,6 +1806,7 @@ export function buildPrerenderedBodyHtml(
     !compareItem &&
     !frameworkItem &&
     !errorItem &&
+    !declarationItem &&
     !i18nGuideItem &&
     !bofuItem &&
     !i18nItem
@@ -1929,6 +2056,25 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-page-title">${escapeHtml(errorItem.title)}</h1><pre class="gt-code-pre"><code>${escapeHtml(errorItem.errorBannerText)}</code></pre><ol>${steps}</ol>${secs}</div></section>`;
+  } else if (normalized === "/declarations") {
+    const declCards = APP_CONTENT_DECLARATIONS.map(
+      (d) =>
+        `<article class="gt-plan-card"><h2 class="gt-card-title"><a href="${pub}${escapeHtml(d.canonicalPath)}">${escapeHtml(d.title)}</a></h2><p class="gt-small gt-mono">${escapeHtml(d.consoleLocation)}</p><p class="gt-small gt-muted">${escapeHtml(d.subtitle)}</p></article>`
+    ).join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-hero-h1">${escapeHtml(seo.title)}</h1><p class="gt-hero-sub">${escapeHtml(seo.description)}</p><div class="gt-grid-2">${declCards}</div></div></section>`;
+  } else if (declarationItem) {
+    const steps = (declarationItem.stepByStepAnswers || [])
+      .map((s) => `<li><strong>${escapeHtml(s.title)}:</strong> ${escapeHtml(s.detail)}</li>`)
+      .join("\n");
+    const secs = (declarationItem.sections || [])
+      .map(
+        (sec) =>
+          `<section class="gt-card"><h2>${escapeHtml(sec.heading)}</h2>${(sec.paragraphs || [])
+            .map((p) => `<p>${escapeHtml(p)}</p>`)
+            .join("\n")}</section>`
+      )
+      .join("\n");
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 class="gt-page-title">${escapeHtml(declarationItem.title)}</h1><aside class="gt-card"><strong>Direct Answer Summary:</strong> ${escapeHtml(declarationItem.directAnswer)}</aside><p class="gt-mono">${escapeHtml(declarationItem.consoleLocation)}</p><ol>${steps}</ol>${secs}</div></section>`;
   } else if (normalized === "/methodology") {
     const pillarsHtml = METHODOLOGY_PILLARS.map(
       (mp) =>
@@ -2277,6 +2423,11 @@ export function buildLlmsTxt({
       (e) => `- [${e.title}](${pub}/errors/${e.slug}) ([Markdown](${pub}/errors/${e.slug}.md)): ${e.metaDescription}`
     ),
     "",
+    `## Google Play Console App Content Declarations (${APP_CONTENT_DECLARATIONS.length} Mandatory Policy Forms)`,
+    ...APP_CONTENT_DECLARATIONS.map(
+      (d) => `- [${d.title}](${pub}${d.canonicalPath}) ([Markdown](${pub}${d.canonicalPath}.md)): ${d.metaDescription}`
+    ),
+    "",
     "## Testing Model Comparison Matrices",
     ...COMPARE_GUIDES_CATALOG.map(
       (c) => `- [${c.title}](${pub}/compare/${c.slug}) ([Markdown](${pub}/compare/${c.slug}.md)): ${c.metaDescription}`
@@ -2287,8 +2438,8 @@ export function buildLlmsTxt({
       (cat) => `- [${cat.label}](${pub}/blog/topic/${cat.id}): ${cat.description}`
     ),
     "",
-    "## International Localized Hubs (10 Languages + 30 Native Technical Guides)",
-    `- [Tiếng Việt](${pub}/vi) · [Português (Brasil)](${pub}/pt) · [Español](${pub}/es) · [Bahasa Indonesia](${pub}/id) · [Türkçe](${pub}/tr) · [한국어](${pub}/ko) · [日本語](${pub}/ja) · [Deutsch](${pub}/de) · [Français](${pub}/fr) · [हिन्दी](${pub}/hi)`,
+    "## International Localized Hubs (15 Languages + 60 Native Technical Guides)",
+    `- [Tiếng Việt](${pub}/vi) · [Português (Brasil)](${pub}/pt) · [Español](${pub}/es) · [Bahasa Indonesia](${pub}/id) · [Türkçe](${pub}/tr) · [한국어](${pub}/ko) · [日本語](${pub}/ja) · [Deutsch](${pub}/de) · [Français](${pub}/fr) · [हिन्दी](${pub}/hi) · [Polski](${pub}/pl) · [Italiano](${pub}/it) · [Nederlands](${pub}/nl) · [ไทย](${pub}/th) · [简体中文](${pub}/zh)`,
     "",
     "## Commercial & Team Solution Hubs",
     ...BOFU_SOLUTIONS_CATALOG.map(
@@ -2370,6 +2521,8 @@ export function buildRobotsTxt({ hostInfo = {}, publicOrigin = CANONICAL_PUBLIC_
     "Allow: /llms-full.txt",
     "Allow: /facts.json",
     "Allow: /openapi.json",
+    "Allow: /.well-known/mcp.json",
+    "Allow: /speculation-rules.json",
     "Allow: /badge/closed-testing.svg",
     "Disallow: /api/",
     "Disallow: /app",
@@ -2639,6 +2792,47 @@ export function buildMarkdownMirrorForPath(normPath, { publicOrigin = CANONICAL_
     ].join("\n");
   }
 
+  if (cleanPath === "/declarations") {
+    return [
+      "# Google Play Console App Content Declarations Guide (10 Mandatory Forms)",
+      "",
+      `- **Canonical URL**: ${base}/declarations`,
+      "",
+      ...APP_CONTENT_DECLARATIONS.flatMap((d) => [
+        `## ${d.title}`,
+        `- **Play Console Path**: \`${d.consoleLocation}\``,
+        `- **Mandatory For**: ${d.mandatoryFor}`,
+        `- **Guide**: ${base}${d.canonicalPath}`,
+        "",
+        d.directAnswer,
+        ""
+      ])
+    ].join("\n");
+  }
+
+  if (cleanPath.startsWith("/declarations/")) {
+    const decl = getDeclarationBySlug(cleanPath.slice("/declarations/".length));
+    if (!decl) return null;
+    return [
+      `# ${decl.title}`,
+      "",
+      `> ${decl.directAnswer}`,
+      "",
+      `- **Canonical URL**: ${base}${decl.canonicalPath}`,
+      `- **Play Console Location**: \`${decl.consoleLocation}\``,
+      `- **Mandatory For**: ${decl.mandatoryFor}`,
+      `- **Account Requirement**: ${decl.accountRequirement}`,
+      "",
+      "## Step-by-Step Walkthrough",
+      ...(decl.stepByStepAnswers || []).map((s, i) => `${i + 1}. **${s.title}**: ${s.detail}`),
+      "",
+      "## Common Rejection Traps",
+      ...(decl.commonRejectionTraps || []).map((t) => `- **${t.title}**: ${t.detail}`),
+      "",
+      ...(decl.sections || []).flatMap((sec) => [`## ${sec.heading}`, "", ...(sec.paragraphs || []), ""])
+    ].join("\n");
+  }
+
   if (cleanPath === "/benchmarks/google-play-closed-testing-2026") {
     const ds = BENCHMARK_2026_DATASET;
     const renderTblMd = (tbl) => [
@@ -2764,12 +2958,15 @@ export function buildFactsJson({
       free_tools_count: FREE_TOOLS_CATALOG.length,
       framework_playbooks_count: FRAMEWORK_PLAYBOOKS.length,
       error_diagnostics_count: PLAY_CONSOLE_ERRORS.length,
+      app_content_declarations_count: APP_CONTENT_DECLARATIONS.length,
+      compare_guides_count: COMPARE_GUIDES_CATALOG.length,
       bofu_solutions_count: BOFU_SOLUTIONS_CATALOG.length,
       i18n_pillar_guides_count: I18N_PILLAR_GUIDES.length,
       glossary_terms_count: GLOSSARY_TERMS.length,
-      supported_locales: ["en", "vi", "pt", "es", "id", "tr", "ko", "ja", "de", "fr", "hi"],
+      supported_locales: ["en", "vi", "pt", "es", "id", "tr", "ko", "ja", "de", "fr", "hi", "pl", "it", "nl", "th", "zh"],
       benchmarks_2026: `${pub}/benchmarks/google-play-closed-testing-2026`,
       openapi_spec: `${pub}/openapi.json`,
+      mcp_manifest: `${pub}/.well-known/mcp.json`,
       github_badge_svg: `${pub}/badge/closed-testing.svg`,
       llms_txt: `${pub}/llms.txt`,
       llms_full_txt: `${pub}/llms-full.txt`,
@@ -2788,6 +2985,7 @@ export function buildSitemapIndexXml({ publicOrigin = CANONICAL_PUBLIC_ORIGIN, l
     "/sitemap-tools.xml",
     "/sitemap-frameworks.xml",
     "/sitemap-errors.xml",
+    "/sitemap-declarations.xml",
     "/sitemap-i18n.xml"
   ];
   return [
@@ -2911,6 +3109,17 @@ export function buildSitemapXml({
       .join("\n");
   });
 
+  const declarationEntries = APP_CONTENT_DECLARATIONS.map((decl) =>
+    [
+      "  <url>",
+      `    <loc>${escapeHtml(`${base}${decl.canonicalPath}`)}</loc>`,
+      `    <lastmod>${escapeHtml(lastmod)}</lastmod>`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>0.88</priority>",
+      "  </url>"
+    ].join("\n")
+  );
+
   const compareEntries = COMPARE_GUIDES_CATALOG.map((c) =>
     [
       "  <url>",
@@ -2991,6 +3200,7 @@ export function buildSitemapXml({
   const geoEntries = [
     { path: "/facts.json", changefreq: "weekly", priority: "0.75" },
     { path: "/openapi.json", changefreq: "weekly", priority: "0.75" },
+    { path: "/.well-known/mcp.json", changefreq: "weekly", priority: "0.75" },
     { path: "/blog/rss.xml", changefreq: "daily", priority: "0.75" },
     { path: "/llms.txt", changefreq: "weekly", priority: "0.7" },
     { path: "/llms-full.txt", changefreq: "weekly", priority: "0.7" }
@@ -3016,6 +3226,8 @@ export function buildSitemapXml({
     selected = frameworkEntries;
   } else if (section === "errors") {
     selected = errorEntries;
+  } else if (section === "declarations") {
+    selected = declarationEntries;
   } else if (section === "i18n") {
     selected = i18nEntries;
   } else {
@@ -3026,6 +3238,7 @@ export function buildSitemapXml({
       ...toolEntries,
       ...frameworkEntries,
       ...errorEntries,
+      ...declarationEntries,
       ...compareEntries,
       ...i18nEntries,
       ...blogEntries,
