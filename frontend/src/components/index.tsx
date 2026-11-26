@@ -3,6 +3,8 @@ import "./components.css";
 export { BrandMark, Wordmark } from "./BrandMark";
 export { PublicHeader, PublicFooter, PublicLayout } from "./PublicShell";
 export { AuthShell } from "./AuthShell";
+export { OtpCodeInput } from "./OtpCodeInput";
+export { GoogleBrandIcon, GitHubBrandIcon, PasswordStrengthMeter } from "./AuthHelpers";
 export { CommerceShell } from "./CommerceShell";
 export { CustomerShell } from "./CustomerShell";
 export { AdminShell } from "./AdminShell";

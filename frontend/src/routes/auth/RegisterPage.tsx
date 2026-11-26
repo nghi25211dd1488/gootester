@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { UserPlus } from "lucide-react";
 import {
   AlertBanner,
   AuthShell,
   Button,
   FormField,
+  GitHubBrandIcon,
+  GoogleBrandIcon,
   InlineErrorSummary,
-  PasswordField
+  PasswordField,
+  PasswordStrengthMeter
 } from "../../components";
 import { apiClient } from "../../api/client";
 import { registerFormSchema } from "../../api/schemas";
@@ -22,6 +26,8 @@ export const RegisterPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { user, isLoading, isAuthenticated, isVerified } = useAuth();
 
+  const isAdminHost =
+    typeof window !== "undefined" && window.location?.hostname?.toLowerCase() === "admin.gootester.com";
   const rawPlan = (searchParams.get("plan") || "").trim().toLowerCase() as PlanTier;
   const planHint = VALID_PLANS.has(rawPlan) ? rawPlan : null;
   const defaultNext = planHint ? `/app/plans?tier=${planHint}&start=1` : "/app";
@@ -94,13 +100,17 @@ export const RegisterPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      await apiClient.register({
+      const res = await apiClient.register({
         name: parsed.data.name,
         email: parsed.data.email,
         password: parsed.data.password
       });
       setPassword("");
-      const qs = buildAuthResumeParams({ pending: "1", email: parsed.data.email });
+      const extra: Record<string, string> = { pending: "1", email: parsed.data.email };
+      if (res.delivery_warning) {
+        extra.warn = "1";
+      }
+      const qs = buildAuthResumeParams(extra);
       navigate(`/verify-email?${qs}`, { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -110,11 +120,10 @@ export const RegisterPage: React.FC = () => {
             requestId: err.requestId
           });
         } else {
-          // Non-enumerating safe error
           setServerError({
             message:
               err.code === "EMAIL_EXISTS"
-                ? "If this email is eligible, verification instructions have been prepared. Try signing in or resetting your password."
+                ? "If this email is eligible, a 6-digit verification code has been sent. Try signing in or resetting your password."
                 : err.message,
             requestId: err.requestId
           });
@@ -133,16 +142,50 @@ export const RegisterPage: React.FC = () => {
       subtitle={
         planHint
           ? `Create your account to configure your ${planHint.charAt(0).toUpperCase() + planHint.slice(1)} closed testing campaign.`
-          : "Organize real Google Play closed testing with one-time per-app pricing."
+          : "Verify with a 6-digit email code and launch real Google Play closed testing."
       }
+      badge="Developer Console"
+      icon={<UserPlus size={22} />}
+      steps={[
+        { label: "Account", status: "current" },
+        { label: "6-digit code", status: "pending" },
+        { label: "Workspace", status: "pending" }
+      ]}
       footer={
         <p className="gt-small gt-muted">
-          Already have an account?{" "}
-          <Link to={loginResumeHref}>Sign in</Link>
+          Already have an account? <Link to={loginResumeHref}>Sign in</Link>
         </p>
       }
     >
       <div className="gt-stack-md">
+        {isAdminHost ? (
+          <AlertBanner
+            tone="warning"
+            title="Customer sign-up belongs on Dashboard"
+            message="You are viewing the Admin Operations host. Customer accounts should sign up on dashboard.gootester.com."
+            action={
+              <a href="https://dashboard.gootester.com/register" className="gt-cta-link gt-cta-secondary">
+                Open Customer Sign-up
+              </a>
+            }
+          />
+        ) : null}
+
+        <div className="gt-oauth-grid">
+          <a href={buildOAuthHref("google")} className="gt-oauth-btn">
+            <GoogleBrandIcon />
+            <span>Continue with Google</span>
+          </a>
+          <a href={buildOAuthHref("github")} className="gt-oauth-btn">
+            <GitHubBrandIcon />
+            <span>Continue with GitHub</span>
+          </a>
+        </div>
+
+        <div className="gt-divider-or" aria-hidden="true">
+          <span>or create with email &amp; 6-digit OTP</span>
+        </div>
+
         <InlineErrorSummary errors={formErrors} />
         {serverError ? (
           <AlertBanner tone="error" message={serverError.message} requestId={serverError.requestId} />
@@ -162,7 +205,13 @@ export const RegisterPage: React.FC = () => {
             />
           </FormField>
 
-          <FormField id="register-email" label="Email address" required error={fieldErrors.email}>
+          <FormField
+            id="register-email"
+            label="Email address"
+            hint="We'll send a 6-digit verification code to this inbox."
+            required
+            error={fieldErrors.email}
+          >
             <input
               id="register-email"
               type="email"
@@ -178,7 +227,7 @@ export const RegisterPage: React.FC = () => {
           <FormField
             id="register-password"
             label="Password"
-            hint="Use at least 8 characters. Compatible with password managers."
+            hint="At least 8 characters. Compatible with password managers."
             required
             error={fieldErrors.password}
           >
@@ -191,6 +240,7 @@ export const RegisterPage: React.FC = () => {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <PasswordStrengthMeter password={password} />
           </FormField>
 
           <div>
@@ -220,19 +270,6 @@ export const RegisterPage: React.FC = () => {
             Create account
           </Button>
         </form>
-
-        <div className="gt-divider-or" aria-hidden="true">
-          <span>or continue with</span>
-        </div>
-
-        <div className="gt-stack-xs">
-          <a href={buildOAuthHref("google")} className="gt-cta-link gt-cta-secondary gt-cta-full">
-            Continue with Google
-          </a>
-          <a href={buildOAuthHref("github")} className="gt-cta-link gt-cta-secondary gt-cta-full">
-            Continue with GitHub
-          </a>
-        </div>
       </div>
     </AuthShell>
   );

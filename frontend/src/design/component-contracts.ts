@@ -168,9 +168,17 @@ export interface PublicHeaderProps {
   currentPath?: string;
 }
 
+export interface AuthShellStep {
+  label: string;
+  status: "complete" | "current" | "pending";
+}
+
 export interface AuthShellProps {
   title: string;
   subtitle?: string;
+  badge?: string;
+  icon?: React.ReactNode;
+  steps?: AuthShellStep[];
   children: React.ReactNode;
   footer?: React.ReactNode;
 }

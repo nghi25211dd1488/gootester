@@ -1,20 +1,29 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { CheckCircle2, MailCheck } from "lucide-react";
+import { CheckCircle2, Clock, Mail, MailCheck, RefreshCw } from "lucide-react";
 import {
   AlertBanner,
   AuthShell,
   Button,
-  FormField
+  FormField,
+  OtpCodeInput
 } from "../../components";
 import { apiClient } from "../../api/client";
-import { ApiClientError, type PlanTier } from "../../api/types";
+import { ApiClientError, type PlanTier, type UserProfile } from "../../api/types";
 import { safeLocalNextPath } from "../../design/tokens";
-import { maskEmailAddress } from "../../features/customer/hooks";
 import { useAuth } from "../../hooks/useAuth";
 import "../../features/customer/customer.css";
 
 type VerifyStatus = "pending" | "verifying" | "verified" | "invalid";
+
+const OTP_TTL_SECONDS = 10 * 60;
+
+function formatClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
 
 export const VerifyEmailPage: React.FC = () => {
   const location = useLocation();
@@ -23,6 +32,7 @@ export const VerifyEmailPage: React.FC = () => {
 
   const initialToken = (searchParams.get("token") || "").trim();
   const initialEmail = (searchParams.get("email") || user?.email || "").trim();
+  const initialWarn = searchParams.get("warn") === "1";
   const rawPlan = (searchParams.get("plan") || "").trim().toLowerCase() as PlanTier;
   const planHint = rawPlan === "basic" || rawPlan === "standard" || rawPlan === "premium" ? rawPlan : null;
   const postVerifyNext = safeLocalNextPath(
@@ -38,16 +48,37 @@ export const VerifyEmailPage: React.FC = () => {
   const [status, setStatus] = useState<VerifyStatus>(initialToken ? "verifying" : "pending");
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [requestId, setRequestId] = useState<string | null>(null);
-  const [resendEmail, setResendEmail] = useState<string>(initialEmail);
+  const [email, setEmail] = useState<string>(initialEmail);
+  const [editingEmail, setEditingEmail] = useState<boolean>(!initialEmail);
+  const [otpCode, setOtpCode] = useState<string>("");
+  const [otpError, setOtpError] = useState<{ message: string; requestId?: string | null } | null>(null);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resending, setResending] = useState(false);
-  const [resendNotice, setResendNotice] = useState<string | null>(null);
+  const [resendNotice, setResendNotice] = useState<{ tone: "info" | "success" | "warning" | "error"; message: string } | null>(
+    initialWarn
+      ? {
+          tone: "warning",
+          message: "Email delivery was momentarily delayed. Click Resend 6-digit code below if it hasn't arrived."
+        }
+      : null
+  );
   const [cooldownSec, setCooldownSec] = useState(0);
-  const ranVerifyRef = useRef(false);
+  const [expiresSec, setExpiresSec] = useState(OTP_TTL_SECONDS);
+  const [verifiedSessionUser, setVerifiedSessionUser] = useState<UserProfile | null>(null);
+  const ranTokenVerifyRef = useRef(false);
 
-  // Strip verification token from URL immediately and verify once
+  // Sync email from authenticated user context if available
   useEffect(() => {
-    if (!initialToken || ranVerifyRef.current) return;
-    ranVerifyRef.current = true;
+    if (!email && user?.email) {
+      setEmail(user.email);
+      setEditingEmail(false);
+    }
+  }, [email, user?.email]);
+
+  // Legacy ?token= auto-verify path (preserved for backward compatibility)
+  useEffect(() => {
+    if (!initialToken || ranTokenVerifyRef.current) return;
+    ranTokenVerifyRef.current = true;
 
     const cleaned = new URLSearchParams(searchParams);
     cleaned.delete("token");
@@ -61,6 +92,7 @@ export const VerifyEmailPage: React.FC = () => {
         if (!active) return;
         setStatus("verified");
         setStatusMessage(res.message || "Your email address has been verified.");
+        if (res.user) setVerifiedSessionUser(res.user);
         await refreshAuth();
       } catch (err) {
         if (!active) return;
@@ -69,7 +101,7 @@ export const VerifyEmailPage: React.FC = () => {
           setStatusMessage(err.message);
           setRequestId(err.requestId);
         } else {
-          setStatusMessage("This verification link is invalid or has expired. Request a new link below.");
+          setStatusMessage("This verification request is invalid or has expired. Request a new 6-digit code below.");
         }
       }
     })();
@@ -79,7 +111,7 @@ export const VerifyEmailPage: React.FC = () => {
     };
   }, [initialToken, location.pathname, refreshAuth, searchParams]);
 
-  // Cooldown timer for resend button
+  // Resend cooldown timer
   useEffect(() => {
     if (cooldownSec <= 0) return;
     const timer = window.setInterval(() => {
@@ -88,46 +120,150 @@ export const VerifyEmailPage: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [cooldownSec]);
 
-  const handleResend = async (e: React.FormEvent) => {
+  // Code expiry countdown timer
+  useEffect(() => {
+    if (status === "verified" || expiresSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setExpiresSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [status, expiresSec]);
+
+  const submitOtpVerification = useCallback(
+    async (codeToVerify: string) => {
+      const targetEmail = email.trim();
+      const cleanedCode = codeToVerify.replace(/\D/g, "");
+
+      setOtpError(null);
+      setRequestId(null);
+
+      if (!targetEmail || !targetEmail.includes("@")) {
+        setEditingEmail(true);
+        setOtpError({ message: "Enter the email address you registered with before verifying your 6-digit code." });
+        return;
+      }
+      if (cleanedCode.length !== 6) {
+        setOtpError({ message: "Enter all 6 digits from your verification email." });
+        return;
+      }
+
+      setVerifyingOtp(true);
+      try {
+        const res = await apiClient.verifyEmail({ email: targetEmail, code: cleanedCode });
+        setStatus("verified");
+        setStatusMessage(res.message || "Your email address is verified and your workspace is ready.");
+        if (res.user) setVerifiedSessionUser(res.user);
+        await refreshAuth();
+      } catch (err) {
+        setOtpCode("");
+        if (err instanceof ApiClientError) {
+          if (err.status === 429) {
+            setOtpError({
+              message: err.message || "Too many incorrect attempts. Request a fresh 6-digit verification code below.",
+              requestId: err.requestId
+            });
+          } else {
+            setOtpError({
+              message: err.message || "Incorrect or expired 6-digit code. Check your inbox or request a new code.",
+              requestId: err.requestId
+            });
+          }
+          setRequestId(err.requestId);
+        } else {
+          setOtpError({
+            message: "Could not verify your code right now. Check your connection and try again."
+          });
+        }
+      } finally {
+        setVerifyingOtp(false);
+      }
+    },
+    [email, refreshAuth]
+  );
+
+  const handleOtpFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const targetEmail = resendEmail.trim();
+    void submitOtpVerification(otpCode);
+  };
+
+  const handleResend = async () => {
+    const targetEmail = email.trim();
     if (!targetEmail || !targetEmail.includes("@")) {
-      setResendNotice("Enter a valid email address to request a fresh verification link.");
+      setEditingEmail(true);
+      setResendNotice({
+        tone: "warning",
+        message: "Enter a valid email address so we can send a fresh 6-digit code."
+      });
       return;
     }
+
     setResending(true);
     setResendNotice(null);
+    setOtpError(null);
     setRequestId(null);
+
     try {
       await apiClient.resendVerification({ email: targetEmail });
-      setResendNotice("If an unverified account matches that email, a fresh verification link has been sent.");
+      setOtpCode("");
+      setEditingEmail(false);
+      setExpiresSec(OTP_TTL_SECONDS);
       setCooldownSec(60);
+      setResendNotice({
+        tone: "success",
+        message: "A fresh 6-digit verification code has been sent. Check your inbox (and spam folder)."
+      });
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.status === 429) {
           const wait = err.retryAfterSec ?? 60;
           setCooldownSec(wait);
-          setResendNotice(`Please wait ${wait} seconds before requesting another verification email.`);
+          setResendNotice({
+            tone: "warning",
+            message: `Please wait ${wait} seconds before requesting another 6-digit code.`
+          });
         } else {
-          setResendNotice(err.message);
+          setResendNotice({
+            tone: "error",
+            message: err.message
+          });
         }
         setRequestId(err.requestId);
       } else {
-        setResendNotice("Could not send verification email right now. Check your connection and try again.");
+        setResendNotice({
+          tone: "error",
+          message: "Could not send verification email right now. Check your connection and try again."
+        });
       }
     } finally {
       setResending(false);
     }
   };
 
+  const activeUser = user || verifiedSessionUser;
+  const steps =
+    status === "verified"
+      ? [
+          { label: "Account", status: "complete" as const },
+          { label: "6-digit code", status: "complete" as const },
+          { label: "Workspace", status: "current" as const }
+        ]
+      : [
+          { label: "Account", status: "complete" as const },
+          { label: "6-digit code", status: "current" as const },
+          { label: "Workspace", status: "pending" as const }
+        ];
+
   return (
     <AuthShell
-      title={status === "verified" ? "Email verified" : "Verify your email"}
+      title={status === "verified" ? "Email verified" : "Enter your 6-digit code"}
       subtitle={
         status === "verified"
-          ? "Your developer account is verified and ready to use."
-          : `Email verification is required before creating campaigns or starting checkout.`
+          ? "Your GOOtester developer account is active and ready to configure closed testing."
+          : "We sent a 6-digit one-time verification code to your email. Enter it below to unlock your workspace."
       }
+      badge={status === "verified" ? "Account Active" : "6-Digit Email OTP"}
+      icon={status === "verified" ? <CheckCircle2 size={24} /> : <Mail size={24} />}
+      steps={steps}
       footer={
         <p className="gt-small gt-muted">
           <Link to={loginResumeHref}>Back to Sign in</Link>
@@ -138,8 +274,8 @@ export const VerifyEmailPage: React.FC = () => {
         {status === "verifying" ? (
           <AlertBanner
             tone="info"
-            title="Verifying your link..."
-            message="Confirming your single-use verification token with the server."
+            title="Verifying your email..."
+            message="Confirming your verification request with the server."
           />
         ) : null}
 
@@ -152,10 +288,10 @@ export const VerifyEmailPage: React.FC = () => {
             />
             <div className="gt-row">
               <CheckCircle2 size={18} className="gt-pill-icon" aria-hidden="true" />
-              <span className="gt-small">You can now add apps and manage closed testing campaigns.</span>
+              <span className="gt-small">You can now connect Android apps and manage closed testing campaigns.</span>
             </div>
-            <Link to={user ? postVerifyNext : loginResumeHref} className="gt-cta-link gt-cta-primary gt-cta-full">
-              {user
+            <Link to={activeUser ? postVerifyNext : loginResumeHref} className="gt-cta-link gt-cta-primary gt-cta-full">
+              {activeUser
                 ? postVerifyNext !== "/app"
                   ? planHint || postVerifyNext.includes("/plans") || postVerifyNext.includes("/purchases/checkout")
                     ? "Continue to checkout"
@@ -169,56 +305,122 @@ export const VerifyEmailPage: React.FC = () => {
             {status === "invalid" ? (
               <AlertBanner
                 tone="error"
-                title="Verification link expired or invalid"
+                title="Verification expired or invalid"
                 message={statusMessage}
                 requestId={requestId}
               />
-            ) : (
-              <AlertBanner
-                tone="info"
-                title="Check your inbox"
-                message={`We sent a single-use verification link to ${maskEmailAddress(initialEmail)}. Click the link in your email to verify your account.`}
-              />
-            )}
-
-            {resendNotice ? (
-              <AlertBanner tone="info" message={resendNotice} requestId={requestId} />
             ) : null}
 
-            <form onSubmit={handleResend} noValidate className="gt-stack-md">
+            {otpError ? (
+              <AlertBanner
+                tone="error"
+                title="Verification failed"
+                message={otpError.message}
+                requestId={otpError.requestId || requestId}
+              />
+            ) : null}
+
+            {resendNotice ? (
+              <AlertBanner tone={resendNotice.tone} message={resendNotice.message} requestId={requestId} />
+            ) : null}
+
+            {!editingEmail && email ? (
+              <div className="gt-email-pill">
+                <div className="gt-email-pill__left">
+                  <MailCheck size={16} className="gt-email-pill__icon" aria-hidden="true" />
+                  <span className="gt-email-pill__value">{email}</span>
+                </div>
+                <button
+                  type="button"
+                  className="gt-email-pill__edit"
+                  onClick={() => setEditingEmail(true)}
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
               <FormField
-                id="verify-resend-email"
-                label="Resend verification email"
-                hint="For privacy, we never confirm whether an email address is registered."
+                id="verify-email-input"
+                label="Email address"
+                hint="Enter the exact email address used to create your account."
                 required
               >
                 <input
-                  id="verify-resend-email"
+                  id="verify-email-input"
                   type="email"
                   className="gt-input"
                   autoComplete="email"
                   placeholder="developer@example.com"
-                  value={resendEmail}
-                  onChange={(e) => setResendEmail(e.target.value)}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   required
                 />
               </FormField>
+            )}
+
+            <form onSubmit={handleOtpFormSubmit} noValidate className="gt-stack-md">
+              <div>
+                <label htmlFor="verify-otp-code" className="gt-label">
+                  6-digit verification code
+                </label>
+                <OtpCodeInput
+                  id="verify-otp-code"
+                  value={otpCode}
+                  onChange={(next) => {
+                    setOtpCode(next);
+                    if (otpError) setOtpError(null);
+                  }}
+                  onComplete={(completed) => {
+                    if (!verifyingOtp && email.trim().includes("@")) {
+                      void submitOtpVerification(completed);
+                    }
+                  }}
+                  disabled={verifyingOtp}
+                  hasError={Boolean(otpError)}
+                  autoFocus={!editingEmail && Boolean(email)}
+                  ariaLabel="6-digit email verification code"
+                />
+                <div className="gt-otp-meta-row">
+                  <span className="gt-row">
+                    <Clock size={13} aria-hidden="true" />
+                    <span>
+                      {expiresSec > 0 ? `Expires in ${formatClock(expiresSec)}` : "Code expired — request a new one"}
+                    </span>
+                  </span>
+                  <span>Paste or type 6 digits</span>
+                </div>
+              </div>
 
               <Button
                 type="submit"
-                variant="secondary"
+                variant="primary"
                 fullWidth
-                loading={resending}
-                disabled={resending || cooldownSec > 0}
+                loading={verifyingOtp}
+                disabled={verifyingOtp || otpCode.length !== 6}
               >
                 <MailCheck size={16} aria-hidden="true" />
-                <span>
-                  {cooldownSec > 0
-                    ? `Resend available in ${cooldownSec}s`
-                    : "Send new verification link"}
-                </span>
+                <span>Verify &amp; continue</span>
               </Button>
             </form>
+
+            <div className="gt-resend-bar">
+              <span>Didn&apos;t receive the code?</span>
+              <button
+                type="button"
+                className="gt-resend-btn"
+                onClick={handleResend}
+                disabled={resending || cooldownSec > 0}
+              >
+                <RefreshCw size={13} aria-hidden="true" />
+                <span>
+                  {resending
+                    ? "Sending..."
+                    : cooldownSec > 0
+                      ? `Resend in ${cooldownSec}s`
+                      : "Resend 6-digit code"}
+                </span>
+              </button>
+            </div>
           </div>
         )}
       </div>

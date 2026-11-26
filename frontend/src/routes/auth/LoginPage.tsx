@@ -6,6 +6,8 @@ import {
   AuthShell,
   Button,
   FormField,
+  GitHubBrandIcon,
+  GoogleBrandIcon,
   InlineErrorSummary,
   PasswordField
 } from "../../components";
@@ -435,13 +437,25 @@ export const LoginPage: React.FC = () => {
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Sign in to your GOOtester developer console."
+      title={isAdminHost ? "Admin Operations Sign In" : "Welcome back"}
+      subtitle={
+        isAdminHost
+          ? "Sign in with a verified administrator account."
+          : "Sign in to your GOOtester developer console."
+      }
+      badge={isAdminHost ? "Admin Portal" : "Developer Console"}
       footer={
-        <p className="gt-small gt-muted">
-          Don&apos;t have an account?{" "}
-          <Link to={registerResumeHref}>Create an account</Link>
-        </p>
+        isAdminHost ? (
+          <p className="gt-small gt-muted">
+            Looking for the customer console?{" "}
+            <a href="https://dashboard.gootester.com/register">Create a customer account</a>
+          </p>
+        ) : (
+          <p className="gt-small gt-muted">
+            Don&apos;t have an account?{" "}
+            <Link to={registerResumeHref}>Create an account</Link>
+          </p>
+        )
       }
     >
       <div className="gt-stack-md">
@@ -461,6 +475,21 @@ export const LoginPage: React.FC = () => {
           />
         ) : null}
 
+        <div className="gt-oauth-grid">
+          <a href={buildOAuthHref("google")} className="gt-oauth-btn">
+            <GoogleBrandIcon />
+            <span>Continue with Google</span>
+          </a>
+          <a href={buildOAuthHref("github")} className="gt-oauth-btn">
+            <GitHubBrandIcon />
+            <span>Continue with GitHub</span>
+          </a>
+        </div>
+
+        <div className="gt-divider-or" aria-hidden="true">
+          <span>or sign in with email</span>
+        </div>
+
         <InlineErrorSummary errors={formErrors} />
 
         {serverError ? (
@@ -474,7 +503,7 @@ export const LoginPage: React.FC = () => {
                   to={`/verify-email?${buildAuthResumeParams({ email, pending: "1" })}`}
                   className="gt-cta-link gt-cta-secondary"
                 >
-                  Verify email
+                  Enter 6-digit code
                 </Link>
               ) : undefined
             }
@@ -518,19 +547,6 @@ export const LoginPage: React.FC = () => {
             Sign in
           </Button>
         </form>
-
-        <div className="gt-divider-or" aria-hidden="true">
-          <span>or continue with</span>
-        </div>
-
-        <div className="gt-stack-xs">
-          <a href={buildOAuthHref("google")} className="gt-cta-link gt-cta-secondary gt-cta-full">
-            Continue with Google
-          </a>
-          <a href={buildOAuthHref("github")} className="gt-cta-link gt-cta-secondary gt-cta-full">
-            Continue with GitHub
-          </a>
-        </div>
       </div>
     </AuthShell>
   );
