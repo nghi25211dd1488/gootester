@@ -265,6 +265,7 @@ const WorkspaceInner: React.FC<{
   const [eligibleApps, setEligibleApps] = useState<Array<{ id: string; package_id: string; display_name: string }>>([]);
   const [eligibleDrafts, setEligibleDrafts] = useState<Array<{ id: string; app_name: string; app_package: string }>>([]);
   const [connectDraftFields, setConnectDraftFields] = useState<Record<string, unknown>>({});
+  const savedDraftIdsRef = useRef<Set<string>>(new Set(bootstrap.draft_ids || []));
   const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
   const [transientCards, setTransientCards] = useState<WorkspaceMessageEnvelope[]>([]);
   const [composerText, setComposerText] = useState("");
@@ -309,6 +310,7 @@ const WorkspaceInner: React.FC<{
       setAutoSyncCampaignId(null);
       setLightboxState(null);
       checkoutIdemRef.current.clear();
+      savedDraftIdsRef.current.clear();
     });
   }, []);
 
@@ -336,6 +338,9 @@ const WorkspaceInner: React.FC<{
   useEffect(() => {
     setThreads(bootstrap.threads);
     setPreferences(bootstrap.preferences || DEFAULT_PREFERENCES);
+    if (Array.isArray(bootstrap.draft_ids)) {
+      savedDraftIdsRef.current = new Set(bootstrap.draft_ids);
+    }
     if (bootstrap.active_thread_id && bootstrap.initial_messages.length > 0) {
       setMessagesByThread((prev) => ({
         ...prev,
@@ -555,10 +560,15 @@ const WorkspaceInner: React.FC<{
         const detail = await apiClient.getCustomerEntitlementDetail(entitlementId);
         setEligibleApps(detail.eligible_apps || []);
         setEligibleDrafts(detail.eligible_drafts || []);
-        try {
-          const savedDraft = await apiClient.getWorkspaceDraft(`connect_${entitlementId}`);
-          setConnectDraftFields(savedDraft.draft.safe_fields || {});
-        } catch {
+        const draftKey = `connect_${entitlementId}`;
+        if (savedDraftIdsRef.current.has(draftKey)) {
+          try {
+            const savedDraft = await apiClient.getWorkspaceDraft(draftKey);
+            setConnectDraftFields(savedDraft.draft.safe_fields || {});
+          } catch {
+            setConnectDraftFields({});
+          }
+        } else {
           setConnectDraftFields({});
         }
         const accountThread = threads.find((t) => t.kind === "account_guide");
@@ -1164,8 +1174,10 @@ const WorkspaceInner: React.FC<{
       onSaveConnectDraft: (fields) => {
         setConnectDraftFields(fields);
         const entId = typeof fields.entitlement_id === "string" ? fields.entitlement_id : "default";
+        const draftKey = `connect_${entId}`;
+        savedDraftIdsRef.current.add(draftKey);
         void apiClient
-          .putWorkspaceDraft(`connect_${entId}`, {
+          .putWorkspaceDraft(draftKey, {
             draft_type: "connect_app",
             thread_id: activeThreadId || null,
             safe_fields: fields
@@ -1191,13 +1203,20 @@ const WorkspaceInner: React.FC<{
               campaign_id: campaignId,
               play_optin_url: payload.play_optin_url,
               group_saved_attested: payload.group_confirmed,
-              countries_saved_attested: payload.countries_confirmed
+              countries_saved_attested: payload.countries_confirmed,
+              group_confirmed: payload.group_confirmed,
+              countries_confirmed: payload.countries_confirmed
             },
             makeStableIdempotencyKey(`setup_${campaignId.slice(0, 10)}`)
           );
           setTransientCards([]);
-          await onRefreshBootstrap();
-          if (activeThreadId) void loadThreadMessages(activeThreadId);
+          const fresh = await onRefreshBootstrap();
+          const campThread = fresh?.threads.find((t) => t.kind === "campaign" && t.scope_id === campaignId);
+          const targetThreadId = campThread?.id || activeThreadId;
+          if (targetThreadId) {
+            setActiveThreadId(targetThreadId);
+            await loadThreadMessages(targetThreadId);
+          }
           return { ok: true };
         } catch (err) {
           return { ok: false, error: err instanceof ApiClientError ? err.message : "Could not submit setup." };
@@ -1341,12 +1360,14 @@ const WorkspaceInner: React.FC<{
         <button
           type="button"
           className="ws-brand"
-          aria-label="GOOtester Assistant home"
+          aria-label="G. GOOtester Assistant home"
           onClick={() => {
             if (accountThread) selectThread(accountThread.id);
           }}
         >
-          G<span>.</span>
+          <span className="ws-brand-mark" aria-hidden="true">
+            G<span className="ws-brand-dot">.</span>
+          </span>
         </button>
 
         <div className="ws-rail-items">
@@ -1416,7 +1437,7 @@ const WorkspaceInner: React.FC<{
           title={strings.navSettings}
           onClick={() => handleRunCommandTarget("settings")}
         >
-          {avatarInitial}
+          <span aria-hidden="true">{avatarInitial}</span>
         </button>
       </nav>
 
@@ -1739,7 +1760,13 @@ const WorkspaceInner: React.FC<{
         ) : null}
 
         {/* Scrollable Canvas with Bounded Windowed Message List */}
-        <div ref={scrollContainerRef} className="ws-scroll" tabIndex={0} aria-label="Conversation transcript">
+        <div
+          ref={scrollContainerRef}
+          className="ws-scroll"
+          tabIndex={0}
+          aria-label="Conversation transcript"
+          data-screen={isSupportThread ? "S22" : undefined}
+        >
           <MessageList
             threadId={activeThreadId}
             messages={threadMessages}

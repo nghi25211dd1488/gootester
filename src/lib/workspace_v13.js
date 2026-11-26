@@ -1062,7 +1062,117 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
       if (evRes.inserted) projectedEvents += 1;
 
       const isBoundOrPaid = c.payment_status === "paid" || bindings.some((b) => b.campaign_id === c.id);
-      if (isBoundOrPaid && (!c.setup_state || ["missing", "review_required"].includes(c.setup_state))) {
+      const isCompleted =
+        c.delivery_state === "completed" ||
+        c.delivery_state === "service_window_ended" ||
+        c.status === "completed";
+      const isActive =
+        !isCompleted &&
+        (c.delivery_state === "ongoing" || c.delivery_state === "in_service" || c.status === "active");
+      const isWaitingSetup =
+        !isCompleted &&
+        !isActive &&
+        (c.setup_state === "attested" ||
+          c.setup_state === "ready_for_recruitment" ||
+          ["recruiting", "blocked_capacity", "queued", "awaiting_supply", "waiting_for_setup_review"].includes(
+            String(c.delivery_state || "")
+          ));
+
+      if (isCompleted) {
+        const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
+          kind: "report_summary",
+          authorKind: "system",
+          templateKey: "M16_service_complete_v1",
+          sourceEventId: `campaign_complete:${c.id}`,
+          safeText: "Your service window has completed. Review your final summary report and Google Play guidance.",
+          payload: {
+            campaign_id: c.id,
+            app_name: c.app_name,
+            app_package: c.app_package,
+            service_days_completed: Number(c.current_day || c.target_days || 14),
+            service_days_target: Number(c.target_days || 14),
+            google_outcome_independent: true
+          },
+          actions: [
+            {
+              id: "A15",
+              action_type: "view_report",
+              entity_kind: "campaign",
+              entity_id: c.id,
+              expected_revision: 1,
+              label: "View final report",
+              confirmation: "none",
+              enabled_hint: true
+            }
+          ],
+          createdAt: c.updated_at || c.created_at
+        });
+        if (msgRes.inserted) projectedMessages += 1;
+      } else if (isActive || isWaitingSetup) {
+        let observedHumans =
+          c.testers_opted_in !== null && c.testers_opted_in !== undefined && Number(c.testers_opted_in) > 0
+            ? Number(c.testers_opted_in)
+            : null;
+        let assignedSlots = Number(c.testers_assigned || 0);
+        if (observedHumans === null || assignedSlots === 0) {
+          try {
+            const hRes = await env.DB.prepare(
+              `SELECT
+                 SUM(CASE WHEN enrollment_status IN ('opted_in_verified','opted_in_reported') THEN 1 ELSE 0 END) AS opted_cnt,
+                 SUM(CASE WHEN enrollment_status IN ('assigned','opted_in_verified','opted_in_reported') THEN 1 ELSE 0 END) AS assigned_cnt
+               FROM human_tester_enrollments
+               WHERE campaign_id = ?`
+            )
+              .bind(c.id)
+              .first();
+            if (hRes && Number(hRes.opted_cnt || 0) > 0 && observedHumans === null) {
+              observedHumans = Number(hRes.opted_cnt);
+            }
+            if (hRes && Number(hRes.assigned_cnt || 0) > 0 && assignedSlots === 0) {
+              assignedSlots = Number(hRes.assigned_cnt);
+            }
+          } catch {
+            // keep safe null
+          }
+        }
+        const dayVal =
+          isActive && c.current_day !== null && c.current_day !== undefined && Number(c.current_day) > 0
+            ? Number(c.current_day)
+            : null;
+        const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
+          kind: "testing_progress",
+          authorKind: "system",
+          templateKey: dayVal ? `M12_progress_day_${dayVal}` : "M12_waiting_start_v1",
+          sourceEventId: dayVal ? `campaign_progress:${c.id}:day_${dayVal}` : `campaign_waiting:${c.id}`,
+          safeText: dayVal
+            ? "Your service is in progress. We'll show verified updates here."
+            : "Your Google Play setup has been submitted. Service clock will start once review and tester assignment begin.",
+          payload: {
+            campaign_id: c.id,
+            service_day_current: dayVal,
+            service_days_target: Number(c.target_days || 14),
+            buffer_days: Number(c.buffer_days || 0),
+            observed_human_opt_ins: observedHumans,
+            assigned_human_slots: assignedSlots > 0 ? assignedSlots : null,
+            counts_toward_human_testers: true,
+            google_outcome_independent: true
+          },
+          actions: [
+            {
+              id: "A12",
+              action_type: "view_status",
+              entity_kind: "campaign",
+              entity_id: c.id,
+              expected_revision: 1,
+              label: dayVal ? "View results" : "View status",
+              confirmation: "none",
+              enabled_hint: true
+            }
+          ],
+          createdAt: c.updated_at || c.created_at
+        });
+        if (msgRes.inserted) projectedMessages += 1;
+      } else if (isBoundOrPaid && (!c.setup_state || ["missing", "review_required"].includes(c.setup_state))) {
         const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
           kind: "setup_checklist",
           authorKind: "assistant",
@@ -1100,41 +1210,6 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
             }
           ],
           createdAt: c.created_at
-        });
-        if (msgRes.inserted) projectedMessages += 1;
-      } else if (c.delivery_state === "ongoing" || c.delivery_state === "in_service" || c.status === "active") {
-        const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
-          kind: "testing_progress",
-          authorKind: "system",
-          templateKey: `M12_progress_day_${Number(c.current_day || 0)}`,
-          sourceEventId: `campaign_progress:${c.id}:day_${Number(c.current_day || 0)}`,
-          safeText: "Your service is in progress. We'll show verified updates here.",
-          payload: {
-            campaign_id: c.id,
-            service_day_current: c.current_day !== null && c.current_day !== undefined ? Number(c.current_day) : null,
-            service_days_target: Number(c.target_days || 14),
-            buffer_days: Number(c.buffer_days || 0),
-            observed_human_opt_ins:
-              c.testers_opted_in !== null && c.testers_opted_in !== undefined && Number(c.testers_opted_in) > 0
-                ? Number(c.testers_opted_in)
-                : null,
-            assigned_human_slots: Number(c.testers_assigned || 0),
-            counts_toward_human_testers: true,
-            google_outcome_independent: true
-          },
-          actions: [
-            {
-              id: "A12",
-              action_type: "view_status",
-              entity_kind: "campaign",
-              entity_id: c.id,
-              expected_revision: 1,
-              label: "View results",
-              confirmation: "none",
-              enabled_hint: true
-            }
-          ],
-          createdAt: c.updated_at || c.created_at
         });
         if (msgRes.inserted) projectedMessages += 1;
       }
@@ -1600,30 +1675,37 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
         sourceEventId: "account_bootstrap_plans_v1",
         safeText: "You don't have a testing plan yet. Choose one to get started.",
         payload: {
-          plans: plansRes.plans.map((p) => ({
-            tier: p.tier,
-            name: p.name,
-            amount_cents: Number(p.amount_cents),
-            currency: p.currency || "USD",
-            target_testers: Number(p.target_testers),
-            service_days: Number(p.service_days),
-            buffer_days: Number(p.buffer_days || 0),
-            purchasable: Boolean(p.purchasable),
-            block_reason: p.block_reason || null,
-            terms_version: p.terms_version || plansRes.terms_version || "v12.2-terms-1"
-          })),
+          plans: plansRes.plans.map((p) => {
+            const isAvailable = Boolean(p.available ?? p.purchasable);
+            return {
+              tier: p.tier,
+              name: p.name,
+              amount_cents: Number(p.amount_cents),
+              currency: p.currency || "USD",
+              target_testers: Number(p.target_testers),
+              service_days: Number(p.service_days),
+              buffer_days: Number(p.buffer_days || 0),
+              available: isAvailable,
+              purchasable: isAvailable,
+              block_reason: p.block_reason || null,
+              terms_version: p.terms_version || plansRes.terms_version || "v12.2-terms-1"
+            };
+          }),
           terms_version: plansRes.terms_version || "v12.2-terms-1"
         },
-        actions: plansRes.plans.map((p) => ({
-          id: "A01",
-          action_type: "choose_plan",
-          entity_kind: "plan",
-          entity_id: p.tier,
-          expected_revision: 1,
-          label: p.purchasable ? `Choose ${p.name}` : `${p.name} unavailable`,
-          confirmation: "none",
-          enabled_hint: Boolean(p.purchasable)
-        }))
+        actions: plansRes.plans.map((p) => {
+          const isAvailable = Boolean(p.available ?? p.purchasable);
+          return {
+            id: "A01",
+            action_type: "choose_plan",
+            entity_kind: "plan",
+            entity_id: p.tier,
+            expected_revision: 1,
+            label: isAvailable ? `Choose ${p.name}` : `${p.name} unavailable`,
+            confirmation: "none",
+            enabled_hint: isAvailable
+          };
+        })
       });
       if (pickerMsg.inserted) projectedMessages += 1;
     }
@@ -2881,8 +2963,18 @@ export async function handleWorkspaceBootstrap(env, user) {
     getCustomerOverviewV122(env, user).catch(() => null)
   ]);
 
-  const threadList = await listFormattedThreads(env, user.id, { limit: 50 });
-  const bounds = await getTenantCursorBounds(env, user.id);
+  const [threadList, bounds, draftRows] = await Promise.all([
+    listFormattedThreads(env, user.id, { limit: 50 }),
+    getTenantCursorBounds(env, user.id),
+    env.DB.prepare(
+      `SELECT id FROM workspace_drafts
+       WHERE user_id = ? AND (expires_at IS NULL OR expires_at > datetime('now'))
+       ORDER BY updated_at DESC LIMIT 50`
+    )
+      .bind(user.id)
+      .all()
+      .catch(() => ({ results: [] }))
+  ]);
 
   // Include initial recent messages for default active thread (avoid gap between snapshot & stream)
   const activeThreadId = reconcile.next_action?.thread_id || threadList.threads[0]?.id || null;
@@ -2906,6 +2998,7 @@ export async function handleWorkspaceBootstrap(env, user) {
     flags: gate.flags,
     preferences: prefs,
     threads: threadList.threads,
+    draft_ids: (draftRows.results || []).map((r) => String(r.id)),
     active_thread_id: activeThreadId,
     initial_messages: initialMessages,
     next_action: reconcile.next_action,
@@ -3235,29 +3328,36 @@ async function buildAssistantGuidanceForIntent(env, user, thread, route, aiMeta)
         templateKey: "M04_command_plan_v1",
         safeText: "Here are the current per-app testing plans with live server pricing.",
         payload: {
-          plans: plansRes.plans.map((p) => ({
-            tier: p.tier,
-            name: p.name,
-            amount_cents: Number(p.amount_cents),
-            currency: p.currency || "USD",
-            target_testers: Number(p.target_testers),
-            service_days: Number(p.service_days),
-            buffer_days: Number(p.buffer_days || 0),
-            purchasable: Boolean(p.purchasable),
-            block_reason: p.block_reason || null
-          })),
+          plans: plansRes.plans.map((p) => {
+            const isAvailable = Boolean(p.available ?? p.purchasable);
+            return {
+              tier: p.tier,
+              name: p.name,
+              amount_cents: Number(p.amount_cents),
+              currency: p.currency || "USD",
+              target_testers: Number(p.target_testers),
+              service_days: Number(p.service_days),
+              buffer_days: Number(p.buffer_days || 0),
+              available: isAvailable,
+              purchasable: isAvailable,
+              block_reason: p.block_reason || null
+            };
+          }),
           terms_version: plansRes.terms_version || "v12.2-terms-1"
         },
-        actions: plansRes.plans.map((p) => ({
-          id: "A01",
-          action_type: "choose_plan",
-          entity_kind: "plan",
-          entity_id: p.tier,
-          expected_revision: 1,
-          label: p.purchasable ? `Choose ${p.name}` : `${p.name} unavailable`,
-          confirmation: "none",
-          enabled_hint: Boolean(p.purchasable)
-        }))
+        actions: plansRes.plans.map((p) => {
+          const isAvailable = Boolean(p.available ?? p.purchasable);
+          return {
+            id: "A01",
+            action_type: "choose_plan",
+            entity_kind: "plan",
+            entity_id: p.tier,
+            expected_revision: 1,
+            label: isAvailable ? `Choose ${p.name}` : `${p.name} unavailable`,
+            confirmation: "none",
+            enabled_hint: isAvailable
+          };
+        })
       };
     }
   }

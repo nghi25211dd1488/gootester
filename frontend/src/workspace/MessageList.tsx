@@ -62,6 +62,9 @@ export const MessageList: React.FC<MessageListProps> = ({
   const prevThreadIdRef = useRef<string>(threadId);
   const prevTailIdRef = useRef<string | null>(null);
   const nearBottomRef = useRef<boolean>(true);
+  const hasInitialScrolledRef = useRef<boolean>(false);
+  const userScrolledUpRef = useRef<boolean>(false);
+  const lastScrollTopRef = useRef<number>(0);
 
   // Sliding window end index into `messages` (defaults to tail of array)
   const [windowEnd, setWindowEnd] = useState<number>(messages.length);
@@ -72,6 +75,17 @@ export const MessageList: React.FC<MessageListProps> = ({
   const total = messages.length;
   const effectiveEnd = pinnedToTail ? total : Math.min(total, Math.max(WORKSPACE_WINDOW_SIZE, windowEnd));
   const effectiveStart = Math.max(0, effectiveEnd - WORKSPACE_WINDOW_SIZE);
+
+  // Scroll to bottom once on initial mount for long histories (useEffect ensures parent scrollContainerRef is attached — V13-145, V13-200)
+  useEffect(() => {
+    const scroller = scrollContainerRef.current;
+    if (!scroller || hasInitialScrolledRef.current || total === 0) return;
+    hasInitialScrolledRef.current = true;
+    if (total > WORKSPACE_WINDOW_SIZE && scroller.scrollHeight > scroller.clientHeight && scroller.scrollTop === 0) {
+      scroller.scrollTop = scroller.scrollHeight;
+      lastScrollTopRef.current = scroller.scrollTop;
+    }
+  }, [total, scrollContainerRef]);
 
   const visibleMessages = useMemo(
     () => messages.slice(effectiveStart, effectiveEnd),
@@ -114,10 +128,15 @@ export const MessageList: React.FC<MessageListProps> = ({
     const scroller = scrollContainerRef.current;
     if (!scroller) return;
     const onScroll = () => {
+      if (scroller.scrollTop < lastScrollTopRef.current - 4) {
+        userScrolledUpRef.current = true;
+      }
+      lastScrollTopRef.current = scroller.scrollTop;
       const dist = scroller.scrollHeight - (scroller.scrollTop + scroller.clientHeight);
       const isNear = dist <= BOTTOM_STICKY_PX;
       nearBottomRef.current = isNear;
       if (isNear && !hasNewerLocal) {
+        userScrolledUpRef.current = false;
         setUnseenNewCount(0);
       }
     };
@@ -245,7 +264,8 @@ export const MessageList: React.FC<MessageListProps> = ({
     const obs = new IntersectionObserver(
       (entries) => {
         const hit = entries[0]?.isIntersecting;
-        if (hit && scroller.scrollTop < 120 && !loadingOlder) {
+        if (hit && userScrolledUpRef.current && scroller.scrollTop < 120 && !loadingOlder) {
+          userScrolledUpRef.current = false;
           void handleLoadEarlier();
         }
       },
@@ -312,7 +332,7 @@ export const MessageList: React.FC<MessageListProps> = ({
           type="button"
           className="ws-new-update-pill"
           onClick={handleJumpToLatest}
-          aria-label={`${unseenNewCount} new updates — jump to latest`}
+          aria-label={`${newUpdatePillLabel} (${unseenNewCount}) — jump to latest`}
         >
           {newUpdatePillLabel}
         </button>

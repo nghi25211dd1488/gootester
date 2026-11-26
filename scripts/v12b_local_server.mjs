@@ -209,8 +209,9 @@ async function seedSyntheticFixtures(db, env) {
       .prepare(
         `INSERT INTO campaigns (
           id, user_id, app_package, app_name, version_name, version_code, plan_tier,
-          play_optin_url, payment_status, status, provenance, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '2026-11-12T10:00:00Z')`
+          play_optin_url, payment_status, status, provenance, current_day, target_days,
+          setup_state, delivery_state, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '2026-11-12T10:00:00Z')`
       )
       .bind(
         c.id,
@@ -223,7 +224,11 @@ async function seedSyntheticFixtures(db, env) {
         c.play_optin_url,
         c.payment_status,
         c.status,
-        c.provenance
+        c.provenance,
+        c.id === "cmp_active_01" ? 6 : c.id === "cmp_rejected_04" ? 14 : 0,
+        14,
+        c.id === "cmp_active_01" || c.id === "cmp_rejected_04" ? "ready_for_recruitment" : "missing",
+        c.id === "cmp_active_01" ? "ongoing" : c.id === "cmp_rejected_04" ? "completed" : "draft"
       )
       .run();
   }

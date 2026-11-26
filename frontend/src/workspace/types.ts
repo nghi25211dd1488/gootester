@@ -173,6 +173,7 @@ export interface WorkspaceBootstrapResponse {
   flags: WorkspaceFeatureFlags;
   preferences: WorkspacePreferences;
   threads: WorkspaceThread[];
+  draft_ids?: string[];
   active_thread_id: string | null;
   initial_messages: WorkspaceMessageEnvelope[];
   next_action: WorkspaceNextAction;

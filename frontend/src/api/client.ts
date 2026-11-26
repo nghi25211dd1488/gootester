@@ -369,6 +369,8 @@ export const apiClient = {
       play_optin_url: string;
       group_saved_attested: boolean;
       countries_saved_attested?: boolean;
+      group_confirmed?: boolean;
+      countries_confirmed?: boolean;
     },
     idempotencyKey?: string
   ) {

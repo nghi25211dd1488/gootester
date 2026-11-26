@@ -827,8 +827,10 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     };
   }
 
-  // Require explicit setup confirmation
-  if (input.group_confirmed !== true || input.countries_confirmed !== true) {
+  // Require explicit setup confirmation (accept canonical group_confirmed/countries_confirmed and V12-B group_saved_attested/countries_saved_attested aliases)
+  const groupConfirmed = input.group_confirmed === true || input.group_saved_attested === true;
+  const countriesConfirmed = input.countries_confirmed === true || input.countries_saved_attested === true;
+  if (!groupConfirmed || !countriesConfirmed) {
     return {
       ok: false,
       status: 400,

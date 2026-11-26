@@ -450,6 +450,13 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
             <div className="ws-skeleton-card">
               <div className="ws-skeleton-line" />
             </div>
+          ) : entitlementsQuery.isError ? (
+            <div className="ws-error-box ws-stack-sm" role="alert">
+              <span>Could not load your purchased plans. No empty account state is assumed.</span>
+              <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => void entitlementsQuery.refetch()}>
+                Retry
+              </button>
+            </div>
           ) : (entitlementsQuery.data?.items || []).length === 0 ? (
             <div className="ws-card ws-stack-sm">
               <img
@@ -727,7 +734,12 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
               <div className="ws-skeleton-line ws-skeleton-short" />
             </div>
           ) : campaignDetailQuery.isError || !campaignDetailQuery.data ? (
-            <div className="ws-error-box">Could not load campaign details.</div>
+            <div className="ws-error-box ws-stack-sm" role="alert">
+              <span>Could not load campaign details.</span>
+              <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => void campaignDetailQuery.refetch()}>
+                Retry
+              </button>
+            </div>
           ) : (
             <>
               {/* S14 QA & RESULTS */}
@@ -779,6 +791,10 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                         <small>ANRs</small>
                         <strong>{formatMeasuredMetric(campaignDetailQuery.data.qa_summary.observed_anrs)}</strong>
                       </div>
+                      <div className="ws-metric">
+                        <small>Jank</small>
+                        <strong>{formatMeasuredMetric(campaignDetailQuery.data.qa_summary.measured_jank_pct, "%")}</strong>
+                      </div>
                     </div>
                     <small>{strings.humanVsQaDisclaimer}</small>
                   </div>
@@ -791,6 +807,13 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                   {artifactsQuery.isLoading ? (
                     <div className="ws-skeleton-card">
                       <div className="ws-skeleton-line" />
+                    </div>
+                  ) : artifactsQuery.isError ? (
+                    <div className="ws-error-box ws-stack-sm" role="alert">
+                      <span>Could not load authorized evidence artifacts.</span>
+                      <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => void artifactsQuery.refetch()}>
+                        Retry
+                      </button>
                     </div>
                   ) : (artifactsQuery.data?.artifacts || []).length === 0 ? (
                     <div className="ws-card ws-stack-sm">
@@ -1260,6 +1283,13 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
             <div className="ws-skeleton-card">
               <div className="ws-skeleton-line" />
             </div>
+          ) : supportQuery.isError ? (
+            <div className="ws-error-box ws-stack-sm" role="alert">
+              <span>Could not load support tickets right now.</span>
+              <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => void supportQuery.refetch()}>
+                Retry
+              </button>
+            </div>
           ) : (supportQuery.data?.items || []).length === 0 ? (
             <div className="ws-card">
               <p>No support tickets yet. Click &ldquo;New support request&rdquo; if you need help.</p>
@@ -1424,6 +1454,14 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
             >
               Register webhook
             </button>
+            {webhooksQuery.isError ? (
+              <div className="ws-error-box ws-stack-sm" role="alert">
+                <span>Could not load registered webhooks right now.</span>
+                <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => void webhooksQuery.refetch()}>
+                  Retry
+                </button>
+              </div>
+            ) : null}
             {(webhooksQuery.data?.webhooks || []).map((w) => (
               <div key={w.id} className="ws-order-row">
                 <div>
@@ -1453,7 +1491,11 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
             </div>
             <small className="ws-mono">Endpoint: /api/mcp (customer-scoped tools only)</small>
             {ideBundleQuery.data?.mcp_json ? (
-              <pre className="ws-code-block">
+              <pre
+                className="ws-code-block"
+                tabIndex={0}
+                aria-label="MCP and Gradle starter configuration snippet"
+              >
                 <code>{ideBundleQuery.data.mcp_json}</code>
               </pre>
             ) : null}
