@@ -1557,3 +1557,103 @@ test("V13-G2-06 (V13-149, 207..211, 220..221): Feature flag fallback, DB fail-cl
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+// ============================================================================
+// TEST 7: Completed Campaign S17 Projection (`report_ready` + `A13`) &
+//         `A29` (`open_billing`) Order Ownership Fencing on W06/W07 (G7 Audit)
+// ============================================================================
+test("V13-G7-01: Completed campaign emits report_ready + A13 (view_report) and A29 enforces order ownership on W06 & W07", async () => {
+  const db = createMigratedD1();
+  const env = buildEnv(db);
+  try {
+    await seedCapacity(db, 20);
+    const { cookie: cookieA, user: userA } = await registerVerifyLogin(env, "g7_a@example.test", "StrongPass!123");
+    const { cookie: cookieB } = await registerVerifyLogin(env, "g7_b@example.test", "StrongPass!123");
+
+    // Seed a completed campaign and an order for userA
+    await db.prepare(
+      `INSERT INTO campaigns (id, user_id, app_package, app_name, plan_tier, price_usd, payment_status, status, setup_state, delivery_state, target_days, current_day)
+       VALUES ('cmp_g7_done', ?, 'com.g7.done', 'DoneApp', 'standard', 12, 'paid', 'completed', 'ready_for_recruitment', 'completed', 14, 14)`
+    ).bind(userA.id).run();
+    await db.prepare(
+      `INSERT INTO payment_orders (id, user_id, user_email, campaign_id, plan_tier, amount_usd, amount_cents, currency, status, lifecycle_state, order_flow, order_revision)
+       VALUES ('ord_g7_a', ?, ?, 'cmp_g7_done', 'standard', 12, 1200, 'USD', 'paid', 'paid', 'purchase_first_v1', 1)`
+    ).bind(userA.id, userA.email).run();
+
+    // 1. Completed campaign projection must emit kind='report_ready' & valid A13 (view_report) action
+    const bootA = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: cookieA });
+    assert.equal(bootA.status, 200);
+    const cmpThread = bootA.json.threads.find((t) => t.kind === "campaign" && t.scope_id === "cmp_g7_done");
+    assert.ok(cmpThread, "Completed campaign thread must be projected");
+    const msgsRes = await httpReq(env, "GET", `/api/app/workspace/threads/${cmpThread.id}/messages`, { cookie: cookieA });
+    assert.equal(msgsRes.status, 200);
+    const repMsg = msgsRes.json.messages.find((m) => m.kind === "report_ready");
+    assert.ok(repMsg, "Completed campaign must emit report_ready (never unknown report_summary)");
+    assert.equal(repMsg.template_key, "M15_service_complete_v1");
+    const viewAction = repMsg.actions.find((a) => a.id === "A13" && a.action_type === "view_report");
+    assert.ok(viewAction, "Completed campaign must attach registered A13 view_report action");
+    const execA13 = await httpReq(env, "POST", "/api/app/workspace/actions/execute", {
+      cookie: cookieA,
+      body: {
+        action_id: viewAction.id,
+        action_type: viewAction.action_type,
+        entity_kind: viewAction.entity_kind,
+        entity_id: viewAction.entity_id,
+        request_key: "g7_exec_a13"
+      }
+    });
+    assert.equal(execA13.status, 200, `A13 view_report should execute cleanly, got ${JSON.stringify(execA13.json)}`);
+
+    // 2. A29 open_billing: supports both account scope and order scope with strict ownership checks on W06 & W07
+    const ownOrderPreview = await httpReq(env, "POST", "/api/app/workspace/actions/preview", {
+      cookie: cookieA,
+      body: { action_id: "A29", action_type: "open_billing", entity_kind: "order", entity_id: "ord_g7_a" }
+    });
+    assert.equal(ownOrderPreview.status, 200, JSON.stringify(ownOrderPreview.json));
+    assert.equal(ownOrderPreview.json.preview.entity_kind, "order");
+
+    const ownOrderExec = await httpReq(env, "POST", "/api/app/workspace/actions/execute", {
+      cookie: cookieA,
+      body: { action_id: "A29", action_type: "open_billing", entity_kind: "order", entity_id: "ord_g7_a", request_key: "g7_a29_own" }
+    });
+    assert.equal(ownOrderExec.status, 200, JSON.stringify(ownOrderExec.json));
+    assert.equal(ownOrderExec.json.receipt.entity_kind, "order");
+
+    const ownAccountExec = await httpReq(env, "POST", "/api/app/workspace/actions/execute", {
+      cookie: cookieA,
+      body: { action_id: "A29", entity_kind: "account", request_key: "g7_a29_acct" }
+    });
+    assert.equal(ownAccountExec.status, 200, JSON.stringify(ownAccountExec.json));
+
+    const badKind = await httpReq(env, "POST", "/api/app/workspace/actions/preview", {
+      cookie: cookieA,
+      body: { action_id: "A29", entity_kind: "campaign", entity_id: "cmp_g7_done" }
+    });
+    assert.equal(badKind.status, 422);
+    assert.equal(errCode(badKind), "ACTION_ENTITY_MISMATCH");
+
+    // Foreign order rejected 404 on W06 & W07 both WITH and WITHOUT entity_kind
+    const foreignPreviewExplicit = await httpReq(env, "POST", "/api/app/workspace/actions/preview", {
+      cookie: cookieB,
+      body: { action_id: "A29", entity_kind: "order", entity_id: "ord_g7_a" }
+    });
+    assert.equal(foreignPreviewExplicit.status, 404);
+    assert.equal(errCode(foreignPreviewExplicit), "ORDER_NOT_FOUND");
+
+    const foreignPreviewOmitted = await httpReq(env, "POST", "/api/app/workspace/actions/preview", {
+      cookie: cookieB,
+      body: { action_id: "A29", entity_id: "ord_g7_a" }
+    });
+    assert.equal(foreignPreviewOmitted.status, 404);
+    assert.equal(errCode(foreignPreviewOmitted), "ORDER_NOT_FOUND");
+
+    const foreignExecOmitted = await httpReq(env, "POST", "/api/app/workspace/actions/execute", {
+      cookie: cookieB,
+      body: { action_id: "A29", entity_id: "ord_g7_a", request_key: "g7_a29_foreign" }
+    });
+    assert.equal(foreignExecOmitted.status, 404);
+    assert.equal(errCode(foreignExecOmitted), "ORDER_NOT_FOUND");
+  } finally {
+    db.close();
+  }
+});

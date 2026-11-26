@@ -567,7 +567,7 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                 })
                 .map((order) => (
                   <div key={order.id} className="ws-order-row">
-                    <div>
+                    <div className="ws-item-meta">
                       <strong>
                         {order.plan_snapshot.name} · {formatMinorUsd(order.amount_cents, order.currency)}
                       </strong>
@@ -1464,7 +1464,7 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
             ) : null}
             {(webhooksQuery.data?.webhooks || []).map((w) => (
               <div key={w.id} className="ws-order-row">
-                <div>
+                <div className="ws-item-meta">
                   <strong>{w.label}</strong>
                   <small className="ws-mono">{w.target_url}</small>
                 </div>
@@ -1613,7 +1613,7 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
             </button>
             {(dashboardQuery.data?.api_keys || []).map((k) => (
               <div key={k.id} className="ws-order-row">
-                <div>
+                <div className="ws-item-meta">
                   <strong>{k.label}</strong>
                   <small className="ws-mono">{k.key_prefix}••••</small>
                 </div>
@@ -1680,7 +1680,7 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
               .map((t) => (
                 <div key={t.id} className="ws-card ws-stack-sm">
                   <div className="ws-row">
-                    <div>
+                    <div className="ws-item-meta">
                       <strong>{t.title}</strong>
                       <small className="ws-mono">{t.subtitle}</small>
                     </div>

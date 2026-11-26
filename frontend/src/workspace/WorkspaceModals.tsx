@@ -316,7 +316,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 onMouseEnter={() => setHighlightIdx(idx)}
                 onClick={item.run}
               >
-                <div>
+                <div className="ws-item-meta">
                   <strong>{item.title}</strong>
                   <small>{item.subtitle}</small>
                 </div>

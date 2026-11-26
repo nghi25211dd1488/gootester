@@ -914,6 +914,13 @@ html.ws-light .ws-shell {
   min-width: 0;
 }
 
+.ws-item-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
 .ws-line {
   height: 1px;
   background: var(--ws-border);
@@ -1086,6 +1093,10 @@ html.ws-light .ws-shell {
   gap: 8px;
 }
 
+.ws-inspector .ws-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .ws-metric {
   padding: 12px;
   background: var(--ws-raised);
@@ -1101,6 +1112,10 @@ html.ws-light .ws-shell {
   letter-spacing: -0.4px;
   font-variant-numeric: tabular-nums;
   margin-top: 4px;
+}
+
+.ws-inspector .ws-metric strong {
+  font-size: 16px;
 }
 
 .ws-metric small {
@@ -1604,6 +1619,9 @@ html.ws-light .ws-shell {
   }
   .ws-hint {
     display: none;
+  }
+  .ws-send-btn {
+    margin-left: auto;
   }
   .ws-footnote {
     font-size: 10px;

@@ -1080,27 +1080,38 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
 
       if (isCompleted) {
         const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
-          kind: "report_summary",
+          kind: "report_ready",
           authorKind: "system",
-          templateKey: "M16_service_complete_v1",
+          templateKey: "M15_service_complete_v1",
           sourceEventId: `campaign_complete:${c.id}`,
           safeText: "Your service window has completed. Review your final summary report and Google Play guidance.",
           payload: {
             campaign_id: c.id,
             app_name: c.app_name,
             app_package: c.app_package,
+            version: 1,
             service_days_completed: Number(c.current_day || c.target_days || 14),
             service_days_target: Number(c.target_days || 14),
             google_outcome_independent: true
           },
           actions: [
             {
-              id: "A15",
+              id: "A13",
               action_type: "view_report",
               entity_kind: "campaign",
               entity_id: c.id,
               expected_revision: 1,
               label: "View final report",
+              confirmation: "none",
+              enabled_hint: true
+            },
+            {
+              id: "A32",
+              action_type: "production_guidance",
+              entity_kind: "campaign",
+              entity_id: c.id,
+              expected_revision: 1,
+              label: "Production guidance",
               confirmation: "none",
               enabled_hint: true
             }
@@ -1947,7 +1958,15 @@ export const WORKSPACE_ACTION_REGISTRY = Object.freeze({
   A26: { id: "A26", action_type: "set_theme", scope: "account", confirmation: "none", mutating: true, requiresNonce: false },
   A27: { id: "A27", action_type: "mark_read", scope: "thread", confirmation: "none", mutating: true, requiresNonce: false },
   A28: { id: "A28", action_type: "send_command", scope: "thread", confirmation: "none", mutating: true, requiresNonce: false },
-  A29: { id: "A29", action_type: "open_billing", scope: "account", confirmation: "none", mutating: false, requiresNonce: false },
+  A29: {
+    id: "A29",
+    action_type: "open_billing",
+    scope: "account",
+    allowedScopes: ["account", "order"],
+    confirmation: "none",
+    mutating: false,
+    requiresNonce: false
+  },
   A30: { id: "A30", action_type: "logout", scope: "account", confirmation: "none", mutating: true, requiresNonce: false },
   A31: { id: "A31", action_type: "download_report", scope: "campaign", confirmation: "explicit", mutating: false, requiresNonce: false },
   A32: { id: "A32", action_type: "production_guidance", scope: "campaign", confirmation: "none", mutating: false, requiresNonce: false }
@@ -1964,6 +1983,24 @@ function resolveActionSpec(actionId, actionType) {
     return null; // Tampered mismatch between action_id and action_type!
   }
   return byId || byType || null;
+}
+
+function resolveEffectiveActionScope(spec, requestedEntityKind, entityId) {
+  const allowed = Array.isArray(spec.allowedScopes) ? spec.allowedScopes : [spec.scope];
+  const reqKind = requestedEntityKind ? String(requestedEntityKind).trim() : "";
+  if (reqKind && !allowed.includes(reqKind)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "ACTION_ENTITY_MISMATCH",
+      message: "Entity kind does not match registered action scope."
+    };
+  }
+  const hasEntityId = entityId !== undefined && entityId !== null && String(entityId).trim().length > 0;
+  if (spec.id === "A29" && (reqKind === "order" || hasEntityId)) {
+    return { ok: true, scope: "order" };
+  }
+  return { ok: true, scope: reqKind || spec.scope };
 }
 
 async function resolveCurrentEntityState(env, user, scope, entityId) {
@@ -2111,9 +2148,10 @@ export async function handleWorkspaceActionPreview(env, user, body = {}, ctx = {
   if (!spec) {
     return { ok: false, status: 422, code: "INVALID_ACTION", message: "Unknown or mismatched workspace action." };
   }
-  if (body?.entity_kind && String(body.entity_kind) !== spec.scope) {
-    return { ok: false, status: 422, code: "ACTION_ENTITY_MISMATCH", message: "Entity kind does not match registered action scope." };
-  }
+  const entityId = body?.entity_id !== undefined && body?.entity_id !== null ? String(body.entity_id).trim() || null : null;
+  const scopeRes = resolveEffectiveActionScope(spec, body?.entity_kind, entityId);
+  if (!scopeRes.ok) return scopeRes;
+  const effectiveScope = scopeRes.scope;
 
   // Secret scan input payload EXCEPT ephemeral Play Auto-Sync (A11 uses dedicated secure form)
   const payload = body?.payload && typeof body.payload === "object" ? body.payload : {};
@@ -2129,8 +2167,7 @@ export async function handleWorkspaceActionPreview(env, user, body = {}, ctx = {
     }
   }
 
-  const entityId = body?.entity_id ?? null;
-  const entityCheck = await resolveCurrentEntityState(env, user, spec.scope, entityId);
+  const entityCheck = await resolveCurrentEntityState(env, user, effectiveScope, entityId);
   if (!entityCheck.ok) return entityCheck;
 
   let threadId = body?.thread_id ? String(body.thread_id).trim() : null;
@@ -2145,7 +2182,7 @@ export async function handleWorkspaceActionPreview(env, user, body = {}, ctx = {
   let previewSummary = {
     action_id: spec.id,
     action_type: spec.action_type,
-    entity_kind: spec.scope,
+    entity_kind: effectiveScope,
     entity_id: entityId,
     current_revision: entityCheck.revision,
     eligible: true,
@@ -2212,7 +2249,7 @@ export async function handleWorkspaceActionPreview(env, user, body = {}, ctx = {
     const digest = await sha256Hex(
       stableCanonicalJson({
         action_id: spec.id,
-        entity_kind: spec.scope,
+        entity_kind: effectiveScope,
         entity_id: entityId || null,
         expected_revision: entityCheck.revision
       })
@@ -2230,7 +2267,7 @@ export async function handleWorkspaceActionPreview(env, user, body = {}, ctx = {
         threadId,
         spec.id,
         spec.action_type,
-        spec.scope,
+        effectiveScope,
         entityId ? String(entityId) : null,
         `preview_${confirmationNonce}`,
         digest,
@@ -2286,9 +2323,10 @@ export async function handleWorkspaceActionExecute(env, user, body = {}, ctx = {
   if (!spec) {
     return { ok: false, status: 422, code: "INVALID_ACTION", message: "Unknown or mismatched workspace action." };
   }
-  if (body?.entity_kind && String(body.entity_kind) !== spec.scope) {
-    return { ok: false, status: 422, code: "ACTION_ENTITY_MISMATCH", message: "Entity kind does not match registered action scope." };
-  }
+  const entityId = body?.entity_id !== undefined && body?.entity_id !== null ? String(body.entity_id).trim() || null : null;
+  const scopeRes = resolveEffectiveActionScope(spec, body?.entity_kind, entityId);
+  if (!scopeRes.ok) return scopeRes;
+  const effectiveScope = scopeRes.scope;
 
   const payload = body?.payload && typeof body.payload === "object" ? body.payload : {};
 
@@ -2310,14 +2348,13 @@ export async function handleWorkspaceActionExecute(env, user, body = {}, ctx = {
     }
   }
 
-  const entityId = body?.entity_id !== undefined && body?.entity_id !== null ? String(body.entity_id).trim() : null;
   const requestKey = String(body?.request_key || ctx.idempotencyKey || randomId("wreq")).trim().slice(0, 160);
   const safePayloadForDigest = spec.id === "A11" ? { campaign_id: entityId, sync: true } : payload;
   const payloadDigest = await sha256Hex(
     stableCanonicalJson({
       action_id: spec.id,
       action_type: spec.action_type,
-      entity_kind: spec.scope,
+      entity_kind: effectiveScope,
       entity_id: entityId,
       payload: safePayloadForDigest
     })
@@ -2360,7 +2397,7 @@ export async function handleWorkspaceActionExecute(env, user, body = {}, ctx = {
   }
 
   // 3. Validate entity ownership & revision fence (V13-162)
-  const entityCheck = await resolveCurrentEntityState(env, user, spec.scope, entityId);
+  const entityCheck = await resolveCurrentEntityState(env, user, effectiveScope, entityId);
   if (!entityCheck.ok) return entityCheck;
 
   if (body?.expected_revision !== undefined && body?.expected_revision !== null) {
@@ -2432,7 +2469,7 @@ export async function handleWorkspaceActionExecute(env, user, body = {}, ctx = {
         threadId,
         spec.id,
         spec.action_type,
-        spec.scope,
+        effectiveScope,
         entityId,
         requestKey,
         payloadDigest,

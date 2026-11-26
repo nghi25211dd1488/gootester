@@ -1661,6 +1661,9 @@ export const MessageCardRenderer: React.FC<MessageCardRendererProps> = ({
       case "report_ready": {
         const campaignId = typeof payload.campaign_id === "string" ? payload.campaign_id : "";
         const version = typeof payload.version === "number" ? payload.version : 1;
+        const appName = typeof payload.app_name === "string" ? payload.app_name : "";
+        const daysDone = typeof payload.service_days_completed === "number" ? payload.service_days_completed : null;
+        const daysTarget = typeof payload.service_days_target === "number" ? payload.service_days_target : null;
         return (
           <div className="ws-rich" data-screen="S17">
             <div className="ws-card ws-stack">
@@ -1673,8 +1676,15 @@ export const MessageCardRenderer: React.FC<MessageCardRendererProps> = ({
                     height={56}
                     alt={WORKSPACE_ASSETS.verifiedStamp.alt}
                   />
-                  <div>
-                    <h2 className="ws-card-subhead">Final service report v{version}</h2>
+                  <div className="ws-item-meta">
+                    <h2 className="ws-card-subhead">
+                      {appName ? `${appName} · ` : ""}Final service report v{version}
+                    </h2>
+                    {daysDone !== null && daysTarget !== null ? (
+                      <small>
+                        Service delivery window completed ({daysDone} of {daysTarget} service days)
+                      </small>
+                    ) : null}
                     <p>{strings.googleIndependenceDisclaimer}</p>
                   </div>
                 </div>

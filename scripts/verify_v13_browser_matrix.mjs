@@ -965,9 +965,30 @@ async function main() {
     await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_rejected_04/report?settle=1`, { waitUntil: "networkidle" });
     await demoPage.waitForSelector('.ws-inspector [data-screen="S17"]');
     const s17Text = await demoPage.locator('.ws-inspector [data-screen="S17"]').innerText();
+    const s17ThreadCheck = await demoPage.evaluate(() => {
+      const bodyText = document.body.innerText || "";
+      const threadCard = document.querySelector('.ws-content [data-screen="S17"]');
+      const threadText = threadCard?.textContent || "";
+      return {
+        hasUnknownFallback: bodyText.includes("This update uses a newer format"),
+        hasViewFinalReportCta: threadText.includes("View final report"),
+        hasReportReadyCard: Boolean(threadCard)
+      };
+    });
     ensureScreenRec("S17").positive = {
-      status: s17Text.includes("Honest service report") && s17Text.includes("Google Play") ? "PASS" : "FAIL",
-      checks: ["Honest service report card & Download CTA", "No Google Play approval guarantee"]
+      status:
+        s17Text.includes("Honest service report") &&
+        s17Text.includes("Google Play") &&
+        s17ThreadCheck.hasReportReadyCard &&
+        s17ThreadCheck.hasViewFinalReportCta &&
+        !s17ThreadCheck.hasUnknownFallback
+          ? "PASS"
+          : "FAIL",
+      checks: [
+        "S17 thread renders report_ready card with View final report CTA (0 unknown-format fallback)",
+        "Honest service report inspector & Download CTA",
+        "No Google Play approval guarantee"
+      ]
     };
     await captureShot(demoPage, { screenId: "S17", slug: "s17_final_report", viewport: { width: 1440, height: 900 }, theme: "dark" });
     await captureShot(demoPage, { screenId: "S17", slug: "s17_final_report", viewport: { width: 390, height: 844 }, theme: "dark" });
@@ -1178,14 +1199,19 @@ async function main() {
     await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_rejected_04/production?settle=1`, { waitUntil: "networkidle" });
     await demoPage.waitForSelector('.ws-inspector [data-screen="S32"]');
     const s32Text = await demoPage.locator('.ws-inspector [data-screen="S32"]').innerText();
-    const s32HasGoogleSubmitBtn = await demoPage.evaluate(() =>
-      Array.from(document.querySelectorAll('.ws-inspector [data-screen="S32"] button')).some((b) =>
+    const s32Check = await demoPage.evaluate(() => ({
+      hasGoogleSubmitBtn: Array.from(document.querySelectorAll('.ws-inspector [data-screen="S32"] button')).some((b) =>
         /submit.*google/i.test(b.textContent || "")
-      )
-    );
+      ),
+      hasUnknownFallback: (document.body.innerText || "").includes("This update uses a newer format")
+    }));
     ensureScreenRec("S32").positive = {
-      status: s32Text.includes("Google Play") && !s32HasGoogleSubmitBtn ? "PASS" : "FAIL",
-      checks: ["Evidence limitations & policy guidance rendered", "Zero auto-submit button for Google Play form"]
+      status: s32Text.includes("Google Play") && !s32Check.hasGoogleSubmitBtn && !s32Check.hasUnknownFallback ? "PASS" : "FAIL",
+      checks: [
+        "Evidence limitations & policy guidance rendered",
+        "Zero unknown-format fallback in completed campaign thread",
+        "Zero auto-submit button for Google Play form"
+      ]
     };
     await captureShot(demoPage, { screenId: "S32", slug: "s32_production_guidance", viewport: { width: 1440, height: 900 }, theme: "dark" });
     await captureShot(demoPage, { screenId: "S32", slug: "s32_production_guidance", viewport: { width: 390, height: 844 }, theme: "dark" });
