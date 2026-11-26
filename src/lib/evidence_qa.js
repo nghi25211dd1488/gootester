@@ -158,14 +158,43 @@ export function validatePlayOptInUrl(urlStr, expectedPackage) {
       error: "Play opt-in URL must use https://play.google.com/apps/testing/<package>.",
     };
   }
-  if (parsed.pathname !== expectedPath || parsed.search || parsed.hash) {
+  const cleanPathname = parsed.pathname.replace(/\/+$/, "");
+  // Accept both "Join on the web" (/apps/testing/<pkg>) and "Join on Android" (/store/apps/details?id=<pkg>)
+  // when the package ID matches, normalizing deterministically to /apps/testing/<pkg>.
+  if (cleanPathname === expectedPath) {
+    return { ok: true, canonical_url: canonicalPlayOptInUrl(expectedPackage) };
+  }
+  if (cleanPathname === "/store/apps/details") {
+    const idParam = (parsed.searchParams.get("id") || "").trim();
+    if (idParam === expectedPackage) {
+      return { ok: true, canonical_url: canonicalPlayOptInUrl(expectedPackage) };
+    }
+    if (idParam) {
+      return {
+        ok: false,
+        code: "PACKAGE_MISMATCH",
+        error: `This Play Store link is for package '${idParam}', which does not match this campaign's package '${expectedPackage}'.`,
+      };
+    }
+    return {
+      ok: false,
+      code: "INVALID_PLAY_OPTIN_URL",
+      error: "Play opt-in URL must include your Android package ID.",
+    };
+  }
+  if (cleanPathname.startsWith("/apps/testing/")) {
+    const pathPkg = cleanPathname.slice("/apps/testing/".length).trim();
     return {
       ok: false,
       code: "PACKAGE_MISMATCH",
-      error: `Play opt-in URL path must exactly match ${expectedPath}.`,
+      error: `This opt-in link is for package '${pathPkg}', which does not match this campaign's package '${expectedPackage}'.`,
     };
   }
-  return { ok: true, canonical_url: canonicalPlayOptInUrl(expectedPackage) };
+  return {
+    ok: false,
+    code: "INVALID_PLAY_OPTIN_URL",
+    error: `Play opt-in URL must use https://play.google.com/apps/testing/${expectedPackage}.`,
+  };
 }
 
 /**
