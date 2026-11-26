@@ -214,6 +214,8 @@ export function scanForSecretMaterial(input, depth = 0) {
 const ALLOWED_EXTERNAL_HOSTS = new Set([
   "gootester.com",
   "dashboard.gootester.com",
+  "staging.gootester.com",
+  "staging-dashboard.gootester.com",
   "play.google.com",
   "support.google.com",
   "developer.android.com"

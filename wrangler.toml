@@ -59,13 +59,16 @@ GOOGLE_CLIENT_ID = "841795616058-dlr5mlodcto371unrasbhb5iim1stnmb.apps.googleuse
 GITHUB_CLIENT_ID = "Ov23lib7Irx7AzXjM7sK"
 
 # -----------------------------------------------------------------------------
-# Isolated Staging Environment (Owner-provisioned separate Worker, D1, secrets)
+# Isolated Staging Environment (Gate G6 — Separate Worker, D1, R2 & Secrets)
 # -----------------------------------------------------------------------------
 [env.staging]
 name = "gootester-staging"
 workers_dev = false
-# Owner must configure a dedicated staging hostname or Cloudflare Access route
-# routes = [{ pattern = "staging.gootester.totentung.tech", custom_domain = true }]
+routes = [
+  { pattern = "staging.gootester.com", custom_domain = true },
+  { pattern = "staging-dashboard.gootester.com", custom_domain = true },
+  { pattern = "staging-admin.gootester.com", custom_domain = true }
+]
 
 [env.staging.assets]
 directory = "./dist"
@@ -75,17 +78,31 @@ run_worker_first = true
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "gootester-db-staging"
-database_id = "REPLACE_WITH_OWNER_PROVISIONED_STAGING_D1_ID"
+database_id = "bffbeae2-9793-4d74-8e8b-a630d7ab7460"
 migrations_dir = "migrations"
+
+[[env.staging.r2_buckets]]
+binding = "QA_ARTIFACTS_BUCKET"
+bucket_name = "gootester-evidence-staging"
+
+[env.staging.triggers]
+crons = ["0 */6 * * *"]
 
 [env.staging.vars]
 APP_ENV = "staging"
 DODO_ENV = "test"
 DODO_ENVIRONMENT = "test"
-ALLOWED_ORIGINS = "https://staging.gootester.totentung.tech"
+V13_WORKSPACE_ENABLED = "false"
+V13_AI_ADAPTER_ENABLED = "false"
+PUBLIC_ORIGIN = "https://staging.gootester.com"
+DASHBOARD_ORIGIN = "https://staging-dashboard.gootester.com"
+ADMIN_ORIGIN = "https://staging-admin.gootester.com"
+COOKIE_DOMAIN = ".gootester.com"
+GSC_VERIFICATION_TOKEN = "ytrMS-apUyXuT6sQHMmQWT1U1WMI53W-5wmYw-_V1sI"
+ALLOWED_ORIGINS = "https://staging.gootester.com,https://staging-dashboard.gootester.com,https://staging-admin.gootester.com"
 WORKER_PROTOCOL_MIN_VERSION = "v2"
-GOOGLE_CLIENT_ID = "REPLACE_WITH_STAGING_GOOGLE_CLIENT_ID"
-GITHUB_CLIENT_ID = "REPLACE_WITH_STAGING_GITHUB_CLIENT_ID"
+GOOGLE_CLIENT_ID = "841795616058-dlr5mlodcto371unrasbhb5iim1stnmb.apps.googleusercontent.com"
+GITHUB_CLIENT_ID = "Ov23lib7Irx7AzXjM7sK"
 
 # -----------------------------------------------------------------------------
 # Local Development Environment (Strictly local D1 / fake providers only)

@@ -111,6 +111,8 @@ export function detectClientSecretMaterial(rawText: string): ClientSecretDetecti
 const ALLOWED_EXTERNAL_HOSTS = new Set([
   "gootester.com",
   "dashboard.gootester.com",
+  "staging.gootester.com",
+  "staging-dashboard.gootester.com",
   "play.google.com",
   "support.google.com",
   "developer.android.com",

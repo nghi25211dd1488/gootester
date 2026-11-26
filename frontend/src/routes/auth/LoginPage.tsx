@@ -47,8 +47,8 @@ export const LoginPage: React.FC = () => {
   const { user, isLoading, isAuthenticated, isVerified, isAdmin, refreshAuth, markStepUpVerified } = useAuth();
 
   const planHint = sanitizePlanHint(searchParams.get("plan"));
-  const isAdminHost =
-    typeof window !== "undefined" && window.location?.hostname?.toLowerCase() === "admin.gootester.com";
+  const currentHost = typeof window !== "undefined" ? window.location?.hostname?.toLowerCase() || "" : "";
+  const isAdminHost = currentHost === "admin.gootester.com" || currentHost === "staging-admin.gootester.com";
   const defaultNext = isAdminHost ? "/admin" : planHint ? `/app/plans?tier=${planHint}&start=1` : "/app";
   const nextPath = safeLocalNextPath(searchParams.get("next"), defaultNext);
   const reason = (searchParams.get("reason") || "").trim();

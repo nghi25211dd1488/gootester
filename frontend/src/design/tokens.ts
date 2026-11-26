@@ -157,9 +157,21 @@ export function resolveSubdomainAwareHref(rawHref: string, currentHostname?: str
     .trim()
     .toLowerCase();
 
-  const isMain = host === "gootester.com" || host === "www.gootester.com";
-  const isDash = host === "dashboard.gootester.com";
-  const isAdmin = host === "admin.gootester.com";
+  const isStagingFamily =
+    host === "staging.gootester.com" ||
+    host === "staging-dashboard.gootester.com" ||
+    host === "staging-admin.gootester.com";
+  const origins = isStagingFamily
+    ? {
+        public: "https://staging.gootester.com",
+        dashboard: "https://staging-dashboard.gootester.com",
+        admin: "https://staging-admin.gootester.com"
+      }
+    : CANONICAL_ORIGINS;
+
+  const isMain = host === "gootester.com" || host === "www.gootester.com" || host === "staging.gootester.com";
+  const isDash = host === "dashboard.gootester.com" || host === "staging-dashboard.gootester.com";
+  const isAdmin = host === "admin.gootester.com" || host === "staging-admin.gootester.com";
   if (!isMain && !isDash && !isAdmin) {
     return trimmed;
   }
@@ -185,20 +197,20 @@ export function resolveSubdomainAwareHref(rawHref: string, currentHostname?: str
     pathOnly.startsWith("/legal/");
 
   if (isMain) {
-    if (isAdminPath) return `${CANONICAL_ORIGINS.admin}${trimmed}`;
-    if (isCustomerOrAuthPath) return `${CANONICAL_ORIGINS.dashboard}${trimmed}`;
+    if (isAdminPath) return `${origins.admin}${trimmed}`;
+    if (isCustomerOrAuthPath) return `${origins.dashboard}${trimmed}`;
     return trimmed;
   }
   if (isDash) {
-    if (isAdminPath) return `${CANONICAL_ORIGINS.admin}${trimmed}`;
-    if (isPublicMarketingPath) return `${CANONICAL_ORIGINS.public}${trimmed}`;
+    if (isAdminPath) return `${origins.admin}${trimmed}`;
+    if (isPublicMarketingPath) return `${origins.public}${trimmed}`;
     return trimmed;
   }
   if (isAdmin) {
     if (pathOnly === "/app" || pathOnly.startsWith("/app/") || pathOnly === "/register") {
-      return `${CANONICAL_ORIGINS.dashboard}${trimmed}`;
+      return `${origins.dashboard}${trimmed}`;
     }
-    if (isPublicMarketingPath) return `${CANONICAL_ORIGINS.public}${trimmed}`;
+    if (isPublicMarketingPath) return `${origins.public}${trimmed}`;
     return trimmed;
   }
   return trimmed;

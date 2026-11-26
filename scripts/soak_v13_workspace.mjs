@@ -37,6 +37,24 @@ const SAMPLE_INTERVAL_SEC = Math.max(10, Number(args["sample-sec"] || 15));
 const PORT = Number(args.port || process.env.V13_SOAK_PORT || 4215);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const OUT_PATH = path.join(REPO_ROOT, "docs", "v13", "SOAK_METRICS.json");
+const CHECKPOINT_PATH =
+  typeof args["checkpoint-path"] === "string" && args["checkpoint-path"] !== "true" && args["checkpoint-path"].trim()
+    ? path.resolve(args["checkpoint-path"].trim())
+    : process.env.V13_SOAK_CHECKPOINT_PATH
+      ? path.resolve(process.env.V13_SOAK_CHECKPOINT_PATH.trim())
+      : null;
+
+function writeCheckpointAtomic(filePath, payload) {
+  if (!filePath) return;
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const tmp = `${filePath}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+    fs.renameSync(tmp, filePath);
+  } catch {
+    // non-fatal telemetry write
+  }
+}
 
 function resolveChromiumExe() {
   if (process.env.PLAYWRIGHT_EXECUTABLE_PATH) return process.env.PLAYWRIGHT_EXECUTABLE_PATH;
@@ -249,6 +267,7 @@ async function main() {
       await page.waitForTimeout(waitMs);
 
       const nowMs = performance.now();
+      const elapsedNowSec = Number(((nowMs - monoStartMs) / 1000).toFixed(2));
       if (nowMs >= nextSampleAtMs || nowMs - monoStartMs >= DURATION_SEC * 1000) {
         samples.push({
           elapsed_sec: Number(((nowMs - monoStartMs) / 1000).toFixed(1)),
@@ -258,6 +277,31 @@ async function main() {
           ...(await sampleCdpMetrics(cdp, page))
         });
         nextSampleAtMs = nowMs + SAMPLE_INTERVAL_SEC * 1000;
+      }
+
+      if (CHECKPOINT_PATH) {
+        const latestSample = samples[samples.length - 1] || null;
+        writeCheckpointAtomic(CHECKPOINT_PATH, {
+          status: "running",
+          pid: process.pid,
+          commit_sha: commitSha,
+          started_at_utc: startedAtUtc,
+          updated_at_utc: new Date().toISOString(),
+          requested_duration_sec: DURATION_SEC,
+          monotonic_elapsed_sec: elapsedNowSec,
+          milestone_24h_reached: elapsedNowSec >= 86400,
+          milestone_72h_reached: elapsedNowSec >= 259200,
+          cycles_completed: cycleNo,
+          w05_poll_requests: w05PollCount,
+          total_api_requests: totalApiRequests,
+          failed_5xx_api_requests: failedApiRequests,
+          console_errors: consoleErrors.length,
+          page_errors: pageErrors.length,
+          offline_online_verified: offlineTested,
+          reauth_401_verified: reauthTested,
+          latest_sample: latestSample,
+          recent_samples: samples.slice(-20)
+        });
       }
     }
 
@@ -332,6 +376,16 @@ async function main() {
     };
 
     fs.writeFileSync(OUT_PATH, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+    if (CHECKPOINT_PATH) {
+      writeCheckpointAtomic(CHECKPOINT_PATH, {
+        ...report,
+        status: "completed",
+        pid: process.pid,
+        updated_at_utc: endedAtUtc,
+        milestone_24h_reached: totalElapsedSec >= 86400,
+        milestone_72h_reached: totalElapsedSec >= 259200
+      });
+    }
     console.log(JSON.stringify({ ok: burnInPassed, soak_kind: report.soak_kind, monotonic_elapsed_sec: totalElapsedSec, summary: report.summary }, null, 2));
     if (!burnInPassed) process.exitCode = 1;
   } finally {

@@ -169,18 +169,25 @@ export function classifyRequestHost(urlOrHost) {
   } else if (urlOrHost && typeof urlOrHost.hostname === "string") {
     host = urlOrHost.hostname.trim().toLowerCase();
   }
+  const isStagingPublic = host === "staging.gootester.com";
+  const isStagingDash = host === "staging-dashboard.gootester.com";
+  const isStagingAdmin = host === "staging-admin.gootester.com";
   return {
     host,
-    isMainPublicHost: host === "gootester.com",
+    isMainPublicHost: host === "gootester.com" || isStagingPublic,
+    isStagingHost: isStagingPublic || isStagingDash || isStagingAdmin,
     isWwwHost: host === "www.gootester.com" || host === "www.totentung.tech",
-    isDashboardHost: host === "dashboard.gootester.com",
-    isAdminHost: host === "admin.gootester.com",
+    isDashboardHost: host === "dashboard.gootester.com" || isStagingDash,
+    isAdminHost: host === "admin.gootester.com" || isStagingAdmin,
     isLegacyProductionHost: host === "totentung.tech" || host === "gootester.totentung.tech",
     isGootesterFamily:
       host === "gootester.com" ||
       host === "www.gootester.com" ||
       host === "dashboard.gootester.com" ||
-      host === "admin.gootester.com"
+      host === "admin.gootester.com" ||
+      isStagingPublic ||
+      isStagingDash ||
+      isStagingAdmin
   };
 }
 
