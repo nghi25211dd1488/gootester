@@ -203,7 +203,7 @@ export async function getCommerceGovernance(env) {
     TERMS_VERSION_V12;
   const refundPolicyVersion = settingsMap.policy_refund_version || "v12-draft-pending-owner-approval";
   const catalogVersion = settingsMap.catalog_version || "v12.2-2026-11-25";
-  const defaultGoogleGroup = settingsMap.default_google_group || "testers@gootester.com";
+  const defaultGoogleGroup = settingsMap.default_google_group || "gootester-community@googlegroups.com";
 
   return {
     environment,
@@ -234,7 +234,8 @@ export async function getOperationalBacklogMetrics(env) {
       `SELECT COUNT(*) AS cnt, MIN(created_at) AS oldest_at
        FROM payment_orders
        WHERE order_flow = 'purchase_first_v1'
-         AND lifecycle_state IN ('created', 'checkout_pending', 'awaiting_payment')`
+         AND lifecycle_state IN ('created', 'checkout_pending', 'awaiting_payment')
+         AND julianday(created_at) >= julianday('now', '-60 minutes')`
     ).first(),
     env.DB.prepare(
       `SELECT COUNT(*) AS cnt
@@ -433,10 +434,19 @@ function matchLegacyCampaignEntitlement(order, legacyByOrder, legacyByCamp) {
   return null;
 }
 
+function resolveEffectiveRefundHoldState(order, entitlement) {
+  const entHold = typeof entitlement?.hold_state === "string" ? entitlement.hold_state.trim().toLowerCase() : "";
+  if (entHold && entHold !== "none") {
+    return entHold;
+  }
+  const orderHold = typeof order?.refund_hold_state === "string" ? order.refund_hold_state.trim().toLowerCase() : "";
+  return orderHold || "none";
+}
+
 function deriveOrderDisplayState(order, entitlement, binding, legacyEntitlement = null) {
   const ls = String(order?.lifecycle_state || order?.status || "created").toLowerCase();
   const ful = String(order?.fulfillment_state || "pending").toLowerCase();
-  const hold = String(entitlement?.hold_state || order?.refund_hold_state || "none").toLowerCase();
+  const hold = resolveEffectiveRefundHoldState(order, entitlement);
   const entState = String(entitlement?.state || "").toLowerCase();
   const hasActiveLegacy = isLegacyActiveEntitlement(order, entitlement, legacyEntitlement);
   const isLegacyRevoked = isLegacyRevokedEntitlement(order, entitlement, legacyEntitlement);
@@ -475,7 +485,7 @@ function buildOrderSummaryDto(order, { entitlement = null, legacyEntitlement = n
   const isPromo = String(order.provider || "").toLowerCase() === "promo_100";
   const display = deriveOrderDisplayState(order, entitlement, binding, legacyEntitlement);
   const ls = String(order.lifecycle_state || order.status || "created").toLowerCase();
-  const hold = String(entitlement?.hold_state || order.refund_hold_state || "none").toLowerCase();
+  const hold = resolveEffectiveRefundHoldState(order, entitlement);
   const rawFul = String(order.fulfillment_state || "").toLowerCase();
   const hasActiveLegacy = isLegacyActiveEntitlement(order, entitlement, legacyEntitlement);
   const isLegacyRevoked = isLegacyRevokedEntitlement(order, entitlement, legacyEntitlement);
@@ -1328,6 +1338,7 @@ async function initializeDodoSessionForOrder(
       },
       body: JSON.stringify({
         product_cart: [{ product_id: order.dodo_product_id, quantity: 1 }],
+        billing_currency: String(order.currency || "USD").toUpperCase(),
         customer: { email: user.email, name: user.name },
         return_url: returnUrl,
         metadata: {
@@ -1371,7 +1382,7 @@ async function initializeDodoSessionForOrder(
       status: 504,
       code: "CHECKOUT_PROVIDER_TIMEOUT",
       order_id: order.id,
-      order: buildOrderSummaryDto(order),
+      order: buildOrderSummaryDto({ ...order, lifecycle_state: "created" }),
       lifecycle_state: "created",
       message: "Payment provider timed out. Your order is safely saved — retry to resume with the same order reference."
     };
@@ -1496,8 +1507,14 @@ export async function verifyPurchaseV122(env, user, orderId, { fetchFn = fetch, 
   }
 
   // Run server-to-server authoritative Dodo verification (never trusts browser query params!)
+  // Also self-heals paid purchase-first orders awaiting grant repair (`fulfillment_state === 'review_required'`)!
   let verifyRes = { ok: true, status: 200, lifecycle_state: order.lifecycle_state || order.status };
-  if (order.provider !== "promo_100" && !["paid", "refunded", "partially_refunded", "disputed"].includes(order.lifecycle_state)) {
+  const needsGrantRepair =
+    order.lifecycle_state === "paid" && order.fulfillment_state === "review_required";
+  if (
+    order.provider !== "promo_100" &&
+    (needsGrantRepair || !["paid", "refunded", "partially_refunded", "disputed"].includes(order.lifecycle_state))
+  ) {
     verifyRes = await verifyDodoCheckoutReturn(
       env,
       user,
@@ -1917,7 +1934,10 @@ export async function bindEntitlementToAppV122(
   // 1. Check persisted idempotency receipt BEFORE state/conflict checks (BIND-006)
   if (cleanIdem) {
     const receipt = await env.DB.prepare(
-      "SELECT * FROM idempotency_receipts WHERE actor_scope = ? AND operation = ? AND key = ? LIMIT 1"
+      `SELECT * FROM idempotency_receipts
+       WHERE actor_scope = ? AND operation = ? AND key = ?
+         AND julianday(expires_at) > julianday('now')
+       LIMIT 1`
     )
       .bind(user.id, idemOperation, cleanIdem)
       .first();
@@ -2002,6 +2022,11 @@ export async function bindEntitlementToAppV122(
         .bind(targetDraft.application_id, user.id)
         .first();
     }
+    if (!targetApp && resolvedPackage) {
+      targetApp = await env.DB.prepare("SELECT * FROM applications WHERE user_id = ? AND package_id = ? LIMIT 1")
+        .bind(user.id, resolvedPackage)
+        .first();
+    }
   } else if (existingAppId) {
     targetApp = await env.DB.prepare("SELECT * FROM applications WHERE id = ? AND user_id = ? LIMIT 1")
       .bind(existingAppId, user.id)
@@ -2035,20 +2060,36 @@ export async function bindEntitlementToAppV122(
   }
 
   // 4. Capacity Revalidation at Bind Time (CAP-003):
-  //    If prior reservation expired and strict mode supply dropped, bind succeeds safely in 'blocked_capacity'
+  //    If prior reservation expired/released and strict mode supply dropped, bind succeeds safely in 'blocked_capacity'
   //    wait state rather than silently starting service without real humans!
-  const [capResRow, salesMode, availability] = await Promise.all([
+  let targetCountries = [];
+  if (typeof targetDraft?.target_countries_json === "string" && targetDraft.target_countries_json.trim()) {
+    try {
+      const parsedCountries = JSON.parse(targetDraft.target_countries_json);
+      if (Array.isArray(parsedCountries)) targetCountries = parsedCountries;
+    } catch {
+      targetCountries = [];
+    }
+  }
+  const [capResRow, salesMode, availability, defaultGroupRow] = await Promise.all([
     env.DB.prepare("SELECT * FROM capacity_reservations WHERE order_id = ? LIMIT 1").bind(ent.order_id).first(),
     getSalesRecruitmentMode(env),
-    getPlanAvailability(env, { excludeOrderId: ent.order_id, nowMs })
+    getPlanAvailability(env, { target_countries: targetCountries, excludeOrderId: ent.order_id, nowMs }),
+    env.DB.prepare("SELECT value FROM system_settings WHERE key = 'default_google_group' LIMIT 1")
+      .first()
+      .catch(() => null)
   ]);
-  const holdExpired =
-    capResRow && capResRow.status === "expired"
+  const defaultGoogleGroup =
+    typeof defaultGroupRow?.value === "string" && defaultGroupRow.value.trim()
+      ? defaultGroupRow.value.trim()
+      : "gootester-community@googlegroups.com";
+  const holdExpiredOrReleased =
+    capResRow && (capResRow.status === "expired" || capResRow.status === "released")
       ? true
       : capResRow && capResRow.status === "held" && parseUtcMs(capResRow.expires_at) <= nowMs;
   const capacityShortfallOnBind =
     salesMode === "strict_pre_enrolled" &&
-    (holdExpired || !capResRow || capResRow.status === "blocked_shortfall") &&
+    (holdExpiredOrReleased || !capResRow || capResRow.status === "blocked_shortfall") &&
     (availability?.roster_summary?.available_humans ?? 0) < Number(ent.target_testers);
   const bindDeliveryState = capacityShortfallOnBind ? "blocked_capacity" : "draft";
 
@@ -2070,6 +2111,30 @@ export async function bindEntitlementToAppV122(
 
   const claimedChanges = Number(claimRes?.meta?.changes ?? claimRes?.changes ?? 0);
   if (claimedChanges !== 1) {
+    // Re-check persisted idempotency receipt in case an identical concurrent bind just committed
+    if (cleanIdem) {
+      const concurrentReceipt = await env.DB.prepare(
+        `SELECT * FROM idempotency_receipts
+         WHERE actor_scope = ? AND operation = ? AND key = ?
+           AND julianday(expires_at) > julianday('now')
+         LIMIT 1`
+      )
+        .bind(user.id, idemOperation, cleanIdem)
+        .first();
+      if (concurrentReceipt) {
+        if (concurrentReceipt.request_digest !== requestDigest) {
+          return {
+            ok: false,
+            status: 409,
+            code: "IDEMPOTENCY_CONFLICT",
+            message: "Idempotency-Key was already used with a different app target."
+          };
+        }
+        const cached = concurrentReceipt.response_json ? JSON.parse(concurrentReceipt.response_json) : {};
+        return { ...cached, ok: true, status: 200, idempotent_replay: true };
+      }
+    }
+
     const latestEnt = await env.DB.prepare("SELECT * FROM service_entitlements WHERE id = ? LIMIT 1").bind(ent.id).first();
     const latestBind = await env.DB.prepare("SELECT * FROM entitlement_bindings WHERE entitlement_id = ? LIMIT 1").bind(ent.id).first();
     if (latestBind || latestEnt?.state === "bound") {
@@ -2147,6 +2212,7 @@ export async function bindEntitlementToAppV122(
       env.DB.prepare(
         `UPDATE campaigns
          SET application_id = COALESCE(application_id, ?),
+             google_group = COALESCE(NULLIF(TRIM(google_group), ''), ?),
              plan_tier = ?,
              price_usd = ?,
              payment_status = ?,
@@ -2164,6 +2230,7 @@ export async function bindEntitlementToAppV122(
          WHERE id = ? AND user_id = ?`
       ).bind(
         applicationId,
+        defaultGoogleGroup,
         ent.plan_tier,
         priceUsd,
         paymentStatusLabel,
@@ -2184,13 +2251,13 @@ export async function bindEntitlementToAppV122(
       env.DB.prepare(
         `INSERT INTO campaigns (
            id, user_id, application_id, app_package, app_name, version_name, version_code,
-           source_origin, plan_tier, price_usd, payment_status, paid_order_id,
+           source_origin, plan_tier, price_usd, payment_status, paid_order_id, google_group,
            plan_snapshot_id, terms_version, setup_state, delivery_state,
            onboarding_step, status, current_day, target_days, buffer_days,
            testers_assigned, testers_opted_in, provenance, created_at, updated_at
          ) VALUES (
            ?, ?, ?, ?, ?, ?, ?,
-           'purchase_first_v1', ?, ?, ?, ?,
+           'purchase_first_v1', ?, ?, ?, ?, ?,
            ?, ?, 'missing', ?,
            3, 'awaiting_setup', 0, ?, ?,
            0, 0, 'v12_verified', ?, ?
@@ -2207,6 +2274,7 @@ export async function bindEntitlementToAppV122(
         priceUsd,
         paymentStatusLabel,
         ent.order_id,
+        defaultGoogleGroup,
         ent.plan_snapshot_id || null,
         ent.terms_version,
         bindDeliveryState,
@@ -2275,10 +2343,26 @@ export async function bindEntitlementToAppV122(
     env.DB.prepare(
       `UPDATE capacity_reservations
        SET campaign_id = COALESCE(campaign_id, ?),
-           status = CASE WHEN ? = 1 AND status != 'committed' THEN 'blocked_shortfall' ELSE status END,
+           status = CASE
+             WHEN ? = 1 AND status != 'committed' THEN 'blocked_shortfall'
+             WHEN ? = 0 AND status IN ('expired', 'held', 'released') THEN 'committed'
+             ELSE status
+           END,
+           committed_at = CASE
+             WHEN ? = 0 AND status IN ('expired', 'held', 'released') THEN COALESCE(committed_at, ?)
+             ELSE committed_at
+           END,
            updated_at = ?
        WHERE order_id = ?`
-    ).bind(campaignId, capacityShortfallOnBind ? 1 : 0, ts, ent.order_id)
+    ).bind(
+      campaignId,
+      capacityShortfallOnBind ? 1 : 0,
+      capacityShortfallOnBind ? 1 : 0,
+      capacityShortfallOnBind ? 1 : 0,
+      ts,
+      ts,
+      ent.order_id
+    )
   );
 
   if (cleanIdem) {
@@ -2351,6 +2435,21 @@ export async function bindEntitlementToAppV122(
 // API11 & API12: Unbound 100% Promo Preview & Atomic Redeem (Shared Global Quota)
 // ============================================================================
 
+function parseAllowedTiers(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return [...VALID_TIERS];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((t) => String(t || "").trim().toLowerCase())
+        .filter((t) => VALID_TIER_SET.has(t));
+    }
+  } catch {
+    return [];
+  }
+  return [];
+}
+
 function evaluatePromoRow(promo, tierKey, nowMs) {
   if (!promo) {
     return { ok: false, status: 404, code: "PROMO_NOT_FOUND", message: "Promo code not found." };
@@ -2373,15 +2472,7 @@ function evaluatePromoRow(promo, tierKey, nowMs) {
       return { ok: false, status: 410, code: "PROMO_EXPIRED", message: "This promo code has expired." };
     }
   }
-  let allowedTiers = VALID_TIERS;
-  try {
-    const parsed = JSON.parse(promo.allowed_tiers_json || "[]");
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      allowedTiers = parsed.map((t) => String(t).toLowerCase());
-    }
-  } catch {
-    // default
-  }
+  const allowedTiers = parseAllowedTiers(promo.allowed_tiers_json);
   if (!allowedTiers.includes(tierKey)) {
     return {
       ok: false,
@@ -2631,9 +2722,9 @@ export async function redeemUnboundPromoV122(
      WHERE id = ?
        AND status = 'active'
        AND redeemed_count < max_redemptions
-       AND (expires_at IS NULL OR expires_at > datetime('now'))`
+       AND (expires_at IS NULL OR julianday(expires_at) > julianday(?))`
   )
-    .bind(promo.id)
+    .bind(promo.id, ts)
     .run();
 
   if (Number(promoClaimRes?.meta?.changes ?? promoClaimRes?.changes ?? 0) !== 1) {
@@ -2764,6 +2855,82 @@ export async function redeemUnboundPromoV122(
       .bind(intent.id)
       .run()
       .catch(() => {});
+
+    const errMsg = String(err?.message || err);
+    if (errMsg.includes("UNIQUE") || errMsg.includes("CONSTRAINT")) {
+      if (scopedIdemKey) {
+        const racedClaim = await env.DB.prepare("SELECT * FROM order_promo_claims WHERE idempotency_key = ? LIMIT 1")
+          .bind(scopedIdemKey)
+          .first();
+        if (racedClaim) {
+          if (
+            racedClaim.user_id === user.id &&
+            racedClaim.purchase_intent_id === intent.id &&
+            racedClaim.promo_code_id === promo.id
+          ) {
+            const [ord, ent] = await Promise.all([
+              env.DB.prepare("SELECT * FROM payment_orders WHERE id = ? LIMIT 1").bind(racedClaim.order_id).first(),
+              env.DB.prepare("SELECT * FROM service_entitlements WHERE order_id = ? LIMIT 1").bind(racedClaim.order_id).first()
+            ]);
+            return {
+              ok: true,
+              status: 200,
+              idempotent_replay: true,
+              order_id: racedClaim.order_id,
+              entitlement_id: ent?.id || null,
+              code_hint: promo.code_hint,
+              order: ord ? buildOrderSummaryDto(ord, { entitlement: ent }) : null,
+              entitlement: ent ? buildEntitlementSummaryDto(ent) : null,
+              next_url: ent ? `/app/entitlements/${encodeURIComponent(ent.id)}/connect` : "/app/plans/owned"
+            };
+          }
+          return {
+            ok: false,
+            status: 409,
+            code: "IDEMPOTENCY_CONFLICT",
+            message: "Idempotency-Key was already used for another redemption."
+          };
+        }
+      }
+      if (explicitIdemKey) {
+        const racedOrder = await env.DB.prepare(
+          "SELECT * FROM payment_orders WHERE user_id = ? AND request_key = ? LIMIT 1"
+        )
+          .bind(user.id, explicitIdemKey)
+          .first();
+        if (racedOrder) {
+          if (racedOrder.request_hash === requestHash) {
+            const ent = await env.DB.prepare("SELECT * FROM service_entitlements WHERE order_id = ? LIMIT 1")
+              .bind(racedOrder.id)
+              .first();
+            return {
+              ok: true,
+              status: 200,
+              idempotent_replay: true,
+              order_id: racedOrder.id,
+              entitlement_id: ent?.id || null,
+              code_hint: promo.code_hint,
+              order: buildOrderSummaryDto(racedOrder, { entitlement: ent }),
+              entitlement: ent ? buildEntitlementSummaryDto(ent) : null,
+              next_url: ent ? `/app/entitlements/${encodeURIComponent(ent.id)}/connect` : "/app/plans/owned"
+            };
+          }
+          return {
+            ok: false,
+            status: 409,
+            code: "IDEMPOTENCY_CONFLICT",
+            order_id: racedOrder.id,
+            message: "Idempotency-Key was already used for a different checkout or order."
+          };
+        }
+      }
+      return {
+        ok: false,
+        status: 409,
+        code: "IDEMPOTENCY_CONFLICT",
+        message: "Concurrent promo redemption conflict. Please refresh and check your orders."
+      };
+    }
     throw err;
   }
 
@@ -3434,7 +3601,18 @@ export async function adminReconcileOrderV122(
   if (!orderOwner) {
     return { ok: false, status: 404, code: "ORDER_OWNER_NOT_FOUND", message: "Order owner account not found." };
   }
-  const verifyRes = await verifyDodoCheckoutReturn(env, orderOwner, { order_id: order.id }, { fetchFn, clientIp, requestId: reqId });
+  const verifyRes = await verifyDodoCheckoutReturn(
+    env,
+    orderOwner,
+    { order_id: order.id },
+    {
+      fetchFn,
+      clientIp,
+      requestId: reqId,
+      forceAuthoritativeRecheck: true,
+      allowReviewRequiredOverride: true
+    }
+  );
   await writeRedactedAuditLog(env, {
     userId: adminUser.id,
     actorType: "admin",

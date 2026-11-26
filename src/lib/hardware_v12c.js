@@ -24,6 +24,7 @@ import {
   V12D_QUEUE_LANES,
   V12D_VALID_ROTATION_COUNTS,
   getAccountPoolHealthSummary,
+  releaseAccountLeasesForJob,
   resolveRotationProfile,
 } from "./account_pool_v12d.js";
 import { getR2OffloadMetrics } from "./r2_storage_v12d.js";
@@ -117,6 +118,11 @@ export const V12C_NON_RETRYABLE_ERROR_CODES = new Set([
   "PACKAGE_MISMATCH",
   "ASSERTION_FAILED",
   "UNVERIFIED_IDENTITY_COMPLETION",
+  "DEVICE_INCOMPATIBLE_SDK",
+  "DEVICE_INCOMPATIBLE_ABI",
+  "DEVICE_INCOMPATIBLE_FEATURE",
+  "INVALID_APK_BINARY",
+  "APK_SOURCE_MISSING",
 ]);
 
 const OPAQUE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}$/;
@@ -342,6 +348,17 @@ export async function toggleV12cEngine(env, adminUser, input = {}, ctx = {}) {
       for (let i = 0; i < batchResults.length; i += 2) {
         drainedOrCancelledJobs += Number(batchResults[i]?.meta?.changes ?? batchResults[i]?.changes ?? 0);
         cancelledPendingIdentities += Number(batchResults[i + 1]?.meta?.changes ?? batchResults[i + 1]?.changes ?? 0);
+      }
+    }
+
+    // P1-11: Release any active qa_account_leases held by drained/cancelled jobs
+    const leaseReleaseReason =
+      drainMode === "drain_only" ? "engine_disabled_drain" : "engine_disabled_rollback";
+    for (const j of activeJobs) {
+      try {
+        await releaseAccountLeasesForJob(env, j.id, leaseReleaseReason, { nowIso });
+      } catch {
+        // Non-fatal on pre-0007 DBs without qa_account_leases
       }
     }
   }
@@ -1061,14 +1078,9 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
   const loginRecipeMode = V12D_LOGIN_RECIPE_MODES.includes(rawRecipe) ? rawRecipe : "intent_qa_fixture";
   const defaultPriority = queueLane === "L0_express" ? 300.0 : queueLane === "L2_deep" ? 50.0 : 100.0;
   const priorityScore = Number.isFinite(Number(input.priority_score)) ? Number(input.priority_score) : defaultPriority;
-  const apkR2Key =
-    typeof input.apk_r2_key === "string" && input.apk_r2_key.trim()
-      ? input.apk_r2_key.trim().slice(0, 256)
-      : release.apk_r2_key || null;
-  const apkSha256 =
-    typeof input.apk_sha256 === "string" && /^[0-9a-f]{64}$/i.test(input.apk_sha256.trim())
-      ? input.apk_sha256.trim().toLowerCase()
-      : release.apk_sha256 || null;
+  // P0-12: Strictly derive apk_r2_key & apk_sha256 from verified campaign-owned app_releases row (NEVER trust caller-supplied R2 keys!)
+  const apkR2Key = release.apk_r2_key || null;
+  const apkSha256 = release.apk_sha256 || null;
   const ramBudgetJson =
     input.ram_budget && typeof input.ram_budget === "object"
       ? JSON.stringify(input.ram_budget).slice(0, 2000)
@@ -2223,6 +2235,11 @@ export async function handleAdminV12cJobAction(env, adminUser, jobId, input = {}
     if (Number(upd?.meta?.changes ?? upd?.changes ?? 0) !== 1) {
       return { ok: false, status: 409, code: "JOB_STATE_CONFLICT", error: "Job state changed concurrently." };
     }
+    try {
+      await releaseAccountLeasesForJob(env, cleanJobId, "admin_job_paused", { nowIso });
+    } catch {
+      // Non-fatal on pre-0007 DBs
+    }
     await writeV12cAudit(env, {
       userId: adminUser.id,
       actorType: "admin",
@@ -2287,6 +2304,11 @@ export async function handleAdminV12cJobAction(env, adminUser, jobId, input = {}
          WHERE job_id = ? AND lifecycle_state IN ('planned', 'awaiting_identity', 'verified', 'running')`
       ).bind(nowIso, cleanJobId),
     ]);
+    try {
+      await releaseAccountLeasesForJob(env, cleanJobId, "admin_job_canceled", { nowIso });
+    } catch {
+      // Non-fatal on pre-0007 DBs
+    }
     await writeV12cAudit(env, {
       userId: adminUser.id,
       actorType: "admin",
@@ -2359,6 +2381,12 @@ export async function handleAdminV12cJobAction(env, adminUser, jobId, input = {}
     )
       .bind(nextMaxAttempts, nowIso, cleanJobId)
       .run();
+
+    try {
+      await releaseAccountLeasesForJob(env, cleanJobId, "admin_job_retried", { nowIso });
+    } catch {
+      // Non-fatal on pre-0007 DBs
+    }
 
     await writeV12cAudit(env, {
       userId: adminUser.id,

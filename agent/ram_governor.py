@@ -29,7 +29,6 @@ from agent.adb_core import (
     MEMINFO_TOTAL_RE,
     RunnerFn,
     SleepFn,
-    adb_exec,
     ensure_device_awake_low_brightness,
     is_protected_resident_package,
     is_valid_android_package,
@@ -492,13 +491,19 @@ def run_inter_identity_cleanup(
                 DEFAULT_SAFE_RUNTIME_PERMISSIONS if runtime_permissions is None else runtime_permissions
             )
             if safe_perms:
-                # Validated single-round-trip compound `pm clear` + runtime `pm grant`
+                # Validated single-round-trip compound `pm clear` + runtime `pm grant` via centralized `safe_adb_exec`
                 grant_clauses = " && ".join(
                     f"(pm grant {aut_package} {perm} >/dev/null 2>&1 || true)" for perm in safe_perms
                 )
                 compound_cmd = f"pm clear {aut_package} && {grant_clauses}"
-                rc_clear, out_clear, _ = adb_exec(
-                    serial, "shell", compound_cmd, timeout=12, runner_fn=runner_fn
+                rc_clear, out_clear, _ = safe_adb_exec(
+                    serial,
+                    "shell",
+                    compound_cmd,
+                    timeout=12,
+                    runner_fn=runner_fn,
+                    allow_app_data_isolation=True,
+                    authorized_packages=[aut_package],
                 )
             else:
                 rc_clear, out_clear, _ = safe_adb_exec(

@@ -467,9 +467,9 @@ export async function redeemPromoCode(env, user, input = {}, ctx = {}) {
      WHERE id = ?
        AND status = 'active'
        AND redeemed_count < max_redemptions
-       AND (expires_at IS NULL OR expires_at > datetime('now'))`
+       AND (expires_at IS NULL OR julianday(expires_at) > julianday(?))`
   )
-    .bind(promo.id)
+    .bind(promo.id, ts)
     .run();
 
   const claimedChanges = Number(claimRes?.meta?.changes ?? claimRes?.changes ?? 0);
@@ -748,27 +748,82 @@ export async function redeemPromoCode(env, user, input = {}, ctx = {}) {
 // ============================================================================
 
 export async function listAdminPromos(env) {
-  const [promosRes, redemptionsRes] = await Promise.all([
-    env.DB.prepare("SELECT * FROM promo_codes ORDER BY created_at DESC LIMIT 200").all(),
-    env.DB.prepare(
-      `SELECT pr.*, pc.code_hint, c.app_name, c.app_package, u.email AS user_email
+  const promosPromise = env.DB.prepare("SELECT * FROM promo_codes ORDER BY created_at DESC LIMIT 200").all();
+  const redemptionsPromise = env.DB.prepare(
+    `SELECT * FROM (
+       SELECT
+         pr.id,
+         pr.promo_code_id,
+         pr.user_id,
+         pr.campaign_id,
+         pr.order_id,
+         pr.plan_tier,
+         pr.original_amount_cents,
+         pr.discount_pct,
+         pr.discount_cents,
+         pr.final_amount_cents,
+         pr.redeemed_at,
+         'legacy_campaign' AS flow,
+         pc.code_hint,
+         c.app_name,
+         c.app_package,
+         u.email AS user_email
        FROM promo_redemptions pr
        LEFT JOIN promo_codes pc ON pc.id = pr.promo_code_id
        LEFT JOIN campaigns c ON c.id = pr.campaign_id
        LEFT JOIN users u ON u.id = pr.user_id
-       ORDER BY pr.redeemed_at DESC
-       LIMIT 100`
-    ).all()
-  ]);
+       UNION ALL
+       SELECT
+         opc.id,
+         opc.promo_code_id,
+         opc.user_id,
+         COALESCE(eb.campaign_id, po.campaign_id) AS campaign_id,
+         opc.order_id,
+         opc.plan_tier,
+         opc.original_amount_cents,
+         opc.discount_pct,
+         opc.discount_cents,
+         opc.final_amount_cents,
+         opc.redeemed_at,
+         'purchase_first_v1' AS flow,
+         pc.code_hint,
+         c.app_name,
+         c.app_package,
+         u.email AS user_email
+       FROM order_promo_claims opc
+       LEFT JOIN promo_codes pc ON pc.id = opc.promo_code_id
+       LEFT JOIN payment_orders po ON po.id = opc.order_id
+       LEFT JOIN entitlement_bindings eb ON eb.order_id = opc.order_id
+       LEFT JOIN campaigns c ON c.id = COALESCE(eb.campaign_id, po.campaign_id)
+       LEFT JOIN users u ON u.id = opc.user_id
+     )
+     ORDER BY redeemed_at DESC
+     LIMIT 100`
+  )
+    .all()
+    .catch(() =>
+      env.DB.prepare(
+        `SELECT pr.*, 'legacy_campaign' AS flow, pc.code_hint, c.app_name, c.app_package, u.email AS user_email
+         FROM promo_redemptions pr
+         LEFT JOIN promo_codes pc ON pc.id = pr.promo_code_id
+         LEFT JOIN campaigns c ON c.id = pr.campaign_id
+         LEFT JOIN users u ON u.id = pr.user_id
+         ORDER BY pr.redeemed_at DESC
+         LIMIT 100`
+      ).all()
+    );
+
+  const [promosRes, redemptionsRes] = await Promise.all([promosPromise, redemptionsPromise]);
 
   const promos = (promosRes?.results || []).map(formatPromoDTO);
   const recentRedemptions = (redemptionsRes?.results || []).map((r) => ({
     id: r.id,
     promo_code_id: r.promo_code_id,
     code_hint: r.code_hint || "***",
+    flow: r.flow || "legacy_campaign",
     user_id: r.user_id,
     user_email_masked: r.user_email ? maskEmail(r.user_email) : "redacted",
-    campaign_id: r.campaign_id,
+    campaign_id: r.campaign_id || null,
     app_name: r.app_name || null,
     app_package: r.app_package || null,
     order_id: r.order_id,
@@ -817,12 +872,12 @@ export async function createAdminPromo(env, adminUser, input = {}, ctx = {}) {
   }
 
   const discountPct = input.discount_pct !== undefined ? Number(input.discount_pct) : 100;
-  if (!Number.isInteger(discountPct) || discountPct < 1 || discountPct > 100) {
+  if (!Number.isInteger(discountPct) || discountPct !== 100) {
     return {
       ok: false,
       status: 422,
       code: "INVALID_DISCOUNT_PCT",
-      message: "discount_pct must be an integer between 1 and 100."
+      message: "Only 100% promo codes (discount_pct = 100) are supported; partial discounts cannot be redeemed."
     };
   }
 

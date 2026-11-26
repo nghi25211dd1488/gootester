@@ -18,7 +18,7 @@
 
 import { hasApiKeyScope } from "./auth_security.js";
 import { redactString } from "./crypto_utils.js";
-import { PLAN_CATALOG_V12, canonicalPlayOptInUrl } from "./evidence_qa.js";
+import { PLAN_CATALOG_V12, canonicalPlayOptInUrl, resolveDefaultGoogleGroup } from "./evidence_qa.js";
 import { computeHumanSummaryDTO, computeServiceClockDTO } from "./human_testers_v12a.js";
 
 function round2(n) {
@@ -64,6 +64,8 @@ export async function composeProductionAccessAnswers(env, campaignId) {
     qaRunsRes,
     qaCasesRes,
     windowsRes,
+    latestPlayDecision,
+    defaultGoogleGroup,
     humanSummary,
     serviceClockDto
   ] = await Promise.all([
@@ -107,7 +109,7 @@ export async function composeProductionAccessAnswers(env, campaignId) {
       `SELECT r.id, r.job_id, r.attempt_no, r.release_id, r.device_id, r.observed_version_code, r.observed_version_name,
               r.outcome, r.evidence_status, r.ram_pss_mb, r.ram_status, r.jank_pct, r.jank_status,
               r.crash_count, r.crash_status, r.anr_count, r.anr_status, r.started_at, r.completed_at,
-              d.observed_model, d.observed_android_ver
+              d.observed_model, d.label AS device_label, d.observed_android_ver
        FROM qa_runs r
        LEFT JOIN registered_devices d ON d.device_id = r.device_id
        WHERE r.campaign_id = ? AND r.evidence_status = 'verified'
@@ -135,6 +137,17 @@ export async function composeProductionAccessAnswers(env, campaignId) {
       .bind(camp.id)
       .all()
       .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT id, decision_state, google_reported_consecutive_days, source, notes, evidence_ref, recorded_at
+       FROM google_play_decisions
+       WHERE campaign_id = ?
+       ORDER BY recorded_at DESC
+       LIMIT 1`
+    )
+      .bind(camp.id)
+      .first()
+      .catch(() => null),
+    resolveDefaultGoogleGroup(env),
     computeHumanSummaryDTO(env, camp.id).catch(() => null),
     computeServiceClockDTO(env, camp.id).catch(() => null)
   ]);
@@ -149,16 +162,56 @@ export async function composeProductionAccessAnswers(env, campaignId) {
   const latestWindow = windows[0] || null;
 
   const planSpec = PLAN_CATALOG_V12[camp.plan_tier] || PLAN_CATALOG_V12.standard;
-  const targetTesters = Number(humanSummary?.target_testers ?? planSpec.target_testers ?? 12);
-  const optedInTesters = Number(humanSummary?.opted_in_count ?? camp.testers_opted_in ?? 0);
-  const activeVerifiedTesters = Number(humanSummary?.active_opted_in_count ?? optedInTesters);
-  const completed14dTesters = Number(humanSummary?.completed_14d_count ?? 0);
+  const targetTesters = Number(
+    humanSummary?.target_count ?? humanSummary?.target_testers ?? planSpec.target_testers ?? 12
+  );
+  const reportedOptInCount =
+    humanSummary?.reported_opt_in_count != null
+      ? Number(humanSummary.reported_opt_in_count)
+      : Number(camp.testers_opted_in ?? 0);
+  const verifiedSourceCount =
+    humanSummary?.verified_source_count != null ? Number(humanSummary.verified_source_count) : null;
+  const optedInTesters = Math.max(reportedOptInCount, Number(verifiedSourceCount ?? 0));
+  const activeVerifiedTesters = verifiedSourceCount !== null ? verifiedSourceCount : 0;
+  const testerIntervals = Array.isArray(humanSummary?.tester_intervals) ? humanSummary.tester_intervals : [];
+  const completed14dTesters = testerIntervals.filter(
+    (t) =>
+      !t?.evidence_gap_detected &&
+      t?.continuous_verified_days !== null &&
+      t?.continuous_verified_days !== undefined &&
+      Number(t.continuous_verified_days) >= 14
+  ).length;
   const targetCountries = parseJsonSafe(camp.target_countries_json, []);
-  const googleGroup = camp.google_group || "testers@gootester.com";
+  const googleGroup =
+    typeof camp.google_group === "string" && camp.google_group.trim()
+      ? camp.google_group.trim()
+      : defaultGoogleGroup;
   const optInUrl = camp.play_optin_url || canonicalPlayOptInUrl(camp.app_package);
 
   const serviceClock = serviceClockDto?.service_clock || null;
-  const googleClock = serviceClockDto?.google_clock || null;
+  const baseGoogleClock = serviceClockDto?.google_clock || null;
+  // Merge V12-B google_play_decisions alongside Rev 2 google_outcomes (preferring the newest observed decision)
+  let googleClock = baseGoogleClock;
+  if (latestPlayDecision && latestPlayDecision.decision_state && latestPlayDecision.decision_state !== "not_reported") {
+    const baseHasOutcome = Boolean(baseGoogleClock && baseGoogleClock.state && baseGoogleClock.state !== "not_reported");
+    const baseMs = baseGoogleClock?.observed_at ? Date.parse(baseGoogleClock.observed_at) : NaN;
+    const decMs = latestPlayDecision.recorded_at ? Date.parse(latestPlayDecision.recorded_at) : NaN;
+    if (!baseHasOutcome || (Number.isFinite(decMs) && (!Number.isFinite(baseMs) || decMs > baseMs))) {
+      googleClock = {
+        state: latestPlayDecision.decision_state,
+        reported_consecutive_days:
+          latestPlayDecision.google_reported_consecutive_days != null
+            ? Number(latestPlayDecision.google_reported_consecutive_days)
+            : null,
+        source: latestPlayDecision.source || "customer_reported",
+        provenance: latestPlayDecision.source || "customer_reported",
+        observed_at: latestPlayDecision.recorded_at || null,
+        evidence_ref: latestPlayDecision.evidence_ref || null,
+        derived_from_service_clock: false,
+        guidance: null
+      };
+    }
+  }
   const elapsedServiceDays = Number(serviceClock?.elapsed_days ?? camp.current_day ?? 0);
   const targetServiceDays = Number(latestWindow?.service_days ?? camp.target_days ?? planSpec.duration_days ?? 14);
 
@@ -233,8 +286,13 @@ export async function composeProductionAccessAnswers(env, campaignId) {
     ["assertion_failed", "app_crash", "anr", "timeout"].includes(c.outcome)
   ).length;
   const observedDeviceModels = Array.from(
-    new Set(verifiedRuns.map((r) => r.observed_model).filter(Boolean))
+    new Set(
+      verifiedRuns
+        .map((r) => r.observed_model || r.device_model || r.device_label)
+        .filter(Boolean)
+    )
   );
+  const observedDeviceLabel = observedDeviceModels.join(", ") || "registered physical Android device(s)";
 
   // Release version summary
   const releaseSummaryList = releases.map((r) => `v${r.version_name} (versionCode ${r.version_code})`);
@@ -284,7 +342,7 @@ export async function composeProductionAccessAnswers(env, campaignId) {
       : `Testing targeted the configured app release v${camp.version_name} (versionCode ${camp.version_code}).`;
   const hardwareMethodologyClause =
     qaJobs.length > 0
-      ? `In addition to human tester sessions, we ran ${qaJobs.length} supplemental automated physical-device preflight job(s) (${verifiedRuns.length} verified run(s) on ${observedDeviceModels.join(", ") || "TINNO P780"}) to catch regressions prior to rollout; these automated hardware checks are strictly operational QA and do not substitute for human testers.`
+      ? `In addition to human tester sessions, we ran ${qaJobs.length} supplemental automated physical-device preflight job(s) (${verifiedRuns.length} verified run(s) on ${observedDeviceLabel}) to catch regressions prior to rollout; these automated hardware checks are strictly operational QA and do not substitute for human testers.`
       : `Human testers exercised core onboarding, navigation, and daily usage flows across the closed track.`;
 
   const answer2 =
@@ -334,13 +392,13 @@ export async function composeProductionAccessAnswers(env, campaignId) {
       avgColdStartMs !== null ? `, average measured cold start of ${avgColdStartMs} ms` : "";
 
     answer4 =
-      `Production readiness for ${camp.app_name} (${camp.app_package}) is evaluated using real closed-testing outcomes combined with verified physical-device diagnostics (${observedDeviceModels.join(", ") || "TINNO P780"}; operational QA only, counts_toward_human_testers = false). ` +
+      `Production readiness for ${camp.app_name} (${camp.app_package}) is evaluated using real closed-testing outcomes combined with verified physical-device diagnostics (${observedDeviceLabel}; operational QA only, counts_toward_human_testers = false). ` +
       `Across ${verifiedRuns.length} verified physical-device run(s) (${passedRunsCount} passed, ${failedRunsCount} failed; ${passedCasesCount} passed case(s), ${failedCasesCount} failed case(s)), observed telemetry recorded ${crashPhrase}, ${anrPhrase}, ${ramPhrase}, and ${jankPhrase}${coldStartPhrase}. ` +
       `Human closed-testing cohort records currently show ${optedInTesters} opted-in tester(s) and ${resolvedFeedbackCount}/${feedbackItems.length} resolved feedback item(s). Production approval remains solely at Google Play's discretion.`;
   } else {
     answer4 =
       `Production readiness for ${camp.app_name} (${camp.app_package}) is currently tracked through closed-testing cohort records (${optedInTesters} opted-in human tester(s), ${releases.length} registered release(s), ${resolvedFeedbackCount}/${feedbackItems.length} resolved feedback item(s)). ` +
-      `No verified physical TINNO P780 hardware QA runs have completed yet (RAM PSS, jank %, crash count, and ANR count remain not_measured). Run a verified P780 check or attach Play Console Android Vitals before applying for production access.`;
+      `No verified physical Android device QA runs have completed yet (RAM PSS, jank %, crash count, and ANR count remain not_measured). Run a verified physical device check or attach Play Console Android Vitals before applying for production access.`;
   }
 
   const sections = [
@@ -422,13 +480,16 @@ export async function composeProductionAccessAnswers(env, campaignId) {
     },
     human_testers_summary: {
       opted_in_count: optedInTesters,
+      reported_opt_in_count: reportedOptInCount,
+      verified_source_count: verifiedSourceCount,
       active_verified_count: activeVerifiedTesters,
       completed_14d_count: completed14dTesters,
       target_testers: targetTesters,
       service_window_status: latestWindow?.status || null,
       elapsed_service_days: elapsedServiceDays,
       target_service_days: targetServiceDays,
-      google_clock: googleClock
+      google_clock: googleClock,
+      latest_google_play_decision: latestPlayDecision || null
     },
     p780_hardware_summary: {
       qa_category: "automated_device_qa",

@@ -38,6 +38,11 @@ const BLOCKED_HOSTNAMES = new Set([
   "instance-data"
 ]);
 
+const BLOCKED_SELF_DOMAINS = Object.freeze(["gootester.com", "totentung.tech"]);
+const WEBHOOK_FETCH_TIMEOUT_MS = 5000;
+const WEBHOOK_FANOUT_BATCH_SIZE = 4;
+const WEBHOOK_CIRCUIT_BREAKER_THRESHOLD = 10;
+
 function isPrivateOrReservedIpv4Octets(a, b, c, d) {
   if ([a, b, c, d].some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
   if (a === 0) return true; // 0.0.0.0/8
@@ -75,28 +80,89 @@ function parseIpv4Literal(host) {
   return null;
 }
 
+function expandIpv6To8Groups(cleanInput) {
+  let clean = cleanInput;
+  // Strip optional zone id (%eth0)
+  const zoneIdx = clean.indexOf("%");
+  if (zoneIdx >= 0) clean = clean.slice(0, zoneIdx);
+
+  // Convert trailing dotted-quad IPv4 suffix (e.g. ::ffff:127.0.0.1 or ::127.0.0.1) into 2 hex groups
+  const lastColon = clean.lastIndexOf(":");
+  if (lastColon >= 0 && clean.slice(lastColon + 1).includes(".")) {
+    const v4Part = clean.slice(lastColon + 1);
+    const octets = parseIpv4Literal(v4Part);
+    if (!octets || octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) return null;
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    clean = `${clean.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const dblParts = clean.split("::");
+  if (dblParts.length > 2) return null;
+
+  let groups = [];
+  if (dblParts.length === 2) {
+    const left = dblParts[0] ? dblParts[0].split(":") : [];
+    const right = dblParts[1] ? dblParts[1].split(":") : [];
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    groups = [...left, ...new Array(missing).fill("0"), ...right];
+  } else {
+    groups = clean.split(":");
+    if (groups.length !== 8) return null;
+  }
+
+  const nums = [];
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    nums.push(Number.parseInt(g, 16));
+  }
+  return nums.length === 8 ? nums : null;
+}
+
 function isBlockedIpv6Literal(host) {
   const clean = host.replace(/^\[|\]$/g, "").toLowerCase();
   if (!clean.includes(":")) return false;
-  if (clean === "::" || clean === "::1" || /^0*:0*:0*:0*:0*:0*:0*:0*1?$/.test(clean)) return true;
 
-  // Unique local fc00::/7 (fc.. or fd..) and link-local fe80::/10 (fe8., fe9., fea., feb.)
-  const firstGroup = clean.split(":")[0] || "";
-  if (/^f[cd][0-9a-f]{0,2}$/.test(firstGroup)) return true;
-  if (/^fe[89ab][0-9a-f]?$/.test(firstGroup)) return true;
+  const g = expandIpv6To8Groups(clean);
+  if (!g) return true; // Fail closed on malformed IPv6
 
-  // IPv4-mapped IPv6 `::ffff:a.b.c.d` or `::ffff:XXXX:YYYY`
-  const v4MappedDotted = clean.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (v4MappedDotted) {
-    const octets = parseIpv4Literal(v4MappedDotted[1]);
-    return !octets || isPrivateOrReservedIpv4Octets(octets[0], octets[1], octets[2], octets[3]);
+  const [g0, g1, g2, g3, g4, g5, g6, g7] = g;
+
+  // Unspecified ::/128, Loopback ::1/128, and deprecated IPv4-compatible ::/96 (e.g. ::127.0.0.1)
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) return true;
+
+  // IPv4-mapped ::ffff:0:0/96 (e.g. ::ffff:127.0.0.1 or 0:0:0:0:0:ffff:7f00:1)
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
+    return isPrivateOrReservedIpv4Octets((g6 >> 8) & 255, g6 & 255, (g7 >> 8) & 255, g7 & 255);
   }
-  const v4MappedHex = clean.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  if (v4MappedHex) {
-    const hi = Number.parseInt(v4MappedHex[1], 16);
-    const lo = Number.parseInt(v4MappedHex[2], 16);
-    return isPrivateOrReservedIpv4Octets((hi >> 8) & 255, hi & 255, (lo >> 8) & 255, lo & 255);
+
+  // IPv4-translated ::ffff:0:0:0/96
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) return true;
+
+  // NAT64 well-known 64:ff9b::/96 and local-use 64:ff9b:1::/48
+  if (g0 === 0x0064 && g1 === 0xff9b && ((g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) || g2 === 0x0001)) {
+    return true;
   }
+
+  // 6to4 2002::/16 (embeds arbitrary IPv4 addresses)
+  if (g0 === 0x2002) return true;
+
+  // Teredo 2001:0000::/32 & Documentation 2001:db8::/32
+  if (g0 === 0x2001 && (g1 === 0x0000 || g1 === 0x0db8)) return true;
+
+  // Discard prefix 100::/64
+  if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return true;
+
+  // Unique local fc00::/7
+  if ((g0 & 0xfe00) === 0xfc00) return true;
+
+  // Link-local fe80::/10 & deprecated site-local fec0::/10
+  if ((g0 & 0xffc0) === 0xfe80 || (g0 & 0xffc0) === 0xfec0) return true;
+
+  // Multicast ff00::/8
+  if ((g0 & 0xff00) === 0xff00) return true;
+
   return false;
 }
 
@@ -142,8 +208,20 @@ export function validateWebhookTargetUrl(rawUrl, { allowLocalhost = false } = {}
   }
 
   if (!isLocalHostOverride) {
+    // Restrict to standard HTTPS port 443 (empty string in URL means default 443)
+    if (parsed.port && parsed.port !== "443") {
+      return {
+        ok: false,
+        status: 422,
+        code: "WEBHOOK_SSRF_BLOCKED",
+        error: "Webhook target_url must use standard HTTPS port 443."
+      };
+    }
+
+    const isSelfOrigin = BLOCKED_SELF_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
     if (
       !host ||
+      isSelfOrigin ||
       BLOCKED_HOSTNAMES.has(host) ||
       host.endsWith(".localhost") ||
       host.endsWith(".local") ||
@@ -176,7 +254,7 @@ export function validateWebhookTargetUrl(rawUrl, { allowLocalhost = false } = {}
           error: "Webhook target private/loopback/link-local IPv4 address is blocked by SSRF security policy."
         };
       }
-    } else if (!host.includes(".")) {
+    } else if (!host.includes(".") && !host.includes(":")) {
       return {
         ok: false,
         status: 422,
@@ -325,13 +403,26 @@ export async function createCustomerWebhook(env, actorUser, input = {}, ctx = {}
   }
 
   const webhookId = randomId("whk_", 10);
-  const rawSigningSecret = `gtwhk_${randomOpaqueToken(24)}`;
+  const rawSigningSecret = randomOpaqueToken("gtwhk_", 24);
   const secretPrefix = `${rawSigningSecret.slice(0, 12)}...`;
-  const enc = await encryptCredentialPayload(
-    env,
-    { secret: rawSigningSecret },
-    { keyVersion: 1, aad: buildWebhookSecretAad(webhookId, actorUser.id) }
-  );
+  let enc;
+  try {
+    enc = await encryptCredentialPayload(
+      env,
+      { secret: rawSigningSecret },
+      { keyVersion: 1, aad: buildWebhookSecretAad(webhookId, actorUser.id) }
+    );
+  } catch (err) {
+    if (String(err?.message || "").includes("VAULT_MASTER_KEY_UNCONFIGURED")) {
+      return {
+        ok: false,
+        status: 503,
+        code: "VAULT_KEY_UNCONFIGURED",
+        error: "Webhook secret vault master key is not configured on this server."
+      };
+    }
+    throw err;
+  }
 
   const nowIso = new Date(typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now()).toISOString();
   await env.DB.prepare(
@@ -399,7 +490,7 @@ export async function deleteCustomerWebhook(env, actorUser, webhookId, ctx = {})
   if (actorUser.role !== "admin" && row.user_id !== actorUser.id) {
     return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this webhook subscription." };
   }
-  if (ctx.scopedCampaignId && row.campaign_id && row.campaign_id !== ctx.scopedCampaignId) {
+  if (ctx.scopedCampaignId && row.campaign_id !== ctx.scopedCampaignId) {
     return { ok: false, status: 403, code: "CAMPAIGN_SCOPE_MISMATCH", error: "API key cannot delete this webhook." };
   }
 
@@ -472,17 +563,16 @@ export async function dispatchWebhookEvent(
   const rawBody = JSON.stringify(envelope);
   const payloadSha = await sha256Hex(rawBody);
 
-  const results = [];
-  for (const sub of subs) {
-    let evList = [];
+  const matchingSubs = subs.filter((sub) => {
     try {
       const parsed = JSON.parse(sub.events_json || "[]");
-      if (Array.isArray(parsed)) evList = parsed;
+      return Array.isArray(parsed) && parsed.includes(eventType);
     } catch {
-      evList = [];
+      return false;
     }
-    if (!evList.includes(eventType)) continue;
+  });
 
+  const deliverSingle = async (sub) => {
     const deliveryId = randomId("whd_", 10);
     const ssrfCheck = validateWebhookTargetUrl(sub.target_url, { allowLocalhost });
     if (!ssrfCheck.ok) {
@@ -494,28 +584,57 @@ export async function dispatchWebhookEvent(
       )
         .bind(deliveryId, sub.id, campaignId, eventType, eventId, sub.target_url, payloadSha, ssrfCheck.error, nowIso)
         .run();
-      results.push({ delivery_id: deliveryId, webhook_id: sub.id, status: "blocked_ssrf", error: ssrfCheck.error });
-      continue;
+      return { delivery_id: deliveryId, webhook_id: sub.id, status: "blocked_ssrf", error: ssrfCheck.error };
     }
 
     let signingSecret = "";
     const startedAt = Date.now();
     try {
-      const decrypted = await decryptCredentialPayload(
-        env,
-        {
-          ciphertext_b64: sub.secret_ciphertext_b64,
-          iv_b64: sub.secret_iv_b64,
-          key_version: sub.secret_key_version
-        },
-        { aad: buildWebhookSecretAad(sub.id, sub.user_id) }
-      );
+      let decrypted;
+      try {
+        decrypted = await decryptCredentialPayload(
+          env,
+          {
+            ciphertext_b64: sub.secret_ciphertext_b64,
+            iv_b64: sub.secret_iv_b64,
+            key_version: sub.secret_key_version
+          },
+          { aad: buildWebhookSecretAad(sub.id, sub.user_id) }
+        );
+      } catch (decErr) {
+        if (String(decErr?.message || "").includes("VAULT_MASTER_KEY_UNCONFIGURED")) {
+          const durationMs = Math.max(0, Date.now() - startedAt);
+          await env.DB.prepare(
+            `INSERT INTO webhook_deliveries (
+               id, webhook_id, campaign_id, event_type, event_id, target_url,
+               payload_sha256, http_status, delivery_status, error_message, duration_ms, delivered_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'failed', 'VAULT_KEY_UNCONFIGURED', ?, ?)`
+          )
+            .bind(deliveryId, sub.id, campaignId, eventType, eventId, ssrfCheck.normalizedUrl, payloadSha, durationMs, nowIso)
+            .run()
+            .catch(() => {});
+          return {
+            delivery_id: deliveryId,
+            webhook_id: sub.id,
+            status: "failed",
+            code: "VAULT_KEY_UNCONFIGURED",
+            error: "Webhook vault master key is not configured."
+          };
+        }
+        throw decErr;
+      }
+
       signingSecret = String(decrypted?.secret || "");
       const sigHeader = await signWebhookBodyHeader(signingSecret, rawBody);
+      const timeoutSignal =
+        typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(WEBHOOK_FETCH_TIMEOUT_MS)
+          : undefined;
 
       const resp = await fetchFn(ssrfCheck.normalizedUrl, {
         method: "POST",
         redirect: "error",
+        ...(timeoutSignal ? { signal: timeoutSignal } : {}),
         headers: {
           "Content-Type": "application/json; charset=utf-8",
           "User-Agent": "GOOtester-Webhooks/12.6",
@@ -556,16 +675,25 @@ export async function dispatchWebhookEvent(
            SET last_delivered_at = ?,
                last_status_code = ?,
                consecutive_failures = CASE WHEN ? = 1 THEN 0 ELSE consecutive_failures + 1 END,
+               status = CASE WHEN ? = 0 AND consecutive_failures + 1 >= ? THEN 'disabled' ELSE status END,
                updated_at = ?
            WHERE id = ?`
-        ).bind(nowIso, resp.status, delivered ? 1 : 0, nowIso, sub.id)
+        ).bind(
+          nowIso,
+          resp.status,
+          delivered ? 1 : 0,
+          delivered ? 1 : 0,
+          WEBHOOK_CIRCUIT_BREAKER_THRESHOLD,
+          nowIso,
+          sub.id
+        )
       ]);
-      results.push({
+      return {
         delivery_id: deliveryId,
         webhook_id: sub.id,
         status: deliveryStatus,
         http_status: resp.status
-      });
+      };
     } catch (err) {
       const durationMs = Math.max(0, Date.now() - startedAt);
       const errMsg = redactString(err?.message || "Webhook delivery network error", 200);
@@ -591,13 +719,33 @@ export async function dispatchWebhookEvent(
           `UPDATE customer_webhooks
            SET last_delivered_at = ?,
                consecutive_failures = consecutive_failures + 1,
+               status = CASE WHEN consecutive_failures + 1 >= ? THEN 'disabled' ELSE status END,
                updated_at = ?
            WHERE id = ?`
-        ).bind(nowIso, nowIso, sub.id)
+        ).bind(nowIso, WEBHOOK_CIRCUIT_BREAKER_THRESHOLD, nowIso, sub.id)
       ]);
-      results.push({ delivery_id: deliveryId, webhook_id: sub.id, status: "failed", error: errMsg });
+      return { delivery_id: deliveryId, webhook_id: sub.id, status: "failed", error: errMsg };
     } finally {
       signingSecret = "";
+    }
+  };
+
+  const results = [];
+  for (let i = 0; i < matchingSubs.length; i += WEBHOOK_FANOUT_BATCH_SIZE) {
+    const batch = matchingSubs.slice(i, i + WEBHOOK_FANOUT_BATCH_SIZE);
+    const settled = await Promise.allSettled(batch.map((sub) => deliverSingle(sub)));
+    for (let j = 0; j < settled.length; j += 1) {
+      const item = settled[j];
+      if (item.status === "fulfilled" && item.value) {
+        results.push(item.value);
+      } else if (item.status === "rejected") {
+        results.push({
+          delivery_id: null,
+          webhook_id: batch[j]?.id || null,
+          status: "failed",
+          error: redactString(item.reason?.message || "Webhook dispatch failed", 200)
+        });
+      }
     }
   }
 
@@ -701,14 +849,16 @@ export async function getCampaignUnifiedEventsFeed(
     // pre-0009 fallback
   }
 
-  // 2. Physical TINNO P780 QA Runs (+ attached screenshot download URLs)
+  // 2. Physical Device QA Runs (+ attached screenshot download URLs, actual device model)
   try {
     const qaRows = await env.DB.prepare(
-      `SELECT r.id, r.job_id, r.attempt_no, r.outcome, r.evidence_status, r.observed_version_code,
+      `SELECT r.id, r.job_id, r.device_id, r.attempt_no, r.outcome, r.evidence_status, r.observed_version_code,
               r.observed_version_name, r.ram_pss_mb, r.jank_pct, r.crash_count, r.anr_count,
-              r.completed_at, r.started_at, j.aggregate_outcome, j.queue_lane
+              r.completed_at, r.started_at, j.aggregate_outcome, j.queue_lane,
+              d.observed_model, d.label AS device_label
        FROM qa_runs r
        JOIN qa_jobs j ON j.id = r.job_id
+       LEFT JOIN registered_devices d ON d.device_id = r.device_id
        WHERE r.campaign_id = ?
        ORDER BY COALESCE(r.completed_at, r.started_at) DESC
        LIMIT 30`
@@ -731,15 +881,18 @@ export async function getCampaignUnifiedEventsFeed(
         sha256: a.sha256,
         download_url: `${cleanOrigin}/api/v1/agent/artifacts/${encodeURIComponent(a.id)}/raw`
       }));
+      const deviceModel = r.observed_model || r.device_label || r.device_id || "Android device";
       events.push({
         id: `qa_${r.id}`,
         event_type: "qa.p780_run.completed",
         occurred_at: r.completed_at || r.started_at,
-        summary: `Physical P780 run ${r.job_id} finished (${r.aggregate_outcome || r.outcome}, ${screenshots.length} screenshot${screenshots.length === 1 ? "" : "s"})`,
+        summary: `Physical ${deviceModel} run ${r.job_id} finished (${r.aggregate_outcome || r.outcome}, ${screenshots.length} screenshot${screenshots.length === 1 ? "" : "s"})`,
         counts_toward_human_testers: false,
         data: {
           run_id: r.id,
           job_id: r.job_id,
+          device_id: r.device_id,
+          device_model: deviceModel,
           queue_lane: r.queue_lane || "L1_standard",
           outcome: r.outcome,
           aggregate_outcome: r.aggregate_outcome || r.outcome,
@@ -756,31 +909,91 @@ export async function getCampaignUnifiedEventsFeed(
     // non-fatal
   }
 
-  // 3. Observed Human Testing Daily Milestones (strictly verified rows only — INV-01)
+  // 3. Observed Human Testing Daily Milestones (strictly from tester_optin_events + service_windows, falling back to verified daily_checkins — INV-01)
   try {
-    const checkins = await env.DB.prepare(
-      `SELECT id, day_number, date_str, status, provenance, created_at
-       FROM daily_checkins
-       WHERE campaign_id = ? AND provenance IN ('verified_human', 'verified_v12')
-       ORDER BY day_number DESC
-       LIMIT 30`
-    )
-      .bind(camp.id)
-      .all();
-    for (const d of checkins.results || []) {
-      events.push({
-        id: `day_${d.id}`,
-        event_type: "testing.daily_milestone",
-        occurred_at: d.created_at || `${d.date_str}T00:00:00.000Z`,
-        summary: `Observed Day ${d.day_number} milestone (${d.status})`,
-        counts_toward_human_testers: true,
-        data: {
-          day_number: Number(d.day_number),
-          date_str: d.date_str,
-          status: d.status,
-          provenance: d.provenance
-        }
+    const [latestWin, optInDaysRes] = await Promise.all([
+      env.DB.prepare(
+        `SELECT id, attempt_no, service_days, status, started_at, service_end_at, ended_at
+         FROM service_windows
+         WHERE campaign_id = ?
+         ORDER BY attempt_no DESC
+         LIMIT 1`
+      )
+        .bind(camp.id)
+        .first()
+        .catch(() => null),
+      env.DB.prepare(
+        `SELECT substr(observed_at, 1, 10) AS date_str,
+                COUNT(DISTINCT tester_id) AS testers_count,
+                MAX(observed_at) AS latest_at,
+                MAX(CASE WHEN verification_state = 'verified_source' THEN 1 ELSE 0 END) AS has_verified
+         FROM tester_optin_events
+         WHERE campaign_id = ?
+           AND event_type IN ('opt_in', 'participation', 'feedback')
+           AND provenance != 'legacy_unverified'
+           AND verification_state NOT IN ('invalidated', 'legacy_unverified')
+         GROUP BY substr(observed_at, 1, 10)
+         ORDER BY date_str ASC
+         LIMIT 30`
+      )
+        .bind(camp.id)
+        .all()
+        .catch(() => ({ results: [] }))
+    ]);
+
+    const optInDays = optInDaysRes.results || [];
+    if (optInDays.length > 0) {
+      const winStartDateMs =
+        latestWin?.started_at ? Date.parse(`${String(latestWin.started_at).slice(0, 10)}T00:00:00.000Z`) : NaN;
+      optInDays.forEach((row, idx) => {
+        const rowDateMs = Date.parse(`${row.date_str}T00:00:00.000Z`);
+        const dayNum =
+          Number.isFinite(winStartDateMs) && Number.isFinite(rowDateMs)
+            ? Math.max(1, Math.floor((rowDateMs - winStartDateMs) / 86_400_000) + 1)
+            : idx + 1;
+        const verified = Number(row.has_verified || 0) === 1;
+        events.push({
+          id: `day_${camp.id}_${row.date_str}`,
+          event_type: "testing.daily_milestone",
+          occurred_at: row.latest_at || `${row.date_str}T00:00:00.000Z`,
+          summary: `Observed Day ${dayNum} milestone (${row.testers_count} active human tester${Number(row.testers_count) === 1 ? "" : "s"}, ${verified ? "verified_source" : "reported"})`,
+          counts_toward_human_testers: true,
+          data: {
+            day_number: dayNum,
+            date_str: row.date_str,
+            testers_observed: Number(row.testers_count || 0),
+            status: verified ? "verified_observed" : "reported_observed",
+            provenance: verified ? "verified_source" : "tester_attested",
+            service_window_id: latestWin?.id || null,
+            service_window_status: latestWin?.status || null
+          }
+        });
       });
+    } else {
+      const checkins = await env.DB.prepare(
+        `SELECT id, day_number, date_str, status, provenance, created_at
+         FROM daily_checkins
+         WHERE campaign_id = ? AND provenance IN ('verified_human', 'verified_v12')
+         ORDER BY day_number DESC
+         LIMIT 30`
+      )
+        .bind(camp.id)
+        .all();
+      for (const d of checkins.results || []) {
+        events.push({
+          id: `day_${d.id}`,
+          event_type: "testing.daily_milestone",
+          occurred_at: d.created_at || `${d.date_str}T00:00:00.000Z`,
+          summary: `Observed Day ${d.day_number} milestone (${d.status})`,
+          counts_toward_human_testers: true,
+          data: {
+            day_number: Number(d.day_number),
+            date_str: d.date_str,
+            status: d.status,
+            provenance: d.provenance
+          }
+        });
+      }
     }
   } catch {
     // non-fatal
@@ -824,6 +1037,9 @@ export async function getCampaignUnifiedEventsFeed(
     const idx = events.findIndex((e) => e.id === cursor.trim());
     if (idx >= 0) {
       filtered = events.slice(idx + 1);
+    } else {
+      // Aged-out or unknown cursor must return [] rather than replaying historical events
+      filtered = [];
     }
   }
 

@@ -125,6 +125,70 @@ SECURITY_CHALLENGE_PACKAGES = frozenset(
     }
 )
 
+POST_LOGIN_ERROR_KEYWORDS = (
+    "login failed",
+    "log in failed",
+    "sign in failed",
+    "signin failed",
+    "authentication failed",
+    "authentication error",
+    "unable to sign in",
+    "unable to log in",
+    "invalid credentials",
+    "incorrect password",
+    "wrong password",
+    "invalid token",
+    "expired token",
+    "token expired",
+    "session expired",
+)
+
+_ARTIFACT_ID_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _build_namespaced_artifact_id(run_id: str, *parts: str, max_len: int = 96) -> str:
+    """
+    Build a deterministic per-run namespaced artifact ID guaranteed to match `[A-Za-z0-9._-]{3,96}`.
+    """
+    clean_run = _ARTIFACT_ID_UNSAFE_RE.sub("_", str(run_id or "")).strip("_") or "run"
+    clean_parts = [
+        cleaned
+        for part in parts
+        for cleaned in (_ARTIFACT_ID_UNSAFE_RE.sub("_", str(part or "")).strip("_"),)
+        if cleaned
+    ]
+    candidate = "art_" + "_".join([clean_run, *clean_parts])
+    if len(candidate) <= max_len:
+        return candidate
+
+    digest = hashlib.sha256(candidate.encode("utf-8")).hexdigest()[:8]
+    tail_kind = clean_parts[-1][:16] if clean_parts else "art"
+    mid_parts = "_".join(clean_parts[:-1]) if len(clean_parts) > 1 else ""
+    run_prefix = clean_run[:36]
+    # Reserve space for `art_` + run_prefix + `_` + tail_kind + `_` + digest
+    fixed_len = len("art_") + len(run_prefix) + 1 + len(tail_kind) + 1 + len(digest)
+    mid_budget = max_len - fixed_len - 1  # extra `_` if mid_parts included
+    if mid_parts and mid_budget >= 4:
+        bounded = f"art_{run_prefix}_{mid_parts[:mid_budget].rstrip('_')}_{tail_kind}_{digest}"
+    else:
+        run_budget = max(8, max_len - len("art_") - 1 - len(tail_kind) - 1 - len(digest))
+        bounded = f"art_{clean_run[:run_budget].rstrip('_')}_{tail_kind}_{digest}"
+    return bounded[:max_len]
+
+
+def _has_post_login_error_screen(
+    ui_nodes: Sequence[Mapping[str, Any]],
+    target_package: str,
+) -> bool:
+    for node in ui_nodes or []:
+        node_pkg = str(node.get("pkg") or "").strip()
+        if node_pkg and node_pkg != target_package:
+            continue
+        combined = f"{node.get('text') or ''} {node.get('desc') or ''}".lower()
+        if any(kw in combined for kw in POST_LOGIN_ERROR_KEYWORDS):
+            return True
+    return False
+
 
 def _utc_now(clock_fn: Optional[Callable[[], datetime]] = None) -> datetime:
     return clock_fn() if clock_fn else datetime.now(timezone.utc)
@@ -901,7 +965,7 @@ def _execute_single_test_case(
         extra_secrets=extra_secrets,
         serials=[serial],
     )
-    log_art_id = f"art_{case.case_id}_{identity.id}_logcat"
+    log_art_id = _build_namespaced_artifact_id(run_id, case.case_id, identity.id, "logcat")
     evidence_artifact_id = log_art_id
     log_entry: dict[str, Any] = {
         "artifact_id": log_art_id,
@@ -938,7 +1002,7 @@ def _execute_single_test_case(
         # Avoid noisy excluded entries in mock-runner unit tests when screenshot was not explicitly required
         if not (ss.get("reason") == "screencap_not_configured_for_mock_runner" and "screenshot" not in case.required_evidence):
             shot_stage = "failure" if outcome != "passed" else "journey"
-            shot_art_id = f"art_{case.case_id}_{shot_stage}_{identity.id}_screenshot"
+            shot_art_id = _build_namespaced_artifact_id(run_id, case.case_id, shot_stage, identity.id, "screenshot")
             shot_entry: dict[str, Any] = {
                 "artifact_id": shot_art_id,
                 "run_id": run_id,
@@ -1507,6 +1571,8 @@ def run_v12c_qa_job(
             # V12-D 4-Mode Login Recipe Executor OR legacy identity_switch_fn
             skip_monkey_launch = False
             recipe_anonymous_smoke = False
+            recipe_login_mode: Optional[str] = None
+            recipe_succeeded = False
             if account_rotation_manager is not None and account_rotation_manager.get_account(ident.id) is not None:
                 recipe_res = account_rotation_manager.execute_for_account(
                     serial,
@@ -1541,6 +1607,8 @@ def run_v12c_qa_job(
                                 ApprovedIdentity(id=standby.opaque_id, enabled=True, display_label=f"Standby {standby.opaque_id}")
                             )
                     continue
+                recipe_succeeded = True
+                recipe_login_mode = recipe_res.login_recipe_mode
                 recipe_anonymous_smoke = bool(recipe_res.anonymous_smoke)
                 fg_after_recipe, _ = get_foreground_package(serial, runner_fn=runner_fn)
                 if fg_after_recipe == package_name:
@@ -1729,6 +1797,25 @@ def run_v12c_qa_job(
                     timestamp=ver_res.verified_at,
                 )
                 rec.transition("running", timestamp=_iso(now_fn()))
+            elif (
+                session_verifier_fn is None
+                and ver_res.status == "unverified"
+                and recipe_succeeded
+                and recipe_login_mode in ("ui_credential_form", "deeplink_token_auth")
+                and fg_pkg == package_name
+                and not _has_post_login_error_screen(ui_nodes, package_name)
+            ):
+                verification_method = f"{recipe_login_mode}_post_login"
+                rec.mark_verified(
+                    observed_pid=ver_res.observed_pid if ver_res.observed_pid is not None else pid_before,
+                    method=verification_method,
+                    evidence={
+                        "reason": f"{recipe_login_mode}_post_login_foreground_verified",
+                        "verification_method": verification_method,
+                    },
+                    timestamp=_iso(now_fn()),
+                )
+                rec.transition("running", timestamp=_iso(now_fn()))
             else:
                 # Session mismatch or unverified (C-006)
                 if not allow_anonymous_smoke:
@@ -1762,7 +1849,7 @@ def run_v12c_qa_job(
                     runner_fn=runner_fn,
                 )
                 if ss_launch.get("reason") != "screencap_not_configured_for_mock_runner":
-                    launch_art_id = f"art_shot_01_launch_{ident.id}_screenshot"
+                    launch_art_id = _build_namespaced_artifact_id(run_id, "shot_01_launch", ident.id, "screenshot")
                     launch_entry: dict[str, Any] = {
                         "artifact_id": launch_art_id,
                         "run_id": run_id,
@@ -2104,6 +2191,9 @@ def _build_early_terminal_result(
         "outcome": "failed" if aggregate_outcome == "failed" else "inconclusive",
         "reason_code": reason_code,
         "error_message": redact_log_text(error_message or "", extra_secrets=extra_secrets, serials=[serial]) or None,
+        "observed_package": None,
+        "observed_version_code": None,
+        "observed_version_name": None,
         "selection_plan": plan.to_public_dict() if plan else None,
         "counts": counts,
         "identity_results": [],
@@ -2190,7 +2280,7 @@ def _finalize_v12c_result(
 
     full_artifacts = list(artifacts) + [
         {
-            "artifact_id": f"art_{run_id}_manifest",
+            "artifact_id": _build_namespaced_artifact_id(run_id, "manifest"),
             "run_id": run_id,
             "case_id": None,
             "opaque_id": None,

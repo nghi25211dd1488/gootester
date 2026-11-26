@@ -1386,12 +1386,21 @@ class TestAuditPass1CrossLayerFixes(unittest.TestCase):
             m_v12c.assert_called_once()
             m_v12a.assert_not_called()
 
-        # 3. Default --once preserves V12-A run_single_cycle
+        # 3. Default --once uses V12-C run_v12c_daemon_cycle (P0-6); --legacy-v12 --once opts into V12-A run_single_cycle
+        with mock.patch.dict("os.environ", base_env, clear=True), \
+             mock.patch("agent.cloud_daemon.run_v12c_daemon_cycle", return_value={"ok": True, "stage": "idle"}) as m_v12c, \
+             mock.patch("agent.cloud_daemon.run_single_cycle") as m_v12a, \
+             mock.patch("builtins.print"):
+            rc = daemon_main(["--once"])
+            self.assertEqual(rc, 0)
+            m_v12c.assert_called_once()
+            m_v12a.assert_not_called()
+
         with mock.patch.dict("os.environ", base_env, clear=True), \
              mock.patch("agent.cloud_daemon.run_v12c_daemon_cycle") as m_v12c, \
              mock.patch("agent.cloud_daemon.run_single_cycle", return_value={"ok": True, "stage": "idle"}) as m_v12a, \
              mock.patch("builtins.print"):
-            rc = daemon_main(["--once"])
+            rc = daemon_main(["--legacy-v12", "--once"])
             self.assertEqual(rc, 0)
             m_v12a.assert_called_once()
             m_v12c.assert_not_called()

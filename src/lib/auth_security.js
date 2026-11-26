@@ -175,6 +175,53 @@ export function parseCookies(request) {
   return map;
 }
 
+export function parseCookieValues(request, cookieName) {
+  const values = [];
+  const raw = request?.headers?.get("Cookie") || "";
+  if (!raw || !cookieName) return values;
+  const seen = new Set();
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    if (key !== cookieName) continue;
+    const val = part.slice(idx + 1).trim();
+    if (val && !seen.has(val)) {
+      seen.add(val);
+      values.push(val);
+    }
+  }
+  return values;
+}
+
+function shouldSetSecureCookie(env = {}, requestOrUrl = null) {
+  if (!isLocalOrTestEnv(env)) {
+    return true;
+  }
+  const forceFlag = String(env?.FORCE_SECURE_COOKIES || "").trim().toLowerCase();
+  if (forceFlag === "true") return true;
+  if (forceFlag === "false") return false;
+  const rawUrl =
+    typeof requestOrUrl === "string"
+      ? requestOrUrl
+      : requestOrUrl && typeof requestOrUrl.url === "string"
+        ? requestOrUrl.url
+        : "";
+  if (rawUrl) {
+    try {
+      return new URL(rawUrl).protocol === "https:";
+    } catch (_) {
+      return false;
+    }
+  }
+  return false;
+}
+
+function isAccountStateBlocked(userRow) {
+  const st = typeof userRow?.account_state === "string" ? userRow.account_state.trim().toLowerCase() : "";
+  return Boolean(st && st !== "active");
+}
+
 export function resolveCookieDomain(env = {}, requestOrUrl = null) {
   const configured = typeof env?.COOKIE_DOMAIN === "string" ? env.COOKIE_DOMAIN.trim() : "";
   let rawUrl = "";
@@ -233,9 +280,46 @@ export function getClientIp(request) {
 // Strict CORS & CSRF Verification (B03)
 // ============================================================================
 
+function getAllowedOriginsForRequest(request, url, env = {}) {
+  let reqHost = "";
+  if (url && typeof url.hostname === "string") {
+    reqHost = url.hostname.toLowerCase();
+  } else if (request && typeof request.url === "string") {
+    try {
+      reqHost = new URL(request.url).hostname.toLowerCase();
+    } catch (_) {
+      reqHost = "";
+    }
+  }
+
+  let adminOrigin = "https://admin.gootester.com";
+  let adminHost = "admin.gootester.com";
+  const configuredAdminOrigin = typeof env?.ADMIN_ORIGIN === "string" ? env.ADMIN_ORIGIN.trim().replace(/\/+$/, "") : "";
+  if (configuredAdminOrigin && /^https?:\/\/[^/\s]+$/i.test(configuredAdminOrigin)) {
+    try {
+      const parsedAdmin = new URL(configuredAdminOrigin);
+      adminOrigin = parsedAdmin.origin;
+      adminHost = parsedAdmin.hostname.toLowerCase();
+    } catch (_) {
+      // keep defaults
+    }
+  }
+
+  // Strict Admin Host Isolation (P1-4): never allow public/marketing/legacy origins to perform
+  // credentialed CORS or CSRF mutations against admin.gootester.com.
+  if (
+    reqHost === "admin.gootester.com" ||
+    (adminHost && reqHost === adminHost && adminHost !== "localhost" && adminHost !== "127.0.0.1")
+  ) {
+    return new Set([adminOrigin]);
+  }
+
+  return getAllowedOrigins(env);
+}
+
 export function buildCorsHeaders(request, env = {}) {
   const origin = (request?.headers?.get("Origin") || "").trim();
-  const allowed = getAllowedOrigins(env);
+  const allowed = getAllowedOriginsForRequest(request, null, env);
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
@@ -257,7 +341,7 @@ export function verifyCsrf(request, url, env = {}, options = {}) {
     return { ok: true };
   }
 
-  const allowedOrigins = getAllowedOrigins(env);
+  const allowedOrigins = getAllowedOriginsForRequest(request, url, env);
   const origin = (request?.headers?.get("Origin") || "").trim();
   const secFetchSite = (request?.headers?.get("Sec-Fetch-Site") || "").trim().toLowerCase();
   const cookies = parseCookies(request);
@@ -614,7 +698,7 @@ export function buildSessionCookieHeader(
   maxAge = DEFAULT_SESSION_ABSOLUTE_SECONDS,
   requestOrUrl = null
 ) {
-  const secure = !isLocalOrTestEnv(env) || Boolean(env?.FORCE_SECURE_COOKIES !== "false");
+  const secure = shouldSetSecureCookie(env, requestOrUrl);
   const domain = resolveCookieDomain(env, requestOrUrl);
   return buildHostOnlyCookie(SESSION_COOKIE_NAME, rawToken, {
     maxAge,
@@ -625,8 +709,28 @@ export function buildSessionCookieHeader(
   });
 }
 
+export function buildSessionCookieHeaders(
+  rawToken,
+  env = {},
+  maxAge = DEFAULT_SESSION_ABSOLUTE_SECONDS,
+  requestOrUrl = null
+) {
+  const primary = buildSessionCookieHeader(rawToken, env, maxAge, requestOrUrl);
+  const domain = resolveCookieDomain(env, requestOrUrl);
+  if (!domain) {
+    return [primary];
+  }
+  const hostOnlyClear = buildHostOnlyCookie(SESSION_COOKIE_NAME, "", {
+    maxAge: 0,
+    secure: shouldSetSecureCookie(env, requestOrUrl),
+    httpOnly: true,
+    sameSite: "Lax"
+  });
+  return [primary, hostOnlyClear];
+}
+
 export function buildClearSessionCookieHeader(env = {}, requestOrUrl = null) {
-  const secure = !isLocalOrTestEnv(env) || Boolean(env?.FORCE_SECURE_COOKIES !== "false");
+  const secure = shouldSetSecureCookie(env, requestOrUrl);
   const domain = resolveCookieDomain(env, requestOrUrl);
   return buildHostOnlyCookie(SESSION_COOKIE_NAME, "", {
     maxAge: 0,
@@ -638,7 +742,7 @@ export function buildClearSessionCookieHeader(env = {}, requestOrUrl = null) {
 }
 
 export function buildClearSessionCookieHeaders(env = {}, requestOrUrl = null) {
-  const secure = !isLocalOrTestEnv(env) || Boolean(env?.FORCE_SECURE_COOKIES !== "false");
+  const secure = shouldSetSecureCookie(env, requestOrUrl);
   const domain = resolveCookieDomain(env, requestOrUrl);
   const primary = buildClearSessionCookieHeader(env, requestOrUrl);
   if (!domain) {
@@ -686,64 +790,92 @@ export async function createSessionForUserV12(env, userId, request, options = {}
     `+${idleSeconds} seconds`
   ).run();
 
+  const setCookieHeaders = buildSessionCookieHeaders(rawToken, env, absSeconds, request);
   return {
     rawToken,
     sessionHash,
-    setCookieHeader: buildSessionCookieHeader(rawToken, env, absSeconds, request)
+    setCookieHeader: setCookieHeaders[0],
+    setCookieHeaders
   };
 }
 
 /**
- * Authenticates a request via host-only `gootester_session` cookie using ONLY `session_hash`.
- * Legacy raw-token sessions (`session_hash IS NULL`) are rejected cleanly.
+ * Authenticates a request via `gootester_session` cookie using ONLY `session_hash`.
+ * Tries all candidate cookies if host-only shadowing duplicates exist, enforces `account_state`,
+ * and throttles sliding `idle_expires_at` writes to once every 5 minutes (P1-4, P1-8, P2-4).
  */
 export async function getAuthenticatedUserV12(request, env, options = {}) {
-  const cookies = parseCookies(request);
-  const rawToken = cookies.get(SESSION_COOKIE_NAME) || "";
-  if (!rawToken || rawToken.length < 16 || rawToken.length > 256) {
+  const candidateTokens = parseCookieValues(request, SESSION_COOKIE_NAME)
+    .filter((tok) => tok.length >= 16 && tok.length <= 256)
+    .slice(0, 8);
+  if (candidateTokens.length === 0) {
     return null;
   }
 
-  const sessionHash = await sha256Hex(rawToken);
-  const row = await env.DB.prepare(`
-    SELECT s.session_hash, s.expires_at, s.idle_expires_at, s.revoked_at, s.step_up_at,
-           (s.step_up_at IS NOT NULL AND s.step_up_at >= datetime('now', '-300 seconds')) AS fresh_idp_stepup_int,
-           (u.password_hash IS NOT NULL AND u.password_hash != '') AS has_password_int,
-           u.id, u.email, u.name, u.avatar_url, u.auth_provider, u.email_verified, u.credits, u.role
-    FROM sessions s
-    JOIN users u ON u.id = s.user_id
-    WHERE s.session_hash = ?
-      AND s.revoked_at IS NULL
-      AND s.expires_at > datetime('now')
-      AND (s.idle_expires_at IS NULL OR s.idle_expires_at > datetime('now'))
-    LIMIT 1
-  `).bind(sessionHash).first();
+  const idleSeconds = Math.max(60, Number(options.idleTtlSeconds) || DEFAULT_SESSION_IDLE_SECONDS);
+  const staleWindowSeconds = Math.min(300, Math.floor(idleSeconds / 2));
+  const staleThresholdOffset = `+${Math.max(0, idleSeconds - staleWindowSeconds)} seconds`;
 
-  if (!row) {
+  let matchedRow = null;
+  let matchedSessionHash = "";
+
+  for (const rawToken of candidateTokens) {
+    const sessionHash = await sha256Hex(rawToken);
+    const row = await env.DB.prepare(`
+      SELECT s.session_hash, s.expires_at, s.idle_expires_at, s.revoked_at, s.step_up_at,
+             (s.step_up_at IS NOT NULL AND s.step_up_at >= datetime('now', '-300 seconds')) AS fresh_idp_stepup_int,
+             CASE
+               WHEN s.idle_expires_at IS NULL THEN 1
+               WHEN julianday(s.idle_expires_at) < julianday(s.expires_at)
+                    AND julianday(s.idle_expires_at) <= julianday('now', ?) THEN 1
+               ELSE 0
+             END AS should_touch_idle,
+             (u.password_hash IS NOT NULL AND u.password_hash != '') AS has_password_int,
+             u.id, u.email, u.name, u.avatar_url, u.auth_provider, u.email_verified, u.credits, u.role, u.account_state
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.session_hash = ?
+        AND s.revoked_at IS NULL
+        AND s.expires_at > datetime('now')
+        AND (s.idle_expires_at IS NULL OR s.idle_expires_at > datetime('now'))
+      LIMIT 1
+    `).bind(staleThresholdOffset, sessionHash).first();
+
+    if (row) {
+      if (isAccountStateBlocked(row)) {
+        return null;
+      }
+      matchedRow = row;
+      matchedSessionHash = sessionHash;
+      break;
+    }
+  }
+
+  if (!matchedRow) {
     return null;
   }
 
-  if (options.touchIdle !== false) {
-    const idleSeconds = Math.max(60, Number(options.idleTtlSeconds) || DEFAULT_SESSION_IDLE_SECONDS);
+  if (options.touchIdle !== false && Number(matchedRow.should_touch_idle) === 1) {
     await env.DB.prepare(`
       UPDATE sessions
       SET idle_expires_at = MIN(expires_at, datetime('now', ?))
       WHERE session_hash = ? AND revoked_at IS NULL
-    `).bind(`+${idleSeconds} seconds`, sessionHash).run();
+    `).bind(`+${idleSeconds} seconds`, matchedSessionHash).run();
   }
 
   return {
-    id: row.id,
-    email: row.email,
-    name: row.name,
-    avatar_url: row.avatar_url || null,
-    auth_provider: row.auth_provider,
-    email_verified: Number(row.email_verified || 0),
-    credits: Number(row.credits || 0),
-    role: row.role,
-    has_password: Boolean(Number(row.has_password_int || 0)),
-    fresh_idp_stepup_available: Boolean(Number(row.fresh_idp_stepup_int || 0)),
-    session_hash_prefix: sessionHash.slice(0, 12)
+    id: matchedRow.id,
+    email: matchedRow.email,
+    name: matchedRow.name,
+    avatar_url: matchedRow.avatar_url || null,
+    auth_provider: matchedRow.auth_provider,
+    email_verified: Number(matchedRow.email_verified || 0),
+    credits: Number(matchedRow.credits || 0),
+    role: matchedRow.role,
+    account_state: matchedRow.account_state || "active",
+    has_password: Boolean(Number(matchedRow.has_password_int || 0)),
+    fresh_idp_stepup_available: Boolean(Number(matchedRow.fresh_idp_stepup_int || 0)),
+    session_hash_prefix: matchedSessionHash.slice(0, 12)
   };
 }
 
@@ -757,17 +889,18 @@ export async function revokeAllUserSessions(env, userId) {
 }
 
 export async function logoutCurrentSession(request, env, reqMeta = {}) {
-  const cookies = parseCookies(request);
-  const rawToken = cookies.get(SESSION_COOKIE_NAME) || "";
+  const candidateTokens = parseCookieValues(request, SESSION_COOKIE_NAME)
+    .filter((tok) => tok.length >= 16 && tok.length <= 256)
+    .slice(0, 8);
   let revokedUserId = null;
 
-  if (rawToken) {
+  for (const rawToken of candidateTokens) {
     const sessionHash = await sha256Hex(rawToken);
     const existing = await env.DB.prepare(
       "SELECT user_id FROM sessions WHERE session_hash = ? AND revoked_at IS NULL LIMIT 1"
     ).bind(sessionHash).first();
     if (existing) {
-      revokedUserId = existing.user_id;
+      if (!revokedUserId) revokedUserId = existing.user_id;
       await env.DB.prepare(
         "UPDATE sessions SET revoked_at = datetime('now') WHERE session_hash = ? AND revoked_at IS NULL"
       ).bind(sessionHash).run();
@@ -971,16 +1104,41 @@ async function consumeAuthOtp(env, { email, code, purpose }) {
   const matched = timingSafeEqualStr(candidateHash, storedOtpHash);
 
   if (!matched) {
-    const nextAttempts = attempts + 1;
+    // Atomic SQL increment eliminates read-modify-write brute-force race (P1-5)
+    const incRow = await env.DB.prepare(`
+      UPDATE auth_tokens
+      SET metadata_json = json_set(
+        COALESCE(metadata_json, '{}'),
+        '$.otp_attempts',
+        COALESCE(json_extract(metadata_json, '$.otp_attempts'), 0) + 1
+      )
+      WHERE id = ? AND consumed_at IS NULL
+      RETURNING metadata_json
+    `)
+      .bind(activeToken.id)
+      .first();
+
+    if (!incRow) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_OR_EXPIRED_OTP",
+        user_id: user.id,
+        message: "This 6-digit code is invalid or has expired. Request a new code."
+      };
+    }
+
+    const updatedMeta = safeParseJsonObject(incRow.metadata_json);
+    const nextAttempts = Math.max(1, Number(updatedMeta.otp_attempts || 1));
     const remaining = Math.max(0, maxAttempts - nextAttempts);
-    const updatedMeta = JSON.stringify({ ...meta, otp_attempts: nextAttempts });
-    if (remaining === 0) {
+
+    if (nextAttempts >= maxAttempts) {
       await env.DB.prepare(`
         UPDATE auth_tokens
-        SET metadata_json = ?, consumed_at = datetime('now')
+        SET consumed_at = datetime('now')
         WHERE id = ? AND consumed_at IS NULL
       `)
-        .bind(updatedMeta, activeToken.id)
+        .bind(activeToken.id)
         .run();
       return {
         ok: false,
@@ -991,14 +1149,6 @@ async function consumeAuthOtp(env, { email, code, purpose }) {
         message: "Too many incorrect code attempts. Request a new 6-digit code."
       };
     }
-
-    await env.DB.prepare(`
-      UPDATE auth_tokens
-      SET metadata_json = ?
-      WHERE id = ? AND consumed_at IS NULL
-    `)
-      .bind(updatedMeta, activeToken.id)
-      .run();
 
     return {
       ok: false,
@@ -1013,7 +1163,7 @@ async function consumeAuthOtp(env, { email, code, purpose }) {
     };
   }
 
-  // Atomic single-use consumption prevents concurrent replay races
+  // Atomic single-use consumption prevents concurrent replay and attempt-limit races
   const consumed = await env.DB.prepare(`
     UPDATE auth_tokens
     SET consumed_at = datetime('now')
@@ -1022,9 +1172,10 @@ async function consumeAuthOtp(env, { email, code, purpose }) {
       AND purpose = ?
       AND consumed_at IS NULL
       AND expires_at > datetime('now')
+      AND COALESCE(json_extract(metadata_json, '$.otp_attempts'), 0) < ?
     RETURNING id, user_id, purpose, metadata_json
   `)
-    .bind(activeToken.id, user.id, purpose)
+    .bind(activeToken.id, user.id, purpose, maxAttempts)
     .first();
 
   if (!consumed) {
@@ -1277,7 +1428,12 @@ export async function verifyEmailOtp(env, request, { email, code }, reqMeta = {}
     verified: true,
     user_id: user.id,
     email_verified: 1,
-    ...(session ? { setCookieHeader: session.setCookieHeader } : {}),
+    ...(session
+      ? {
+          setCookieHeader: session.setCookieHeader,
+          ...(session.setCookieHeaders.length > 1 ? { setCookieHeaders: session.setCookieHeaders } : {})
+        }
+      : {}),
     user: {
       id: user.id,
       email: user.email,
@@ -1454,6 +1610,26 @@ export async function loginEmailUser(env, request, input, reqMeta = {}) {
       .run();
   }
 
+  // Block suspended/disabled accounts (P2-4)
+  if (isAccountStateBlocked(user)) {
+    await writeRedactedAuditLog(env, {
+      userId: user.id,
+      actorType: "user",
+      eventType: "auth.login_blocked_account_state",
+      targetId: user.id,
+      ipAddress: reqMeta.ipAddress || getClientIp(request),
+      requestId: reqMeta.requestId,
+      metadata: { account_state: user.account_state },
+      outcome: "denied"
+    });
+    return {
+      ok: false,
+      status: 403,
+      code: "ACCOUNT_SUSPENDED",
+      message: "This account is currently inactive or suspended. Contact support for assistance."
+    };
+  }
+
   // Block unverified email accounts (A01)
   if (Number(user.email_verified) !== 1) {
     await writeRedactedAuditLog(env, {
@@ -1491,6 +1667,7 @@ export async function loginEmailUser(env, request, input, reqMeta = {}) {
     ok: true,
     status: 200,
     setCookieHeader: session.setCookieHeader,
+    ...(session.setCookieHeaders.length > 1 ? { setCookieHeaders: session.setCookieHeaders } : {}),
     user: {
       id: user.id,
       email: user.email,
@@ -1616,12 +1793,26 @@ export async function confirmPasswordReset(env, { token, email, code, otp, new_p
   }
 
   const newHash = await hashPasswordV12(new_password);
-  await env.DB.batch([
-    env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = NULL WHERE id = ?")
-      .bind(newHash, targetUserId),
-    env.DB.prepare("UPDATE sessions SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL")
-      .bind(targetUserId)
-  ]);
+  const resetStmts =
+    method === "otp_6"
+      ? [
+          env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = NULL, email_verified = 1 WHERE id = ?")
+            .bind(newHash, targetUserId),
+          env.DB.prepare(`
+            UPDATE user_identities
+            SET email_verified = 1
+            WHERE user_id = ? AND provider = 'email' AND revoked_at IS NULL
+          `).bind(targetUserId),
+          env.DB.prepare("UPDATE sessions SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL")
+            .bind(targetUserId)
+        ]
+      : [
+          env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = NULL WHERE id = ?")
+            .bind(newHash, targetUserId),
+          env.DB.prepare("UPDATE sessions SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL")
+            .bind(targetUserId)
+        ];
+  await env.DB.batch(resetStmts);
 
   await writeRedactedAuditLog(env, {
     userId: targetUserId,
@@ -1630,7 +1821,7 @@ export async function confirmPasswordReset(env, { token, email, code, otp, new_p
     targetId: targetUserId,
     ipAddress: reqMeta.ipAddress || "0.0.0.0",
     requestId: reqMeta.requestId,
-    metadata: { sessions_revoked: true, method },
+    metadata: { sessions_revoked: true, method, email_verified_via_otp: method === "otp_6" },
     outcome: "success"
   });
 
@@ -1639,6 +1830,7 @@ export async function confirmPasswordReset(env, { token, email, code, otp, new_p
     status: 200,
     user_id: targetUserId,
     sessions_revoked: true,
+    ...(method === "otp_6" ? { email_verified: 1 } : {}),
     message: "Password updated and all prior sessions revoked. Please sign in again."
   };
 }
@@ -1647,10 +1839,10 @@ export async function confirmPasswordReset(env, { token, email, code, otp, new_p
 // OAuth 2.0 + PKCE (S256), One-Time State & Safe Identity Linking (A02, A03)
 // ============================================================================
 
-function sanitizeNextPath(nextPath) {
+export function sanitizeNextPath(nextPath) {
   if (typeof nextPath !== "string") return "";
   const trimmed = nextPath.trim();
-  if (!trimmed || trimmed.length > 200) return "";
+  if (!trimmed || trimmed.length > 512) return "";
   if (trimmed.includes("..") || trimmed.includes("//") || /[\r\n\0\\]/.test(trimmed)) return "";
   if (/^\/(?:admin|app)(?:\/[a-zA-Z0-9._~/-]*)?(?:\?[a-zA-Z0-9._~=&%-]*)?$/.test(trimmed)) {
     return trimmed;
@@ -1760,7 +1952,7 @@ export async function startOAuthFlow(
     authUrl.searchParams.set("code_challenge_method", "S256");
   }
 
-  const secure = !isLocalOrTestEnv(env) || Boolean(env?.FORCE_SECURE_COOKIES !== "false");
+  const secure = shouldSetSecureCookie(env, cleanOrigin);
   const setCookieHeader = buildHostOnlyCookie(OAUTH_BIND_COOKIE_NAME, browserNonce, {
     maxAge: OAUTH_STATE_TTL_MINUTES * 60,
     secure,
@@ -2028,7 +2220,7 @@ export async function completeOAuthCallback(
 
   const clearBindCookie = buildHostOnlyCookie(OAUTH_BIND_COOKIE_NAME, "", {
     maxAge: 0,
-    secure: !isLocalOrTestEnv(env) || Boolean(env?.FORCE_SECURE_COOKIES !== "false"),
+    secure: shouldSetSecureCookie(env, request || cleanOrigin),
     httpOnly: true,
     sameSite: "Lax",
     domain: resolveCookieDomain(env, request || cleanOrigin)
@@ -2044,6 +2236,26 @@ export async function completeOAuthCallback(
   `).bind(provider, providerSubject).first();
 
   if (existingIdentity) {
+    if (isAccountStateBlocked(existingIdentity)) {
+      await writeRedactedAuditLog(env, {
+        userId: existingIdentity.id,
+        actorType: "user",
+        eventType: `auth.oauth_${provider}_blocked_account_state`,
+        targetId: existingIdentity.id,
+        ipAddress: reqMeta.ipAddress || getClientIp(request),
+        requestId: reqMeta.requestId,
+        metadata: { account_state: existingIdentity.account_state },
+        outcome: "denied"
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "ACCOUNT_SUSPENDED",
+        message: "This account is currently inactive or suspended. Contact support for assistance.",
+        setCookieHeaders: [clearBindCookie]
+      };
+    }
+
     // Existing linked identity — preserve stored role (NEVER hardcoded elevation!)
     await env.DB.prepare(`
       UPDATE users SET name = ?, last_login_at = datetime('now') WHERE id = ?
@@ -2076,7 +2288,7 @@ export async function completeOAuthCallback(
       },
       next_path: consumedState.next_path || "",
       plan_tier: consumedState.plan_tier || "",
-      setCookieHeaders: [session.setCookieHeader, clearBindCookie]
+      setCookieHeaders: [...session.setCookieHeaders, clearBindCookie]
     };
   }
 
@@ -2086,6 +2298,26 @@ export async function completeOAuthCallback(
     .first();
 
   if (collisionUser) {
+    if (isAccountStateBlocked(collisionUser)) {
+      await writeRedactedAuditLog(env, {
+        userId: collisionUser.id,
+        actorType: "anonymous",
+        eventType: `auth.oauth_${provider}_blocked_account_state`,
+        targetId: collisionUser.id,
+        ipAddress: reqMeta.ipAddress || getClientIp(request),
+        requestId: reqMeta.requestId,
+        metadata: { account_state: collisionUser.account_state },
+        outcome: "denied"
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "ACCOUNT_SUSPENDED",
+        message: "This account is currently inactive or suspended. Contact support for assistance.",
+        setCookieHeaders: [clearBindCookie]
+      };
+    }
+
     // Explicit authenticated link flow: ONLY if oauth_states.link_user_id matches the verified target user
     if (consumedState.link_user_id && consumedState.link_user_id === collisionUser.id && Number(collisionUser.email_verified) === 1) {
       const identityId = `idn_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
@@ -2125,7 +2357,7 @@ export async function completeOAuthCallback(
         },
         next_path: consumedState.next_path || "",
         plan_tier: consumedState.plan_tier || "",
-        setCookieHeaders: [session.setCookieHeader, clearBindCookie]
+        setCookieHeaders: [...session.setCookieHeaders, clearBindCookie]
       };
     }
 
@@ -2241,7 +2473,7 @@ export async function completeOAuthCallback(
             },
             next_path: consumedState.next_path || "",
             plan_tier: consumedState.plan_tier || "",
-            setCookieHeaders: [session.setCookieHeader, clearBindCookie]
+            setCookieHeaders: [...session.setCookieHeaders, clearBindCookie]
           };
         }
       }
@@ -2323,7 +2555,7 @@ export async function completeOAuthCallback(
     },
     next_path: consumedState.next_path || "",
     plan_tier: consumedState.plan_tier || "",
-    setCookieHeaders: [session.setCookieHeader, clearBindCookie]
+    setCookieHeaders: [...session.setCookieHeaders, clearBindCookie]
   };
 }
 
@@ -2501,7 +2733,8 @@ export async function confirmIdentityLink(env, authenticatedUser, tokenOrInput, 
     provider: meta.provider,
     user: targetUser,
     sessions_revoked: true,
-    setCookieHeader: newSession.setCookieHeader
+    setCookieHeader: newSession.setCookieHeader,
+    ...(newSession.setCookieHeaders.length > 1 ? { setCookieHeaders: newSession.setCookieHeaders } : {})
   };
 }
 
@@ -2693,9 +2926,10 @@ export async function issueAdminStepUpToken(env, adminUser, proof = {}, reqMeta 
     }
     verifiedMethod = "password_reauth";
   } else if (proof.oauthFreshSession === true) {
-    const cookies = parseCookies(proof.request);
-    const rawSessionToken = cookies.get(SESSION_COOKIE_NAME) || "";
-    if (!rawSessionToken || rawSessionToken.length < 16 || rawSessionToken.length > 256) {
+    const candidateSessionTokens = parseCookieValues(proof.request, SESSION_COOKIE_NAME)
+      .filter((tok) => tok.length >= 16 && tok.length <= 256)
+      .slice(0, 8);
+    if (candidateSessionTokens.length === 0) {
       await writeRedactedAuditLog(env, {
         userId: adminUser.id,
         actorType: "admin",
@@ -2743,20 +2977,27 @@ export async function issueAdminStepUpToken(env, adminUser, proof = {}, reqMeta 
       };
     }
 
-    const sessionHash = await sha256Hex(rawSessionToken);
-    const consumeRes = await env.DB.prepare(`
-      UPDATE sessions
-      SET step_up_at = NULL
-      WHERE session_hash = ?
-        AND user_id = ?
-        AND revoked_at IS NULL
-        AND expires_at > datetime('now')
-        AND (idle_expires_at IS NULL OR idle_expires_at > datetime('now'))
-        AND step_up_at IS NOT NULL
-        AND step_up_at >= datetime('now', '-300 seconds')
-    `).bind(sessionHash, adminUser.id).run();
+    let consumedFreshSession = false;
+    for (const rawSessionToken of candidateSessionTokens) {
+      const sessionHash = await sha256Hex(rawSessionToken);
+      const consumeRes = await env.DB.prepare(`
+        UPDATE sessions
+        SET step_up_at = NULL
+        WHERE session_hash = ?
+          AND user_id = ?
+          AND revoked_at IS NULL
+          AND expires_at > datetime('now')
+          AND (idle_expires_at IS NULL OR idle_expires_at > datetime('now'))
+          AND step_up_at IS NOT NULL
+          AND step_up_at >= datetime('now', '-300 seconds')
+      `).bind(sessionHash, adminUser.id).run();
+      if (Number(consumeRes?.meta?.changes || 0) === 1) {
+        consumedFreshSession = true;
+        break;
+      }
+    }
 
-    if (Number(consumeRes?.meta?.changes || 0) !== 1) {
+    if (!consumedFreshSession) {
       await writeRedactedAuditLog(env, {
         userId: adminUser.id,
         actorType: "admin",
@@ -3214,7 +3455,7 @@ export async function authenticateApiKeyV12(
   const row = await env.DB.prepare(`
     SELECT k.id AS api_key_id, k.user_id, k.key_prefix, k.label, k.scopes_json,
            k.campaign_id AS scoped_campaign_id, k.expires_at, k.revoked_at, k.last_used_at,
-           u.email, u.name, u.email_verified,
+           u.email, u.name, u.email_verified, u.account_state,
            CASE WHEN k.expires_at IS NOT NULL AND k.expires_at <= datetime('now') THEN 1 ELSE 0 END AS is_expired,
            CASE WHEN k.last_used_at IS NULL OR k.last_used_at < datetime('now', '-60 seconds') THEN 1 ELSE 0 END AS should_touch
     FROM api_keys k
@@ -3238,6 +3479,14 @@ export async function authenticateApiKeyV12(
       status: 403,
       code: "EMAIL_VERIFICATION_REQUIRED",
       message: "Account email must be verified to use developer API keys."
+    };
+  }
+  if (isAccountStateBlocked(row)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "ACCOUNT_SUSPENDED",
+      message: "This account is currently inactive or suspended and cannot use developer API keys."
     };
   }
 
@@ -3446,4 +3695,110 @@ export function isCustomerRoutePath(pathname) {
     normalized.startsWith("/api/app/") ||
     normalized === "/api/app"
   );
+}
+
+// ============================================================================
+// Scheduled Ephemeral Security Table Pruning (P2-1)
+// ============================================================================
+
+async function safePruneCount(fn) {
+  try {
+    const res = await fn();
+    return Number(res?.meta?.changes ?? res?.changes ?? 0);
+  } catch (_) {
+    return 0;
+  }
+}
+
+/**
+ * Safely prunes expired rows from high-churn ephemeral security tables and expires stale
+ * `purchase_intents` (`open` / `consuming` older than 2 hours). Intended for scheduled cron sweeps.
+ */
+export async function pruneEphemeralSecurityTables(
+  env,
+  { rateLimitMaxAgeMinutes = 60, intentStaleHours = 2 } = {}
+) {
+  if (!env?.DB || typeof env.DB.prepare !== "function") {
+    return { ok: false, code: "DB_UNAVAILABLE", counts: {}, total_affected: 0 };
+  }
+
+  const rlMod = `-${Math.max(5, Math.floor(Number(rateLimitMaxAgeMinutes) || 60))} minutes`;
+  const intentMod = `-${Math.max(1, Math.floor(Number(intentStaleHours) || 2))} hours`;
+
+  const [
+    rateLimitsDeleted,
+    authTokensDeleted,
+    oauthStatesDeleted,
+    sessionsDeleted,
+    idempotencyReceiptsDeleted,
+    purchaseIntentsExpired
+  ] = await Promise.all([
+    safePruneCount(() =>
+      env.DB.prepare(
+        `DELETE FROM rate_limits
+         WHERE julianday(window_start) <= julianday('now', ?)`
+      )
+        .bind(rlMod)
+        .run()
+    ),
+    safePruneCount(() =>
+      env.DB.prepare(
+        `DELETE FROM auth_tokens
+         WHERE julianday(expires_at) <= julianday('now')
+            OR (consumed_at IS NOT NULL AND julianday(consumed_at) <= julianday('now', '-24 hours'))`
+      ).run()
+    ),
+    safePruneCount(() =>
+      env.DB.prepare(
+        `DELETE FROM oauth_states
+         WHERE julianday(expires_at) <= julianday('now')
+            OR (consumed_at IS NOT NULL AND julianday(consumed_at) <= julianday('now', '-24 hours'))`
+      ).run()
+    ),
+    safePruneCount(() =>
+      env.DB.prepare(
+        `DELETE FROM sessions
+         WHERE julianday(expires_at) <= julianday('now')
+            OR (idle_expires_at IS NOT NULL AND julianday(idle_expires_at) <= julianday('now'))
+            OR (revoked_at IS NOT NULL AND julianday(revoked_at) <= julianday('now', '-7 days'))`
+      ).run()
+    ),
+    safePruneCount(() =>
+      env.DB.prepare(
+        `DELETE FROM idempotency_receipts
+         WHERE julianday(expires_at) <= julianday('now')`
+      ).run()
+    ),
+    safePruneCount(() =>
+      env.DB.prepare(
+        `UPDATE purchase_intents
+         SET status = 'expired',
+             updated_at = datetime('now')
+         WHERE status IN ('open', 'consuming')
+           AND (
+             julianday(created_at) <= julianday('now', ?)
+             OR julianday(updated_at) <= julianday('now', ?)
+           )`
+      )
+        .bind(intentMod, intentMod)
+        .run()
+    )
+  ]);
+
+  const counts = {
+    rate_limits: rateLimitsDeleted,
+    auth_tokens: authTokensDeleted,
+    oauth_states: oauthStatesDeleted,
+    sessions: sessionsDeleted,
+    idempotency_receipts: idempotencyReceiptsDeleted,
+    purchase_intents_expired: purchaseIntentsExpired
+  };
+  const totalAffected = Object.values(counts).reduce((acc, n) => acc + n, 0);
+
+  return {
+    ok: true,
+    pruned_at: new Date().toISOString(),
+    counts,
+    total_affected: totalAffected
+  };
 }

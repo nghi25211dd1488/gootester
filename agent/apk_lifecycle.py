@@ -600,18 +600,19 @@ class DeviceHotCacheManager:
                 "incompatible_reinstall": False,
             }
 
-        # Prevent Play Protect verifier modal during unattended ADB installs
-        safe_adb_exec(
-            serial,
-            "shell",
-            "settings",
-            "put",
-            "global",
-            "verifier_verify_adb_installs",
-            "0",
-            timeout=6,
-            runner_fn=runner_fn,
-        )
+        # Prevent Play Protect verifier modals during unattended ADB installs
+        for setting_key in ("verifier_verify_adb_installs", "package_verifier_enable"):
+            safe_adb_exec(
+                serial,
+                "shell",
+                "settings",
+                "put",
+                "global",
+                setting_key,
+                "0",
+                timeout=6,
+                runner_fn=runner_fn,
+            )
 
         fastdeploy_used = True
         rc, out, err = safe_adb_exec(
@@ -692,9 +693,18 @@ class DeviceHotCacheManager:
                 "incompatible_reinstall": incompatible_reinstall,
             }
         if rc != 0 or ("failure" in combined_lower and "success" not in combined_lower):
+            reason_code = "APK_INSTALL_FAILED"
+            if "install_failed_older_sdk" in combined_lower or "requires newer sdk" in combined_lower:
+                reason_code = "DEVICE_INCOMPATIBLE_SDK"
+            elif "install_failed_no_matching_abis" in combined_lower or "install_failed_cpu_abi_incompatible" in combined_lower:
+                reason_code = "DEVICE_INCOMPATIBLE_ABI"
+            elif "install_failed_missing_shared_library" in combined_lower or "install_failed_missing_feature" in combined_lower:
+                reason_code = "DEVICE_INCOMPATIBLE_FEATURE"
+            elif "install_failed_invalid_apk" in combined_lower or "install_parse_failed" in combined_lower:
+                reason_code = "INVALID_APK_BINARY"
             return {
                 "ok": False,
-                "reason_code": "APK_INSTALL_FAILED",
+                "reason_code": reason_code,
                 "error_message": redact_log_text(combined, serials=[serial])[:200],
                 "fastdeploy_used": fastdeploy_used,
                 "incompatible_reinstall": incompatible_reinstall,

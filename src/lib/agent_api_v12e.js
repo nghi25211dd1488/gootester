@@ -1058,8 +1058,16 @@ export async function agentBootstrapCampaign(env, apiKeyCtx, input = {}, ctx = {
 
   const actorUser = buildApiKeyCustomerActor(apiKeyCtx, userRow);
 
-  // If key is pinned to a specific campaign, enforce package consistency
+  // If key is pinned to a specific campaign, forbid creating new campaigns and enforce package consistency
   if (apiKeyCtx.campaign_id) {
+    if (input.create_new === true) {
+      return {
+        ok: false,
+        status: 403,
+        code: "CAMPAIGN_SCOPE_FORBIDDEN",
+        error: "Campaign-scoped API keys cannot create new campaigns (create_new: true is forbidden)."
+      };
+    }
     const pinnedCamp = await env.DB.prepare("SELECT id, app_package FROM campaigns WHERE id = ? AND user_id = ? LIMIT 1")
       .bind(apiKeyCtx.campaign_id, apiKeyCtx.user_id)
       .first();
@@ -1273,7 +1281,16 @@ export async function agentUpsertTestAccounts(env, apiKeyCtx, input = {}, ctx = 
     if (typeof item.username === "string" && item.username.trim()) credentialsObj.username = item.username.trim();
     if (typeof item.password === "string" && item.password.length > 0) credentialsObj.password = item.password;
     if (typeof item.auth_token === "string" && item.auth_token.trim()) credentialsObj.auth_token = item.auth_token.trim();
-    if (typeof item.deeplink_url === "string" && item.deeplink_url.trim()) credentialsObj.deeplink_url = item.deeplink_url.trim();
+    const rawDeeplink =
+      (typeof item.deeplink_uri === "string" && item.deeplink_uri.trim()) ||
+      (typeof item.deeplink_url === "string" && item.deeplink_url.trim()) ||
+      (typeof credentialsObj.deeplink_uri === "string" && credentialsObj.deeplink_uri.trim()) ||
+      (typeof credentialsObj.deeplink_url === "string" && credentialsObj.deeplink_url.trim()) ||
+      "";
+    if (rawDeeplink) {
+      credentialsObj.deeplink_uri = rawDeeplink;
+      credentialsObj.deeplink_url = rawDeeplink;
+    }
 
     const recipeMode =
       typeof item.login_recipe_mode === "string" && item.login_recipe_mode.trim()
@@ -1469,12 +1486,12 @@ export async function agentUploadReleaseAndRun(env, apiKeyCtx, input = {}, ctx =
 
   const nowMs = typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now();
   const nowIso = new Date(nowMs).toISOString();
+  const cleanIdemKey =
+    typeof input.idempotency_key === "string" && input.idempotency_key.trim()
+      ? input.idempotency_key.trim().slice(0, 128)
+      : null;
 
-  // Atomically check & consume campaign daily trigger quota (`429 AGENT_DAILY_QUOTA_EXCEEDED` when exhausted)
-  const quotaRes = await consumeCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
-  if (!quotaRes.ok) return quotaRes;
-
-  // Register or reuse immutable `app_releases` row
+  // Check existing release immutability BEFORE consuming daily trigger quota
   let release = await env.DB.prepare(
     `SELECT * FROM app_releases
      WHERE campaign_id = ? AND version_code = ? AND version_name = ?
@@ -1483,14 +1500,64 @@ export async function agentUploadReleaseAndRun(env, apiKeyCtx, input = {}, ctx =
     .bind(camp.id, vCode, vName)
     .first();
 
+  if (
+    release &&
+    release.apk_sha256 &&
+    declaredSha &&
+    String(release.apk_sha256).trim().toLowerCase() !== declaredSha.toLowerCase()
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "RELEASE_BINARY_IMMUTABLE",
+      error: `Release (${vCode} / ${vName}) already has immutable APK digest ${release.apk_sha256}; bump version_code to upload a different binary.`,
+      existing_sha256: release.apk_sha256,
+      incoming_sha256: declaredSha
+    };
+  }
+
+  // Detect idempotent replay BEFORE consuming daily trigger quota so retries never burn quota or hit 429
+  let isKnownIdempotentReplay = false;
+  if (cleanIdemKey) {
+    const existingJob = await env.DB.prepare("SELECT id, campaign_id, release_id FROM qa_jobs WHERE idempotency_key = ? LIMIT 1")
+      .bind(cleanIdemKey)
+      .first();
+    if (existingJob) {
+      if (existingJob.campaign_id !== camp.id || (release && existingJob.release_id !== release.id)) {
+        return {
+          ok: false,
+          status: 409,
+          code: "IDEMPOTENCY_CONFLICT",
+          error: "idempotency_key was already used for a different campaign or release."
+        };
+      }
+      if (release && existingJob.release_id === release.id) {
+        isKnownIdempotentReplay = true;
+      }
+    }
+  }
+
+  // Atomically check & consume campaign daily trigger quota (`429 AGENT_DAILY_QUOTA_EXCEEDED` when exhausted)
+  let quotaConsumed = false;
+  let quotaState;
+  if (isKnownIdempotentReplay) {
+    quotaState = await getCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
+  } else {
+    const quotaRes = await consumeCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
+    if (!quotaRes.ok) return quotaRes;
+    quotaConsumed = true;
+    quotaState = quotaRes.quota;
+  }
+
   if (!release) {
     const releaseId = randomId("rel_", 10);
+    // P0-12: NEVER persist arbitrary caller-supplied `apk_r2_key`
     await env.DB.prepare(
       `INSERT INTO app_releases (
          id, campaign_id, app_package, version_name, version_code,
          source_origin, idempotency_key, payload_sha256, created_by,
          apk_r2_key, apk_sha256, apk_size_bytes, created_at
-       ) VALUES (?, ?, ?, ?, ?, 'agent_api_v12e', ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, 'agent_api_v12e', ?, ?, ?, NULL, ?, ?, ?)`
     )
       .bind(
         releaseId,
@@ -1498,12 +1565,9 @@ export async function agentUploadReleaseAndRun(env, apiKeyCtx, input = {}, ctx =
         appPackage,
         vName,
         vCode,
-        typeof input.idempotency_key === "string" && input.idempotency_key.trim()
-          ? input.idempotency_key.trim().slice(0, 128)
-          : null,
+        cleanIdemKey,
         declaredSha,
         apiKeyCtx.user_id,
-        typeof input.apk_r2_key === "string" && input.apk_r2_key.trim() ? input.apk_r2_key.trim().slice(0, 256) : null,
         declaredSha,
         apkBytes ? apkBytes.byteLength : null,
         nowIso
@@ -1523,16 +1587,15 @@ export async function agentUploadReleaseAndRun(env, apiKeyCtx, input = {}, ctx =
     }
   }
 
-  // Store APK bytes in Cloudflare R2 via `r2_storage_v12d.js`
+  // Store APK bytes in Cloudflare R2 via `r2_storage_v12d.js` using canonical server-scoped key ONLY
   let r2Storage = null;
   if (apkBytes) {
     const r2Res = await storeReleaseApkInR2(env, {
       releaseId: release.id,
-      apkR2Key: typeof input.apk_r2_key === "string" ? input.apk_r2_key : null,
       bytes: apkBytes
     });
     if (!r2Res.ok) {
-      await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
+      if (quotaConsumed) await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
       return r2Res;
     }
     r2Storage = r2Res;
@@ -1570,17 +1633,21 @@ export async function agentUploadReleaseAndRun(env, apiKeyCtx, input = {}, ctx =
       rotation_count: rotCheck.rotation_count,
       lifecycle_policy: input.lifecycle_policy || "patrol_hot_cache",
       login_recipe_mode: effectiveLoginRecipeMode || "intent_qa_fixture",
-      apk_r2_key: release.apk_r2_key || null,
-      apk_sha256: release.apk_sha256 || declaredSha || null,
       allow_anonymous_smoke: input.allow_anonymous_smoke === true,
-      idempotency_key: input.idempotency_key
+      idempotency_key: cleanIdemKey || undefined
     },
     { clientIp: ctx.clientIp, requestId: ctx.requestId, nowMs }
   );
 
   if (!jobRes.ok) {
-    await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
+    if (quotaConsumed) await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
     return jobRes;
+  }
+
+  // Do not burn daily trigger quota on idempotent replays or blocked (`EMPTY_IDENTITY_INVENTORY`) results
+  if (quotaConsumed && (jobRes.idempotent_replay || jobRes.blocked)) {
+    await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
+    quotaState = await getCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
   }
 
   return {
@@ -1601,7 +1668,7 @@ export async function agentUploadReleaseAndRun(env, apiKeyCtx, input = {}, ctx =
     r2_storage: r2Storage,
     job: jobRes.job,
     counts: jobRes.counts,
-    quota: quotaRes.quota,
+    quota: quotaState,
     qa_category: "automated_device_qa",
     counts_toward_human_testers: false,
     counts_toward_google_play_eligibility: false
@@ -1658,6 +1725,53 @@ async function pickDefaultIdentitiesForCampaign(env, campaignId, rotationCount) 
  * Zero Base64 / JSON wrapping; verifies optional `X-Apk-Sha256`, stores directly into Cloudflare R2,
  * registers/updates `app_releases`, and optionally triggers V12-D P780 QA when `?run_qa=1`.
  */
+function validateUploadedApkBinary(apkBytes) {
+  if (!(apkBytes instanceof Uint8Array) || apkBytes.byteLength < 4) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_BINARY",
+      error: "Uploaded file is empty or too small to be a valid Android APK."
+    };
+  }
+  const isZip =
+    apkBytes[0] === 0x50 &&
+    apkBytes[1] === 0x4b &&
+    (apkBytes[2] === 0x03 || apkBytes[2] === 0x05) &&
+    (apkBytes[3] === 0x04 || apkBytes[3] === 0x06);
+  if (!isZip) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_BINARY",
+      error: "Uploaded binary is not a valid Android APK (ZIP archive header PK\\x03\\x04 missing)."
+    };
+  }
+  // Inspect head and tail (ZIP local headers + Central Directory) for Android App Bundle (.aab) markers
+  const windowBytes = 65536;
+  const headSlice = apkBytes.subarray(0, Math.min(apkBytes.byteLength, windowBytes));
+  const tailSlice =
+    apkBytes.byteLength > windowBytes ? apkBytes.subarray(apkBytes.byteLength - windowBytes) : new Uint8Array(0);
+  const decoder = new TextDecoder("latin1");
+  const headText = decoder.decode(headSlice);
+  const tailText = tailSlice.byteLength > 0 ? decoder.decode(tailSlice) : "";
+  const isAab =
+    headText.includes("BundleConfig.pb") ||
+    tailText.includes("BundleConfig.pb") ||
+    headText.includes("base/manifest/AndroidManifest.xml") ||
+    tailText.includes("base/manifest/AndroidManifest.xml");
+  if (isAab) {
+    return {
+      ok: false,
+      status: 422,
+      code: "AAB_REQUIRES_UNIVERSAL_APK",
+      error:
+        "Android App Bundles (.aab) cannot be installed directly on physical QA devices. Upload a universal .apk instead (convert via `bundletool build-apks --bundle=app.aab --output=app.apks --mode=universal` or download the Play-signed universal APK from Play Console -> App bundle explorer -> Downloads)."
+    };
+  }
+  return { ok: true };
+}
+
 export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}) {
   const url = new URL(request.url);
   const runQaParam = (url.searchParams.get("run_qa") || "").trim().toLowerCase();
@@ -1777,6 +1891,9 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
   if (!bodyRes.ok) return bodyRes;
   const apkBytes = bodyRes.bytes;
 
+  const apkFormatCheck = validateUploadedApkBinary(apkBytes);
+  if (!apkFormatCheck.ok) return apkFormatCheck;
+
   const observedSha = await sha256BytesHex(apkBytes);
   if (declaredSha && declaredSha !== observedSha) {
     return {
@@ -1792,15 +1909,9 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
 
   const nowMs = typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now();
   const nowIso = new Date(nowMs).toISOString();
-  const headerIdem = (request.headers.get("Idempotency-Key") || url.searchParams.get("idempotency_key") || "").trim();
+  const headerIdem = (request.headers.get("Idempotency-Key") || url.searchParams.get("idempotency_key") || "").trim().slice(0, 128);
 
-  let quotaRes = null;
-  if (shouldRunQa) {
-    quotaRes = await consumeCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
-    if (!quotaRes.ok) return quotaRes;
-  }
-
-  // Register or reuse `app_releases` row
+  // Register or reuse immutable `app_releases` row BEFORE consuming quota
   let release = await env.DB.prepare(
     `SELECT * FROM app_releases
      WHERE campaign_id = ? AND version_code = ? AND version_name = ?
@@ -1808,6 +1919,55 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
   )
     .bind(camp.id, vCode, vName)
     .first();
+
+  if (
+    release &&
+    release.apk_sha256 &&
+    declaredSha &&
+    String(release.apk_sha256).trim().toLowerCase() !== declaredSha.toLowerCase()
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "RELEASE_BINARY_IMMUTABLE",
+      error: `Release (${vCode} / ${vName}) already has immutable APK digest ${release.apk_sha256}; bump version_code to upload a different binary.`,
+      existing_sha256: release.apk_sha256,
+      incoming_sha256: declaredSha
+    };
+  }
+
+  let isKnownIdempotentReplay = false;
+  if (shouldRunQa && headerIdem) {
+    const existingJob = await env.DB.prepare("SELECT id, campaign_id, release_id FROM qa_jobs WHERE idempotency_key = ? LIMIT 1")
+      .bind(headerIdem)
+      .first();
+    if (existingJob) {
+      if (existingJob.campaign_id !== camp.id || (release && existingJob.release_id !== release.id)) {
+        return {
+          ok: false,
+          status: 409,
+          code: "IDEMPOTENCY_CONFLICT",
+          error: "idempotency_key was already used for a different campaign or release."
+        };
+      }
+      if (release && existingJob.release_id === release.id) {
+        isKnownIdempotentReplay = true;
+      }
+    }
+  }
+
+  let quotaConsumed = false;
+  let quotaState = null;
+  if (shouldRunQa) {
+    if (isKnownIdempotentReplay) {
+      quotaState = await getCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
+    } else {
+      const quotaRes = await consumeCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
+      if (!quotaRes.ok) return quotaRes;
+      quotaConsumed = true;
+      quotaState = quotaRes.quota;
+    }
+  }
 
   if (!release) {
     const releaseId = randomId("rel_", 10);
@@ -1824,7 +1984,7 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
         appPackage,
         vName,
         vCode,
-        headerIdem ? headerIdem.slice(0, 128) : null,
+        headerIdem || null,
         declaredSha,
         apiKeyCtx.user_id,
         declaredSha,
@@ -1849,7 +2009,7 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
     contentType: "application/vnd.android.package-archive"
   });
   if (!r2Res.ok) {
-    if (shouldRunQa) await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
+    if (quotaConsumed) await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
     return r2Res;
   }
   release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(release.id).first();
@@ -1893,8 +2053,6 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
       rotation_count: rotCheck.rotation_count,
       lifecycle_policy: (url.searchParams.get("lifecycle_policy") || "patrol_hot_cache").trim(),
       login_recipe_mode: explicitRecipe || pickedPool.defaultLoginRecipeMode || "intent_qa_fixture",
-      apk_r2_key: release.apk_r2_key || null,
-      apk_sha256: release.apk_sha256 || declaredSha,
       allow_anonymous_smoke: (url.searchParams.get("allow_anonymous_smoke") || "").trim() === "1",
       idempotency_key: headerIdem || undefined
     },
@@ -1902,8 +2060,13 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
   );
 
   if (!jobRes.ok) {
-    await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
+    if (quotaConsumed) await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
     return jobRes;
+  }
+
+  if (quotaConsumed && (jobRes.idempotent_replay || jobRes.blocked)) {
+    await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
+    quotaState = await getCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
   }
 
   return {
@@ -1925,7 +2088,7 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
     r2_storage: r2Res,
     job: jobRes.job,
     counts: jobRes.counts,
-    quota: quotaRes.quota,
+    quota: quotaState,
     qa_category: "automated_device_qa",
     counts_toward_human_testers: false,
     counts_toward_google_play_eligibility: false
@@ -1949,6 +2112,14 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
   }
 
   const url = new URL(request.url);
+  const autoRunParam = (
+    url.searchParams.get("auto_run") ||
+    url.searchParams.get("run_qa") ||
+    request.headers.get("X-Auto-Run") ||
+    ""
+  ).trim().toLowerCase();
+  const shouldAutoRun = ctx.auto_run === true || autoRunParam === "1" || autoRunParam === "true";
+
   const rawVCode = url.searchParams.get("version_code") || request.headers.get("X-Version-Code");
   const rawVName = url.searchParams.get("version_name") || request.headers.get("X-Version-Name");
   const vCode = rawVCode !== null && String(rawVCode).trim() !== "" ? Number(rawVCode) : Number(camp.version_code || 1);
@@ -1986,10 +2157,51 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
     };
   }
 
+  let rotCheck = null;
+  if (shouldAutoRun) {
+    const entitlement = await env.DB.prepare(
+      `SELECT id, plan_tier, source_type
+       FROM campaign_entitlements
+       WHERE campaign_id = ? AND status = 'active' AND source_type IN ('dodo_paid', 'admin_waiver')
+       LIMIT 1`
+    )
+      .bind(camp.id)
+      .first();
+    if (!entitlement) {
+      return {
+        ok: false,
+        status: 402,
+        code: "ENTITLEMENT_REQUIRED",
+        error: "Active paid or admin-waived campaign entitlement is required before triggering P780 hardware QA."
+      };
+    }
+    const effectiveTier = entitlement.plan_tier || camp.plan_tier || "standard";
+    const requestedLane = (url.searchParams.get("queue_lane") || "L0_express").trim();
+    if (!V12D_QUEUE_LANES.includes(requestedLane)) {
+      return {
+        ok: false,
+        status: 422,
+        code: "INVALID_QUEUE_LANE",
+        error: `queue_lane must be one of: ${V12D_QUEUE_LANES.join(", ")}.`
+      };
+    }
+    const rawRot = url.searchParams.get("rotation_count");
+    rotCheck = resolveRotationProfile({
+      planTier: effectiveTier,
+      requestedRotationCount: rawRot !== null && rawRot.trim() !== "" ? Number(rawRot) : null,
+      queueLane: requestedLane,
+      isAdmin: user.role === "admin"
+    });
+    if (!rotCheck.ok) return rotCheck;
+  }
+
   const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
   const bodyRes = await readBoundedBinaryBody(request, maxBytes);
   if (!bodyRes.ok) return bodyRes;
   const apkBytes = bodyRes.bytes;
+
+  const apkFormatCheck = validateUploadedApkBinary(apkBytes);
+  if (!apkFormatCheck.ok) return apkFormatCheck;
 
   const observedSha = await sha256BytesHex(apkBytes);
   if (declaredSha && declaredSha !== observedSha) {
@@ -2004,7 +2216,8 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
   }
   declaredSha = observedSha;
 
-  const nowIso = new Date(typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now()).toISOString();
+  const nowMs = typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now();
+  const nowIso = new Date(nowMs).toISOString();
   let release = await env.DB.prepare(
     `SELECT * FROM app_releases
      WHERE campaign_id = ? AND version_code = ? AND version_name = ?
@@ -2012,6 +2225,21 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
   )
     .bind(camp.id, vCode, vName)
     .first();
+
+  if (
+    release &&
+    release.apk_sha256 &&
+    String(release.apk_sha256).trim().toLowerCase() !== declaredSha.toLowerCase()
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "RELEASE_BINARY_IMMUTABLE",
+      error: `Release (${vCode} / ${vName}) already has immutable APK digest ${release.apk_sha256}; bump version_code to upload a different binary.`,
+      existing_sha256: release.apk_sha256,
+      incoming_sha256: declaredSha
+    };
+  }
 
   if (!release) {
     const releaseId = randomId("rel_", 10);
@@ -2042,9 +2270,54 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
   if (!r2Res.ok) return r2Res;
   release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(release.id).first();
 
+  if (!shouldAutoRun) {
+    return {
+      ok: true,
+      status: 201,
+      campaign_id: camp.id,
+      app_package: camp.app_package,
+      release: {
+        id: release.id,
+        version_code: release.version_code,
+        version_name: release.version_name,
+        apk_r2_key: release.apk_r2_key || null,
+        apk_sha256: release.apk_sha256 || null,
+        apk_size_bytes: release.apk_size_bytes ?? null
+      },
+      r2_storage: r2Res
+    };
+  }
+
+  const pickedPool = await pickDefaultIdentitiesForCampaign(env, camp.id, rotCheck.rotation_count);
+  const explicitRecipe = (url.searchParams.get("login_recipe_mode") || "").trim() || null;
+  const headerIdem = (request.headers.get("Idempotency-Key") || url.searchParams.get("idempotency_key") || "").trim().slice(0, 128);
+  const jobRes = await createV12cQaJob(
+    env,
+    user,
+    {
+      campaign_id: camp.id,
+      release_id: release.id,
+      app_package: camp.app_package,
+      device_id: (url.searchParams.get("device_id") || "").trim() || undefined,
+      selection_mode: pickedPool.selectionMode,
+      requested_identities: pickedPool.requestedIdentities,
+      queue_lane: rotCheck.queue_lane,
+      rotation_count: rotCheck.rotation_count,
+      lifecycle_policy: (url.searchParams.get("lifecycle_policy") || "patrol_hot_cache").trim(),
+      login_recipe_mode: explicitRecipe || pickedPool.defaultLoginRecipeMode || "intent_qa_fixture",
+      allow_anonymous_smoke: (url.searchParams.get("allow_anonymous_smoke") || "").trim() === "1",
+      idempotency_key: headerIdem || undefined
+    },
+    { clientIp: ctx.clientIp, requestId: ctx.requestId, nowMs }
+  );
+  if (!jobRes.ok) return jobRes;
+
   return {
     ok: true,
-    status: 201,
+    status: jobRes.idempotent_replay ? 200 : 201,
+    idempotent_replay: Boolean(jobRes.idempotent_replay),
+    blocked: Boolean(jobRes.blocked),
+    qa_triggered: true,
     campaign_id: camp.id,
     app_package: camp.app_package,
     release: {
@@ -2055,7 +2328,12 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
       apk_sha256: release.apk_sha256 || null,
       apk_size_bytes: release.apk_size_bytes ?? null
     },
-    r2_storage: r2Res
+    r2_storage: r2Res,
+    job: jobRes.job,
+    counts: jobRes.counts,
+    qa_category: "automated_device_qa",
+    counts_toward_human_testers: false,
+    counts_toward_google_play_eligibility: false
   };
 }
 
@@ -2194,12 +2472,13 @@ export async function agentGetQaJobDiagnostics(env, apiKeyCtx, jobId, ctx = {}) 
     }
   }
 
-  // Pull redacted crash/logcat snippets from R2 when present
-  const { bucket } = resolveR2Bucket(env);
+  // Pull redacted crash/logcat snippets from R2 when present (including P780 `scoped_logcat`)
+  const r2 = resolveR2Bucket(env);
+  const bucket = r2.ok ? r2.bucket : null;
   let uiXmlExcerpt = null;
   for (const art of artifacts) {
-    if (!art.redacted || art.storage_backend !== "r2_object" || !art.r2_object_key) continue;
-    const isLogKind = ["logcat", "crash_log", "anr_trace", "stacktrace", "log"].includes(art.kind);
+    if (!bucket || !art.redacted || art.storage_backend !== "r2_object" || !art.r2_object_key) continue;
+    const isLogKind = ["logcat", "scoped_logcat", "crash_log", "anr_trace", "stacktrace", "log"].includes(art.kind);
     const isUiKind = art.kind === "ui_xml";
     if (!isLogKind && !isUiKind) continue;
     try {
@@ -2339,7 +2618,7 @@ export async function agentCheckPlaySetup(env, apiKeyCtx, input = {}, fetchFn = 
     status: 200,
     campaign_id: camp.id,
     app_package: camp.app_package,
-    google_group_to_add: camp.google_group || "testers@gootester.com",
+    google_group_to_add: camp.google_group || "gootester-community@googlegroups.com",
     play_optin_url: optInUrl,
     preflight
   };
@@ -2472,19 +2751,48 @@ export async function agentGet14DayProgress(env, apiKeyCtx, input = {}, ctx = {}
   if (!campRes.ok) return campRes;
   const camp = campRes.campaign;
 
-  const [humanSummary, serviceClock] = await Promise.all([
+  const [humanSummary, serviceClock, activeEntitlement] = await Promise.all([
     computeHumanSummaryDTO(env, camp.id).catch(() => null),
-    computeServiceClockDTO(env, camp.id).catch(() => null)
+    computeServiceClockDTO(env, camp.id).catch(() => null),
+    env.DB.prepare(
+      `SELECT id, source_type, plan_tier
+       FROM campaign_entitlements
+       WHERE campaign_id = ? AND status = 'active' AND source_type IN ('dodo_paid', 'admin_waiver')
+       LIMIT 1`
+    )
+      .bind(camp.id)
+      .first()
+      .catch(() => null)
   ]);
 
   const missingPrerequisites = [];
-  if (camp.payment_status !== "paid") missingPrerequisites.push("campaign_payment_or_promo_activation");
-  if (Number(camp.group_confirmed) !== 1) missingPrerequisites.push("play_console_google_group_confirmation");
-  if (camp.preflight_status !== "ready" && camp.preflight_status !== "reachable") {
+  const isEntitled =
+    camp.payment_status === "paid" ||
+    camp.payment_status === "waived_admin" ||
+    Boolean(activeEntitlement);
+  if (!isEntitled) {
+    missingPrerequisites.push("campaign_payment_or_promo_activation");
+  }
+  const isSetupReady =
+    camp.setup_state === "ready_for_recruitment" ||
+    Number(camp.group_confirmed) === 1;
+  if (Number(camp.group_confirmed) !== 1 && camp.setup_state !== "ready_for_recruitment") {
+    missingPrerequisites.push("play_console_google_group_confirmation");
+  }
+  if (!isSetupReady && camp.preflight_status !== "reachable") {
     missingPrerequisites.push("play_optin_url_reachability_check");
   }
-  const optedIn = Number(humanSummary?.opted_in_count ?? camp.testers_opted_in ?? 0);
-  const targetTesters = Number(humanSummary?.target_testers ?? (PLAN_CATALOG_V12[camp.plan_tier]?.target_testers || 12));
+
+  const observedHumanOptIns =
+    humanSummary?.ok
+      ? (humanSummary.verified_source_count ?? humanSummary.reported_opt_in_count ?? camp.testers_opted_in ?? 0)
+      : (camp.testers_opted_in ?? 0);
+  const optedIn = Number(observedHumanOptIns || 0);
+  const targetTesters = Number(
+    humanSummary?.target_count ??
+    humanSummary?.target_testers ??
+    (PLAN_CATALOG_V12[camp.plan_tier]?.target_testers || 12)
+  );
   if (optedIn < targetTesters) {
     missingPrerequisites.push(`human_tester_optins (${optedIn}/${targetTesters})`);
   }
@@ -2497,9 +2805,12 @@ export async function agentGet14DayProgress(env, apiKeyCtx, input = {}, ctx = {}
     plan_tier: camp.plan_tier,
     status_label: camp.status,
     payment_status: camp.payment_status,
+    entitled: isEntitled,
     service_clock: serviceClock?.service_clock || null,
     google_clock: serviceClock?.google_clock || null,
     human_tester_summary: humanSummary?.ok ? humanSummary : {
+      target_count: targetTesters,
+      reported_opt_in_count: optedIn,
       opted_in_count: optedIn,
       target_testers: targetTesters
     },

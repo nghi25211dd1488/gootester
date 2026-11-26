@@ -29,6 +29,20 @@ export const ALLOWED_METRIC_STATUSES = new Set([
 export const ALLOWED_RUN_OUTCOMES = new Set(["passed", "failed", "inconclusive"]);
 
 export const TERMS_VERSION = "v12-2026-11-25";
+export const DEFAULT_GOOGLE_GROUP_FALLBACK = "gootester-community@googlegroups.com";
+
+export async function resolveDefaultGoogleGroup(env) {
+  try {
+    const row = await env?.DB?.prepare(
+      "SELECT value FROM system_settings WHERE key = 'default_google_group' LIMIT 1"
+    ).first();
+    const val = typeof row?.value === "string" ? row.value.trim() : "";
+    if (val) return val;
+  } catch {
+    // fallback if system_settings table is unavailable
+  }
+  return DEFAULT_GOOGLE_GROUP_FALLBACK;
+}
 
 export const PLAN_CATALOG_V12 = Object.freeze({
   basic: Object.freeze({
@@ -180,6 +194,13 @@ export function validatePlayOptInUrl(urlStr, expectedPackage) {
       ok: false,
       code: "INVALID_PLAY_OPTIN_URL",
       error: "Play opt-in URL must include your Android package ID.",
+    };
+  }
+  if (cleanPathname.startsWith("/apps/internaltest/")) {
+    return {
+      ok: false,
+      code: "INTERNAL_TESTING_URL_NOT_ELIGIBLE",
+      error: "That is a Google Play Internal Testing link (/apps/internaltest/...). Internal Testing does not count toward Google Play's 14-day Closed Testing requirement. Create a Closed Testing track and paste its https://play.google.com/apps/testing/<package> link instead.",
     };
   }
   if (cleanPathname.startsWith("/apps/testing/")) {
@@ -601,6 +622,7 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
   }
 
   const campId = randomId("camp_", 10);
+  const defaultGoogleGroup = await resolveDefaultGoogleGroup(env);
   await env.DB.prepare(
     `INSERT INTO campaigns (
        id, user_id, application_id, app_package, app_name, version_name, version_code, source_origin,
@@ -610,7 +632,7 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
        avg_ram_mb, avg_jank_pct, crash_count, anr_count, production_answers_md,
        provenance, original_status, target_countries_json, terms_version, setup_state, delivery_state,
        created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 'testers@gootester.com', ?, 'unknown', 2, 0, 0,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?, 'unknown', 2, 0, 0,
                'awaiting_payment', 0, ?, ?, 0, 0, NULL, NULL, NULL, NULL, NULL, 'v12_verified', 'awaiting_payment', ?, ?, 'missing', 'draft', ?, ?)`
   )
     .bind(
@@ -624,6 +646,7 @@ export async function createOrUpdateCampaignDraft(env, user, input = {}, ctx = {
       sourceOrigin,
       plan.tier,
       plan.price_usd,
+      defaultGoogleGroup,
       parsed.play_optin_url,
       plan.duration_days,
       plan.buffer_days,
@@ -856,13 +879,16 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     };
   }
 
-  // Require explicit setup confirmation
-  if (input.group_confirmed !== true || input.countries_confirmed !== true) {
+  // Require explicit Google Group setup confirmation (accept both legacy group_confirmed & V12-B group_saved_attested).
+  // Countries attestation is optional when omitted or submitted via countries_saved_attested; explicit countries_confirmed === false still returns 400.
+  const groupConfirmed = input.group_confirmed === true || input.group_saved_attested === true;
+  const countriesConfirmed = input.countries_confirmed === true || input.countries_saved_attested === true;
+  if (!groupConfirmed || input.countries_confirmed === false) {
     return {
       ok: false,
       status: 400,
       code: "SETUP_INCOMPLETE",
-      error: "Confirm both Google Group access and country availability in Play Console before launching.",
+      error: "Confirm Google Group access in Play Console before launching.",
     };
   }
 
@@ -976,14 +1002,29 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
         ? camp.delivery_state
         : "recruiting";
 
+  const defaultGoogleGroup = await resolveDefaultGoogleGroup(env);
+  const resolvedGoogleGroup =
+    typeof camp.google_group === "string" && camp.google_group.trim()
+      ? camp.google_group.trim()
+      : defaultGoogleGroup;
+
+  const optInUrlChanged =
+    Boolean(camp.play_optin_url) &&
+    String(camp.play_optin_url).trim() !== String(optinCheck.canonical_url).trim();
+
   // Update campaign setup & status ONLY — NEVER touch current_day, testers_opted_in, daily_checkins, avg_ram_mb, avg_jank_pct, or preflight_status='verified'!
   await env.DB.prepare(
     `UPDATE campaigns
      SET onboarding_step = 4,
          group_confirmed = 1,
-         countries_confirmed = 1,
+         countries_confirmed = ?,
+         google_group = ?,
          play_optin_url = ?,
-         setup_state = CASE WHEN setup_state = 'ready_for_recruitment' THEN 'ready_for_recruitment' ELSE 'attested' END,
+         setup_state = CASE
+           WHEN ? = 1 THEN 'attested'
+           WHEN setup_state = 'ready_for_recruitment' THEN 'ready_for_recruitment'
+           ELSE 'attested'
+         END,
          setup_attested_at = COALESCE(setup_attested_at, ?),
          setup_attested_by = COALESCE(setup_attested_by, ?),
          delivery_state = ?,
@@ -995,8 +1036,42 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
          updated_at = ?
      WHERE id = ?`
   )
-    .bind(optinCheck.canonical_url, ts, user.id, nextDeliveryState, nextCampaignStatus, nextCampaignStatus, ts, camp.id)
+    .bind(
+      countriesConfirmed ? 1 : 0,
+      resolvedGoogleGroup,
+      optinCheck.canonical_url,
+      optInUrlChanged ? 1 : 0,
+      ts,
+      user.id,
+      nextDeliveryState,
+      nextCampaignStatus,
+      nextCampaignStatus,
+      ts,
+      camp.id
+    )
     .run();
+
+  // Sync V12-B campaign_setup_reviews so Admin Setup Queue always reflects manual & API setup submissions
+  try {
+    await env.DB.prepare(
+      `INSERT INTO campaign_setup_reviews (
+         id, campaign_id, group_saved_attested, countries_saved_attested, admin_review_state, updated_at
+       ) VALUES (?, ?, 1, ?, 'pending', ?)
+       ON CONFLICT(campaign_id) DO UPDATE SET
+         group_saved_attested = 1,
+         countries_saved_attested = excluded.countries_saved_attested,
+         admin_review_state = CASE
+           WHEN ? = 1 THEN 'pending'
+           WHEN campaign_setup_reviews.admin_review_state = 'accepted' THEN 'accepted'
+           ELSE 'pending'
+         END,
+         updated_at = excluded.updated_at`
+    )
+      .bind(randomId("srw_", 10), camp.id, countriesConfirmed ? 1 : 0, ts, optInUrlChanged ? 1 : 0)
+      .run();
+  } catch {
+    // graceful fallback on minimal pre-0004 fixtures
+  }
 
   await writeAuditSafe(env, {
     userId: user.id,
@@ -1175,6 +1250,7 @@ export async function createOrSyncCiRelease(env, apiKeyCtx, input = {}, ctx = {}
       : "standard";
     const plan = PLAN_CATALOG_V12[tierKey];
     const campId = randomId("camp_", 10);
+    const defaultGoogleGroup = await resolveDefaultGoogleGroup(env);
     const appName = String(input.app_name || parsed.app_name || "Android App").trim().slice(0, MAX_APP_NAME_LEN);
     await env.DB.prepare(
       `INSERT INTO campaigns (
@@ -1184,7 +1260,7 @@ export async function createOrSyncCiRelease(env, apiKeyCtx, input = {}, ctx = {}
          status, current_day, target_days, buffer_days, testers_assigned, testers_opted_in,
          avg_ram_mb, avg_jank_pct, crash_count, anr_count, production_answers_md,
          provenance, original_status, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, 'ci_api', ?, ?, 'unpaid', 'testers@gootester.com', ?, 'unknown', 2, 0, 0,
+       ) VALUES (?, ?, ?, ?, ?, ?, 'ci_api', ?, ?, 'unpaid', ?, ?, 'unknown', 2, 0, 0,
                  'awaiting_payment', 0, ?, ?, 0, 0, NULL, NULL, NULL, NULL, NULL, 'v12_verified', 'awaiting_payment', ?, ?)`
     )
       .bind(
@@ -1196,6 +1272,7 @@ export async function createOrSyncCiRelease(env, apiKeyCtx, input = {}, ctx = {}
         vCode,
         plan.tier,
         plan.price_usd,
+        defaultGoogleGroup,
         parsed.play_optin_url,
         plan.duration_days,
         plan.buffer_days,
@@ -1383,7 +1460,7 @@ export async function createOrSyncCiRelease(env, apiKeyCtx, input = {}, ctx = {}
 
   if (!entitlement) {
     queueSkipReason = "entitlement_required";
-  } else if (Number(camp.group_confirmed) !== 1 || Number(camp.countries_confirmed) !== 1) {
+  } else if (Number(camp.group_confirmed) !== 1) {
     queueSkipReason = "setup_incomplete";
   } else {
     const devCap = await env.DB.prepare(
@@ -1936,7 +2013,7 @@ async function loadMergedHumanTestingData(env, campaignId, targetCount = 12, lim
       ev.verification_state === "verified_source" &&
       (ev.source === "play_console_export" ||
         ev.source === "authorized_provider" ||
-        ev.source === "verified_api")
+        ev.source === "operator_observed")
     );
   }
 
@@ -2248,8 +2325,8 @@ export async function buildHonestEvidenceReport(env, campaignId) {
   if (!entitlement || entitlement.status !== "active") {
     missingPrerequisites.push("Active campaign entitlement (paid order or audited admin waiver) is missing.");
   }
-  if (Number(camp.group_confirmed) !== 1 || Number(camp.countries_confirmed) !== 1) {
-    missingPrerequisites.push("Play Console closed-track setup confirmation (Google Group & countries) is incomplete.");
+  if (Number(camp.group_confirmed) !== 1) {
+    missingPrerequisites.push("Play Console closed-track setup confirmation (Google Group) is incomplete.");
   }
   if (verifiedRuns.length === 0) {
     missingPrerequisites.push("No verified automated device QA runs have been recorded yet.");

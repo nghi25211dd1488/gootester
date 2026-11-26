@@ -49,7 +49,7 @@ export async function runGootesterAutopilot({
   serviceAccountPath = "",
   serviceAccountJson = "",
   playTrack = null,
-  googleGroup = "testers@gootester.com",
+  googleGroup = "gootester-community@googlegroups.com",
   queueLane = "L0_express",
   rotationCount = 1,
   screenshotsDir = "./build/gootester-screenshots",
@@ -275,7 +275,7 @@ async function main() {
     apkPath: String(args.apk || ""),
     serviceAccountPath: String(args["service-account"] || process.env.GOOGLE_APPLICATION_CREDENTIALS || ""),
     playTrack: typeof args.track === "string" ? args.track : null,
-    googleGroup: String(args.group || "testers@gootester.com"),
+    googleGroup: String(args.group || "gootester-community@googlegroups.com"),
     queueLane: String(args.lane || "L0_express"),
     rotationCount: Number(args["rotation-count"] || 1),
     screenshotsDir: String(args["screenshots-dir"] || "./build/gootester-screenshots")

@@ -1687,6 +1687,44 @@ export async function commitOrBlockCapacityOnPayment(env, input = {}, ctx = {}) 
     supportCase = await env.DB.prepare("SELECT * FROM support_cases WHERE id = ? LIMIT 1")
       .bind(caseId)
       .first();
+
+    // Mirror capacity shortfall escalation into v12b_support_tickets so both Customer & Admin Support UIs display it
+    try {
+      const v12bTicketId = `tkt_${caseId}`;
+      const existingTicket = await env.DB.prepare("SELECT id FROM v12b_support_tickets WHERE id = ? LIMIT 1")
+        .bind(v12bTicketId)
+        .first();
+      if (!existingTicket) {
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO v12b_support_tickets (
+               id, user_id, campaign_id, order_id, category, priority, subject, state, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, 'testing', 'high', ?, 'open', ?, ?)`
+          ).bind(
+            v12bTicketId,
+            order.user_id,
+            campaignId,
+            orderId,
+            `Capacity shortfall for paid order ${orderId} (${availableHumans}/${plan.target_testers} verified testers available)`,
+            ts,
+            ts
+          ),
+          env.DB.prepare(
+            `INSERT INTO v12b_support_messages (
+               id, ticket_id, author_user_id, author_role, author_alias, visibility, body, created_at
+             ) VALUES (?, ?, ?, 'admin', 'GOOtester Ops', 'customer_visible', ?, ?)`
+          ).bind(
+            randomId("smsg_", 10),
+            v12bTicketId,
+            order.user_id,
+            `Your paid order (${orderId}) and entitlement remain intact. Currently ${availableHumans} of ${plan.target_testers} required verified human testers are available (shortfall: ${shortfallCount}). Support will coordinate real tester supply or approved refund/retest resolution.`,
+            ts
+          )
+        ]);
+      }
+    } catch {
+      // graceful fallback on minimal pre-0004 fixtures
+    }
   }
 
   const blockedRes = await env.DB.prepare("SELECT * FROM capacity_reservations WHERE id = ? LIMIT 1")
@@ -1954,10 +1992,14 @@ export async function reviewCampaignSetup(env, operatorUser, campaignId, input =
              WHEN ? = 'ready_for_recruitment' AND delivery_state = 'draft' THEN 'recruiting'
              ELSE delivery_state
            END,
+           status = CASE
+             WHEN ? = 'ready_for_recruitment' AND status IN ('awaiting_setup', 'onboarding', 'awaiting_device_capacity', 'queued', 'draft') THEN 'active'
+             ELSE status
+           END,
            revision = revision + 1,
            updated_at = ?
        WHERE id = ?`
-    ).bind(decision, decision, ts, camp.id),
+    ).bind(decision, decision, decision, ts, camp.id),
     env.DB.prepare(
       `INSERT INTO setup_observations (
          id, campaign_id, source, kind, reachability_status, eligibility_status,
@@ -1973,6 +2015,26 @@ export async function reviewCampaignSetup(env, operatorUser, campaignId, input =
       reason
     ),
   ]);
+
+  // Keep V12-B campaign_setup_reviews aligned when table is present
+  try {
+    const v12bReviewState = decision === "ready_for_recruitment" ? "accepted" : "changes_requested";
+    await env.DB.prepare(
+      `INSERT INTO campaign_setup_reviews (
+         id, campaign_id, group_saved_attested, admin_review_state, admin_review_note, reviewed_by_user_id, reviewed_at, updated_at
+       ) VALUES (?, ?, 1, ?, ?, ?, ?, ?)
+       ON CONFLICT(campaign_id) DO UPDATE SET
+         admin_review_state = excluded.admin_review_state,
+         admin_review_note = COALESCE(excluded.admin_review_note, campaign_setup_reviews.admin_review_note),
+         reviewed_by_user_id = excluded.reviewed_by_user_id,
+         reviewed_at = excluded.reviewed_at,
+         updated_at = excluded.updated_at`
+    )
+      .bind(randomId("srw_", 10), camp.id, v12bReviewState, reason, operatorUser.id, ts, ts)
+      .run();
+  } catch {
+    // graceful fallback on minimal pre-0004 fixtures
+  }
 
   await recordCampaignEvent(env, {
     campaignId: camp.id,
@@ -2115,7 +2177,13 @@ export async function startServiceWindow(env, operatorUser, campaignId, input = 
         `UPDATE tester_assignments SET service_window_id = ? WHERE campaign_id = ? AND attempt_no = ? AND service_window_id IS NULL`
       ).bind(windowId, camp.id, attemptNo),
       env.DB.prepare(
-        `UPDATE campaigns SET delivery_state = 'ongoing', revision = revision + 1, updated_at = ? WHERE id = ?`
+        `UPDATE campaigns
+         SET delivery_state = 'ongoing',
+             status = 'active',
+             current_day = MAX(1, COALESCE(current_day, 0)),
+             revision = revision + 1,
+             updated_at = ?
+         WHERE id = ?`
       ).bind(ts, camp.id),
     ]);
   } else {
@@ -2149,10 +2217,32 @@ export async function startServiceWindow(env, operatorUser, campaignId, input = 
         `UPDATE tester_assignments SET service_window_id = ? WHERE campaign_id = ? AND attempt_no = ? AND service_window_id IS NULL`
       ).bind(windowId, camp.id, attemptNo),
       env.DB.prepare(
-        `UPDATE campaigns SET delivery_state = 'ongoing', revision = revision + 1, updated_at = ? WHERE id = ?`
+        `UPDATE campaigns
+         SET delivery_state = 'ongoing',
+             status = 'active',
+             current_day = MAX(1, COALESCE(current_day, 0)),
+             revision = revision + 1,
+             updated_at = ?
+         WHERE id = ?`
       ).bind(ts, camp.id),
     ]);
   }
+
+  // Transition bound V12.2 service_entitlements -> in_service (graceful on pre-0010 fixtures)
+  try {
+    await env.DB.prepare(
+      `UPDATE service_entitlements
+       SET state = 'in_service', revision = revision + 1, updated_at = ?
+       WHERE id IN (SELECT entitlement_id FROM entitlement_bindings WHERE campaign_id = ?)
+         AND state = 'bound'`
+    )
+      .bind(ts, camp.id)
+      .run();
+  } catch {
+    // graceful fallback on pre-0010 fixtures
+  }
+
+  await syncCampaignProgressCounters(env, camp.id, { nowMs });
 
   await recordCampaignEvent(env, {
     campaignId: camp.id,
@@ -2567,7 +2657,7 @@ export async function assignConsentedTesters(env, operatorUser, campaignId, inpu
     };
   }
 
-  await syncCampaignAssignedCount(env, camp.id, ts);
+  await syncCampaignProgressCounters(env, camp.id, { nowMs });
 
   for (const row of createdAssignments) {
     await recordCampaignEvent(env, {
@@ -2596,26 +2686,116 @@ export async function assignConsentedTesters(env, operatorUser, campaignId, inpu
   };
 }
 
-async function syncCampaignAssignedCount(env, campaignId, ts) {
-  if (!campaignId) return;
+/**
+ * Synchronizes campaigns.testers_assigned, campaigns.testers_opted_in, and campaigns.current_day
+ * strictly from authoritative tester_assignments, tester_optin_events, human_tester_enrollments,
+ * and active/completed service_windows.
+ */
+export async function syncCampaignProgressCounters(env, campaignId, { nowMs = Date.now() } = {}) {
+  const cleanId = typeof campaignId === "string" ? campaignId.trim() : "";
+  if (!cleanId) return { ok: false, synced: false };
+
+  const camp = await env.DB.prepare("SELECT id, current_day, target_days, status FROM campaigns WHERE id = ? LIMIT 1")
+    .bind(cleanId)
+    .first();
+  if (!camp) return { ok: false, synced: false };
+
+  const ts = nowIso(nowMs);
+
+  const rev2AssignCheck = await env.DB.prepare(
+    "SELECT COUNT(*) AS total_cnt FROM tester_assignments WHERE campaign_id = ?"
+  )
+    .bind(cleanId)
+    .first()
+    .catch(() => ({ total_cnt: 0 }));
+  const hasRev2Assignments = Number(rev2AssignCheck?.total_cnt || 0) > 0;
+
+  let testersAssigned = 0;
+  let testersOptedIn = 0;
+
+  if (hasRev2Assignments) {
+    const humanSummary = await computeHumanSummaryDTO(env, cleanId, { nowMs }).catch(() => null);
+    if (humanSummary && humanSummary.ok) {
+      testersAssigned = Number(humanSummary.assigned_count ?? 0);
+      testersOptedIn = Math.max(
+        Number(humanSummary.reported_opt_in_count ?? 0),
+        Number(humanSummary.verified_source_count ?? 0)
+      );
+    } else {
+      const fallbackAssign = await env.DB.prepare(
+        `SELECT COUNT(DISTINCT ta.tester_id) AS cnt
+         FROM tester_assignments ta
+         WHERE ta.campaign_id = ?
+           AND ta.attempt_no = COALESCE(
+             (SELECT MAX(ta2.attempt_no) FROM tester_assignments ta2 WHERE ta2.campaign_id = ?),
+             1
+           )
+           AND ta.ended_at IS NULL
+           AND ta.state IN ('invited', 'accepted', 'opt_in_reported', 'active_observed', 'review_required')`
+      )
+        .bind(cleanId, cleanId)
+        .first()
+        .catch(() => ({ cnt: 0 }));
+      testersAssigned = Number(fallbackAssign?.cnt || 0);
+    }
+  } else {
+    const enrollCounts = await env.DB.prepare(
+      `SELECT
+         SUM(CASE WHEN enrollment_status IN ('assigned', 'opted_in_reported', 'opted_in_verified') THEN 1 ELSE 0 END) AS assigned_cnt,
+         SUM(CASE WHEN enrollment_status IN ('opted_in_reported', 'opted_in_verified') THEN 1 ELSE 0 END) AS opted_in_cnt
+       FROM human_tester_enrollments
+       WHERE campaign_id = ? AND provenance <> 'legacy_unverified'`
+    )
+      .bind(cleanId)
+      .first()
+      .catch(() => null);
+    testersAssigned = Number(enrollCounts?.assigned_cnt || 0);
+    testersOptedIn = Number(enrollCounts?.opted_in_cnt || 0);
+  }
+
+  const latestWin = await env.DB.prepare(
+    "SELECT status, service_days, started_at, ended_at FROM service_windows WHERE campaign_id = ? ORDER BY attempt_no DESC LIMIT 1"
+  )
+    .bind(cleanId)
+    .first()
+    .catch(() => null);
+
+  let nextCurrentDay = Number(camp.current_day || 0);
+  if (
+    latestWin &&
+    latestWin.started_at &&
+    latestWin.status !== "pending_start" &&
+    latestWin.status !== "canceled"
+  ) {
+    const startMs = parseUtcMs(latestWin.started_at);
+    const targetDays = Math.max(1, Number(latestWin.service_days || camp.target_days || 14));
+    const endedMs = latestWin.ended_at ? parseUtcMs(latestWin.ended_at) : NaN;
+    const refMs = Number.isFinite(endedMs) ? Math.min(nowMs, endedMs) : nowMs;
+    if (Number.isFinite(startMs) && refMs >= startMs) {
+      const elapsedDays = Math.floor((refMs - startMs) / MS_PER_DAY);
+      nextCurrentDay = Math.min(targetDays, Math.max(1, elapsedDays));
+    }
+  }
+
   await env.DB.prepare(
     `UPDATE campaigns
-     SET testers_assigned = COALESCE((
-       SELECT COUNT(DISTINCT ta.tester_id)
-       FROM tester_assignments ta
-       WHERE ta.campaign_id = campaigns.id
-         AND ta.attempt_no = COALESCE(
-           (SELECT MAX(ta2.attempt_no) FROM tester_assignments ta2 WHERE ta2.campaign_id = campaigns.id),
-           1
-         )
-         AND ta.ended_at IS NULL
-         AND ta.state IN ('invited', 'accepted', 'opt_in_reported', 'active_observed', 'review_required')
-     ), 0),
+     SET testers_assigned = ?,
+         testers_opted_in = ?,
+         current_day = ?,
          updated_at = ?
      WHERE id = ?`
   )
-    .bind(ts, campaignId)
+    .bind(testersAssigned, testersOptedIn, nextCurrentDay, ts, cleanId)
     .run();
+
+  return {
+    ok: true,
+    synced: true,
+    campaign_id: cleanId,
+    testers_assigned: testersAssigned,
+    testers_opted_in: testersOptedIn,
+    current_day: nextCurrentDay,
+  };
 }
 
 export async function withdrawTesterAssignment(env, operatorUser, assignmentId, input = {}, ctx = {}) {
@@ -2661,7 +2841,7 @@ export async function withdrawTesterAssignment(env, operatorUser, assignmentId, 
   }
 
   await env.DB.batch(stmts);
-  await syncCampaignAssignedCount(env, assignment.campaign_id, ts);
+  await syncCampaignProgressCounters(env, assignment.campaign_id, { nowMs });
   await recordCampaignEvent(env, {
     campaignId: assignment.campaign_id,
     serviceWindowId: assignment.service_window_id,
@@ -2985,8 +3165,8 @@ export async function recordTesterObservation(env, actor, input = {}, ctx = {}) 
     )
       .bind(nextAssignmentState, nextEndedAt, ts, assignment.id)
       .run();
-    await syncCampaignAssignedCount(env, assignment.campaign_id, ts);
   }
+  await syncCampaignProgressCounters(env, assignment.campaign_id, { nowMs });
 
   if (nextAssignmentState !== assignment.state) {
     await recordCampaignEvent(env, {
@@ -3177,6 +3357,23 @@ export function computeTesterContinuityIntervals(events, asOfMs = Date.now(), op
           current.last_confirmed_ms = obsMs;
           current.last_confirmed_at = ev.observed_at;
         }
+        if (isVerifiedSource) {
+          current.has_verified_source = true;
+          if (current.verified_start_ms === null) {
+            current.verified_start_ms = obsMs;
+            current.verified_end_ms = obsMs;
+            current.verified_internal_gap_detected = false;
+            current.verified_observation_count = 1;
+          } else {
+            if (obsMs - current.verified_end_ms > maxGapMs) {
+              current.verified_internal_gap_detected = true;
+            }
+            if (obsMs > current.verified_end_ms) {
+              current.verified_end_ms = obsMs;
+            }
+            current.verified_observation_count += 1;
+          }
+        }
         current.observation_count += 1;
       }
       continue;
@@ -3194,6 +3391,10 @@ export function computeTesterContinuityIntervals(events, asOfMs = Date.now(), op
           closed_by_opt_out: false,
           all_verified_source: isVerifiedSource,
           has_verified_source: isVerifiedSource,
+          verified_start_ms: isVerifiedSource ? obsMs : null,
+          verified_end_ms: isVerifiedSource ? obsMs : null,
+          verified_internal_gap_detected: false,
+          verified_observation_count: isVerifiedSource ? 1 : 0,
           internal_gap_detected: false,
           observation_count: 1,
         };
@@ -3207,6 +3408,22 @@ export function computeTesterContinuityIntervals(events, asOfMs = Date.now(), op
         }
         current.all_verified_source = current.all_verified_source && isVerifiedSource;
         current.has_verified_source = current.has_verified_source || isVerifiedSource;
+        if (isVerifiedSource) {
+          if (current.verified_start_ms === null) {
+            current.verified_start_ms = obsMs;
+            current.verified_end_ms = obsMs;
+            current.verified_internal_gap_detected = false;
+            current.verified_observation_count = 1;
+          } else {
+            if (obsMs - current.verified_end_ms > maxGapMs) {
+              current.verified_internal_gap_detected = true;
+            }
+            if (obsMs > current.verified_end_ms) {
+              current.verified_end_ms = obsMs;
+            }
+            current.verified_observation_count += 1;
+          }
+        }
         current.observation_count += 1;
       }
       continue;
@@ -3251,26 +3468,40 @@ export function computeTesterContinuityIntervals(events, asOfMs = Date.now(), op
 
   const trailingGapMs = Math.max(0, asOfMs - current.last_confirmed_ms);
   const trailingGapDetected = trailingGapMs > maxGapMs;
-  const evidenceGapDetected = current.internal_gap_detected || trailingGapDetected;
-  const unobservedGapHours = evidenceGapDetected ? round2(trailingGapMs / (60 * 60 * 1000)) : 0;
+
+  // Track verified_source continuity independently of any earlier self-reported opt_in event,
+  // while still strictly breaking on opt_out and failing closed on verified observation gaps.
+  const hasVerifiedSpan = current.verified_start_ms !== null && current.verified_end_ms !== null;
+  const verifiedTrailingGapMs = hasVerifiedSpan ? Math.max(0, asOfMs - current.verified_end_ms) : Infinity;
+  const verifiedGapDetected =
+    !hasVerifiedSpan || current.verified_internal_gap_detected || verifiedTrailingGapMs > maxGapMs;
+
+  const evidenceGapDetected = hasVerifiedSpan
+    ? verifiedGapDetected
+    : current.internal_gap_detected || trailingGapDetected;
+  const unobservedGapHours = evidenceGapDetected
+    ? round2((hasVerifiedSpan ? verifiedTrailingGapMs : trailingGapMs) / (60 * 60 * 1000))
+    : 0;
 
   // Observed days strictly within THIS single unbroken interval up to last_confirmed_ms (NEVER sums closed intervals!)
   const observedDays = round2(Math.max(0, (current.last_confirmed_ms - current.start_ms) / MS_PER_DAY));
   const elapsedSinceStartDays = round2(Math.max(0, (asOfMs - current.start_ms) / MS_PER_DAY));
 
-  // Continuous verified days is ONLY populated when backed by verified_source AND zero observation gaps
+  // Continuous verified days is ONLY populated from verified_source span with zero verified observation gaps
   const continuousVerifiedDays =
-    current.all_verified_source && !evidenceGapDetected ? observedDays : null;
+    hasVerifiedSpan && !verifiedGapDetected
+      ? round2(Math.max(0, (current.verified_end_ms - current.verified_start_ms) / MS_PER_DAY))
+      : null;
 
   const continuityState = evidenceGapDetected
     ? "gap_unknown"
-    : current.all_verified_source
+    : continuousVerifiedDays !== null
     ? "verified_interval_observed"
     : "reported_unbroken_observed";
 
   return {
     currently_opted_in: true,
-    currently_verified_source: current.has_verified_source && !evidenceGapDetected,
+    currently_verified_source: hasVerifiedSpan && !verifiedGapDetected,
     participated,
     prior_interval_broken: priorIntervalBroken,
     opt_out_count: optOutCount,
@@ -3642,15 +3873,41 @@ export async function evaluateServiceWindowExpiry(env, campaignId, ctx = {}) {
   const ts = nowIso(nowMs);
   const nextWinStatus = sc.delivery_review_required ? "review_required" : "ended";
   const nextDeliveryState = sc.delivery_review_required ? "review_required" : "service_window_ended";
+  const isCleanCompletion = nextWinStatus === "ended" || nextWinStatus === "completed";
+  const targetDays = Math.max(1, Number(sc.service_days || 14));
+  const finalCurrentDay = Math.min(targetDays, Math.max(1, Math.floor(Number(sc.elapsed_days ?? targetDays))));
 
   await env.DB.batch([
     env.DB.prepare(
       `UPDATE service_windows SET status = ?, ended_at = ?, updated_at = ? WHERE id = ? AND status = 'active'`
     ).bind(nextWinStatus, ts, ts, sc.service_window_id),
     env.DB.prepare(
-      `UPDATE campaigns SET delivery_state = ?, revision = revision + 1, updated_at = ? WHERE id = ?`
-    ).bind(nextDeliveryState, ts, campaignId),
+      `UPDATE campaigns
+       SET delivery_state = ?,
+           status = CASE WHEN ? = 1 THEN 'completed' ELSE status END,
+           current_day = ?,
+           revision = revision + 1,
+           updated_at = ?
+       WHERE id = ?`
+    ).bind(nextDeliveryState, isCleanCompletion ? 1 : 0, finalCurrentDay, ts, campaignId),
   ]);
+
+  if (isCleanCompletion) {
+    try {
+      await env.DB.prepare(
+        `UPDATE service_entitlements
+         SET state = 'completed', revision = revision + 1, updated_at = ?
+         WHERE id IN (SELECT entitlement_id FROM entitlement_bindings WHERE campaign_id = ?)
+           AND state IN ('bound', 'in_service')`
+      )
+        .bind(ts, campaignId)
+        .run();
+    } catch {
+      // graceful fallback on pre-0010 fixtures
+    }
+  }
+
+  await syncCampaignProgressCounters(env, campaignId, { nowMs });
 
   await recordCampaignEvent(env, {
     campaignId,
@@ -3674,6 +3931,78 @@ export async function evaluateServiceWindowExpiry(env, campaignId, ctx = {}) {
     delivery_state: nextDeliveryState,
     service_clock: refreshed.service_clock,
     google_clock: refreshed.google_clock,
+  };
+}
+
+/**
+ * Scheduled / cron evaluator for ALL active contractual service windows:
+ * - Updates campaigns.current_day, testers_assigned, testers_opted_in truthfully from elapsed window & observations
+ * - Calls evaluateServiceWindowExpiry for windows whose service_end_at or buffer_end_at has elapsed
+ */
+export async function evaluateAllActiveServiceWindows(
+  env,
+  { nowMs = Date.now(), actorId = null, requestId = null } = {}
+) {
+  const activeRes = await env.DB.prepare(
+    `SELECT id, campaign_id, attempt_no, service_days, buffer_days, started_at, service_end_at, buffer_end_at
+     FROM service_windows
+     WHERE status = 'active'
+     ORDER BY started_at ASC
+     LIMIT 200`
+  )
+    .all()
+    .catch(() => ({ results: [] }));
+
+  const activeWindows = activeRes.results || [];
+  let evaluated = 0;
+  let transitioned = 0;
+  let completed = 0;
+  let reviewRequired = 0;
+  const results = [];
+
+  for (const w of activeWindows) {
+    evaluated += 1;
+    const syncRes = await syncCampaignProgressCounters(env, w.campaign_id, { nowMs });
+
+    const serviceEndMs = parseUtcMs(w.service_end_at);
+    const bufferEndMs = parseUtcMs(w.buffer_end_at);
+    const isExpired =
+      (Number.isFinite(serviceEndMs) && serviceEndMs <= nowMs) ||
+      (Number.isFinite(bufferEndMs) && bufferEndMs <= nowMs);
+
+    let expiryRes = null;
+    if (isExpired) {
+      expiryRes = await evaluateServiceWindowExpiry(env, w.campaign_id, { nowMs, actorId, requestId });
+      if (expiryRes?.ok && expiryRes.transitioned) {
+        transitioned += 1;
+        if (expiryRes.delivery_state === "service_window_ended") {
+          completed += 1;
+        } else if (expiryRes.delivery_state === "review_required") {
+          reviewRequired += 1;
+        }
+      }
+    }
+
+    results.push({
+      service_window_id: w.id,
+      campaign_id: w.campaign_id,
+      current_day: syncRes?.current_day ?? null,
+      testers_assigned: syncRes?.testers_assigned ?? null,
+      testers_opted_in: syncRes?.testers_opted_in ?? null,
+      expired: isExpired,
+      transitioned: Boolean(expiryRes?.transitioned),
+      delivery_state: expiryRes?.delivery_state || null,
+    });
+  }
+
+  return {
+    ok: true,
+    as_of: nowIso(nowMs),
+    evaluated,
+    transitioned,
+    completed,
+    review_required: reviewRequired,
+    results,
   };
 }
 
@@ -4356,8 +4685,9 @@ export async function reviewRetestOrRefund(env, operatorUser, caseId, input = {}
       const nextAttemptNo = Number(maxWin?.max_attempt || 0) + 1;
       const plan = getPlanTerms(camp?.plan_tier) || PLAN_TERMS_V12A.standard;
 
-      // Verify real human tester supply unless caller explicitly defers assignment
-      if (input.check_capacity !== false) {
+      // Verify real human tester supply unless caller explicitly defers assignment or managed_on_demand is active
+      const salesMode = await getSalesRecruitmentMode(env).catch(() => "strict_pre_enrolled");
+      if (input.check_capacity !== false && salesMode !== "managed_on_demand") {
         const availability = await getPlanAvailability(env, { nowMs });
         if (availability.roster_summary.available_humans < plan.target_testers) {
           return {
@@ -4390,7 +4720,7 @@ export async function reviewRetestOrRefund(env, operatorUser, caseId, input = {}
           ts
         ),
         env.DB.prepare(
-          `UPDATE campaigns SET delivery_state = 'recruiting', revision = revision + 1, updated_at = ? WHERE id = ?`
+          `UPDATE campaigns SET delivery_state = 'recruiting', status = 'active', revision = revision + 1, updated_at = ? WHERE id = ?`
         ).bind(ts, rrCase.campaign_id)
       );
     } else if (action === "start") {
@@ -4450,6 +4780,99 @@ export async function reviewRetestOrRefund(env, operatorUser, caseId, input = {}
       };
     }
     throw err;
+  }
+
+  // Sync V12.2 payment_orders.refund_hold_state & service_entitlements hold/state (graceful on pre-0010 fixtures)
+  if (rrCase.case_type === "refund") {
+    const orderForSync = await env.DB.prepare("SELECT amount_cents, amount_usd FROM payment_orders WHERE id = ? LIMIT 1")
+      .bind(rrCase.order_id)
+      .first()
+      .catch(() => null);
+    const maxMinor = Number(orderForSync?.amount_cents ?? Number(orderForSync?.amount_usd || 0) * 100);
+    const isFullApproved =
+      approvedAmountMinor === null ||
+      approvedAmountMinor === undefined ||
+      maxMinor <= 0 ||
+      Number(approvedAmountMinor) >= maxMinor;
+
+    if ((action === "approve" && isFullApproved) || action === "execute") {
+      try {
+        await env.DB.prepare(
+          `UPDATE payment_orders
+           SET refund_hold_state = 'refund_pending', order_revision = order_revision + 1
+           WHERE id = ? AND refund_hold_state IN ('none', 'review_required')`
+        )
+          .bind(rrCase.order_id)
+          .run();
+      } catch {
+        // pre-0010 fixture
+      }
+      try {
+        await env.DB.prepare(
+          `UPDATE service_entitlements
+           SET hold_state = 'refund_pending',
+               hold_reason = COALESCE(?, hold_reason),
+               revision = revision + 1,
+               updated_at = ?
+           WHERE (order_id = ? OR id IN (SELECT entitlement_id FROM entitlement_bindings WHERE campaign_id = ?))
+             AND state NOT IN ('revoked', 'expired')`
+        )
+          .bind(decisionNote || "Refund approved", ts, rrCase.order_id, rrCase.campaign_id)
+          .run();
+      } catch {
+        // pre-0010 fixture
+      }
+    } else if (action === "confirm_refunded" || action === "confirm_partial") {
+      const nextHoldOnOrder = action === "confirm_refunded" ? "refunded" : "partially_refunded";
+      try {
+        await env.DB.prepare(
+          `UPDATE payment_orders
+           SET refund_hold_state = ?, order_revision = order_revision + 1
+           WHERE id = ?`
+        )
+          .bind(nextHoldOnOrder, rrCase.order_id)
+          .run();
+      } catch {
+        // pre-0010 fixture
+      }
+      if (action === "confirm_refunded") {
+        try {
+          await env.DB.prepare(
+            `UPDATE service_entitlements
+             SET state = 'revoked', hold_state = 'none', revision = revision + 1, updated_at = ?
+             WHERE order_id = ? OR id IN (SELECT entitlement_id FROM entitlement_bindings WHERE campaign_id = ?)`
+          )
+            .bind(ts, rrCase.order_id, rrCase.campaign_id)
+            .run();
+        } catch {
+          // pre-0010 fixture
+        }
+      }
+    } else if (action === "deny" || action === "cancel") {
+      try {
+        await env.DB.prepare(
+          `UPDATE payment_orders
+           SET refund_hold_state = 'none', order_revision = order_revision + 1
+           WHERE id = ? AND refund_hold_state = 'refund_pending'`
+        )
+          .bind(rrCase.order_id)
+          .run();
+      } catch {
+        // pre-0010 fixture
+      }
+      try {
+        await env.DB.prepare(
+          `UPDATE service_entitlements
+           SET hold_state = 'none', revision = revision + 1, updated_at = ?
+           WHERE (order_id = ? OR id IN (SELECT entitlement_id FROM entitlement_bindings WHERE campaign_id = ?))
+             AND hold_state = 'refund_pending'`
+        )
+          .bind(ts, rrCase.order_id, rrCase.campaign_id)
+          .run();
+      } catch {
+        // pre-0010 fixture
+      }
+    }
   }
 
   await recordCampaignEvent(env, {

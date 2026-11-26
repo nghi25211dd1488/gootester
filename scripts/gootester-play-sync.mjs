@@ -3,9 +3,9 @@
  * scripts/gootester-play-sync.mjs — Zero-Trust Local Google Play Developer API v3 Sync CLI
  * ----------------------------------------------------------------------------------------
  * Keeps your Google Play Service Account JSON 100% LOCAL on your machine!
- * 1. Reads local Service Account JSON (`--service-account <path>` or `GOOGLE_APPLICATION_CREDENTIALS`).
+ * 1. Reads local Service Account JSON (`--service-account <path>`, `--sa-key <path>`, or `GOOGLE_APPLICATION_CREDENTIALS`).
  * 2. Calls Google Play Developer API v3 directly from your machine:
- *      edits.insert -> edits.tracks.list -> edits.testers.get -> merge testers@gootester.com ->
+ *      edits.insert -> edits.tracks.list -> edits.testers.get -> merge Google Group ->
  *      edits.testers.update -> edits.commit.
  * 3. Reports ONLY verified non-secret track metadata to `POST /api/v1/agent/campaigns/:id/play-track-synced`
  *    so GOOtester auto-completes setup and launches your campaign!
@@ -39,7 +39,7 @@ export async function runLocalPlaySyncCli({
   campaignId,
   apiUrl = "https://gootester.com",
   apiKey = "",
-  googleGroup = "testers@gootester.com",
+  googleGroup = process.env.GOOTESTER_GOOGLE_GROUP || "gootester-community@googlegroups.com",
   track = null,
   commit = true,
   autoLaunch = true,
@@ -53,7 +53,7 @@ export async function runLocalPlaySyncCli({
       return {
         ok: false,
         code: "SERVICE_ACCOUNT_PATH_REQUIRED",
-        error: "Pass --service-account <path.json> or set GOOGLE_APPLICATION_CREDENTIALS."
+        error: "Pass --service-account <path.json> (or --sa-key <path.json>) or set GOOGLE_APPLICATION_CREDENTIALS."
       };
     }
     const absPath = path.resolve(resolvedPath);
@@ -129,10 +129,11 @@ async function main() {
     console.log(
       [
         "Usage: node scripts/gootester-play-sync.mjs --package <com.example.app> [options]",
-        "  --service-account <path>   Path to Google Play Service Account JSON (or GOOGLE_APPLICATION_CREDENTIALS)",
+        "  --service-account <path>   Path to Google Play Service Account JSON (alias: --sa-key, or GOOGLE_APPLICATION_CREDENTIALS)",
+        "  --sa-key <path>            Alias for --service-account <path>",
         "  --campaign-id <id>         GOOtester campaign ID to auto-update & launch",
         "  --track <name>             Optional Play track name (default: auto-discover alpha/closed track)",
-        "  --group <email>            Google Group email to merge (default: testers@gootester.com)",
+        "  --group <email>            Google Group email to merge (default: GOOTESTER_GOOGLE_GROUP or gootester-community@googlegroups.com)",
         "  --api-url <url>            GOOtester API base URL (default: GOOTESTER_API_URL or https://gootester.com)",
         "  --dry-run                  Skip edits.commit"
       ].join("\n")
@@ -141,13 +142,13 @@ async function main() {
   }
 
   const res = await runLocalPlaySyncCli({
-    serviceAccountPath: args["service-account"] || process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_PATH || "",
+    serviceAccountPath: args["service-account"] || args["sa-key"] || process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_PATH || "",
     serviceAccountJson: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || "",
     packageName: String(args.package || process.env.GOOTESTER_APP_PACKAGE || ""),
     campaignId: String(args["campaign-id"] || process.env.GOOTESTER_CAMPAIGN_ID || ""),
     apiUrl: String(args["api-url"] || process.env.GOOTESTER_API_URL || "https://gootester.com"),
     apiKey: String(args["api-key"] || process.env.GOOTESTER_API_KEY || ""),
-    googleGroup: String(args.group || "testers@gootester.com"),
+    googleGroup: String(args.group || process.env.GOOTESTER_GOOGLE_GROUP || "gootester-community@googlegroups.com"),
     track: typeof args.track === "string" ? args.track : null,
     commit: !args["dry-run"],
     autoLaunch: !args["no-launch"]

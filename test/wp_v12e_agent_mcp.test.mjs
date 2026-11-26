@@ -760,7 +760,7 @@ test("WP-E2.1: Native HTTP MCP Server (/api/mcp) handshake, 10 tools, 3 prompts,
 
     const r7 = await callTool(fullKeyA.raw_key, "gootester_check_play_setup", { campaign_id: "camp_v12e_a" });
     assert.equal(r7.isError, false);
-    assert.equal(r7.structuredContent.google_group_to_add, "testers@gootester.com");
+    assert.equal(r7.structuredContent.google_group_to_add, "gootester-community@googlegroups.com");
 
     const r8 = await callTool(fullKeyA.raw_key, "gootester_list_feedback_and_bugs", {
       campaign_id: "camp_v12e_a",

@@ -673,7 +673,7 @@ test("WP-D4.3 & WP-D4.4: Cloudflare R2 evidence upload, verified APK fetch/downl
     const env = { ...makeEnv(d1), QA_ARTIFACTS_BUCKET: r2Bucket };
     const { customerUser } = await seedFixture(d1, { planTier: "standard" });
     await seedWorkerDeviceWithSecret(d1);
-    const t0 = Date.parse("2026-11-25T06:00:00.000Z");
+    const t0 = Date.now() - 10_000;
 
     // 1. Store release APK binary in R2
     const apkBytes = new TextEncoder().encode("PK\x03\x04SYNTHETIC_V12D_R2_APK_BINARY_DATA");

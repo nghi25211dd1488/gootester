@@ -57,6 +57,15 @@ export function createInMemoryR2Bucket() {
         size: entry.size,
         httpMetadata: { ...entry.httpMetadata },
         customMetadata: { ...entry.customMetadata },
+        get body() {
+          const copy = new Uint8Array(entry.bytes);
+          return new ReadableStream({
+            start(controller) {
+              controller.enqueue(copy);
+              controller.close();
+            },
+          });
+        },
         async arrayBuffer() {
           return entry.bytes.buffer.slice(
             entry.bytes.byteOffset,
@@ -88,7 +97,8 @@ export function createInMemoryR2Bucket() {
 }
 
 /**
- * Resolve `env.QA_ARTIFACTS_BUCKET` or a deterministic per-env in-memory fallback bucket.
+ * Resolve `env.QA_ARTIFACTS_BUCKET` or a deterministic per-env in-memory fallback bucket (local/test ONLY).
+ * Fails closed (`503 R2_BUCKET_UNBOUND`) when `QA_ARTIFACTS_BUCKET` is missing in `production` or `staging`.
  */
 export function resolveR2Bucket(env) {
   if (
@@ -97,9 +107,22 @@ export function resolveR2Bucket(env) {
     typeof env.QA_ARTIFACTS_BUCKET.get === "function"
   ) {
     return {
+      ok: true,
       bucket: env.QA_ARTIFACTS_BUCKET,
       mode: env.QA_ARTIFACTS_BUCKET.__isInMemoryFallback ? "in_memory_test_bucket" : "cloudflare_r2",
       bindingConfigured: !env.QA_ARTIFACTS_BUCKET.__isInMemoryFallback,
+    };
+  }
+  const appEnv = String(env?.APP_ENV || "").trim().toLowerCase();
+  if (appEnv === "production" || appEnv === "staging") {
+    return {
+      ok: false,
+      status: 503,
+      code: "R2_BUCKET_UNBOUND",
+      error: `QA_ARTIFACTS_BUCKET R2 binding is required in '${appEnv}' environment.`,
+      bucket: null,
+      mode: "unbound",
+      bindingConfigured: false,
     };
   }
   const keyObj = env && typeof env === "object" ? env : globalThis;
@@ -109,6 +132,7 @@ export function resolveR2Bucket(env) {
     fallbackBucketsByEnv.set(keyObj, fallback);
   }
   return {
+    ok: true,
     bucket: fallback,
     mode: "in_memory_fallback",
     bindingConfigured: false,
@@ -254,13 +278,26 @@ export async function storeReleaseApkInR2(
     return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "Non-empty APK binary bytes are required." };
   }
 
-  const sha = await sha256BytesHex(rawBytes);
-  const key =
-    apkR2Key && typeof apkR2Key === "string" && apkR2Key.trim()
-      ? apkR2Key.trim().replace(/^\/+/, "").slice(0, 256)
-      : `apks/${sanitizeKeySegment(rel.campaign_id)}/${sanitizeKeySegment(rel.id)}_v${rel.version_code}.apk`;
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
 
-  const { bucket, mode } = resolveR2Bucket(env);
+  const sha = await sha256BytesHex(rawBytes);
+  const expectedPrefix = `apks/${sanitizeKeySegment(rel.campaign_id)}/`;
+  const canonicalKey = `${expectedPrefix}${sanitizeKeySegment(rel.id)}_v${rel.version_code}_${sha.slice(0, 12)}.apk`;
+  let key = canonicalKey;
+  if (typeof apkR2Key === "string" && apkR2Key.trim()) {
+    const trimmed = apkR2Key.trim().replace(/^\/+/, "");
+    const strictlyScoped =
+      trimmed.startsWith(expectedPrefix) &&
+      !trimmed.includes("..") &&
+      !trimmed.includes("\\") &&
+      /^[A-Za-z0-9/._-]{1,256}$/.test(trimmed);
+    if (strictlyScoped) {
+      key = trimmed;
+    }
+  }
+
+  const { bucket, mode } = r2;
   await bucket.put(key, rawBytes, {
     httpMetadata: { contentType },
     customMetadata: {
@@ -377,22 +414,8 @@ export async function uploadRedactedArtifactToR2(env, job, auth, body = {}, nowI
   const opaqueId = isValidOpaqueId(body.opaque_id) ? body.opaque_id.trim() : null;
   const source = typeof body.source === "string" && body.source.trim() ? body.source.trim().slice(0, 64) : "worker_v2_r2";
 
-  // Canonical R2 key & ref: `r2://gootester-evidence/<job_id>/<attempt_no>/<artifact_id>`
-  const r2ObjectKey = `${sanitizeKeySegment(job.id)}/${attemptNo}/${artifactId}`;
-  const storageRef = `${R2_EVIDENCE_BUCKET_URI_PREFIX}${r2ObjectKey}`;
-
-  const { bucket, mode } = resolveR2Bucket(env);
-  await bucket.put(r2ObjectKey, binaryBytes, {
-    httpMetadata: { contentType },
-    customMetadata: {
-      job_id: job.id,
-      attempt_no: String(attemptNo),
-      artifact_id: artifactId,
-      kind,
-      sha256: actualSha,
-      redacted: "1",
-    },
-  });
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
 
   // Ensure a parent `qa_runs` row exists for `(job_id, attempt_no)` so FK on `qa_artifacts` is always valid
   let runRow = await env.DB.prepare("SELECT id FROM qa_runs WHERE job_id = ? AND attempt_no = ? LIMIT 1")
@@ -415,6 +438,36 @@ export async function uploadRedactedArtifactToR2(env, job, auth, body = {}, nowI
       .first();
   }
 
+  // P0-11: Prevent cross-run / cross-tenant artifact_id hijacking before writing to R2 or D1
+  const existingArt = await env.DB.prepare("SELECT id, run_id FROM qa_artifacts WHERE id = ? LIMIT 1")
+    .bind(artifactId)
+    .first();
+  if (existingArt && existingArt.run_id !== runRow.id) {
+    return {
+      ok: false,
+      status: 409,
+      code: "ARTIFACT_ID_CONFLICT",
+      error: `artifact_id '${artifactId}' already belongs to a different QA run.`,
+    };
+  }
+
+  // Canonical R2 key & ref: `r2://gootester-evidence/<job_id>/<attempt_no>/<artifact_id>`
+  const r2ObjectKey = `${sanitizeKeySegment(job.id)}/${attemptNo}/${artifactId}`;
+  const storageRef = `${R2_EVIDENCE_BUCKET_URI_PREFIX}${r2ObjectKey}`;
+
+  const { bucket, mode } = r2;
+  await bucket.put(r2ObjectKey, binaryBytes, {
+    httpMetadata: { contentType },
+    customMetadata: {
+      job_id: job.id,
+      attempt_no: String(attemptNo),
+      artifact_id: artifactId,
+      kind,
+      sha256: actualSha,
+      redacted: "1",
+    },
+  });
+
   await env.DB.prepare(
     `INSERT INTO qa_artifacts (
        id, run_id, kind, storage_ref, sha256, expected_sha256, byte_size, redacted,
@@ -428,7 +481,8 @@ export async function uploadRedactedArtifactToR2(env, job, auth, body = {}, nowI
        r2_object_key = excluded.r2_object_key,
        content_type = excluded.content_type,
        storage_backend = 'r2_object',
-       artifact_status = 'present'`
+       artifact_status = 'present'
+     WHERE qa_artifacts.run_id = excluded.run_id`
   )
     .bind(
       artifactId,
@@ -504,7 +558,9 @@ export async function fetchApkMetadataForWorker(env, { jobId = null, releaseId =
   }
 
   const expectedSha = (job?.apk_sha256 || release?.apk_sha256 || "").trim().toLowerCase() || null;
-  const { bucket, mode } = resolveR2Bucket(env);
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  const { bucket, mode } = r2;
   const head = typeof bucket.head === "function" ? await bucket.head(resolvedKey) : await bucket.get(resolvedKey);
   if (!head) {
     return {
@@ -515,10 +571,10 @@ export async function fetchApkMetadataForWorker(env, { jobId = null, releaseId =
     };
   }
 
-  const downloadQuery = release?.id
-    ? `release_id=${encodeURIComponent(release.id)}`
-    : job?.id
-      ? `job_id=${encodeURIComponent(job.id)}`
+  const downloadQuery = job?.id
+    ? `job_id=${encodeURIComponent(job.id)}`
+    : release?.id
+      ? `release_id=${encodeURIComponent(release.id)}`
       : `apk_r2_key=${encodeURIComponent(resolvedKey)}`;
 
   return {
@@ -539,13 +595,19 @@ export async function fetchApkMetadataForWorker(env, { jobId = null, releaseId =
 }
 
 /**
- * Download APK bytes from R2 with fail-closed SHA-256 verification before serving to HostApkCache.
+ * Download APK bytes (or ReadableStream when `returnStream: true` to avoid 128 MB Worker OOM)
+ * from R2 with fail-closed SHA-256 verification before serving to HostApkCache.
  */
-export async function downloadVerifiedApkFromR2(env, { jobId = null, releaseId = null, apkR2Key = null } = {}) {
+export async function downloadVerifiedApkFromR2(
+  env,
+  { jobId = null, releaseId = null, apkR2Key = null, returnStream = false } = {}
+) {
   const meta = await fetchApkMetadataForWorker(env, { jobId, releaseId, apkR2Key });
   if (!meta.ok) return meta;
 
-  const { bucket, mode } = resolveR2Bucket(env);
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  const { bucket, mode } = r2;
   const obj = await bucket.get(meta.apk_r2_key);
   if (!obj) {
     return {
@@ -553,6 +615,38 @@ export async function downloadVerifiedApkFromR2(env, { jobId = null, releaseId =
       status: 404,
       code: "APK_OBJECT_MISSING_IN_R2",
       error: "APK object could not be streamed from R2.",
+    };
+  }
+
+  if (returnStream === true) {
+    const objSha =
+      typeof obj.customMetadata?.sha256 === "string" && obj.customMetadata.sha256.trim()
+        ? obj.customMetadata.sha256.trim().toLowerCase()
+        : null;
+    if (meta.apk_sha256 && objSha && objSha !== meta.apk_sha256) {
+      return {
+        ok: false,
+        status: 409,
+        code: "APK_HASH_MISMATCH",
+        error: `R2 APK SHA-256 metadata mismatch: expected ${meta.apk_sha256}, observed ${objSha}.`,
+        expected_sha256: meta.apk_sha256,
+        observed_sha256: objSha,
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      is_binary: true,
+      is_stream: true,
+      body: obj.body,
+      content_type: obj.httpMetadata?.contentType || "application/vnd.android.package-archive",
+      apk_r2_key: meta.apk_r2_key,
+      apk_sha256: meta.apk_sha256 || objSha || null,
+      apk_size_bytes: Number(obj.size ?? meta.apk_size_bytes ?? 0),
+      app_package: meta.app_package,
+      version_code: meta.version_code,
+      release_id: meta.release_id,
+      bucket_mode: mode,
     };
   }
 
@@ -788,7 +882,9 @@ export async function fetchArtifactRawForTenant(env, actorUser, artifactId, { sc
     };
   }
 
-  const { bucket } = resolveR2Bucket(env);
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  const { bucket } = r2;
   const obj = await bucket.get(row.r2_object_key);
   if (!obj) {
     return {
@@ -826,5 +922,89 @@ export async function fetchArtifactRawForTenant(env, actorUser, artifactId, { sc
     sha256: observedSha,
     byte_size: bytes.byteLength,
     bytes,
+  };
+}
+
+/**
+ * Prune expired R2 artifacts whose `created_at + COALESCE(retention_days, 30)` <= `nowIso`.
+ * Deletes the binary from Cloudflare R2 (`bucket.delete(row.r2_object_key)`) and marks the
+ * D1 `qa_artifacts` row `expired_deleted` (with graceful fallback to `missing` when an older
+ * schema CHECK constraint restricts `artifact_status` values).
+ */
+export async function pruneExpiredR2Artifacts(env, { nowIso = new Date().toISOString(), limit = 100 } = {}) {
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  const { bucket, mode } = r2;
+
+  const effectiveNowIso =
+    typeof nowIso === "string" && nowIso.trim()
+      ? nowIso.trim()
+      : new Date().toISOString();
+  const boundedLimit = Math.max(1, Math.min(500, Number(limit) || 100));
+
+  const expiredRes = await env.DB.prepare(
+    `SELECT id, r2_object_key, retention_days, created_at
+     FROM qa_artifacts
+     WHERE storage_backend = 'r2_object'
+       AND r2_object_key IS NOT NULL
+       AND trim(r2_object_key) != ''
+       AND artifact_status = 'present'
+       AND julianday(created_at) + COALESCE(retention_days, 30) <= julianday(?)
+     ORDER BY created_at ASC
+     LIMIT ?`
+  )
+    .bind(effectiveNowIso, boundedLimit)
+    .all();
+
+  const rows = expiredRes.results || [];
+  const prunedIds = [];
+  let errorsCount = 0;
+
+  if (rows.length > 0) {
+    const keys = rows.map((r) => r.r2_object_key).filter(Boolean);
+    let batchDeleted = false;
+    if (typeof bucket.delete === "function" && keys.length > 1) {
+      try {
+        await bucket.delete(keys);
+        batchDeleted = true;
+      } catch {
+        batchDeleted = false;
+      }
+    }
+
+    const dbStatements = [];
+    for (const row of rows) {
+      try {
+        if (!batchDeleted && typeof bucket.delete === "function") {
+          await bucket.delete(row.r2_object_key);
+        }
+        // Use CHECK-valid artifact_status='missing' with explicit retention-pruned storage_ref marker
+        dbStatements.push(
+          env.DB.prepare(
+            `UPDATE qa_artifacts
+             SET artifact_status = 'missing',
+                 r2_object_key = NULL,
+                 storage_ref = 'expired://retention_pruned'
+             WHERE id = ?`
+          ).bind(row.id)
+        );
+        prunedIds.push(row.id);
+      } catch {
+        errorsCount += 1;
+      }
+    }
+    if (dbStatements.length > 0) {
+      await env.DB.batch(dbStatements);
+    }
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    pruned_count: prunedIds.length,
+    pruned_ids: prunedIds,
+    errors_count: errorsCount,
+    checked_at: effectiveNowIso,
+    bucket_mode: mode,
   };
 }

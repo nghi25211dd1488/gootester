@@ -45,7 +45,7 @@ bucket_name = "gootester-evidence"
 name = "EMAIL"
 
 [triggers]
-crons = ["0 */6 * * *"]
+crons = ["*/5 * * * *", "0 */6 * * *"]
 
 [vars]
 APP_ENV = "production"
@@ -58,6 +58,7 @@ COOKIE_DOMAIN = ".gootester.com"
 EMAIL_FROM = "noreply@gootester.com"
 EMAIL_FROM_NAME = "GOOtester"
 EMAIL_REPLY_TO = "support@gootester.com"
+OPS_ALERT_EMAIL = "support@gootester.com"
 GSC_VERIFICATION_TOKEN = "ytrMS-apUyXuT6sQHMmQWT1U1WMI53W-5wmYw-_V1sI"
 ALLOWED_ORIGINS = "https://gootester.com,https://www.gootester.com,https://dashboard.gootester.com,https://admin.gootester.com,https://totentung.tech,https://gootester.totentung.tech"
 WORKER_PROTOCOL_MIN_VERSION = "v2"
@@ -84,16 +85,28 @@ database_name = "gootester-db-staging"
 database_id = "REPLACE_WITH_OWNER_PROVISIONED_STAGING_D1_ID"
 migrations_dir = "migrations"
 
+[[env.staging.r2_buckets]]
+binding = "QA_ARTIFACTS_BUCKET"
+bucket_name = "gootester-evidence-staging"
+
 [[env.staging.send_email]]
 name = "EMAIL"
+
+[env.staging.triggers]
+crons = ["*/5 * * * *", "0 */6 * * *"]
 
 [env.staging.vars]
 APP_ENV = "staging"
 DODO_ENV = "test"
 DODO_ENVIRONMENT = "test"
+PUBLIC_ORIGIN = "https://staging.gootester.totentung.tech"
+DASHBOARD_ORIGIN = "https://staging.gootester.totentung.tech"
+ADMIN_ORIGIN = "https://staging.gootester.totentung.tech"
+COOKIE_DOMAIN = ""
 EMAIL_FROM = "noreply@gootester.com"
 EMAIL_FROM_NAME = "GOOtester"
 EMAIL_REPLY_TO = "support@gootester.com"
+OPS_ALERT_EMAIL = "support@gootester.com"
 ALLOWED_ORIGINS = "https://staging.gootester.totentung.tech"
 WORKER_PROTOCOL_MIN_VERSION = "v2"
 GOOGLE_CLIENT_ID = "REPLACE_WITH_STAGING_GOOGLE_CLIENT_ID"
@@ -116,6 +129,13 @@ binding = "DB"
 database_name = "gootester-db-local"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
+
+[[env.local.r2_buckets]]
+binding = "QA_ARTIFACTS_BUCKET"
+bucket_name = "gootester-evidence-local"
+
+[[env.local.send_email]]
+name = "EMAIL"
 
 [env.local.vars]
 APP_ENV = "local"

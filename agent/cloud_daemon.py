@@ -19,19 +19,27 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import signal
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
-from agent.account_contract import ApprovedIdentity, DEFAULT_MAX_IDENTITIES
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
+
+from agent.account_contract import ApprovedIdentity, DEFAULT_MAX_IDENTITIES, build_default_counts
 from agent.account_rotation import AccountLeaseCredential, AccountRotationManager
 from agent.adb_core import (
     RunnerFn,
@@ -50,6 +58,7 @@ from agent.runner_v12c import (
     LocalDeviceLeaseLock,
     SessionVerifierFn,
     TestCaseSpec,
+    _build_early_terminal_result,
     default_qa_intent_identity_switcher,
     run_v12c_qa_job,
 )
@@ -68,6 +77,107 @@ HttpFn = Callable[[str, str, dict[str, str], bytes, int], tuple[int, str]]
 
 class DaemonConfigError(ValueError):
     """Raised when daemon configuration is missing or fails environment safety guards."""
+
+
+class SingleInstanceLockError(RuntimeError):
+    """Raised when another daemon instance already holds the OS-level serial lockfile."""
+
+
+_LOCK_SERIAL_SANITIZE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _sanitize_serial_for_lockfile(adb_serial: str) -> str:
+    cleaned = _LOCK_SERIAL_SANITIZE_RE.sub("_", (adb_serial or "").strip()).strip("_")
+    return cleaned[:64] or "unknown"
+
+
+class SingleInstanceSerialLock:
+    """
+    P0-13 — OS-level single-instance PID lockfile per USB ADB serial using `fcntl.flock(LOCK_EX | LOCK_NB)`.
+    Prevents dual daemons from contesting the same physical handset simultaneously.
+    """
+
+    def __init__(
+        self,
+        state_dir: Path,
+        adb_serial: str,
+        *,
+        device_id: str = "",
+    ) -> None:
+        self.state_dir = Path(state_dir)
+        self.adb_serial = adb_serial
+        self.device_id = device_id
+        self.lock_path = self.state_dir / f"daemon_{_sanitize_serial_for_lockfile(adb_serial)}.lock"
+        self._fd: Optional[int] = None
+
+    def acquire(self) -> None:
+        if self._fd is not None:
+            return
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(self.lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            if fcntl is not None:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except (BlockingIOError, OSError) as exc:
+                    holder_raw = ""
+                    try:
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        holder_raw = os.read(fd, 512).decode("utf-8", errors="replace").strip()
+                    except OSError:
+                        holder_raw = ""
+                    safe_holder = redact_log_text(holder_raw, serials=[self.adb_serial])[:200]
+                    detail = f" (holder: {safe_holder})" if safe_holder else ""
+                    raise SingleInstanceLockError(
+                        f"Another daemon instance already holds lock '{self.lock_path.name}'{detail}."
+                    ) from exc
+
+            os.ftruncate(fd, 0)
+            os.lseek(fd, 0, os.SEEK_SET)
+            meta = (
+                json.dumps(
+                    {
+                        "pid": os.getpid(),
+                        "device_id": self.device_id,
+                        "acquired_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    },
+                    sort_keys=True,
+                )
+                + "\n"
+            )
+            os.write(fd, meta.encode("utf-8"))
+            os.fsync(fd)
+            self._fd = fd
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
+
+    def release(self) -> None:
+        fd = self._fd
+        if fd is None:
+            return
+        self._fd = None
+        try:
+            if fcntl is not None:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                except OSError:
+                    pass
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def __enter__(self) -> "SingleInstanceSerialLock":
+        self.acquire()
+        return self
+
+    def __exit__(self, _exc_type: Any, _exc: Any, _tb: Any) -> None:
+        self.release()
 
 
 class DaemonHttpError(RuntimeError):
@@ -237,7 +347,7 @@ def resolve_daemon_config(env_map: Optional[Mapping[str, str]] = None) -> Daemon
     if not adb_serial:
         raise DaemonConfigError("GOOTESTER_ADB_SERIAL is required (no hardcoded serial default in V12).")
 
-    state_dir = Path(state_dir_raw) if state_dir_raw else Path(tempfile.gettempdir()) / "gootester_v12_state"
+    state_dir = Path(state_dir_raw) if state_dir_raw else Path.home() / ".gootester_agent"
     authorized_pkgs = (
         frozenset(p.strip() for p in allowlist_raw.split(",") if p.strip()) if allowlist_raw else None
     )
@@ -311,17 +421,33 @@ def _redact_structure(obj: Any, *, key_name: Optional[str] = None) -> Any:
     return obj
 
 
+TERMINAL_COMPLETION_HTTP_STATUSES = frozenset({400, 401, 403, 404, 409, 413, 422, 426})
+PENDING_COMPLETION_MAX_RETRIES = 20
+PENDING_COMPLETION_MAX_AGE_SEC = 24 * 3600
+
+
+def _is_terminal_completion_rejection(status_code: Optional[int]) -> bool:
+    """Return True for terminal non-429/non-408 HTTP 4xx completion rejections that must not wedge retries."""
+    if status_code is None:
+        return False
+    return status_code in TERMINAL_COMPLETION_HTTP_STATUSES or (
+        400 <= status_code < 500 and status_code not in (408, 429)
+    )
+
+
 class PendingCompletionStore:
     """
     H06 — Durable local pending-completion store.
     - Stores redacted completion payloads atomically on disk with sealed lease token (zero plaintext
       device secrets, lease tokens, or PII on disk).
     - Allows an interrupted daemon to retry completion idempotently without re-running the app.
+    - Archives permanently rejected or expired entries to `dead_letter_completions.jsonl` (P1-2).
     """
 
     def __init__(self, state_dir: Path, device_secret: str):
         self.state_dir = Path(state_dir)
         self.file_path = self.state_dir / "pending_completions.json"
+        self.dead_letter_path = self.state_dir / "dead_letter_completions.jsonl"
         self._secret = device_secret
 
     def _read_entries(self) -> list[dict[str, Any]]:
@@ -353,15 +479,38 @@ class PendingCompletionStore:
             raise
         os.replace(str(tmp_path), str(self.file_path))
 
-    def save(self, completion_payload: dict[str, Any], lease_token: str) -> None:
+    def save(
+        self,
+        completion_payload: dict[str, Any],
+        lease_token: str,
+        *,
+        now_sec: Optional[int] = None,
+    ) -> None:
         entries = self._read_entries()
         key = (completion_payload.get("job_id"), completion_payload.get("attempt_no"))
+        existing = next(
+            (e for e in entries if (e.get("job_id"), e.get("attempt_no")) == key),
+            None,
+        )
+        saved_at = int(time.time()) if now_sec is None else int(now_sec)
+        first_saved_at = (
+            int(existing["first_saved_at_sec"])
+            if isinstance(existing, dict) and isinstance(existing.get("first_saved_at_sec"), (int, float))
+            else saved_at
+        )
+        retry_count = (
+            int(existing["retry_count"])
+            if isinstance(existing, dict) and isinstance(existing.get("retry_count"), int)
+            else 0
+        )
         redacted_payload = _redact_structure(completion_payload)
         record = {
             "job_id": completion_payload.get("job_id"),
             "attempt_no": completion_payload.get("attempt_no"),
             "manifest_sha256": completion_payload.get("manifest_sha256"),
             "sealed_lease_token": _seal_token(lease_token, self._secret),
+            "first_saved_at_sec": first_saved_at,
+            "retry_count": retry_count,
             "payload": redacted_payload,
         }
         entries = [e for e in entries if (e.get("job_id"), e.get("attempt_no")) != key]
@@ -370,14 +519,91 @@ class PendingCompletionStore:
 
     def load_all(self) -> list[tuple[dict[str, Any], str]]:
         out: list[tuple[dict[str, Any], str]] = []
+        for rec in self.load_all_records():
+            out.append((rec["payload"], rec["lease_token"]))
+        return out
+
+    def load_all_records(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
         for entry in self._read_entries():
             sealed = entry.get("sealed_lease_token")
             payload = entry.get("payload")
             if isinstance(sealed, str) and isinstance(payload, dict):
                 lease_token = _unseal_token(sealed, self._secret)
                 if lease_token:
-                    out.append((payload, lease_token))
+                    first_saved_raw = entry.get("first_saved_at_sec")
+                    out.append(
+                        {
+                            "job_id": str(payload.get("job_id") or entry.get("job_id") or ""),
+                            "attempt_no": int(payload.get("attempt_no") or entry.get("attempt_no") or 0),
+                            "payload": payload,
+                            "lease_token": lease_token,
+                            "first_saved_at_sec": (
+                                int(first_saved_raw) if isinstance(first_saved_raw, (int, float)) else None
+                            ),
+                            "retry_count": int(entry.get("retry_count") or 0),
+                        }
+                    )
         return out
+
+    def increment_retry(
+        self,
+        job_id: str,
+        attempt_no: int,
+        *,
+        now_sec: Optional[int] = None,
+    ) -> int:
+        entries = self._read_entries()
+        updated_retries = 1
+        cur_sec = int(time.time()) if now_sec is None else int(now_sec)
+        for entry in entries:
+            if (entry.get("job_id"), entry.get("attempt_no")) == (job_id, attempt_no):
+                updated_retries = int(entry.get("retry_count") or 0) + 1
+                entry["retry_count"] = updated_retries
+                if not isinstance(entry.get("first_saved_at_sec"), (int, float)):
+                    entry["first_saved_at_sec"] = cur_sec
+                break
+        self._write_entries(entries)
+        return updated_retries
+
+    def archive_dead_letter(
+        self,
+        completion_payload: Mapping[str, Any],
+        *,
+        reason: str,
+        http_status: Optional[int] = None,
+        error_detail: Any = None,
+        retry_count: int = 0,
+        now_sec: Optional[int] = None,
+    ) -> None:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        archived_at = int(time.time()) if now_sec is None else int(now_sec)
+        redacted_payload = _redact_structure(dict(completion_payload))
+        redacted_err = _redact_structure(error_detail) if error_detail is not None else None
+        record = {
+            "archived_at_sec": archived_at,
+            "job_id": completion_payload.get("job_id"),
+            "attempt_no": completion_payload.get("attempt_no"),
+            "manifest_sha256": completion_payload.get("manifest_sha256"),
+            "reason": str(reason),
+            "http_status": int(http_status) if http_status is not None else None,
+            "retry_count": int(retry_count),
+            "error_detail": redacted_err,
+            "payload": redacted_payload,
+        }
+        line = json.dumps(record, sort_keys=True) + "\n"
+        fd = os.open(str(self.dead_letter_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            with os.fdopen(fd, "a", encoding="utf-8") as fh:
+                fh.write(line)
+                fh.flush()
+                os.fsync(fh.fileno())
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
 
     def remove(self, job_id: str, attempt_no: int) -> None:
         entries = self._read_entries()
@@ -448,24 +674,59 @@ def flush_pending_completions(
     http_fn: Optional[HttpFn] = None,
     clock_sec_fn: Optional[Callable[[], int]] = None,
     nonce_fn: Optional[Callable[[], str]] = None,
+    max_retries: int = PENDING_COMPLETION_MAX_RETRIES,
+    max_age_sec: int = PENDING_COMPLETION_MAX_AGE_SEC,
 ) -> dict[str, Any]:
     """
-    H06 — Replay any locally saved pending completions idempotently before polling for new jobs.
-    - HTTP 200 -> confirmed/idempotent; remove from local pending store.
-    - HTTP 400/403/404/409 -> terminal rejection (e.g., stale lease); remove and record rejection.
-    - HTTP 5xx / network exception -> retain in store for retry on next cycle without re-running app.
+    H06 / P1-2 — Replay any locally saved pending completions idempotently before polling for new jobs.
+    - HTTP 2xx -> confirmed/idempotent; remove from local pending store.
+    - Terminal non-429/non-408 HTTP 4xx (400/401/403/404/409/413/422/426) -> archive to
+      `dead_letter_completions.jsonl` and remove so the daemon NEVER wedges permanently.
+    - Retry cap (`max_retries`, default 20) & age cap (`max_age_sec`, default 24h) -> archive & remove.
+    - Transient HTTP 408/429/5xx or network exception -> retain in store for retry on next cycle.
     """
     flushed = 0
     rejected = 0
     retained = 0
+    dead_lettered = 0
+    now_sec = int(clock_sec_fn()) if clock_sec_fn else int(time.time())
 
-    for payload, lease_token in store.load_all():
-        job_id = str(payload.get("job_id") or "")
-        attempt_no = int(payload.get("attempt_no") or 0)
+    for rec in store.load_all_records():
+        payload = rec["payload"]
+        lease_token = rec["lease_token"]
+        job_id = str(rec["job_id"] or "")
+        attempt_no = int(rec["attempt_no"] or 0)
+        retry_count = int(rec.get("retry_count") or 0)
+        first_saved_at = rec.get("first_saved_at_sec")
+
+        if retry_count >= max_retries:
+            store.archive_dead_letter(
+                payload,
+                reason="max_retries_exceeded",
+                retry_count=retry_count,
+                now_sec=now_sec,
+            )
+            store.remove(job_id, attempt_no)
+            rejected += 1
+            dead_lettered += 1
+            continue
+
+        if first_saved_at is not None and (now_sec - int(first_saved_at)) >= max_age_sec:
+            store.archive_dead_letter(
+                payload,
+                reason="max_age_exceeded",
+                retry_count=retry_count,
+                now_sec=now_sec,
+            )
+            store.remove(job_id, attempt_no)
+            rejected += 1
+            dead_lettered += 1
+            continue
+
         outgoing = dict(payload)
         outgoing["lease_token"] = lease_token
         try:
-            status_code, _ = signed_worker_v2_call(
+            status_code, resp_data = signed_worker_v2_call(
                 config,
                 "POST",
                 "/api/worker/v2/complete",
@@ -477,15 +738,56 @@ def flush_pending_completions(
             if 200 <= status_code < 300:
                 store.remove(job_id, attempt_no)
                 flushed += 1
-            elif status_code in (400, 403, 404, 409):
+            elif _is_terminal_completion_rejection(status_code):
+                store.archive_dead_letter(
+                    payload,
+                    reason=f"terminal_http_{status_code}",
+                    http_status=status_code,
+                    error_detail=resp_data,
+                    retry_count=retry_count + 1,
+                    now_sec=now_sec,
+                )
                 store.remove(job_id, attempt_no)
                 rejected += 1
+                dead_lettered += 1
+            else:
+                new_retries = store.increment_retry(job_id, attempt_no, now_sec=now_sec)
+                if new_retries >= max_retries:
+                    store.archive_dead_letter(
+                        payload,
+                        reason="max_retries_exceeded",
+                        http_status=status_code,
+                        error_detail=resp_data,
+                        retry_count=new_retries,
+                        now_sec=now_sec,
+                    )
+                    store.remove(job_id, attempt_no)
+                    rejected += 1
+                    dead_lettered += 1
+                else:
+                    retained += 1
+        except Exception as exc:
+            new_retries = store.increment_retry(job_id, attempt_no, now_sec=now_sec)
+            if new_retries >= max_retries:
+                store.archive_dead_letter(
+                    payload,
+                    reason="max_retries_exceeded",
+                    error_detail=redact_log_text(str(exc), serials=[config.adb_serial]),
+                    retry_count=new_retries,
+                    now_sec=now_sec,
+                )
+                store.remove(job_id, attempt_no)
+                rejected += 1
+                dead_lettered += 1
             else:
                 retained += 1
-        except Exception:
-            retained += 1
 
-    return {"flushed": flushed, "rejected": rejected, "retained": retained}
+    return {
+        "flushed": flushed,
+        "rejected": rejected,
+        "retained": retained,
+        "dead_lettered": dead_lettered,
+    }
 
 
 def validate_leased_job_contract(job: Any) -> tuple[bool, str]:
@@ -635,6 +937,7 @@ def run_single_cycle(
             "attempt_no": attempt_no,
             "lease_token": lease_token,
             "status": "running",
+            "extend_sec": 300,
         },
         http_fn=http_fn,
         clock_sec_fn=clock_sec_fn,
@@ -670,10 +973,10 @@ def run_single_cycle(
         "attempt_no": attempt_no,
         "outcome": run_res["outcome"],
         "reason_code": run_res["reason_code"],
-        "error_message": run_res["error_message"],
-        "observed_package": run_res["observed_package"],
-        "observed_version_code": run_res["observed_version_code"],
-        "observed_version_name": run_res["observed_version_name"],
+        "error_message": run_res.get("error_message"),
+        "observed_package": run_res.get("observed_package"),
+        "observed_version_code": run_res.get("observed_version_code"),
+        "observed_version_name": run_res.get("observed_version_name"),
         "metrics": run_res["metrics"],
         "steps": run_res["steps"],
         "manifest_sha256": run_res["manifest_sha256"],
@@ -681,8 +984,9 @@ def run_single_cycle(
         "completed_at": run_res["completed_at"],
     }
 
+    now_sec = int(clock_sec_fn()) if clock_sec_fn else int(time.time())
     # H06: Persist durable redacted pending completion BEFORE attempting network submission
-    store.save(completion_without_token, lease_token)
+    store.save(completion_without_token, lease_token, now_sec=now_sec)
 
     outgoing = dict(completion_without_token)
     outgoing["lease_token"] = lease_token
@@ -723,7 +1027,15 @@ def run_single_cycle(
             "flush": flush_summary,
         }
 
-    if comp_status in (400, 403, 404, 409):
+    if _is_terminal_completion_rejection(comp_status):
+        store.archive_dead_letter(
+            completion_without_token,
+            reason=f"terminal_http_{comp_status}",
+            http_status=comp_status,
+            error_detail=comp_data,
+            retry_count=1,
+            now_sec=now_sec,
+        )
         store.remove(job_id, attempt_no)
         return {
             "ok": False,
@@ -731,6 +1043,7 @@ def run_single_cycle(
             "job_executed": job_id,
             "attempt_no": attempt_no,
             "http_status": comp_status,
+            "dead_lettered": True,
             "error": comp_data,
             "flush": flush_summary,
         }
@@ -1069,7 +1382,12 @@ def _build_account_rotation_manager_from_job(job: Mapping[str, Any]) -> Optional
                 username=creds.get("username") if creds.get("username") is not None else entry.get("username"),
                 password=creds.get("password") if creds.get("password") is not None else entry.get("password"),
                 auth_token=creds.get("auth_token") if creds.get("auth_token") is not None else entry.get("auth_token"),
-                deeplink_uri=creds.get("deeplink_uri") if creds.get("deeplink_uri") is not None else entry.get("deeplink_uri"),
+                deeplink_uri=(
+                    creds.get("deeplink_uri")
+                    or creds.get("deeplink_url")
+                    or entry.get("deeplink_uri")
+                    or entry.get("deeplink_url")
+                ),
                 username_res_id=creds.get("username_res_id") or entry.get("username_res_id"),
                 password_res_id=creds.get("password_res_id") or entry.get("password_res_id"),
                 submit_res_id=creds.get("submit_res_id") or entry.get("submit_res_id"),
@@ -1084,6 +1402,52 @@ def _build_account_rotation_manager_from_job(job: Mapping[str, Any]) -> Optional
     if not primary_creds and not standby_creds:
         return None
     return AccountRotationManager(primary_creds, standby_creds)
+
+
+class _LeaseKeepalive:
+    """
+    P1-6 — Lightweight background lease-keepalive thread + explicit phase-boundary renew helper.
+    Keeps active job leases alive across long APK downloads, installs, and multi-artifact R2 uploads,
+    and stops cleanly in a `finally` block before `/complete`.
+    """
+
+    def __init__(
+        self,
+        *,
+        renew_fn: Callable[[int], bool],
+        interval_sec: float = 60.0,
+    ) -> None:
+        self._renew_fn = renew_fn
+        self._interval_sec = max(0.02, float(interval_sec))
+        self._stop_event = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(
+            target=self._run_loop,
+            name="gootester-lease-keepalive",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def _run_loop(self) -> None:
+        while not self._stop_event.wait(self._interval_sec):
+            try:
+                keep_going = self._renew_fn(300)
+                if not keep_going:
+                    return
+            except Exception:
+                # Non-fatal; retry on next interval unless stopped
+                continue
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=2.0)
+        self._thread = None
 
 
 def run_v12c_daemon_cycle(
@@ -1111,6 +1475,8 @@ def run_v12c_daemon_cycle(
     allow_app_data_isolation: Optional[bool] = None,
     allow_screenshots: Optional[bool] = None,
     capture_bytes_fn: Optional[Callable[[str], Optional[bytes]]] = None,
+    use_compound_vitals: bool = True,
+    lease_keepalive_interval_sec: float = 60.0,
 ) -> dict[str, Any]:
     """
     Execute one V12-C hardware daemon cycle aligned with `/api/worker/v2/*`:
@@ -1280,6 +1646,7 @@ def run_v12c_daemon_cycle(
             "lease_token": lease_token,
             "fencing_token": fencing_token,
             "status": "running",
+            "extend_sec": 300,
         },
         max_retries=max_retries,
         http_fn=http_fn,
@@ -1295,6 +1662,40 @@ def run_v12c_daemon_cycle(
             "http_status": renew_res["status_code"],
             "permanent_auth_error": renew_res["permanent_auth_error"],
             "error": renew_res["data"] or renew_res["error"],
+            "flush": flush_summary,
+        }
+
+    yield_requested: list[bool] = [bool((renew_res.get("data") or {}).get("yield_for_express"))]
+    if yield_requested[0]:
+        # P1-10: Yield immediately before APK download or test execution if express preemption is already requested!
+        yield_res = signed_worker_v2_call_with_retry(
+            config,
+            "POST",
+            "/api/worker/v2/yield",
+            {
+                "job_id": job_id,
+                "attempt_no": attempt_no,
+                "fencing_token": fencing_token,
+                "lease_token": lease_token,
+                "reason": "yield_for_express",
+            },
+            max_retries=max_retries,
+            http_fn=http_fn,
+            sleep_fn=sleep_fn,
+            clock_sec_fn=clock_sec_fn,
+            nonce_fn=nonce_fn,
+        )
+        ckpt_store.clear_attempt(job_id, attempt_no)
+        return {
+            "ok": bool(yield_res["ok"]),
+            "stage": "yielded_for_express",
+            "yield_for_express": True,
+            "yielded_before_execution": True,
+            "job_executed": job_id,
+            "attempt_no": attempt_no,
+            "fencing_token": fencing_token,
+            "counts": build_default_counts(),
+            "yield": yield_res["data"],
             "flush": flush_summary,
         }
 
@@ -1353,9 +1754,43 @@ def run_v12c_daemon_cycle(
     )
 
     checkpoint_halted_status: list[int] = []
-    yield_requested: list[bool] = [bool((renew_res.get("data") or {}).get("yield_for_express"))]
     now_sec_fn = clock_sec_fn or (lambda: int(time.time()))
     last_renew_sec = [int(now_sec_fn())]
+    renew_lock = threading.Lock()
+
+    def _renew_lease(extend_sec: int, *, force: bool = False) -> bool:
+        with renew_lock:
+            cur_sec = int(now_sec_fn())
+            if not force and (cur_sec - last_renew_sec[0]) < 60:
+                return True
+            keepalive_res = signed_worker_v2_call_with_retry(
+                config,
+                "POST",
+                "/api/worker/v2/renew",
+                {
+                    "job_id": job_id,
+                    "attempt_no": attempt_no,
+                    "lease_token": lease_token,
+                    "fencing_token": fencing_token,
+                    "status": "running",
+                    "extend_sec": int(extend_sec),
+                },
+                max_retries=max_retries,
+                http_fn=http_fn,
+                sleep_fn=sleep_fn,
+                clock_sec_fn=clock_sec_fn,
+                nonce_fn=nonce_fn,
+            )
+            if keepalive_res["ok"]:
+                last_renew_sec[0] = cur_sec
+                if bool((keepalive_res.get("data") or {}).get("yield_for_express")):
+                    yield_requested[0] = True
+                    return False
+                return True
+            if keepalive_res["status_code"] in (401, 403, 409, 426):
+                checkpoint_halted_status.append(int(keepalive_res["status_code"]))
+                return False
+            return True
 
     def _send_remote_checkpoint(ckpt_payload: dict[str, Any]) -> bool:
         outgoing_ckpt = dict(ckpt_payload)
@@ -1384,19 +1819,145 @@ def run_v12c_daemon_cycle(
             return False
 
         # Keep long multi-identity leases alive well before the 180s lease TTL expires.
-        cur_sec = int(now_sec_fn())
-        if cur_sec - last_renew_sec[0] >= 60:
-            keepalive_res = signed_worker_v2_call_with_retry(
+        return _renew_lease(180, force=False)
+
+    effective_identity_switch_fn = identity_switch_fn
+    if effective_identity_switch_fn is None and (
+        qa_intent_switch or str(job.get("login_recipe_mode") or "").strip() == "intent_qa_fixture"
+    ):
+        effective_identity_switch_fn = default_qa_intent_identity_switcher
+
+    keepalive = _LeaseKeepalive(
+        renew_fn=lambda ext: _renew_lease(ext, force=True),
+        interval_sec=lease_keepalive_interval_sec,
+    )
+    keepalive.start()
+    try:
+        # V12-D verified APK acquisition into HostApkCache when apk_r2_key is provided (P1-9 fail-closed!)
+        resolved_apk_path: Optional[Path] = None
+        run_res: Optional[dict[str, Any]] = None
+        if job.get("apk_r2_key"):
+            if apk_cache is None:
+                apk_fail_reason = "APK_FETCH_FAILED"
+                apk_fail_error = "Job specifies apk_r2_key but HostApkCache is unavailable; aborting to avoid testing stale APK."
+                now_dt_fn = lambda: datetime.fromtimestamp(int(now_sec_fn()), tz=timezone.utc)
+                run_res = _build_early_terminal_result(
+                    job_id=job_id,
+                    attempt_no=attempt_no,
+                    fencing_token=fencing_token,
+                    package_name=app_package,
+                    aggregate_outcome="failed",
+                    reason_code=apk_fail_reason,
+                    error_message=apk_fail_error,
+                    counts=build_default_counts(),
+                    started_dt=now_dt_fn(),
+                    now_fn=now_dt_fn,
+                    serial=config.adb_serial,
+                    extra_secrets=effective_extra_secrets,
+                )
+            else:
+                apk_acq = fetch_verified_apk_v2(
+                    config,
+                    apk_cache,
+                    package_name=app_package,
+                    job_id=job_id,
+                    release_id=release_id,
+                    expected_apk_sha256=job.get("apk_sha256"),
+                    version_code=job.get("expected_version_code"),
+                    http_fn=http_fn,
+                    sleep_fn=sleep_fn,
+                    clock_sec_fn=clock_sec_fn,
+                    nonce_fn=nonce_fn,
+                )
+                _renew_lease(300, force=False)
+                if apk_acq.get("ok") and apk_acq.get("apk_path"):
+                    resolved_apk_path = Path(apk_acq["apk_path"])
+                else:
+                    raw_reason = apk_acq.get("reason_code")
+                    raw_err = apk_acq.get("error")
+                    if isinstance(raw_reason, str) and raw_reason.strip():
+                        apk_fail_reason = raw_reason.strip()
+                    elif isinstance(raw_err, str) and raw_err.strip():
+                        apk_fail_reason = raw_err.strip()
+                    else:
+                        apk_fail_reason = "APK_FETCH_FAILED"
+                    err_msg_raw = (
+                        apk_acq.get("error_message")
+                        or (
+                            raw_err
+                            if isinstance(raw_err, str)
+                            else (json.dumps(raw_err, sort_keys=True) if raw_err else None)
+                        )
+                        or f"Verified APK fetch failed ({apk_fail_reason}); aborting to avoid testing stale APK."
+                    )
+                    now_dt_fn = lambda: datetime.fromtimestamp(int(now_sec_fn()), tz=timezone.utc)
+                    run_res = _build_early_terminal_result(
+                        job_id=job_id,
+                        attempt_no=attempt_no,
+                        fencing_token=fencing_token,
+                        package_name=app_package,
+                        aggregate_outcome="failed",
+                        reason_code=apk_fail_reason,
+                        error_message=str(err_msg_raw),
+                        counts=build_default_counts(),
+                        started_dt=now_dt_fn(),
+                        now_fn=now_dt_fn,
+                        serial=config.adb_serial,
+                        extra_secrets=effective_extra_secrets,
+                    )
+
+        if run_res is None:
+            run_res = run_v12c_qa_job(
+                job_id=job_id,
+                serial=config.adb_serial,
+                package_name=app_package,
+                inventory=effective_inventory,
+                selection_mode=selection_mode,
+                requested_ids=req_identities if selection_mode in ("explicit_list", "single_identity", "legacy_compat") else None,
+                allow_legacy_all_8_adapter=(selection_mode == "legacy_compat"),
+                max_identities=min(max_limit, 8) if selection_mode == "legacy_compat" else max_limit,
+                attempt_no=attempt_no,
+                fencing_token=fencing_token,
+                expected_version_code=job.get("expected_version_code"),
+                expected_version_name=job.get("expected_version_name"),
+                authorized_packages=effective_authorized_packages,
+                test_cases=test_cases,
+                allow_anonymous_smoke=allow_anon,
+                allow_app_data_isolation=effective_data_isolation,
+                allow_screenshots=effective_allow_screenshots,
+                runner_fn=runner_fn,
+                sleep_fn=sleep_fn,
+                session_verifier_fn=session_verifier_fn,
+                identity_switch_fn=effective_identity_switch_fn,
+                cancel_check_fn=cancel_check_fn,
+                checkpoint_store=ckpt_store,
+                already_completed_identities=already_done,
+                on_checkpoint_fn=_send_remote_checkpoint,
+                lease_lock=lease_lock,
+                capture_bytes_fn=capture_bytes_fn,
+                extra_secrets_to_redact=effective_extra_secrets,
+                ram_governor=ram_governor,
+                use_compound_vitals=use_compound_vitals,
+                apk_lifecycle_manager=apk_lifecycle_manager,
+                apk_path=resolved_apk_path,
+                expected_apk_sha256=job.get("apk_sha256"),
+                lifecycle_policy=str(job.get("lifecycle_policy") or "patrol_hot_cache"),
+                account_rotation_manager=effective_rotation_mgr,
+            )
+
+        # V12-D Express Preemption Yield: cleanly yield incomplete L2_deep back to queue so next poll serves L0_express!
+        # P1-10: NEVER discard a completely finished run (`aggregate_outcome == "complete"`).
+        if yield_requested[0] and run_res.get("aggregate_outcome") != "complete":
+            yield_res = signed_worker_v2_call_with_retry(
                 config,
                 "POST",
-                "/api/worker/v2/renew",
+                "/api/worker/v2/yield",
                 {
                     "job_id": job_id,
                     "attempt_no": attempt_no,
-                    "lease_token": lease_token,
                     "fencing_token": fencing_token,
-                    "status": "running",
-                    "extend_sec": 180,
+                    "lease_token": lease_token,
+                    "reason": "yield_for_express",
                 },
                 max_retries=max_retries,
                 http_fn=http_fn,
@@ -1404,204 +1965,143 @@ def run_v12c_daemon_cycle(
                 clock_sec_fn=clock_sec_fn,
                 nonce_fn=nonce_fn,
             )
-            if keepalive_res["ok"]:
-                last_renew_sec[0] = cur_sec
-                if bool((keepalive_res.get("data") or {}).get("yield_for_express")):
-                    yield_requested[0] = True
-                    return False
-            elif keepalive_res["status_code"] in (401, 403, 409, 426):
-                checkpoint_halted_status.append(int(keepalive_res["status_code"]))
-                return False
-        return True
-
-    effective_identity_switch_fn = identity_switch_fn
-    if effective_identity_switch_fn is None and qa_intent_switch:
-        effective_identity_switch_fn = default_qa_intent_identity_switcher
-
-    # Optional V12-D verified APK acquisition into HostApkCache when apk_r2_key is provided
-    resolved_apk_path: Optional[Path] = None
-    if apk_cache is not None and job.get("apk_r2_key"):
-        apk_acq = fetch_verified_apk_v2(
-            config,
-            apk_cache,
-            package_name=app_package,
-            job_id=job_id,
-            release_id=release_id,
-            expected_apk_sha256=job.get("apk_sha256"),
-            version_code=job.get("expected_version_code"),
-            http_fn=http_fn,
-            sleep_fn=sleep_fn,
-            clock_sec_fn=clock_sec_fn,
-            nonce_fn=nonce_fn,
-        )
-        if apk_acq.get("ok") and apk_acq.get("apk_path"):
-            resolved_apk_path = Path(apk_acq["apk_path"])
-
-    run_res = run_v12c_qa_job(
-        job_id=job_id,
-        serial=config.adb_serial,
-        package_name=app_package,
-        inventory=effective_inventory,
-        selection_mode=selection_mode,
-        requested_ids=req_identities if selection_mode in ("explicit_list", "single_identity", "legacy_compat") else None,
-        allow_legacy_all_8_adapter=(selection_mode == "legacy_compat"),
-        max_identities=min(max_limit, 8) if selection_mode == "legacy_compat" else max_limit,
-        attempt_no=attempt_no,
-        fencing_token=fencing_token,
-        expected_version_code=job.get("expected_version_code"),
-        expected_version_name=job.get("expected_version_name"),
-        authorized_packages=effective_authorized_packages,
-        test_cases=test_cases,
-        allow_anonymous_smoke=allow_anon,
-        allow_app_data_isolation=effective_data_isolation,
-        allow_screenshots=effective_allow_screenshots,
-        runner_fn=runner_fn,
-        sleep_fn=sleep_fn,
-        session_verifier_fn=session_verifier_fn,
-        identity_switch_fn=effective_identity_switch_fn,
-        cancel_check_fn=cancel_check_fn,
-        checkpoint_store=ckpt_store,
-        already_completed_identities=already_done,
-        on_checkpoint_fn=_send_remote_checkpoint,
-        lease_lock=lease_lock,
-        capture_bytes_fn=capture_bytes_fn,
-        extra_secrets_to_redact=effective_extra_secrets,
-        ram_governor=ram_governor,
-        apk_lifecycle_manager=apk_lifecycle_manager,
-        apk_path=resolved_apk_path,
-        expected_apk_sha256=job.get("apk_sha256"),
-        lifecycle_policy=str(job.get("lifecycle_policy") or "patrol_hot_cache"),
-        account_rotation_manager=effective_rotation_mgr,
-    )
-
-    # V12-D Express Preemption Yield: cleanly yield L2_deep back to queue so next poll serves L0_express!
-    if yield_requested[0]:
-        yield_res = signed_worker_v2_call_with_retry(
-            config,
-            "POST",
-            "/api/worker/v2/yield",
-            {
-                "job_id": job_id,
+            ckpt_store.clear_attempt(job_id, attempt_no)
+            return {
+                "ok": bool(yield_res["ok"]),
+                "stage": "yielded_for_express",
+                "yield_for_express": True,
+                "job_executed": job_id,
                 "attempt_no": attempt_no,
                 "fencing_token": fencing_token,
-                "lease_token": lease_token,
-                "reason": "yield_for_express",
-            },
-            max_retries=max_retries,
-            http_fn=http_fn,
-            sleep_fn=sleep_fn,
-            clock_sec_fn=clock_sec_fn,
-            nonce_fn=nonce_fn,
-        )
-        ckpt_store.clear_attempt(job_id, attempt_no)
-        return {
-            "ok": bool(yield_res["ok"]),
-            "stage": "yielded_for_express",
-            "yield_for_express": True,
-            "job_executed": job_id,
-            "attempt_no": attempt_no,
-            "fencing_token": fencing_token,
-            "counts": run_res["counts"],
-            "yield": yield_res["data"],
-            "flush": flush_summary,
+                "counts": run_res["counts"],
+                "yield": yield_res["data"],
+                "flush": flush_summary,
+            }
+
+        # Derive top-level honest V12-A metrics & steps summary for `evaluateRunEvidence` compatibility
+        first_vitals = None
+        flat_steps: list[dict[str, Any]] = []
+        for ir in run_res.get("identity_results") or []:
+            for cr in ir.get("case_results") or []:
+                if first_vitals is None and isinstance(cr.get("metrics"), dict):
+                    first_vitals = cr["metrics"]
+                flat_steps.append(
+                    {
+                        "case_id": f"{ir.get('opaque_id')}:{cr.get('case_id')}",
+                        "action": "v12c_case",
+                        "expected": cr.get("expected_summary") or "",
+                        "actual": cr.get("actual_summary") or cr.get("outcome") or "",
+                        "passed": cr.get("outcome") == "passed",
+                    }
+                )
+            if not (ir.get("case_results") or []):
+                flat_steps.append(
+                    {
+                        "case_id": f"{ir.get('opaque_id')}:identity_lifecycle",
+                        "action": "verify_identity_session",
+                        "expected": "verified_and_completed",
+                        "actual": f"{ir.get('lifecycle_state')}:{ir.get('reason_code') or 'none'}",
+                        "passed": ir.get("lifecycle_state") == "completed" and bool(ir.get("session_verified")),
+                    }
+                )
+
+        summary_metrics = first_vitals or {
+            "ram_pss_mb": None,
+            "ram_status": "not_measured",
+            "jank_pct": None,
+            "jank_status": "not_measured",
+            "crash_count": None,
+            "crash_status": "not_measured",
+            "anr_count": None,
+            "anr_status": "not_measured",
         }
 
-    # Derive top-level honest V12-A metrics & steps summary for `evaluateRunEvidence` compatibility
-    first_vitals = None
-    flat_steps: list[dict[str, Any]] = []
-    for ir in run_res.get("identity_results") or []:
-        for cr in ir.get("case_results") or []:
-            if first_vitals is None and isinstance(cr.get("metrics"), dict):
-                first_vitals = cr["metrics"]
-            flat_steps.append(
-                {
-                    "case_id": f"{ir.get('opaque_id')}:{cr.get('case_id')}",
-                    "action": "v12c_case",
-                    "expected": cr.get("expected_summary") or "",
-                    "actual": cr.get("actual_summary") or cr.get("outcome") or "",
-                    "passed": cr.get("outcome") == "passed",
-                }
-            )
-        if not (ir.get("case_results") or []):
-            flat_steps.append(
-                {
-                    "case_id": f"{ir.get('opaque_id')}:identity_lifecycle",
-                    "action": "verify_identity_session",
-                    "expected": "verified_and_completed",
-                    "actual": f"{ir.get('lifecycle_state')}:{ir.get('reason_code') or 'none'}",
-                    "passed": ir.get("lifecycle_state") == "completed" and bool(ir.get("session_verified")),
-                }
-            )
+        # V12-F (F-01): Auto-upload captured PNG screenshots (and redacted logcat text) to R2 BEFORE saving
+        # pending_store or calling /complete; always strip raw `png_bytes` / `content_text` from JSON payload!
+        sanitized_artifacts: list[dict[str, Any]] = []
+        uploaded_r2_artifacts: list[str] = []
+        for raw_art in run_res.get("artifacts") or []:
+            if not isinstance(raw_art, Mapping):
+                continue
+            clean_art = dict(raw_art)
+            raw_png = clean_art.pop("png_bytes", None)
+            raw_text = clean_art.pop("content_text", None)
 
-    summary_metrics = first_vitals or {
-        "ram_pss_mb": None,
-        "ram_status": "not_measured",
-        "jank_pct": None,
-        "jank_status": "not_measured",
-        "crash_count": None,
-        "crash_status": "not_measured",
-        "anr_count": None,
-        "anr_status": "not_measured",
-    }
+            upload_bytes: Optional[bytes] = None
+            upload_ct = str(clean_art.get("content_type") or "application/octet-stream")
+            if isinstance(raw_png, (bytes, bytearray)) and len(raw_png) > 0:
+                upload_bytes = bytes(raw_png)
+                upload_ct = str(clean_art.get("content_type") or "image/png")
+            elif (
+                isinstance(raw_text, str)
+                and len(raw_text) > 0
+                and clean_art.get("kind") == "scoped_logcat"
+                and clean_art.get("redacted") is True
+                and not clean_art.get("r2_object_key")
+            ):
+                upload_bytes = raw_text.encode("utf-8")
+                upload_ct = "text/plain; charset=utf-8"
 
-    # V12-F (F-01): Auto-upload captured PNG screenshots (and redacted logcat text) to R2 BEFORE saving
-    # pending_store or calling /complete; always strip raw `png_bytes` / `content_text` from JSON payload!
-    sanitized_artifacts: list[dict[str, Any]] = []
-    uploaded_r2_artifacts: list[str] = []
-    for raw_art in run_res.get("artifacts") or []:
-        if not isinstance(raw_art, Mapping):
-            continue
-        clean_art = dict(raw_art)
-        raw_png = clean_art.pop("png_bytes", None)
-        raw_text = clean_art.pop("content_text", None)
-
-        upload_bytes: Optional[bytes] = None
-        upload_ct = str(clean_art.get("content_type") or "application/octet-stream")
-        if isinstance(raw_png, (bytes, bytearray)) and len(raw_png) > 0:
-            upload_bytes = bytes(raw_png)
-            upload_ct = str(clean_art.get("content_type") or "image/png")
-        elif (
-            isinstance(raw_text, str)
-            and len(raw_text) > 0
-            and clean_art.get("kind") == "scoped_logcat"
-            and clean_art.get("redacted") is True
-            and not clean_art.get("r2_object_key")
-        ):
-            upload_bytes = raw_text.encode("utf-8")
-            upload_ct = "text/plain; charset=utf-8"
-
-        if upload_bytes is not None and clean_art.get("status") == "present":
-            up_res = upload_redacted_artifact_v2(
-                config,
-                job_id=job_id,
-                attempt_no=attempt_no,
-                fencing_token=fencing_token,
-                lease_token=lease_token,
-                kind=str(clean_art.get("kind") or "screenshot"),
-                content_bytes=upload_bytes,
-                content_type=upload_ct,
-                artifact_id=str(clean_art.get("artifact_id") or "") or None,
-                case_id=str(clean_art.get("case_id") or "") or None,
-                opaque_id=str(clean_art.get("opaque_id") or "") or None,
-                redacted=True,
-                max_retries=1,
-                http_fn=http_fn,
-                sleep_fn=sleep_fn,
-                clock_sec_fn=clock_sec_fn,
-                nonce_fn=nonce_fn,
-            )
-            if up_res.get("ok") and isinstance(up_res.get("data"), Mapping):
-                up_data = up_res["data"]
-                if up_data.get("r2_object_key"):
-                    clean_art["r2_object_key"] = up_data["r2_object_key"]
-                if up_data.get("storage_ref"):
-                    clean_art["storage_ref"] = up_data["storage_ref"]
-                clean_art["storage_backend"] = "r2_object"
-                clean_art["content_type"] = up_data.get("content_type") or upload_ct
-                if up_data.get("artifact_id"):
-                    clean_art["artifact_id"] = up_data["artifact_id"]
-                uploaded_r2_artifacts.append(str(clean_art.get("artifact_id") or ""))
-        sanitized_artifacts.append(clean_art)
+            if upload_bytes is not None and clean_art.get("status") == "present":
+                _renew_lease(300, force=False)
+                up_res = upload_redacted_artifact_v2(
+                    config,
+                    job_id=job_id,
+                    attempt_no=attempt_no,
+                    fencing_token=fencing_token,
+                    lease_token=lease_token,
+                    kind=str(clean_art.get("kind") or "screenshot"),
+                    content_bytes=upload_bytes,
+                    content_type=upload_ct,
+                    artifact_id=str(clean_art.get("artifact_id") or "") or None,
+                    case_id=str(clean_art.get("case_id") or "") or None,
+                    opaque_id=str(clean_art.get("opaque_id") or "") or None,
+                    redacted=True,
+                    max_retries=1,
+                    http_fn=http_fn,
+                    sleep_fn=sleep_fn,
+                    clock_sec_fn=clock_sec_fn,
+                    nonce_fn=nonce_fn,
+                )
+                if up_res.get("ok") and isinstance(up_res.get("data"), Mapping):
+                    up_data = up_res["data"]
+                    if up_data.get("r2_object_key"):
+                        clean_art["r2_object_key"] = up_data["r2_object_key"]
+                    if up_data.get("storage_ref"):
+                        clean_art["storage_ref"] = up_data["storage_ref"]
+                    clean_art["storage_backend"] = "r2_object"
+                    clean_art["content_type"] = up_data.get("content_type") or upload_ct
+                    if up_data.get("artifact_id"):
+                        clean_art["artifact_id"] = up_data["artifact_id"]
+                    uploaded_r2_artifacts.append(str(clean_art.get("artifact_id") or ""))
+                else:
+                    # P0-1: Explicitly log R2 upload failures & record `upload_error` on artifact metadata
+                    up_status = up_res.get("status_code")
+                    up_err_raw = up_res.get("data") or up_res.get("error") or up_res.get("reason_code") or "upload_failed"
+                    up_err_str = (
+                        json.dumps(up_err_raw, sort_keys=True)
+                        if isinstance(up_err_raw, Mapping)
+                        else str(up_err_raw)
+                    )
+                    safe_up_err = redact_log_text(
+                        up_err_str,
+                        extra_secrets=effective_extra_secrets,
+                        serials=[config.adb_serial],
+                    )[:240]
+                    clean_art["upload_error"] = {
+                        "http_status": up_status,
+                        "error": safe_up_err,
+                    }
+                    print(
+                        f"[agent-v12c] R2 artifact upload failed job={job_id} attempt={attempt_no} "
+                        f"artifact_id={clean_art.get('artifact_id')} kind={clean_art.get('kind')} "
+                        f"http_status={up_status} error={safe_up_err}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+            sanitized_artifacts.append(clean_art)
+    finally:
+        keepalive.stop()
 
     completion_without_token = {
         "job_id": job_id,
@@ -1613,10 +2113,10 @@ def run_v12c_daemon_cycle(
         "outcome": run_res["outcome"],
         "aggregate_outcome": run_res["aggregate_outcome"],
         "reason_code": run_res["reason_code"],
-        "error_message": run_res["error_message"],
-        "observed_package": run_res["observed_package"],
-        "observed_version_code": run_res["observed_version_code"],
-        "observed_version_name": run_res["observed_version_name"],
+        "error_message": run_res.get("error_message"),
+        "observed_package": run_res.get("observed_package"),
+        "observed_version_code": run_res.get("observed_version_code"),
+        "observed_version_name": run_res.get("observed_version_name"),
         "metrics": summary_metrics,
         "steps": flat_steps,
         "counts": run_res["counts"],
@@ -1633,7 +2133,7 @@ def run_v12c_daemon_cycle(
     if effective_rotation_mgr is not None:
         completion_without_token["account_rotation_summary"] = effective_rotation_mgr.to_public_summary()
 
-    pending_store.save(completion_without_token, lease_token)
+    pending_store.save(completion_without_token, lease_token, now_sec=int(now_sec_fn()))
     outgoing_complete = dict(completion_without_token)
     outgoing_complete["lease_token"] = lease_token
 
@@ -1660,13 +2160,22 @@ def run_v12c_daemon_cycle(
             "fencing_token": fencing_token,
             "aggregate_outcome": run_res["aggregate_outcome"],
             "outcome": run_res["outcome"],
+            "reason_code": run_res["reason_code"],
             "counts": run_res["counts"],
             "manifest_sha256": run_res["manifest_sha256"],
             "complete": comp_res["data"],
             "flush": flush_summary,
         }
 
-    if comp_res["permanent_auth_error"] or comp_res["status_code"] in (400, 404, 409, 422):
+    if comp_res["permanent_auth_error"] or _is_terminal_completion_rejection(comp_res["status_code"]):
+        pending_store.archive_dead_letter(
+            completion_without_token,
+            reason=f"terminal_http_{comp_res['status_code']}",
+            http_status=comp_res["status_code"],
+            error_detail=comp_res["data"] or comp_res["error"],
+            retry_count=int(comp_res.get("attempts") or 1),
+            now_sec=int(now_sec_fn()),
+        )
         pending_store.remove(job_id, attempt_no)
         return {
             "ok": False,
@@ -1675,6 +2184,7 @@ def run_v12c_daemon_cycle(
             "attempt_no": attempt_no,
             "http_status": comp_res["status_code"],
             "permanent_auth_error": comp_res["permanent_auth_error"],
+            "dead_lettered": True,
             "checkpoint_halted_status": checkpoint_halted_status or None,
             "error": comp_res["data"] or comp_res["error"],
             "flush": flush_summary,
@@ -1699,7 +2209,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument(
         "--v12c",
         action="store_true",
-        help="Run V12-C sequential multi-identity QA engine cycle (also enabled via GOOTESTER_V12C_ENGINE=1)",
+        default=True,
+        help="Run V12-C sequential multi-identity QA engine cycle (enabled by default; pass --legacy-v12 for V12-A)",
+    )
+    parser.add_argument(
+        "--legacy-v12",
+        action="store_true",
+        help="Opt into legacy V12-A single-identity cycle (`run_single_cycle`)",
     )
     parser.add_argument(
         "--qa-intent-switch",
@@ -1714,7 +2230,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"CONFIG ERROR: {exc}", file=sys.stderr)
         return 2
 
-    use_v12c = bool(args.v12c) or (os.environ.get("GOOTESTER_V12C_ENGINE") or "").strip() == "1"
+    env_v12c = (os.environ.get("GOOTESTER_V12C_ENGINE") or "").strip()
+    if args.legacy_v12 or env_v12c == "0":
+        use_v12c = False
+    else:
+        use_v12c = bool(args.v12c) or env_v12c == "1"
     use_qa_intent_switch = (
         bool(args.qa_intent_switch) or (os.environ.get("GOOTESTER_QA_INTENT_SWITCH") or "").strip() == "1"
     )
@@ -1731,43 +2251,64 @@ def main(argv: Optional[list[str]] = None) -> int:
     else:
         cycle_fn = run_single_cycle
 
-    if args.once:
-        res = cycle_fn(config)
-        print(json.dumps(res, indent=2))
-        return 0 if res.get("ok") else 1
+    try:
+        serial_lock = SingleInstanceSerialLock(
+            config.state_dir,
+            config.adb_serial,
+            device_id=config.device_id,
+        )
+        serial_lock.acquire()
+    except SingleInstanceLockError as exc:
+        print(
+            f"LOCK ERROR: {redact_log_text(str(exc), serials=[config.adb_serial])}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return 2
 
-    stop_requested = False
-
-    def _handle_stop(_signum: int, _frame: Any) -> None:
-        nonlocal stop_requested
-        stop_requested = True
-
-    signal.signal(signal.SIGTERM, _handle_stop)
-    signal.signal(signal.SIGINT, _handle_stop)
-
-    engine_tag = "v12c" if use_v12c else "v12"
-    print(
-        f"[agent-{engine_tag}] Started device={config.device_id} target={config.cloud_url} protocol=v2",
-        flush=True,
-    )
-    interval = max(10, int(args.interval))
-    while not stop_requested:
-        try:
+    try:
+        if args.once:
             res = cycle_fn(config)
-            if res.get("job_executed"):
-                print(
-                    f"[agent-{engine_tag}] Job {res['job_executed']} attempt={res.get('attempt_no')} outcome={res.get('outcome')}",
-                    flush=True,
-                )
-        except Exception as exc:
-            print(f"[agent-{engine_tag}] Cycle error: {redact_log_text(str(exc))}", file=sys.stderr, flush=True)
-        for _ in range(interval):
-            if stop_requested:
-                break
-            time.sleep(1)
+            print(json.dumps(res, indent=2))
+            return 0 if res.get("ok") else 1
 
-    print(f"[agent-{engine_tag}] Graceful shutdown complete.", flush=True)
-    return 0
+        stop_requested = False
+
+        def _handle_stop(_signum: int, _frame: Any) -> None:
+            nonlocal stop_requested
+            stop_requested = True
+
+        signal.signal(signal.SIGTERM, _handle_stop)
+        signal.signal(signal.SIGINT, _handle_stop)
+
+        engine_tag = "v12c" if use_v12c else "v12"
+        print(
+            f"[agent-{engine_tag}] Started device={config.device_id} target={config.cloud_url} protocol=v2",
+            flush=True,
+        )
+        interval = max(10, int(args.interval))
+        while not stop_requested:
+            executed_job = False
+            try:
+                res = cycle_fn(config)
+                if res.get("job_executed"):
+                    executed_job = True
+                    print(
+                        f"[agent-{engine_tag}] Job {res['job_executed']} attempt={res.get('attempt_no')} outcome={res.get('outcome')}",
+                        flush=True,
+                    )
+            except Exception as exc:
+                print(f"[agent-{engine_tag}] Cycle error: {redact_log_text(str(exc))}", file=sys.stderr, flush=True)
+            sleep_sec = 2 if executed_job else interval
+            for _ in range(sleep_sec):
+                if stop_requested:
+                    break
+                time.sleep(1)
+
+        print(f"[agent-{engine_tag}] Graceful shutdown complete.", flush=True)
+        return 0
+    finally:
+        serial_lock.release()
 
 
 if __name__ == "__main__":

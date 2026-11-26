@@ -702,7 +702,7 @@ def collect_app_vitals_compound(
         f"{log_clause}; "
         f"echo ===GT_V12D_LOGCAT_RC:$?==="
     )
-    rc, out, _ = adb_exec(serial, "shell", script, timeout=14, runner_fn=runner_fn)
+    rc, out, _ = safe_adb_exec(serial, "shell", script, timeout=14, runner_fn=runner_fn)
     if rc == 124:
         return {
             "ram_pss_mb": None,
@@ -851,6 +851,87 @@ FORBIDDEN_COMMAND_PATTERNS = (
 
 ALLOWED_ADB_INSTALL_FLAGS = frozenset({"-r", "-g", "--fastdeploy", "-t"})
 
+DISALLOWED_COMPOUND_GRANT_PERMISSIONS = frozenset(
+    {
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.WRITE_SETTINGS",
+        "android.permission.BIND_ACCESSIBILITY_SERVICE",
+        "android.permission.BIND_DEVICE_ADMIN",
+        "android.permission.WRITE_SECURE_SETTINGS",
+    }
+)
+
+_COMPOUND_VITALS_RE = re.compile(
+    r"^echo ===GT_V12D_MEMINFO===; "
+    r"dumpsys meminfo (?P<pkg1>[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+); "
+    r"echo ===GT_V12D_GFXINFO===; "
+    r"dumpsys gfxinfo (?P<pkg2>[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+); "
+    r"echo ===GT_V12D_LOGCAT===; "
+    r"logcat -d -b crash (?:-t 200|-T '[0-9T:\-.\s]{4,32}'); "
+    r"echo ===GT_V12D_LOGCAT_RC:\$\?===\Z"
+)
+
+_COMPOUND_CLEAR_PREFIX_RE = re.compile(
+    r"^pm clear (?P<pkg>[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+) && (?P<rest>.+)\Z"
+)
+
+_COMPOUND_GRANT_CLAUSE_RE = re.compile(
+    r"^\(pm grant (?P<pkg>[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+) "
+    r"(?P<perm>android\.permission\.[A-Z0-9_]{3,64}) >/dev/null 2>&1 \|\| true\)\Z"
+)
+
+
+def _validate_allowlisted_compound_shell(
+    script: str,
+    *,
+    allow_app_data_isolation: bool,
+    auth_set: set[str],
+) -> tuple[bool, Optional[str]]:
+    """
+    Validate strictly allowlisted V12-D single-roundtrip compound ADB shell commands so zero
+    production ADB calls bypass centralized policy enforcement in `validate_adb_command_safety`.
+    """
+    if not script or "\n" in script or "\r" in script:
+        return False, "forbidden_shell_metacharacter"
+
+    for pattern, reason in FORBIDDEN_COMMAND_PATTERNS:
+        if pattern.search(script):
+            return False, reason
+
+    # 1. Allowlisted read-only compound vitals probe (`collect_app_vitals_compound`)
+    m_vitals = _COMPOUND_VITALS_RE.match(script)
+    if m_vitals:
+        pkg1 = m_vitals.group("pkg1")
+        pkg2 = m_vitals.group("pkg2")
+        if pkg1 == pkg2 and is_valid_android_package(pkg1):
+            return True, None
+        return False, "forbidden_shell_metacharacter"
+
+    # 2. Allowlisted isolated customer AUT `pm clear` + safe runtime `pm grant` (`run_inter_identity_cleanup`)
+    m_clear = _COMPOUND_CLEAR_PREFIX_RE.match(script)
+    if m_clear:
+        pkg = m_clear.group("pkg")
+        rest = m_clear.group("rest")
+        if not is_valid_android_package(pkg):
+            return False, "forbidden_shell_metacharacter"
+        if is_protected_resident_package(pkg):
+            return False, "forbidden_protected_resident_package"
+        if not allow_app_data_isolation or pkg not in auth_set:
+            return False, "forbidden_unauthorized_pm_clear"
+        clauses = rest.split(" && ")
+        if not clauses or len(clauses) > 20:
+            return False, "forbidden_shell_metacharacter"
+        for clause in clauses:
+            m_grant = _COMPOUND_GRANT_CLAUSE_RE.match(clause)
+            if not m_grant or m_grant.group("pkg") != pkg:
+                return False, "forbidden_shell_metacharacter"
+            if m_grant.group("perm") in DISALLOWED_COMPOUND_GRANT_PERMISSIONS:
+                return False, "forbidden_disallowed_permission_grant"
+        return True, None
+
+    return False, "forbidden_shell_metacharacter"
+
 
 class ForbiddenAdbCommandError(ValueError):
     """Raised when an unauthorized, destructive, or credential-scraping ADB command is attempted (C-016)."""
@@ -920,12 +1001,24 @@ def validate_adb_command_safety(
         return False, "empty_adb_command"
 
     arg_list = [str(a) for a in args]
+    auth_set = set(authorized_packages or [])
+
+    if (
+        len(arg_list) == 2
+        and arg_list[0].strip().lower() == "shell"
+        and SHELL_METACHAR_RE.search(arg_list[1])
+    ):
+        return _validate_allowlisted_compound_shell(
+            arg_list[1],
+            allow_app_data_isolation=allow_app_data_isolation,
+            auth_set=auth_set,
+        )
+
     for tok in arg_list:
         if SHELL_METACHAR_RE.search(tok):
             return False, "forbidden_shell_metacharacter"
 
     joined = " ".join(arg_list)
-    auth_set = set(authorized_packages or [])
 
     # Direct top-level ADB destructive subcommands
     first_sub = arg_list[0].strip().lower()

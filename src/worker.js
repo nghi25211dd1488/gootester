@@ -20,6 +20,7 @@ import {
   generateRequestId,
   jsonEnvelope,
   logStructured,
+  randomOpaqueToken,
   sha256Hex
 } from "./lib/crypto_utils.js";
 
@@ -85,6 +86,7 @@ import {
   logoutAllSessions,
   logoutCurrentSession,
   normalizeEmail,
+  pruneEphemeralSecurityTables,
   readValidatedJson,
   registerEmailUser,
   requestEmailVerificationResend,
@@ -92,6 +94,7 @@ import {
   requireVerifiedCustomer,
   revokeApiKeyV12,
   rotateApiKeyV12,
+  sanitizeNextPath,
   startOAuthFlow,
   unlinkUserIdentity,
   updateUserRoleV12,
@@ -102,7 +105,7 @@ import {
   writeRedactedAuditLog
 } from "./lib/auth_security.js";
 
-import { sendAuthOtpEmail } from "./lib/email_service.js";
+import { sendAuthOtpEmail, sendOpsAlertEmail, sendTransactionalEmail } from "./lib/email_service.js";
 
 import {
   PRICING_PLANS_V12,
@@ -129,6 +132,7 @@ import {
   launchCampaignV12,
   listEvidenceForAdmin,
   parseProjectConfigOrPackage,
+  resolveDefaultGoogleGroup,
   reviewEvidenceRecord,
   runPreflightCheck
 } from "./lib/evidence_qa.js";
@@ -139,6 +143,7 @@ import {
   assignConsentedTesters,
   computeHumanSummaryDTO,
   computeServiceClockDTO,
+  evaluateAllActiveServiceWindows,
   evaluateServiceWindowExpiry,
   extendServiceWindow,
   generateReportVersionSnapshot,
@@ -247,7 +252,11 @@ import {
   startAgentDevicePairing
 } from "./lib/agent_api_v12e.js";
 
-import { fetchArtifactRawForTenant, listCampaignArtifacts } from "./lib/r2_storage_v12d.js";
+import {
+  fetchArtifactRawForTenant,
+  listCampaignArtifacts,
+  pruneExpiredR2Artifacts
+} from "./lib/r2_storage_v12d.js";
 
 import { handleMcpHttpRequest } from "./lib/mcp_server_v12e.js";
 import { getIdeBundleForAgent, getIdeBundleForCustomer } from "./lib/ide_bundle_v12e.js";
@@ -320,6 +329,7 @@ function renderForbiddenAdminHtml(userEmail, { consoleHref = "/app", homeHref = 
     </p>
     <div class="row-center">
       <a href="${safeConsole}" class="btn-forest">Return to Console</a>
+      <a href="/login?switch=1" class="btn-secondary">Switch Account</a>
       <a href="${safeHome}" class="btn-secondary">Home</a>
     </div>
   </main>
@@ -583,16 +593,20 @@ function looksLikeStaticAssetPath(normPath) {
 const DRAFT_POLICY_VERSION_DEFAULT = "v12-draft-pending-owner-approval";
 const POLICY_VERSION_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}$/;
 
+function runInBackground(ctx, promise) {
+  const safe = Promise.resolve(promise).catch((err) => {
+    logStructured("warn", "worker.background_task_failed", {
+      error: err?.message || String(err || "unknown")
+    });
+  });
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(safe);
+  }
+  return safe;
+}
+
 async function getDefaultGoogleGroup(env) {
-  try {
-    const row = await env.DB.prepare(
-      "SELECT value FROM system_settings WHERE key = 'default_google_group' LIMIT 1"
-    ).first();
-    if (row?.value && typeof row.value === "string" && row.value.trim()) {
-      return row.value.trim();
-    }
-  } catch (_) {}
-  return "testers@gootester.com";
+  return resolveDefaultGoogleGroup(env);
 }
 
 async function getPolicyVersions(env) {
@@ -686,7 +700,7 @@ function deriveCampaignNextAction(camp, entitlement, latestOrder) {
       return {
         code: "contact_support",
         label: "Payment under manual review",
-        href: "/app#billing",
+        href: "/app/billing",
         enabled: true,
         reason: latestOrder?.review_reason || "ORDER_REVIEW_REQUIRED"
       };
@@ -695,27 +709,27 @@ function deriveCampaignNextAction(camp, entitlement, latestOrder) {
       return {
         code: "reconcile_payment",
         label: "Re-check payment status",
-        href: "/app",
+        href: "/app/billing",
         enabled: true,
         reason: "PAYMENT_PENDING"
       };
     }
-    return { code: "choose_plan", label: "Choose plan & checkout", href: "/app", enabled: true, reason: null };
+    return { code: "choose_plan", label: "Choose plan & checkout", href: "/app/plans", enabled: true, reason: null };
   }
   if (camp.delivery_state === "blocked_capacity") {
     return {
       code: "open_support",
       label: "Capacity shortfall — view support case",
-      href: "/app#human",
+      href: "/app/support",
       enabled: true,
       reason: "INSUFFICIENT_VERIFIED_TESTER_CAPACITY"
     };
   }
-  if (camp.setup_state === "missing" || Number(camp.group_confirmed) !== 1 || Number(camp.countries_confirmed) !== 1) {
+  if (camp.setup_state === "missing" || Number(camp.group_confirmed) !== 1) {
     return {
       code: "complete_setup",
       label: "Complete closed-track setup & attestation",
-      href: "/app",
+      href: `/app/campaigns/${encodeURIComponent(camp.id)}/setup`,
       enabled: true,
       reason: "SETUP_INCOMPLETE"
     };
@@ -724,7 +738,7 @@ function deriveCampaignNextAction(camp, entitlement, latestOrder) {
     return {
       code: "review_report",
       label: "Review evidence report & Play Console status",
-      href: "/app#report",
+      href: `/app/campaigns/${encodeURIComponent(camp.id)}/results`,
       enabled: true,
       reason: null
     };
@@ -732,7 +746,7 @@ function deriveCampaignNextAction(camp, entitlement, latestOrder) {
   return {
     code: "monitor_campaign",
     label: "Track human observations & optional QA",
-    href: "/app",
+    href: `/app/campaigns/${encodeURIComponent(camp.id)}`,
     enabled: true,
     reason: null
   };
@@ -835,9 +849,40 @@ export default {
   async scheduled(event, rawEnv, ctx) {
     const env = normalizeEnv(rawEnv);
     const fetchFn = getRuntimeFetch(env);
+    const cronExpr = String(event?.cron || "").trim();
+    const isFrequentWatchdogOnly = cronExpr === "*/5 * * * *";
+
+    const runStep = async (stepName, fn) => {
+      try {
+        return await fn();
+      } catch (err) {
+        logStructured("error", "worker.scheduled_step_failed", {
+          cron: cronExpr || "manual",
+          step: stepName,
+          error: err?.message || String(err || "unknown")
+        });
+        return null;
+      }
+    };
+
     const run = async () => {
-      await runQueueWatchdog(env, { scheduleDaily: true });
-      await reconcileOrphanOrders(env, { fetchFn });
+      await runStep("queue_watchdog", () =>
+        runQueueWatchdog(env, { scheduleDaily: !isFrequentWatchdogOnly })
+      );
+      await runStep("reconcile_orphan_orders", () =>
+        reconcileOrphanOrders(env, { fetchFn })
+      );
+      if (!isFrequentWatchdogOnly) {
+        await runStep("evaluate_service_windows", () =>
+          evaluateAllActiveServiceWindows(env)
+        );
+        await runStep("prune_ephemeral_security", () =>
+          pruneEphemeralSecurityTables(env)
+        );
+        await runStep("prune_expired_r2_artifacts", () =>
+          pruneExpiredR2Artifacts(env)
+        );
+      }
     };
     if (ctx && typeof ctx.waitUntil === "function") {
       ctx.waitUntil(run());
@@ -846,7 +891,7 @@ export default {
     }
   },
 
-  async fetch(request, rawEnv) {
+  async fetch(request, rawEnv, ctx) {
     const env = normalizeEnv(rawEnv);
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
@@ -1276,7 +1321,12 @@ export default {
             return buildRedirectResponse(loginDest, 302);
           }
           if (Number(user.email_verified) !== 1) {
-            return buildRedirectResponse(`${url.origin}/login?error=EMAIL_VERIFICATION_REQUIRED`, 302);
+            const verifyQs = new URLSearchParams({
+              pending: "1",
+              reason: "EMAIL_VERIFICATION_REQUIRED"
+            });
+            if (user.email) verifyQs.set("email", user.email);
+            return buildRedirectResponse(`${url.origin}/verify-email?${verifyQs.toString()}`, 302);
           }
           return serveProtectedStaticHtml(env, request, "/app.html", {
             noStore: true,
@@ -1308,20 +1358,22 @@ export default {
             return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
           }
           const wantsStepUp = url.searchParams.get("stepup") === "1";
+          const wantsSwitch = url.searchParams.get("switch") === "1";
           const hasLinkToken = Boolean(url.searchParams.get("link_token"));
           const user = await getAuthenticatedUserV12(request, env);
-          if (user && Number(user.email_verified) === 1 && !wantsStepUp && !hasLinkToken) {
-            const next = url.searchParams.get("next");
+          const allowAdminHostSwitch = hostInfo.isAdminHost && user && user.role !== "admin";
+          if (user && Number(user.email_verified) === 1 && !wantsStepUp && !wantsSwitch && !hasLinkToken && !allowAdminHostSwitch) {
+            const safeNext = sanitizeNextPath(url.searchParams.get("next"));
             const targetAdminOrigin = hostInfo.isGootesterFamily ? adminOrigin : url.origin;
             const targetDashOrigin = hostInfo.isGootesterFamily ? dashboardOrigin : url.origin;
-            if (next && next.startsWith("/admin") && !next.startsWith("//") && user.role === "admin") {
-              return buildRedirectResponse(`${targetAdminOrigin}${next}`, 302);
+            if (safeNext && safeNext.startsWith("/admin") && user.role === "admin") {
+              return buildRedirectResponse(`${targetAdminOrigin}${safeNext}`, 302);
             }
             if (hostInfo.isAdminHost && user.role === "admin") {
               return buildRedirectResponse(`${targetAdminOrigin}/admin`, 302);
             }
-            if (next && next.startsWith("/app") && !next.startsWith("//")) {
-              return buildRedirectResponse(`${targetDashOrigin}${next}`, 302);
+            if (safeNext && safeNext.startsWith("/app")) {
+              return buildRedirectResponse(`${targetDashOrigin}${safeNext}`, 302);
             }
             const rawPlan = (url.searchParams.get("plan") || "").toLowerCase();
             const dest = VALID_PLAN_PARAMS.has(rawPlan)
@@ -1634,7 +1686,8 @@ export default {
               recipient_name: res.recipient_name || "",
               request_id: requestId
             });
-            if (delivery && delivery.provider === "cloudflare_email_sending" && !delivery.ok) {
+            const isProdUnconfigured = !isLocalOrTestEnv(env) && delivery?.provider === "unconfigured";
+            if ((delivery && delivery.provider === "cloudflare_email_sending" && !delivery.ok) || isProdUnconfigured) {
               res.delivery_warning = "Email delivery is temporarily delayed. You can resend your 6-digit code on the next screen.";
             }
           }
@@ -1651,6 +1704,13 @@ export default {
 
           const parsed = await readValidatedJson(request, 8192);
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+
+          const normVerifyEmail = normalizeEmail(parsed.data?.email);
+          if (normVerifyEmail) {
+            const emailHash = (await sha256Hex(normVerifyEmail)).slice(0, 24);
+            const emailRl = await enforceRateLimit(env, `auth_verify_em:${emailHash}`, 15, 300, true);
+            if (!emailRl.allowed) return errorEnvelope(request, emailRl.status, emailRl.code, emailRl.message, requestId, corsHeaders);
+          }
 
           const rawOtp = parsed.data?.code ?? parsed.data?.otp;
           const res =
@@ -1676,6 +1736,13 @@ export default {
           const parsed = await readValidatedJson(request, 8192);
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
 
+          const normResendEmail = normalizeEmail(parsed.data?.email);
+          if (normResendEmail) {
+            const emailHash = (await sha256Hex(normResendEmail)).slice(0, 24);
+            const emailRl = await enforceRateLimit(env, `auth_resend_em:${emailHash}`, 5, 300, true);
+            if (!emailRl.allowed) return errorEnvelope(request, emailRl.status, emailRl.code, emailRl.message, requestId, corsHeaders);
+          }
+
           const res = await requestEmailVerificationResend(env, parsed.data?.email, {
             ipAddress: clientIp,
             requestId
@@ -1683,14 +1750,15 @@ export default {
           if (res.ok && (res.verification_otp_for_delivery || res.verification_token_for_delivery)) {
             const delivery = await deliverAuthTokenIfHooked(env, {
               purpose: "verify_email",
-              email: normalizeEmail(parsed.data?.email),
+              email: normResendEmail,
               otp_code: res.verification_otp_for_delivery,
               token: res.verification_token_for_delivery,
               expires_in_minutes: res.expires_in_minutes || 10,
               recipient_name: res.recipient_name || "",
               request_id: requestId
             });
-            if (delivery && delivery.provider === "cloudflare_email_sending" && !delivery.ok) {
+            const isProdUnconfigured = !isLocalOrTestEnv(env) && delivery?.provider === "unconfigured";
+            if ((delivery && delivery.provider === "cloudflare_email_sending" && !delivery.ok) || isProdUnconfigured) {
               return errorEnvelope(
                 request,
                 503,
@@ -1715,18 +1783,26 @@ export default {
           const parsed = await readValidatedJson(request, 8192);
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
 
+          const normResetEmail = normalizeEmail(parsed.data?.email);
+          if (normResetEmail) {
+            const emailHash = (await sha256Hex(normResetEmail)).slice(0, 24);
+            const emailRl = await enforceRateLimit(env, `auth_reset_em:${emailHash}`, 5, 300, true);
+            if (!emailRl.allowed) return errorEnvelope(request, emailRl.status, emailRl.code, emailRl.message, requestId, corsHeaders);
+          }
+
           const res = await requestPasswordReset(env, parsed.data?.email, { ipAddress: clientIp, requestId });
           if (res.ok && (res.reset_otp_for_delivery || res.reset_token_for_delivery)) {
             const delivery = await deliverAuthTokenIfHooked(env, {
               purpose: "reset_password",
-              email: normalizeEmail(parsed.data?.email),
+              email: normResetEmail,
               otp_code: res.reset_otp_for_delivery,
               token: res.reset_token_for_delivery,
               expires_in_minutes: res.expires_in_minutes || 10,
               recipient_name: res.recipient_name || "",
               request_id: requestId
             });
-            if (delivery && delivery.provider === "cloudflare_email_sending" && !delivery.ok) {
+            const isProdUnconfigured = !isLocalOrTestEnv(env) && delivery?.provider === "unconfigured";
+            if ((delivery && delivery.provider === "cloudflare_email_sending" && !delivery.ok) || isProdUnconfigured) {
               return errorEnvelope(
                 request,
                 503,
@@ -1751,6 +1827,13 @@ export default {
           const parsed = await readValidatedJson(request, 8192);
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
 
+          const normConfEmail = normalizeEmail(parsed.data?.email);
+          if (normConfEmail) {
+            const emailHash = (await sha256Hex(normConfEmail)).slice(0, 24);
+            const emailRl = await enforceRateLimit(env, `auth_reset_conf_em:${emailHash}`, 10, 300, true);
+            if (!emailRl.allowed) return errorEnvelope(request, emailRl.status, emailRl.code, emailRl.message, requestId, corsHeaders);
+          }
+
           const res = await confirmPasswordReset(
             env,
             {
@@ -1774,6 +1857,13 @@ export default {
 
           const parsed = await readValidatedJson(request, 8192);
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+
+          const normLoginEmail = normalizeEmail(parsed.data?.email);
+          if (normLoginEmail) {
+            const emailHash = (await sha256Hex(normLoginEmail)).slice(0, 24);
+            const emailRl = await enforceRateLimit(env, `auth_login_em:${emailHash}`, 12, 300, true);
+            if (!emailRl.allowed) return errorEnvelope(request, emailRl.status, emailRl.code, emailRl.message, requestId, corsHeaders);
+          }
 
           const res = await loginEmailUser(env, request, parsed.data, { ipAddress: clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
@@ -1956,6 +2046,54 @@ export default {
           clientIp,
           requestId
         });
+        if (res?.order_id && !res.duplicate) {
+          if (res.lifecycle_state === "review_required" || res.fulfillment_state === "review_required") {
+            runInBackground(
+              ctx,
+              sendOpsAlertEmail(env, {
+                title: `Dodo webhook order requires review (${res.order_id})`,
+                detail: `Order ${res.order_id} hit review_required (${res.code || res.review_reason || "reconciliation_check"}).`,
+                severity: "critical",
+                category: "dodo_webhook_review",
+                href: `${adminOrigin}/admin/orders`,
+                requestId,
+                auditLogger: writeRedactedAuditLog
+              })
+            );
+          } else if (res.ok && res.fulfilled === true) {
+            runInBackground(
+              ctx,
+              (async () => {
+                const ord = await env.DB.prepare(
+                  `SELECT o.id, o.plan_tier, o.amount_cents, o.currency, u.email, u.name
+                   FROM payment_orders o INNER JOIN users u ON u.id = o.user_id
+                   WHERE o.id = ? LIMIT 1`
+                )
+                  .bind(String(res.order_id))
+                  .first()
+                  .catch(() => null);
+                if (!ord?.email) return;
+                const priceDisplay = `$${(Number(ord.amount_cents || 0) / 100).toFixed(2)} ${ord.currency || "USD"}`;
+                await sendTransactionalEmail(env, {
+                  to: ord.email,
+                  subject: `Payment confirmed for your GOOtester ${ord.plan_tier || "closed testing"} plan`,
+                  eyebrow: "PAYMENT RECEIPT",
+                  heading: "Payment received — your plan is active",
+                  greetingName: ord.name || "",
+                  bodyLines: [
+                    `We confirmed your payment (${priceDisplay}) for order ${ord.id}.`,
+                    "Open your GOOtester developer console to bind your Android package ID and submit your Google Play closed testing opt-in URL."
+                  ],
+                  ctaLabel: "Open Developer Console",
+                  ctaUrl: `${dashboardOrigin}/app`,
+                  eventType: "payment_confirmed",
+                  requestId,
+                  auditLogger: writeRedactedAuditLog
+                });
+              })()
+            );
+          }
+        }
         return mapResultToResponse(request, res, requestId, corsHeaders);
       }
 
@@ -2104,7 +2242,7 @@ export default {
           if (!authRes.ok) {
             return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
           }
-          const parsed = await readValidatedJson(request, 24 * 1024 * 1024);
+          const parsed = await readValidatedJson(request, 12 * 1024 * 1024);
           if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
           const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
           const res = await agentUploadReleaseAndRun(
@@ -2308,7 +2446,7 @@ export default {
         if (!authRes.ok) {
           return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
         }
-        const parsed = await readValidatedJson(request, 24 * 1024 * 1024);
+        const parsed = await readValidatedJson(request, 2 * 1024 * 1024);
         if (!parsed.ok) {
           return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
         }
@@ -2415,6 +2553,27 @@ export default {
             clientIp,
             requestId
           });
+          if (res?.ok && !res.idempotent_replay && user.email) {
+            runInBackground(
+              ctx,
+              sendTransactionalEmail(env, {
+                to: user.email,
+                subject: "Your GOOtester plan is activated — connect your Android app",
+                eyebrow: "PLAN ACTIVATED",
+                heading: "Your closed testing plan is ready",
+                greetingName: user.name || "",
+                bodyLines: [
+                  "Your 100% promo activation succeeded and your plan entitlement is now active.",
+                  "Next step: bind your Android package ID and submit your Google Play closed testing opt-in link so our team can verify access and begin onboarding."
+                ],
+                ctaLabel: "Open Developer Console",
+                ctaUrl: `${dashboardOrigin}/app`,
+                eventType: "promo_activated",
+                requestId,
+                auditLogger: writeRedactedAuditLog
+              })
+            );
+          }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -2427,6 +2586,20 @@ export default {
             const rl = await enforceRateLimit(env, `purchase_verify:${user.id}`, 30, 300, true);
             if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
             const res = await verifyPurchaseV122(env, user, targetOrderId, { fetchFn, clientIp, requestId });
+            if (res?.ok && res?.order?.lifecycle_state === "review_required") {
+              runInBackground(
+                ctx,
+                sendOpsAlertEmail(env, {
+                  title: `Paid order requires review (${targetOrderId})`,
+                  detail: `Order ${targetOrderId} entered review_required during customer verification.`,
+                  severity: "high",
+                  category: "payment_review_required",
+                  href: `${adminOrigin}/admin/orders`,
+                  requestId,
+                  auditLogger: writeRedactedAuditLog
+                })
+              );
+            }
             return mapResultToResponse(request, res, requestId, corsHeaders);
           }
           const parsedBody = await readValidatedJson(request, 8192);
@@ -2514,9 +2687,31 @@ export default {
           const campIds = (dash.campaigns || []).map((c) => c.id);
           const [entRes, setupRes, humanRes, decRes, supRes, rrRes] = await Promise.all([
             env.DB.prepare("SELECT * FROM campaign_entitlements WHERE user_id = ?").bind(user.id).all().catch(() => ({ results: [] })),
-            env.DB.prepare("SELECT * FROM campaign_setup_reviews").all().catch(() => ({ results: [] })),
-            env.DB.prepare("SELECT * FROM human_tester_enrollments").all().catch(() => ({ results: [] })),
-            env.DB.prepare("SELECT * FROM google_play_decisions ORDER BY recorded_at DESC").all().catch(() => ({ results: [] })),
+            env.DB.prepare(
+              `SELECT r.* FROM campaign_setup_reviews r
+               INNER JOIN campaigns c ON c.id = r.campaign_id
+               WHERE c.user_id = ?`
+            )
+              .bind(user.id)
+              .all()
+              .catch(() => ({ results: [] })),
+            env.DB.prepare(
+              `SELECT h.* FROM human_tester_enrollments h
+               INNER JOIN campaigns c ON c.id = h.campaign_id
+               WHERE c.user_id = ?`
+            )
+              .bind(user.id)
+              .all()
+              .catch(() => ({ results: [] })),
+            env.DB.prepare(
+              `SELECT d.* FROM google_play_decisions d
+               INNER JOIN campaigns c ON c.id = d.campaign_id
+               WHERE c.user_id = ?
+               ORDER BY d.recorded_at DESC`
+            )
+              .bind(user.id)
+              .all()
+              .catch(() => ({ results: [] })),
             env.DB.prepare(
               `SELECT id, campaign_id, order_id, category, subject, status, priority, resolution_summary, created_at, updated_at, resolved_at
                FROM support_cases WHERE user_id = ? ORDER BY created_at DESC LIMIT 25`
@@ -3012,7 +3207,7 @@ export default {
         }
 
         // Tenant-isolated QA artifact read (QA-09)
-        const artMatch = url.pathname.match(/^\/api\/app\/artifacts\/([A-Za-z0-9_-]{3,80})$/);
+        const artMatch = url.pathname.match(/^\/api\/app\/artifacts\/([A-Za-z0-9._-]{3,96})$/);
         if (artMatch) {
           if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
           const res = await getEvidenceArtifactForUser(env, user, artMatch[1]);
@@ -3239,12 +3434,46 @@ export default {
               );
             }
           }
-          const res = await launchCampaignV12(env, user, parsedBody.data, { clientIp, requestId });
+          const launchInput = {
+            ...(parsedBody.data || {}),
+            group_confirmed:
+              parsedBody.data?.group_confirmed !== undefined
+                ? parsedBody.data.group_confirmed
+                : Boolean(parsedBody.data?.group_saved_attested),
+            countries_confirmed:
+              parsedBody.data?.countries_confirmed !== undefined
+                ? parsedBody.data.countries_confirmed
+                : parsedBody.data?.countries_saved_attested !== undefined
+                  ? Boolean(parsedBody.data.countries_saved_attested)
+                  : undefined
+          };
+          const res = await launchCampaignV12(env, user, launchInput, { clientIp, requestId });
           if (res?.ok && parsedBody.data?.campaign_id) {
             await recordSetupPreflightState(env, String(parsedBody.data.campaign_id).trim(), {
-              groupSavedAttested: Boolean(parsedBody.data?.group_saved_attested ?? true),
-              countriesSavedAttested: Boolean(parsedBody.data?.countries_saved_attested ?? false)
+              groupSavedAttested: Boolean(launchInput.group_confirmed),
+              countriesSavedAttested: Boolean(launchInput.countries_confirmed ?? false)
             }).catch(() => {});
+            if (user.email) {
+              runInBackground(
+                ctx,
+                sendTransactionalEmail(env, {
+                  to: user.email,
+                  subject: "GOOtester received your closed testing setup",
+                  eyebrow: "SETUP SUBMITTED",
+                  heading: "We received your Google Play closed testing setup",
+                  greetingName: user.name || "",
+                  bodyLines: [
+                    "Your closed testing opt-in URL and Google Group attestation have been saved.",
+                    "Our operations team will verify track access and move your campaign into active tester onboarding."
+                  ],
+                  ctaLabel: "View Campaign Status",
+                  ctaUrl: `${dashboardOrigin}/app/campaigns/${encodeURIComponent(String(parsedBody.data.campaign_id).trim())}`,
+                  eventType: "setup_submitted",
+                  requestId,
+                  auditLogger: writeRedactedAuditLog
+                })
+              );
+            }
           }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
@@ -3258,6 +3487,8 @@ export default {
             return mapResultToResponse(request, res, requestId, corsHeaders);
           }
           if (method === "POST") {
+            const rl = await enforceRateLimit(env, `cust_webhooks:${user.id}:${clientIp}`, 20, 300, true);
+            if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
             const parsedBody = await readValidatedJson(request, 8192);
             if (!parsedBody.ok) {
               return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
@@ -3279,6 +3510,8 @@ export default {
         const custPlayAutoSyncMatch = /^\/api\/app\/campaigns\/([^/]+)\/play-auto-sync$/.exec(url.pathname);
         if (custPlayAutoSyncMatch) {
           if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `play_auto_sync:${user.id}:${clientIp}`, 10, 300, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
           const campaignId = decodeURIComponent(custPlayAutoSyncMatch[1]);
           const parsedBody = await readValidatedJson(request, 65536);
           if (!parsedBody.ok) {
@@ -3566,6 +3799,7 @@ export default {
                  (SELECT COUNT(*) FROM qa_jobs WHERE status = 'dead_letter') AS dead_letter_jobs_count,
                  (SELECT COUNT(*) FROM support_cases WHERE status IN ('open', 'in_review', 'awaiting_owner_review')) AS open_support_cases_count,
                  (SELECT COUNT(*) FROM refund_retest_cases WHERE status IN ('requested', 'awaiting_owner_review', 'refund_pending')) AS pending_refund_retest_count,
+                 (SELECT COUNT(*) FROM order_refund_requests WHERE status IN ('requested', 'under_review', 'refund_pending')) AS pending_v122_refunds_count,
                  (SELECT COUNT(*) FROM v12b_support_tickets WHERE state IN ('open', 'waiting_ops')) AS open_support_tickets_count,
                  (SELECT COUNT(*) FROM campaign_setup_reviews WHERE admin_review_state = 'pending') AS pending_setup_reviews_count,
                  (SELECT COUNT(*) FROM retest_refund_requests WHERE state IN ('requested', 'reviewing')) AS pending_retest_refunds_count`
@@ -3636,7 +3870,10 @@ export default {
                 review_required_orders_count: discrepancyReport.review_required_count,
                 dead_letter_jobs_count: Number(countsRow?.dead_letter_jobs_count || 0),
                 open_support_cases_count: Number(countsRow?.open_support_cases_count || 0),
-                pending_refund_retest_count: Number(countsRow?.pending_refund_retest_count || 0),
+                pending_refund_retest_count:
+                  Number(countsRow?.pending_refund_retest_count || 0) +
+                  Number(countsRow?.pending_v122_refunds_count || 0),
+                pending_v122_refunds_count: Number(countsRow?.pending_v122_refunds_count || 0),
                 open_support_tickets_count: Number(countsRow?.open_support_tickets_count || 0),
                 pending_setup_reviews_count: Number(countsRow?.pending_setup_reviews_count || 0),
                 pending_retest_refunds_count: Number(countsRow?.pending_retest_refunds_count || 0)
@@ -3646,7 +3883,9 @@ export default {
                 blocked_capacity: Number(countsRow?.blocked_capacity_count || 0),
                 review_required_orders: discrepancyReport.review_required_count,
                 open_support_cases: Number(countsRow?.open_support_cases_count || 0),
-                pending_refund_retest: Number(countsRow?.pending_refund_retest_count || 0),
+                pending_refund_retest:
+                  Number(countsRow?.pending_refund_retest_count || 0) +
+                  Number(countsRow?.pending_v122_refunds_count || 0),
                 dead_letter_jobs: Number(countsRow?.dead_letter_jobs_count || 0)
               },
               human_capacity: availability,
@@ -3658,7 +3897,9 @@ export default {
                 worker_device_keys_configured: Boolean(env.WORKER_DEVICE_KEYS_JSON),
                 google_oauth_configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
                 github_oauth_configured: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
-                cf_access_configured: Boolean(env.CF_ACCESS_AUD)
+                cf_access_configured: Boolean(env.CF_ACCESS_AUD),
+                email_sending_bound: Boolean(env.EMAIL && typeof env.EMAIL.send === "function"),
+                vault_master_key_configured: Boolean(env.QA_VAULT_MASTER_KEY || env.WORKER_HMAC_SECRET)
               },
               campaigns: adminCore.campaigns,
               registered_devices: adminCore.devices,
@@ -3676,7 +3917,7 @@ export default {
               legacy_quarantine: adminCore.legacy_quarantine,
               settings: fullSettings,
               v12c_hardware: v12cHardware,
-              webhook_endpoint: `${url.origin}/api/webhooks/dodopayments`,
+              webhook_endpoint: `${publicOrigin}/api/webhooks/dodopayments`,
               pagination: { limit, offset }
             },
             200,
@@ -3894,6 +4135,28 @@ export default {
             return mapResultToResponse(request, res, requestId, corsHeaders);
           }
 
+          if (action === "enqueue_qa_job") {
+            const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+            const rawOp = String(parsedBody.data?.operation_type || "").trim().toLowerCase();
+            const OP_ALIAS_MAP = {
+              launch_smoke: "launch_smoke_tour",
+              install_verify: "smoke_qa",
+              daily_qa: "daily_patrol"
+            };
+            const normalizedOp = OP_ALIAS_MAP[rawOp] || parsedBody.data?.operation_type;
+            const res = await createV12cQaJob(
+              env,
+              user,
+              {
+                ...(parsedBody.data || {}),
+                ...(normalizedOp ? { operation_type: normalizedOp } : {}),
+                idempotency_key: headerIdem || parsedBody.data?.idempotency_key
+              },
+              { clientIp, requestId }
+            );
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+
           return errorEnvelope(request, 400, "UNSUPPORTED_JOB_ACTION", `Unsupported job action '${action}'.`, requestId, corsHeaders);
         }
 
@@ -4077,6 +4340,7 @@ export default {
             dodo_product_premium: settings.dodo_product_premium
           };
           const createdProducts = [];
+          const updatedProducts = [];
           const tierSpecs = [
             {
               tierKey: "basic",
@@ -4121,7 +4385,33 @@ export default {
             });
 
             if (found?.product_id) {
-              syncedIds[spec.settingKey] = String(found.product_id).trim();
+              const existingId = String(found.product_id).trim();
+              syncedIds[spec.settingKey] = existingId;
+              const isAlreadyTaxInclusive =
+                found?.price?.tax_inclusive === true || found?.price_detail?.tax_inclusive === true;
+              if (!isAlreadyTaxInclusive) {
+                try {
+                  const patchResp = await fetchFn(`${apiBase}/products/${encodeURIComponent(existingId)}`, {
+                    method: "PATCH",
+                    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      price: {
+                        type: "one_time_price",
+                        currency: "USD",
+                        price: plan.amount_cents,
+                        discount: 0,
+                        purchasing_power_parity: false,
+                        tax_inclusive: true
+                      }
+                    })
+                  });
+                  if (patchResp.ok) {
+                    updatedProducts.push({ tier: spec.tierKey, product_id: existingId, tax_inclusive: true });
+                  }
+                } catch (_) {
+                  // Non-fatal best-effort upgrade
+                }
+              }
               continue;
             }
 
@@ -4138,7 +4428,7 @@ export default {
                   price: plan.amount_cents,
                   discount: 0,
                   purchasing_power_parity: false,
-                  tax_inclusive: false
+                  tax_inclusive: true
                 }
               })
             });
@@ -4207,6 +4497,7 @@ export default {
               environment: dodoEnv,
               products_found: items.length,
               created_products: createdProducts,
+              updated_products: updatedProducts,
               synced_products: syncedIds
             },
             200,
@@ -4305,6 +4596,37 @@ export default {
             clientIp,
             requestId
           });
+          if (res?.ok && res?.refund_request?.order_id) {
+            runInBackground(
+              ctx,
+              (async () => {
+                const ord = await env.DB.prepare(
+                  `SELECT o.id, u.email, u.name FROM payment_orders o INNER JOIN users u ON u.id = o.user_id WHERE o.id = ? LIMIT 1`
+                )
+                  .bind(String(res.refund_request.order_id))
+                  .first()
+                  .catch(() => null);
+                if (!ord?.email) return;
+                const statusLabel = String(res.refund_request.status || "updated").replace(/_/g, " ");
+                await sendTransactionalEmail(env, {
+                  to: ord.email,
+                  subject: `Update on your GOOtester refund request (${ord.id})`,
+                  eyebrow: "REFUND UPDATE",
+                  heading: `Refund request status: ${statusLabel}`,
+                  greetingName: ord.name || "",
+                  bodyLines: [
+                    `Your refund request for order ${ord.id} has been updated to: ${statusLabel}.`,
+                    String(parsedBody.data?.resolution_note || "View full order billing details in your GOOtester console.")
+                  ],
+                  ctaLabel: "View Billing & Purchases",
+                  ctaUrl: `${dashboardOrigin}/app/purchases`,
+                  eventType: "refund_decision",
+                  requestId,
+                  auditLogger: writeRedactedAuditLog
+                });
+              })()
+            );
+          }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -4329,6 +4651,51 @@ export default {
             bodyData = parsedBody.data;
           }
           const res = await handleAdminSetupQueue(env, user, request, method, bodyData, { fetchFn, clientIp, requestId });
+          if (method === "POST" && res?.ok && bodyData?.campaign_id) {
+            const act = String(bodyData.action || "").trim().toLowerCase();
+            if (act === "accept" || act === "request_changes") {
+              runInBackground(
+                ctx,
+                (async () => {
+                  const campOwner = await env.DB.prepare(
+                    `SELECT c.app_name, c.app_package, u.email, u.name
+                     FROM campaigns c INNER JOIN users u ON u.id = c.user_id
+                     WHERE c.id = ? LIMIT 1`
+                  )
+                    .bind(String(bodyData.campaign_id).trim())
+                    .first()
+                    .catch(() => null);
+                  if (!campOwner?.email) return;
+                  const isAccepted = act === "accept";
+                  await sendTransactionalEmail(env, {
+                    to: campOwner.email,
+                    subject: isAccepted
+                      ? `Setup approved for ${campOwner.app_name || campOwner.app_package} — onboarding started`
+                      : `Action needed on closed testing setup for ${campOwner.app_name || campOwner.app_package}`,
+                    eyebrow: isAccepted ? "SETUP APPROVED" : "ACTION REQUIRED",
+                    heading: isAccepted
+                      ? "Your Play Console closed testing setup is approved"
+                      : "Updates needed on your Play Console setup",
+                    greetingName: campOwner.name || "",
+                    bodyLines: isAccepted
+                      ? [
+                          `Our operations team verified your closed testing setup for ${campOwner.app_package}.`,
+                          "Your campaign is now active and moving into human tester onboarding."
+                        ]
+                      : [
+                          `Our operations team reviewed your setup for ${campOwner.app_package} and requested an update before onboarding can begin.`,
+                          String(bodyData.reason || "Check the Setup page in your GOOtester console for details.")
+                        ],
+                    ctaLabel: isAccepted ? "View Campaign Progress" : "Update Setup",
+                    ctaUrl: `${dashboardOrigin}/app/campaigns/${encodeURIComponent(String(bodyData.campaign_id).trim())}${isAccepted ? "" : "/setup"}`,
+                    eventType: isAccepted ? "setup_accepted" : "setup_changes_requested",
+                    requestId,
+                    auditLogger: writeRedactedAuditLog
+                  });
+                })()
+              );
+            }
+          }
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
@@ -4354,7 +4721,7 @@ export default {
               consent_status: t.consent_state === "consented" ? "consented" : t.consent_state === "revoked" ? "withdrawn" : "pending",
               consent_recorded_at: t.consented_at || null,
               availability_status: t.status === "active" ? "available" : t.status === "paused" ? "paused" : "inactive",
-              active_assignments_count: Number(t.active_assignments_count || 0),
+              active_assignments_count: Number(t.active_assignments ?? t.active_assignments_count ?? 0),
               max_concurrent_assignments: Number(t.capacity_limit || 3),
               android_version_observed: t.android_version || null,
               device_class_label:
@@ -4406,7 +4773,14 @@ export default {
               return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
             }
             const action = String(parsedBody.data?.action || "").trim().toLowerCase();
-            if (action === "upsert_profile" || action === "assign_to_campaign" || action === "record_enrollment_status") {
+            if (
+              action === "upsert_profile" ||
+              action === "assign_to_campaign" ||
+              action === "record_enrollment_status" ||
+              action === "register" ||
+              action === "assign" ||
+              action === "withdraw_consent"
+            ) {
               const res = await handleAdminTesters(env, user, request, "POST", parsedBody.data, { fetchFn, clientIp, requestId });
               return mapResultToResponse(request, res, requestId, corsHeaders);
             }
@@ -4716,17 +5090,18 @@ export default {
             }
 
             if (idemKey) {
+              const receiptId = randomOpaqueToken("idr_", 10);
               const claimReceipt = await env.DB.prepare(
-                `INSERT INTO idempotency_receipts (actor_scope, operation, key, request_digest, status_code, response_json, expires_at)
-                 VALUES ('admin_refund', ?, ?, ?, 202, NULL, datetime('now', '+24 hours'))
+                `INSERT INTO idempotency_receipts (id, actor_scope, operation, key, request_digest, status_code, response_json, expires_at)
+                 VALUES (?, 'admin_refund', ?, ?, ?, 202, NULL, datetime('now', '+24 hours'))
                  ON CONFLICT(actor_scope, operation, key) DO NOTHING`
               )
-                .bind(action || "review", idemKey, idemDigest)
+                .bind(receiptId, action || "review", idemKey, idemDigest)
                 .run();
               if (Number(claimReceipt?.meta?.changes ?? claimReceipt?.changes ?? 0) !== 1) {
                 const winnerReceipt = await env.DB.prepare(
                   `SELECT request_digest, response_json FROM idempotency_receipts
-                   WHERE actor_scope = 'admin_refund' AND operation = ? AND key = ? LIMIT 1`
+                   WHERE actor_scope = 'admin_refund' AND operation = ? AND key = ? AND julianday(expires_at) > julianday('now') LIMIT 1`
                 )
                   .bind(action || "review", idemKey)
                   .first();
@@ -4763,8 +5138,17 @@ export default {
                 );
               }
               if (needsStepUp) {
-                // Consume the validated step-up token on the single winning concurrent request
-                await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+                // Consume the validated step-up token on the single winning concurrent request and fail closed on replay
+                const consumedStepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+                if (!consumedStepUp.ok) {
+                  await env.DB.prepare(
+                    "DELETE FROM idempotency_receipts WHERE actor_scope = 'admin_refund' AND operation = ? AND key = ?"
+                  )
+                    .bind(action || "review", idemKey)
+                    .run()
+                    .catch(() => {});
+                  return mapResultToResponse(request, consumedStepUp, requestId, corsHeaders);
+                }
               }
             }
 
@@ -4886,6 +5270,38 @@ export default {
                 clientIp,
                 requestId
               });
+              if (res?.ok && action === "reply_customer" && d.ticket_id) {
+                runInBackground(
+                  ctx,
+                  (async () => {
+                    const tRow = await env.DB.prepare(
+                      `SELECT t.subject, u.email, u.name
+                       FROM v12b_support_tickets t INNER JOIN users u ON u.id = t.user_id
+                       WHERE t.id = ? LIMIT 1`
+                    )
+                      .bind(String(d.ticket_id).trim())
+                      .first()
+                      .catch(() => null);
+                    if (!tRow?.email) return;
+                    await sendTransactionalEmail(env, {
+                      to: tRow.email,
+                      subject: `New reply from GOOtester Support: ${tRow.subject || "Your ticket"}`,
+                      eyebrow: "SUPPORT REPLY",
+                      heading: "Our team replied to your support ticket",
+                      greetingName: tRow.name || "",
+                      bodyLines: [
+                        `Ticket: ${tRow.subject || d.ticket_id}`,
+                        String(d.message || d.body || "Sign in to your GOOtester console to view the full reply.").slice(0, 600)
+                      ],
+                      ctaLabel: "Open Support Ticket",
+                      ctaUrl: `${dashboardOrigin}/app/support`,
+                      eventType: "support_reply",
+                      requestId,
+                      auditLogger: writeRedactedAuditLog
+                    });
+                  })()
+                );
+              }
               return mapResultToResponse(request, res, requestId, corsHeaders);
             }
             const res = await replySupportCase(env, user, String(d.case_id || "").trim(), d, {
@@ -5028,7 +5444,22 @@ export default {
           const rl = await enforceRateLimit(env, `worker_v2:${devKey}`, 120, 60, true);
           if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
         }
-        const workerRes = await handleWorkerRequest(request, env, { fetchFn });
+        const workerRes = await handleWorkerRequest(request, env, { fetchFn, returnStream: true, ctx }, ctx);
+        if (workerRes?.ok && workerRes.is_stream && workerRes.body) {
+          const streamHeaders = new Headers({
+            ...SECURITY_HEADERS,
+            ...corsHeaders,
+            "Content-Type": workerRes.content_type || "application/octet-stream",
+            "Cache-Control": "no-store",
+            "X-Request-Id": requestId,
+            "X-APK-SHA256": String(workerRes.apk_sha256 || ""),
+            "X-APK-R2-Key": String(workerRes.apk_r2_key || "")
+          });
+          if (Number.isFinite(Number(workerRes.apk_size_bytes)) && Number(workerRes.apk_size_bytes) > 0) {
+            streamHeaders.set("Content-Length", String(workerRes.apk_size_bytes));
+          }
+          return new Response(workerRes.body, { status: 200, headers: streamHeaders });
+        }
         if (workerRes?.ok && workerRes.is_binary && workerRes.bytes instanceof Uint8Array) {
           const binHeaders = new Headers({
             ...SECURITY_HEADERS,

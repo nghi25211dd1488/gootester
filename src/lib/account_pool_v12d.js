@@ -232,6 +232,19 @@ function buildVaultAad(campaignId, opaqueId) {
   return `camp:${campaignId}|acct:${opaqueId}`;
 }
 
+function normalizeDeeplinkAlias(creds) {
+  if (!creds || typeof creds !== "object" || Array.isArray(creds)) return creds;
+  const out = { ...creds };
+  const rawUri = typeof out.deeplink_uri === "string" && out.deeplink_uri.trim() ? out.deeplink_uri.trim() : "";
+  const rawUrl = typeof out.deeplink_url === "string" && out.deeplink_url.trim() ? out.deeplink_url.trim() : "";
+  const resolved = rawUri || rawUrl;
+  if (resolved) {
+    out.deeplink_uri = resolved;
+    out.deeplink_url = resolved;
+  }
+  return out;
+}
+
 export function formatPublicPoolAccount(row) {
   if (!row) return null;
   return {
@@ -323,7 +336,8 @@ export async function provisionPoolAccount(env, actorUser, input = {}, ctx = {})
       return { ok: false, status: 422, code: "INVALID_CREDENTIALS_OBJECT", error: "credentials must be a JSON object." };
     }
     try {
-      const enc = await encryptCredentialPayload(env, input.credentials, {
+      const normalizedCreds = normalizeDeeplinkAlias(input.credentials);
+      const enc = await encryptCredentialPayload(env, normalizedCreds, {
         keyVersion: Number(input.key_version) || 1,
         aad: buildVaultAad(camp.id, opaqueId),
       });
@@ -460,12 +474,18 @@ export async function listPoolAccounts(env, actorUser, { campaignId = null, stat
 
 /**
  * Release expired leases and expired cooldown windows so accounts return cleanly to `available`.
+ * Accepts either a numeric epoch millisecond timestamp or an ISO-8601 UTC string.
  */
-export async function sweepExpiredAccountLeasesAndCooldowns(env, nowMs = Date.now()) {
-  const nowIso = new Date(nowMs).toISOString();
+export async function sweepExpiredAccountLeasesAndCooldowns(env, nowMsOrIso = Date.now()) {
+  const parsedMs =
+    typeof nowMsOrIso === "string"
+      ? Date.parse(nowMsOrIso)
+      : Number(nowMsOrIso);
+  const effectiveNowMs = Number.isFinite(parsedMs) ? parsedMs : Date.now();
+  const nowIso = new Date(effectiveNowMs).toISOString();
   const expiredRes = await env.DB.prepare(
     `SELECT id, account_id FROM qa_account_leases
-     WHERE status IN ('leased', 'active_verified') AND expires_at <= ?`
+     WHERE status IN ('leased', 'active_verified') AND julianday(expires_at) <= julianday(?)`
   )
     .bind(nowIso)
     .all();
@@ -493,7 +513,7 @@ export async function sweepExpiredAccountLeasesAndCooldowns(env, nowMs = Date.no
     env.DB.prepare(
       `UPDATE qa_account_pool
        SET status = 'available', cooldown_until = NULL, updated_at = ?
-       WHERE status = 'cooldown' AND cooldown_until IS NOT NULL AND cooldown_until <= ?`
+       WHERE status = 'cooldown' AND cooldown_until IS NOT NULL AND julianday(cooldown_until) <= julianday(?)`
     ).bind(nowIso, nowIso)
   );
   stmts.push(
@@ -501,7 +521,7 @@ export async function sweepExpiredAccountLeasesAndCooldowns(env, nowMs = Date.no
       `UPDATE qa_account_pool
        SET status = 'available', quarantine_reason = NULL, cooldown_until = NULL, consecutive_failures = 0, updated_at = ?
        WHERE status = 'quarantined' AND quarantine_reason = 'RATE_LIMITED'
-         AND cooldown_until IS NOT NULL AND cooldown_until <= ?`
+         AND cooldown_until IS NOT NULL AND julianday(cooldown_until) <= julianday(?)`
     ).bind(nowIso, nowIso)
   );
 
@@ -509,6 +529,92 @@ export async function sweepExpiredAccountLeasesAndCooldowns(env, nowMs = Date.no
     await env.DB.batch(stmts);
   }
   return { expired_leases_released: expiredLeases.length, swept_at: nowIso };
+}
+
+/**
+ * Monotonically extend active account leases for a job when its worker lease is renewed.
+ * Never shrinks `expires_at`.
+ */
+export async function extendAccountLeasesForJob(env, jobId, newExpiresAtIso) {
+  const cleanJobId = typeof jobId === "string" ? jobId.trim() : "";
+  const cleanExp = typeof newExpiresAtIso === "string" ? newExpiresAtIso.trim() : "";
+  if (!cleanJobId || !cleanExp) {
+    return { ok: false, extended_count: 0 };
+  }
+  const res = await env.DB.prepare(
+    `UPDATE qa_account_leases
+     SET expires_at = ?
+     WHERE job_id = ?
+       AND status IN ('leased', 'active_verified')
+       AND julianday(expires_at) < julianday(?)`
+  )
+    .bind(cleanExp, cleanJobId, cleanExp)
+    .run();
+  return {
+    ok: true,
+    job_id: cleanJobId,
+    expires_at: cleanExp,
+    extended_count: Number(res?.meta?.changes ?? res?.changes ?? 0),
+  };
+}
+
+/**
+ * Release all active account leases for a job (on yield, cancel, pause, kill-switch, or watchdog reclaim)
+ * and return leased `qa_account_pool` rows to `available`.
+ */
+export async function releaseAccountLeasesForJob(env, jobId, reason = "job_released", options = {}) {
+  const cleanJobId = typeof jobId === "string" ? jobId.trim() : "";
+  if (!cleanJobId) {
+    return { ok: false, released_count: 0 };
+  }
+  const parsedMs =
+    typeof options.nowIso === "string"
+      ? Date.parse(options.nowIso)
+      : typeof options.nowMs === "number"
+        ? options.nowMs
+        : Date.now();
+  const nowIso = new Date(Number.isFinite(parsedMs) ? parsedMs : Date.now()).toISOString();
+  const cleanReason = redactV12cText(String(reason || "job_released"), 120) || "job_released";
+
+  const activeRes = await env.DB.prepare(
+    `SELECT id, account_id
+     FROM qa_account_leases
+     WHERE job_id = ? AND status IN ('leased', 'active_verified')`
+  )
+    .bind(cleanJobId)
+    .all();
+
+  const activeLeases = activeRes.results || [];
+  if (activeLeases.length === 0) {
+    return { ok: true, job_id: cleanJobId, released_count: 0, reason: cleanReason, released_at: nowIso };
+  }
+
+  const stmts = [];
+  for (const row of activeLeases) {
+    stmts.push(
+      env.DB.prepare(
+        `UPDATE qa_account_leases
+         SET status = 'released', released_at = ?, release_reason = ?
+         WHERE id = ? AND status IN ('leased', 'active_verified')`
+      ).bind(nowIso, cleanReason, row.id)
+    );
+    stmts.push(
+      env.DB.prepare(
+        `UPDATE qa_account_pool
+         SET status = 'available', updated_at = ?
+         WHERE id = ? AND status = 'leased'`
+      ).bind(nowIso, row.account_id)
+    );
+  }
+  await env.DB.batch(stmts);
+
+  return {
+    ok: true,
+    job_id: cleanJobId,
+    released_count: activeLeases.length,
+    reason: cleanReason,
+    released_at: nowIso,
+  };
 }
 
 /**
@@ -539,16 +645,17 @@ export async function allocateAccountLeasesForJob(
   const totalLimit = wantPrimary + wantStandby;
 
   // SQLite-universal NULLS FIRST ordering: `(last_used_at IS NOT NULL) ASC, last_used_at ASC`
+  const candidateLimit = Math.min(50, totalLimit + 10);
   const eligibleRes = await env.DB.prepare(
     `SELECT * FROM qa_account_pool
      WHERE campaign_id = ?
        AND status = 'available'
-       AND (cooldown_until IS NULL OR cooldown_until <= ?)
+       AND (cooldown_until IS NULL OR julianday(cooldown_until) <= julianday(?))
        AND consecutive_failures < 3
      ORDER BY (last_used_at IS NOT NULL) ASC, last_used_at ASC, successful_runs DESC, opaque_id ASC
      LIMIT ?`
   )
-    .bind(campaignId, nowIso, totalLimit)
+    .bind(campaignId, nowIso, candidateLimit)
     .all();
 
   const eligible = eligibleRes.results || [];
@@ -563,26 +670,41 @@ export async function allocateAccountLeasesForJob(
     };
   }
 
-  const primaryRows = eligible.slice(0, wantPrimary);
-  const standbyRows = eligible.slice(wantPrimary, totalLimit);
-
-  const batchStmts = [];
+  // Strictly atomic conditional claim: UPDATE qa_account_pool WHERE status = 'available' FIRST,
+  // verify changes === 1, and ONLY THEN insert the qa_account_leases row!
   const leasePlan = [];
+  let claimedPrimary = 0;
+  let claimedStandby = 0;
 
-  for (const [role, group] of [
-    ["primary", primaryRows],
-    ["standby", standbyRows],
-  ]) {
-    for (const acct of group) {
-      const leaseId = randomId("qal_", 10);
-      leasePlan.push({ leaseId, role, acct });
-      batchStmts.push(
-        env.DB.prepare(
-          `INSERT INTO qa_account_leases (
-             id, account_id, campaign_id, job_id, device_id, fencing_token,
-             lease_role, status, leased_at, expires_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'leased', ?, ?)`
-        ).bind(
+  for (const acct of eligible) {
+    if (claimedPrimary >= wantPrimary && claimedStandby >= wantStandby) break;
+    const upd = await env.DB.prepare(
+      `UPDATE qa_account_pool
+       SET status = 'leased',
+           last_used_at = ?,
+           updated_at = ?
+       WHERE id = ?
+         AND status = 'available'
+         AND (cooldown_until IS NULL OR julianday(cooldown_until) <= julianday(?))
+         AND consecutive_failures < 3`
+    )
+      .bind(nowIso, nowIso, acct.id, nowIso)
+      .run();
+
+    if (Number(upd?.meta?.changes ?? upd?.changes ?? 0) !== 1) {
+      continue;
+    }
+
+    const role = claimedPrimary < wantPrimary ? "primary" : "standby";
+    const leaseId = randomId("qal_", 10);
+    try {
+      await env.DB.prepare(
+        `INSERT INTO qa_account_leases (
+           id, account_id, campaign_id, job_id, device_id, fencing_token,
+           lease_role, status, leased_at, expires_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, 'leased', ?, ?)`
+      )
+        .bind(
           leaseId,
           acct.id,
           campaignId,
@@ -593,20 +715,33 @@ export async function allocateAccountLeasesForJob(
           nowIso,
           expiresAtIso
         )
-      );
-      batchStmts.push(
-        env.DB.prepare(
-          `UPDATE qa_account_pool
-           SET status = 'leased',
-               last_used_at = ?,
-               updated_at = ?
-           WHERE id = ? AND status = 'available'`
-        ).bind(nowIso, nowIso, acct.id)
-      );
+        .run();
+    } catch {
+      // Roll back claimed account cleanly if lease insertion fails
+      await env.DB.prepare(
+        `UPDATE qa_account_pool SET status = 'available', updated_at = ? WHERE id = ? AND status = 'leased'`
+      )
+        .bind(nowIso, acct.id)
+        .run()
+        .catch(() => {});
+      continue;
     }
+
+    if (role === "primary") claimedPrimary += 1;
+    else claimedStandby += 1;
+    leasePlan.push({ leaseId, role, acct });
   }
 
-  await env.DB.batch(batchStmts);
+  if (leasePlan.length === 0) {
+    return {
+      ok: false,
+      status: 409,
+      code: "NO_AVAILABLE_POOL_ACCOUNTS",
+      error: "No eligible non-quarantined accounts available in qa_account_pool for this campaign.",
+      primary_accounts: [],
+      standby_accounts: [],
+    };
+  }
 
   const serializeLease = async ({ leaseId, role, acct }) => {
     const item = {
@@ -620,7 +755,7 @@ export async function allocateAccountLeasesForJob(
       expires_at: expiresAtIso,
     };
     if (includeDecryptedForWorker && acct.ciphertext_b64 && acct.iv_b64) {
-      item.credentials = await decryptCredentialPayload(
+      const decrypted = await decryptCredentialPayload(
         env,
         {
           ciphertext_b64: acct.ciphertext_b64,
@@ -629,6 +764,7 @@ export async function allocateAccountLeasesForJob(
         },
         { aad: buildVaultAad(campaignId, acct.opaque_id) }
       );
+      item.credentials = normalizeDeeplinkAlias(decrypted);
     }
     return item;
   };
@@ -807,44 +943,69 @@ export async function quarantineAccountAndFailover(
       .first();
 
     if (promotedRow) {
-      await env.DB.prepare(
-        `UPDATE qa_account_leases SET lease_role = 'primary' WHERE id = ?`
+      const promRes = await env.DB.prepare(
+        `UPDATE qa_account_leases SET lease_role = 'primary'
+         WHERE id = ? AND lease_role = 'standby' AND status = 'leased'`
       )
         .bind(promotedRow.lease_id)
         .run();
-      failoverSource = "reserved_standby_lease";
-    } else {
-      // Fallback: allocate a fresh spare account directly from campaign pool
-      const spare = await env.DB.prepare(
+      if (Number(promRes?.meta?.changes ?? promRes?.changes ?? 0) === 1) {
+        failoverSource = "reserved_standby_lease";
+      } else {
+        promotedRow = null;
+      }
+    }
+    if (!promotedRow) {
+      // Fallback: atomically claim a fresh spare account directly from campaign pool
+      const sparesRes = await env.DB.prepare(
         `SELECT * FROM qa_account_pool
          WHERE campaign_id = ?
            AND status = 'available'
-           AND (cooldown_until IS NULL OR cooldown_until <= ?)
+           AND (cooldown_until IS NULL OR julianday(cooldown_until) <= julianday(?))
            AND consecutive_failures < 3
            AND id != ?
          ORDER BY (last_used_at IS NOT NULL) ASC, last_used_at ASC, successful_runs DESC, opaque_id ASC
-         LIMIT 1`
+         LIMIT 5`
       )
         .bind(leaseRow.campaign_id, nowIso, leaseRow.account_id)
-        .first();
+        .all();
 
-      if (spare) {
+      for (const spare of sparesRes.results || []) {
+        const upd = await env.DB.prepare(
+          `UPDATE qa_account_pool
+           SET status = 'leased', last_used_at = ?, updated_at = ?
+           WHERE id = ?
+             AND status = 'available'
+             AND (cooldown_until IS NULL OR julianday(cooldown_until) <= julianday(?))
+             AND consecutive_failures < 3`
+        )
+          .bind(nowIso, nowIso, spare.id, nowIso)
+          .run();
+        if (Number(upd?.meta?.changes ?? upd?.changes ?? 0) !== 1) {
+          continue;
+        }
         const newLeaseId = randomId("qal_", 10);
         const expiresAtIso = new Date(nowMs + DEFAULT_ACCOUNT_LEASE_TTL_SEC * 1000).toISOString();
-        await env.DB.batch([
-          env.DB.prepare(
+        try {
+          await env.DB.prepare(
             `INSERT INTO qa_account_leases (
                id, account_id, campaign_id, job_id, device_id, fencing_token,
                lease_role, status, leased_at, expires_at
              ) VALUES (?, ?, ?, ?, ?, ?, 'primary', 'leased', ?, ?)`
-          ).bind(newLeaseId, spare.id, leaseRow.campaign_id, jobId, effDeviceId, effFence, nowIso, expiresAtIso),
-          env.DB.prepare(
-            `UPDATE qa_account_pool SET status = 'leased', last_used_at = ?, updated_at = ?
-             WHERE id = ? AND status = 'available'`
-          ).bind(nowIso, nowIso, spare.id),
-        ]);
-        promotedRow = { ...spare, lease_id: newLeaseId, expires_at: expiresAtIso };
-        failoverSource = "pool_spare_allocated";
+          )
+            .bind(newLeaseId, spare.id, leaseRow.campaign_id, jobId, effDeviceId, effFence, nowIso, expiresAtIso)
+            .run();
+          promotedRow = { ...spare, lease_id: newLeaseId, expires_at: expiresAtIso };
+          failoverSource = "pool_spare_allocated";
+          break;
+        } catch {
+          await env.DB.prepare(
+            `UPDATE qa_account_pool SET status = 'available', updated_at = ? WHERE id = ? AND status = 'leased'`
+          )
+            .bind(nowIso, spare.id)
+            .run()
+            .catch(() => {});
+        }
       }
     }
   }
@@ -862,7 +1023,7 @@ export async function quarantineAccountAndFailover(
       expires_at: promotedRow.expires_at,
     };
     if (includeDecryptedForWorker && promotedRow.ciphertext_b64 && promotedRow.iv_b64) {
-      failoverAccount.credentials = await decryptCredentialPayload(
+      const decrypted = await decryptCredentialPayload(
         env,
         {
           ciphertext_b64: promotedRow.ciphertext_b64,
@@ -871,6 +1032,7 @@ export async function quarantineAccountAndFailover(
         },
         { aad: buildVaultAad(leaseRow.campaign_id, promotedRow.opaque_id) }
       );
+      failoverAccount.credentials = normalizeDeeplinkAlias(decrypted);
     }
   }
 

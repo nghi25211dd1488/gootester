@@ -20,12 +20,14 @@
 import { base64ToBytes, redactString } from "./crypto_utils.js";
 import { hasApiKeyScope, writeRedactedAuditLog } from "./auth_security.js";
 import {
+  DEFAULT_GOOGLE_GROUP_FALLBACK,
   canonicalPlayOptInUrl,
   isValidAndroidPackage,
   isValidVersionCode,
   isValidVersionName,
   launchCampaignV12,
-  randomId
+  randomId,
+  resolveDefaultGoogleGroup
 } from "./evidence_qa.js";
 import { dispatchWebhookEvent } from "./webhooks_v12f.js";
 
@@ -40,6 +42,7 @@ const EMAIL_SIMPLE_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SAFE_TRACK_NAME_RE = /^[a-zA-Z0-9._-]{1,64}$/;
 const PEM_HEADER_RE = /-----BEGIN [A-Z0-9 ]+-----/g;
 const PEM_FOOTER_RE = /-----END [A-Z0-9 ]+-----/g;
+const PKCS1_RSA_HEADER = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
 
 const te = new TextEncoder();
 
@@ -110,6 +113,15 @@ export function parseAndValidateServiceAccountJson(rawInput) {
   }
 
   const privateKey = typeof obj.private_key === "string" ? obj.private_key.trim() : "";
+  if (privateKey.includes(PKCS1_RSA_HEADER)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_SERVICE_ACCOUNT_KEY",
+      error:
+        "PKCS#1 RSA private keys are unsupported. Export a PKCS#8 Google Cloud Service Account JSON key."
+    };
+  }
   if (!privateKey || !PEM_HEADER_RE.test(privateKey) || !PEM_FOOTER_RE.test(privateKey)) {
     PEM_HEADER_RE.lastIndex = 0;
     PEM_FOOTER_RE.lastIndex = 0;
@@ -160,14 +172,24 @@ export async function buildServiceAccountJwtAssertion(serviceAccount, { nowSec =
 
   let derBytes = null;
   try {
-    derBytes = base64ToBytes(cleanPemBody);
-    const cryptoKey = await crypto.subtle.importKey(
-      "pkcs8",
-      derBytes,
-      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-      false,
-      ["sign"]
-    );
+    let cryptoKey;
+    try {
+      derBytes = base64ToBytes(cleanPemBody);
+      cryptoKey = await crypto.subtle.importKey(
+        "pkcs8",
+        derBytes,
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+    } catch {
+      const keyErr = new Error(
+        "Invalid or unsupported Service Account private_key PEM (PKCS#8 RSA key required)."
+      );
+      keyErr.status = 422;
+      keyErr.code = "INVALID_SERVICE_ACCOUNT_KEY";
+      throw keyErr;
+    }
 
     const headerPart = base64UrlEncodeJson({ alg: "RS256", typ: "JWT" });
     const claimPart = base64UrlEncodeJson({
@@ -195,7 +217,25 @@ export async function exchangeServiceAccountAccessToken(
   serviceAccount,
   { fetchFn = globalThis.fetch, nowSec = Math.floor(Date.now() / 1000) } = {}
 ) {
-  let assertion = await buildServiceAccountJwtAssertion(serviceAccount, { nowSec });
+  let assertion = "";
+  try {
+    assertion = await buildServiceAccountJwtAssertion(serviceAccount, { nowSec });
+  } catch (err) {
+    if (err?.code === "INVALID_SERVICE_ACCOUNT_KEY") {
+      return {
+        ok: false,
+        status: 422,
+        code: "INVALID_SERVICE_ACCOUNT_KEY",
+        error: err.message
+      };
+    }
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_SERVICE_ACCOUNT_KEY",
+      error: "Service Account private_key could not be parsed as a valid PKCS#8 RSA key."
+    };
+  }
   const tokenUri = serviceAccount.token_uri || ALLOWED_GOOGLE_TOKEN_URIS[0];
   try {
     const body = new URLSearchParams({
@@ -233,9 +273,14 @@ export async function exchangeServiceAccountAccessToken(
   }
 }
 
+const NON_CLOSED_TRACKS = new Set(["production", "internal", "beta"]);
+
 function selectClosedTestingTrack(tracks = [], requestedTrack = null) {
   const list = Array.isArray(tracks) ? tracks.filter((t) => t && typeof t.track === "string") : [];
   if (requestedTrack) {
+    if (NON_CLOSED_TRACKS.has(requestedTrack.toLowerCase())) {
+      return null;
+    }
     const exact = list.find((t) => t.track === requestedTrack);
     return exact || null;
   }
@@ -244,13 +289,13 @@ function selectClosedTestingTrack(tracks = [], requestedTrack = null) {
 
   const customClosed = list.find(
     (t) =>
-      !["production", "internal", "beta"].includes(t.track) &&
+      !NON_CLOSED_TRACKS.has(t.track.toLowerCase()) &&
       Array.isArray(t.releases) &&
       t.releases.some((r) => ["completed", "inProgress", "draft"].includes(String(r?.status || "")))
   );
   if (customClosed) return customClosed;
 
-  return list.find((t) => !["production", "internal"].includes(t.track)) || list[0] || null;
+  return list.find((t) => !NON_CLOSED_TRACKS.has(t.track.toLowerCase())) || null;
 }
 
 function extractTrackReleaseSummary(trackObj) {
@@ -323,9 +368,10 @@ function extractTrackReleaseSummary(trackObj) {
 export async function syncPlayClosedTestingTrack({
   serviceAccount,
   packageName,
-  googleGroup = "testers@gootester.com",
+  googleGroup = DEFAULT_GOOGLE_GROUP_FALLBACK,
   track = null,
   commit = true,
+  changesNotSentForReview = false,
   fetchFn = globalThis.fetch,
   nowSec = Math.floor(Date.now() / 1000)
 }) {
@@ -334,7 +380,7 @@ export async function syncPlayClosedTestingTrack({
     return { ok: false, status: 400, code: "INVALID_PACKAGE_NAME", error: "Valid Android packageName is required." };
   }
 
-  const targetGroup = String(googleGroup || "testers@gootester.com").trim().toLowerCase();
+  const targetGroup = String(googleGroup || DEFAULT_GOOGLE_GROUP_FALLBACK).trim().toLowerCase();
   if (!EMAIL_SIMPLE_RE.test(targetGroup)) {
     return { ok: false, status: 422, code: "INVALID_GOOGLE_GROUP", error: "Valid Google Group email is required." };
   }
@@ -349,13 +395,33 @@ export async function syncPlayClosedTestingTrack({
   const ephemeralSa = { ...saParsed.serviceAccount };
 
   let accessToken = "";
+  let activeEditId = null;
+  let editCommitted = false;
+  let editCleanedUp = false;
+  let apiBase = "";
+  let authHeaders = null;
+  let succeeded = false;
+
+  const cleanupEdit = async () => {
+    if (!activeEditId || editCommitted || editCleanedUp || !apiBase || !authHeaders) return;
+    editCleanedUp = true;
+    try {
+      await fetchFn(`${apiBase}/edits/${encodeURIComponent(activeEditId)}`, {
+        method: "DELETE",
+        headers: authHeaders
+      });
+    } catch {
+      // best-effort edit cleanup
+    }
+  };
+
   try {
     const tokRes = await exchangeServiceAccountAccessToken(ephemeralSa, { fetchFn, nowSec });
     if (!tokRes.ok) return tokRes;
     accessToken = tokRes.access_token;
 
-    const apiBase = `${ANDROID_PUBLISHER_API_BASE}/applications/${encodeURIComponent(pkg)}`;
-    const authHeaders = {
+    apiBase = `${ANDROID_PUBLISHER_API_BASE}/applications/${encodeURIComponent(pkg)}`;
+    authHeaders = {
       Authorization: `Bearer ${accessToken}`,
       Accept: "application/json",
       "Content-Type": "application/json; charset=utf-8"
@@ -380,6 +446,7 @@ export async function syncPlayClosedTestingTrack({
       };
     }
     const editId = String(editData.id);
+    activeEditId = editId;
 
     // 2. edits.tracks.list
     const tracksResp = await fetchFn(`${apiBase}/edits/${encodeURIComponent(editId)}/tracks`, {
@@ -388,6 +455,7 @@ export async function syncPlayClosedTestingTrack({
     });
     const tracksData = await tracksResp.json().catch(() => ({}));
     if (!tracksResp.ok) {
+      await cleanupEdit();
       return {
         ok: false,
         status: tracksResp.status === 403 || tracksResp.status === 404 ? tracksResp.status : 502,
@@ -398,7 +466,20 @@ export async function syncPlayClosedTestingTrack({
 
     const allTracks = Array.isArray(tracksData?.tracks) ? tracksData.tracks : [];
     const chosenTrackObj = selectClosedTestingTrack(allTracks, requestedTrack);
-    const resolvedTrackName = chosenTrackObj?.track || requestedTrack || "alpha";
+    if (!chosenTrackObj) {
+      await cleanupEdit();
+      const msg = requestedTrack
+        ? `Closed testing track '${requestedTrack}' was not found or is not a closed testing track (production, internal, and beta tracks are never used).`
+        : "No closed testing track ('alpha' or custom closed track) was found in Google Play Console. Create a Closed Testing track first (production, internal, and beta tracks are never used).";
+      return {
+        ok: false,
+        status: 422,
+        code: "CLOSED_TRACK_NOT_FOUND",
+        message: msg,
+        error: msg
+      };
+    }
+    const resolvedTrackName = chosenTrackObj.track;
     const trackSummary = extractTrackReleaseSummary(chosenTrackObj);
 
     // 3a. edits.testers.get
@@ -417,6 +498,7 @@ export async function syncPlayClosedTestingTrack({
       }
     } else if (getTestersResp.status !== 404) {
       const errBody = await getTestersResp.json().catch(() => ({}));
+      await cleanupEdit();
       return {
         ok: false,
         status: getTestersResp.status === 403 ? 403 : 502,
@@ -449,6 +531,7 @@ export async function syncPlayClosedTestingTrack({
     });
     const putTestersData = await putTestersResp.json().catch(() => ({}));
     if (!putTestersResp.ok) {
+      await cleanupEdit();
       return {
         ok: false,
         status: putTestersResp.status === 403 ? 403 : 502,
@@ -460,16 +543,43 @@ export async function syncPlayClosedTestingTrack({
       };
     }
 
-    // 4. edits.commit
+    // 4. edits.commit (supports draft/unpublished apps & Managed Publishing via changesNotSentForReview=true)
     let committed = false;
+    let changesNotSentForReviewUsed = false;
     if (commit !== false) {
-      const commitResp = await fetchFn(`${apiBase}/edits/${encodeURIComponent(editId)}:commit`, {
+      const baseCommitUrl = `${apiBase}/edits/${encodeURIComponent(editId)}:commit`;
+      const preferNotSent =
+        changesNotSentForReview === true || String(trackSummary.release_status || "").toLowerCase() === "draft";
+      const firstCommitUrl = preferNotSent ? `${baseCommitUrl}?changesNotSentForReview=true` : baseCommitUrl;
+
+      let commitResp = await fetchFn(firstCommitUrl, {
         method: "POST",
         headers: authHeaders,
         body: JSON.stringify({})
       });
-      const commitData = await commitResp.json().catch(() => ({}));
-      if (!commitResp.ok) {
+      let commitData = await commitResp.json().catch(() => ({}));
+
+      if (commitResp.ok) {
+        committed = true;
+        editCommitted = true;
+        changesNotSentForReviewUsed = preferNotSent;
+      } else if (!preferNotSent && commitResp.status === 400) {
+        // Automatic retry with ?changesNotSentForReview=true for draft / unpublished / Managed Publishing apps
+        commitResp = await fetchFn(`${baseCommitUrl}?changesNotSentForReview=true`, {
+          method: "POST",
+          headers: authHeaders,
+          body: JSON.stringify({})
+        });
+        commitData = await commitResp.json().catch(() => ({}));
+        if (commitResp.ok) {
+          committed = true;
+          editCommitted = true;
+          changesNotSentForReviewUsed = true;
+        }
+      }
+
+      if (!committed) {
+        await cleanupEdit();
         return {
           ok: false,
           status: commitResp.status === 403 || commitResp.status === 400 ? commitResp.status : 502,
@@ -480,13 +590,13 @@ export async function syncPlayClosedTestingTrack({
           )
         };
       }
-      committed = true;
     }
 
     const finalGroups = Array.isArray(putTestersData?.googleGroups)
       ? putTestersData.googleGroups.map((g) => String(g))
       : mergedGroups;
 
+    succeeded = true;
     return {
       ok: true,
       status: 200,
@@ -500,11 +610,15 @@ export async function syncPlayClosedTestingTrack({
       google_groups: finalGroups,
       google_groups_count: finalGroups.length,
       edit_committed: committed,
+      changes_not_sent_for_review: changesNotSentForReviewUsed,
       play_optin_url: canonicalPlayOptInUrl(pkg),
       ...trackSummary,
       zero_key_retention: true
     };
   } finally {
+    if (!succeeded && activeEditId && !editCommitted) {
+      await cleanupEdit();
+    }
     // Zero/discard ephemeral secret references immediately
     ephemeralSa.private_key = "";
     ephemeralSa.client_email = "";
@@ -554,10 +668,11 @@ export async function recordPlayTrackSyncAndLaunch(
       ? syncSummary.track.trim()
       : "alpha";
   const optinUrl = canonicalPlayOptInUrl(camp.app_package);
+  const defaultGoogleGroup = await resolveDefaultGoogleGroup(env);
   const googleGroup =
     typeof syncSummary.google_group_target === "string" && EMAIL_SIMPLE_RE.test(syncSummary.google_group_target.trim())
       ? syncSummary.google_group_target.trim().toLowerCase()
-      : camp.google_group || "testers@gootester.com";
+      : (typeof camp.google_group === "string" && camp.google_group.trim()) || defaultGoogleGroup;
 
   const discoveredVCode = isValidVersionCode(Number(syncSummary.latest_version_code))
     ? Number(syncSummary.latest_version_code)
@@ -651,33 +766,84 @@ export async function recordPlayTrackSyncAndLaunch(
     // graceful fallback before migration 0009
   }
 
-  // Optionally auto-launch campaign when entitled (never fabricates human testers or Day-1 check-ins)
+  // Persist V12-B campaign_setup_reviews row so Admin Setup Queue can review & accept Play Auto-Sync setups
+  try {
+    await env.DB.prepare(
+      `INSERT INTO campaign_setup_reviews (
+         id, campaign_id, group_saved_attested, countries_saved_attested, admin_review_state, updated_at
+       ) VALUES (?, ?, 1, 1, 'pending', ?)
+       ON CONFLICT(campaign_id) DO UPDATE SET
+         group_saved_attested = 1,
+         countries_saved_attested = 1,
+         admin_review_state = CASE
+           WHEN campaign_setup_reviews.admin_review_state = 'accepted' THEN 'accepted'
+           ELSE 'pending'
+         END,
+         updated_at = excluded.updated_at`
+    )
+      .bind(randomId("srw_", 10), camp.id, nowIso)
+      .run();
+  } catch {
+    // graceful fallback on minimal pre-0004 fixtures
+  }
+
+  // Optionally auto-launch campaign when entitled & NOT under refund/dispute/revoked hold
   let launchResult = null;
   if (autoLaunch) {
-    const ent = await env.DB.prepare(
-      `SELECT id FROM campaign_entitlements
-       WHERE campaign_id = ? AND status = 'active' AND source_type IN ('dodo_paid', 'admin_waiver')
+    const heldEnt = await env.DB.prepare(
+      `SELECT se.state, se.hold_state, se.hold_reason
+       FROM entitlement_bindings eb
+       INNER JOIN service_entitlements se ON se.id = eb.entitlement_id
+       WHERE eb.campaign_id = ?
        LIMIT 1`
     )
       .bind(camp.id)
-      .first();
-    if (ent) {
-      const ownerForLaunch = {
-        id: camp.user_id,
-        email_verified: 1,
-        role: actorUser.role || "customer"
+      .first()
+      .catch(() => null);
+
+    if (
+      heldEnt &&
+      (heldEnt.hold_state !== "none" || heldEnt.state === "revoked" || heldEnt.state === "expired")
+    ) {
+      launchResult = {
+        ok: false,
+        status: 409,
+        code: "ENTITLEMENT_HELD_OR_REVOKED",
+        error: "Campaign launch is blocked while this entitlement is refunded, disputed, revoked, or under refund hold."
       };
-      launchResult = await launchCampaignV12(
-        env,
-        ownerForLaunch,
-        {
-          campaign_id: camp.id,
-          play_optin_url: optinUrl,
-          group_confirmed: true,
-          countries_confirmed: true
-        },
-        { clientIp, requestId }
-      );
+    } else {
+      const ent = await env.DB.prepare(
+        `SELECT id FROM campaign_entitlements
+         WHERE campaign_id = ? AND status = 'active' AND source_type IN ('dodo_paid', 'admin_waiver')
+         LIMIT 1`
+      )
+        .bind(camp.id)
+        .first();
+      if (ent) {
+        const ownerForLaunch = {
+          id: camp.user_id,
+          email_verified: 1,
+          role: actorUser.role || "customer"
+        };
+        launchResult = await launchCampaignV12(
+          env,
+          ownerForLaunch,
+          {
+            campaign_id: camp.id,
+            play_optin_url: optinUrl,
+            group_confirmed: true,
+            countries_confirmed: true
+          },
+          { clientIp, requestId }
+        );
+      } else {
+        launchResult = {
+          ok: false,
+          status: 402,
+          code: "ENTITLEMENT_REQUIRED",
+          error: "Active paid or waived entitlement is required before launching."
+        };
+      }
     }
   }
 
@@ -718,6 +884,8 @@ export async function recordPlayTrackSyncAndLaunch(
     play_optin_url: optinUrl,
     launched: Boolean(launchResult?.ok),
     launch_status: launchResult?.ok ? launchResult.campaign_status || launchResult.status || "queued" : null,
+    launch_error_code: launchResult && !launchResult.ok ? launchResult.code || "LAUNCH_FAILED" : null,
+    launch_error: launchResult && !launchResult.ok ? launchResult.error || "Campaign launch did not complete." : null,
     zero_key_retention: true,
     counts_toward_human_testers: false,
     synced_at: nowIso
@@ -783,7 +951,8 @@ export async function ephemeralWebPlayAutoSync(
     return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
   }
 
-  const assignedGroup = camp.google_group || "testers@gootester.com";
+  const defaultGroup = await resolveDefaultGoogleGroup(env);
+  const assignedGroup = (typeof camp.google_group === "string" && camp.google_group.trim()) || defaultGroup;
   const saInput = input.service_account_json ?? input.service_account;
   const syncRes = await syncPlayClosedTestingTrack({
     serviceAccount: saInput,
@@ -791,6 +960,7 @@ export async function ephemeralWebPlayAutoSync(
     googleGroup: assignedGroup,
     track: typeof input.track === "string" && input.track.trim() ? input.track.trim() : null,
     commit: input.commit !== false,
+    changesNotSentForReview: input.changes_not_sent_for_review === true,
     fetchFn,
     nowSec: Math.floor(nowMs / 1000)
   });
@@ -869,7 +1039,7 @@ export async function agentReportPlayTrackSynced(
     campaignId,
     {
       track: input.track || "alpha",
-      google_group_target: input.google_group || input.google_group_target || "testers@gootester.com",
+      google_group_target: input.google_group || input.google_group_target || undefined,
       google_groups_count: Number(input.google_groups_count || 1),
       google_group_added: Boolean(input.google_group_added),
       latest_version_code: input.latest_version_code ?? null,

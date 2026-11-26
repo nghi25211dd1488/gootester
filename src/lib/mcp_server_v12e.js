@@ -113,7 +113,8 @@ export const MCP_TOOL_DEFINITIONS = Object.freeze([
               username: { type: "string" },
               password: { type: "string" },
               auth_token: { type: "string" },
-              deeplink_url: { type: "string" }
+              deeplink_url: { type: "string" },
+              deeplink_uri: { type: "string" }
             },
             required: ["opaque_id"]
           }
@@ -136,7 +137,6 @@ export const MCP_TOOL_DEFINITIONS = Object.freeze([
         apk_sha256: { type: "string" },
         apk_base64_or_r2_token: { type: "string" },
         apk_base64: { type: "string" },
-        apk_r2_key: { type: "string" },
         queue_lane: { type: "string", enum: ["L0_express", "L1_standard", "L2_deep"] },
         rotation_count: { type: "integer", enum: [1, 3, 5, 20] },
         login_recipe_mode: {
@@ -410,7 +410,7 @@ function redactMcpString(input) {
   s = s.replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[REDACTED_JWT]");
   s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, (match) => {
     const lower = match.toLowerCase();
-    if (lower.endsWith("@gootester.com")) return match;
+    if (lower.endsWith("@gootester.com") || lower === "gootester-community@googlegroups.com") return match;
     return "[REDACTED_EMAIL]";
   });
   return s;
@@ -601,13 +601,19 @@ export async function executeMcpRpcMessage(env, apiKeyCtx, rpc, ctx = {}) {
           break;
         case "gootester_upload_release_and_run_p780": {
           const normalized = { ...args };
+          delete normalized.apk_r2_key;
           if (typeof args.apk_base64_or_r2_token === "string" && args.apk_base64_or_r2_token.trim()) {
             const val = args.apk_base64_or_r2_token.trim();
             if (val.startsWith("r2://") || val.startsWith("apks/")) {
-              normalized.apk_r2_key = val.replace(/^r2:\/\/gootester-evidence\//, "");
-            } else {
-              normalized.apk_base64 = val;
+              res = {
+                ok: false,
+                status: 422,
+                code: "ARBITRARY_R2_KEY_FORBIDDEN",
+                error: "Raw R2 keys cannot be supplied directly; provide apk_base64 or upload via PUT /api/v1/agent/releases/upload-binary."
+              };
+              break;
             }
+            normalized.apk_base64 = val;
           }
           res = await agentUploadReleaseAndRun(env, apiKeyCtx, normalized, ctx);
           break;
@@ -647,7 +653,7 @@ export async function executeMcpRpcMessage(env, apiKeyCtx, rpc, ctx = {}) {
             } else if (apiKeyCtx.campaign_id && apiKeyCtx.campaign_id !== camp.id) {
               res = { ok: false, status: 403, code: "CAMPAIGN_SCOPE_MISMATCH", error: "API key is not authorized for this campaign." };
             } else {
-              const grp = camp.google_group || "testers@gootester.com";
+              const grp = camp.google_group || "gootester-community@googlegroups.com";
               const originBase = (ctx.origin || "https://gootester.com").replace(/\/+$/, "");
               res = {
                 ok: true,

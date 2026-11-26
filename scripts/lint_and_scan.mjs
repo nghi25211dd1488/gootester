@@ -203,6 +203,7 @@ const ALLOWED_EMAIL_DOMAINS = new Set([
   "example.org",
   "gootester.test",
   "gootester.com",
+  "googlegroups.com",
   "totentung.tech",
   "users.noreply.github.com"
 ]);

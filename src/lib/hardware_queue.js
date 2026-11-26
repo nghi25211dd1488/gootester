@@ -33,10 +33,14 @@ import {
 import {
   DEFAULT_ACCOUNT_COOLDOWN_SEC,
   V12D_QUARANTINE_REASONS,
+  extendAccountLeasesForJob,
   leaseAccountsForJob,
   quarantineAccountAndFailover,
   releaseAccountLease,
+  releaseAccountLeasesForJob,
+  sweepExpiredAccountLeasesAndCooldowns,
 } from "./account_pool_v12d.js";
+import { logStructured } from "./crypto_utils.js";
 import {
   MAX_R2_ARTIFACT_BYTES,
   downloadVerifiedApkFromR2,
@@ -327,6 +331,8 @@ export async function hasWaitingExpressJob(env, deviceId, nowIso) {
 export const WORKER_PROTOCOL_VERSION = "v2";
 export const WORKER_MAX_CLOCK_SKEW_SEC = 60;
 export const WORKER_MAX_BODY_BYTES = 262144; // 256 KiB
+export const WORKER_ARTIFACT_UPLOAD_MAX_BODY_BYTES = Math.ceil(MAX_R2_ARTIFACT_BYTES * 1.35) + 32768;
+export const WORKER_COMPLETE_MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB
 export const WORKER_DEFAULT_LEASE_SEC = 300; // 5 minutes
 export const WORKER_DEFAULT_RENEW_SEC = 180; // 3 minutes
 export const WORKER_MAX_RUNTIME_SEC = 900; // 15 minutes
@@ -633,13 +639,17 @@ export async function verifyWorkerV2Request(request, rawBodyText, env, options =
     };
   }
 
+  const maxBodyBytes =
+    typeof options.maxBodyBytes === "number" && options.maxBodyBytes > 0
+      ? options.maxBodyBytes
+      : WORKER_MAX_BODY_BYTES;
   const bodyBytesLen = new TextEncoder().encode(rawBodyText || "").byteLength;
-  if (bodyBytesLen > WORKER_MAX_BODY_BYTES) {
+  if (bodyBytesLen > maxBodyBytes) {
     return {
       ok: false,
       status: 413,
       code: "PAYLOAD_TOO_LARGE",
-      error: `Worker request body exceeds ${WORKER_MAX_BODY_BYTES} bytes.`,
+      error: `Worker request body exceeds ${maxBodyBytes} bytes.`,
     };
   }
 
@@ -867,6 +877,18 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
     safeCaps[k.slice(0, 64)] = v === undefined ? null : v;
   }
 
+  const rawHealth =
+    body.health && typeof body.health === "object" && !Array.isArray(body.health)
+      ? body.health
+      : body.connection_state !== undefined ||
+          body.battery_pct !== undefined ||
+          body.thermal_c !== undefined ||
+          body.free_storage_mb !== undefined ||
+          body.unsafe_halt_reason !== undefined
+        ? body
+        : null;
+  const reportedConnState = String(rawHealth?.connection_state || "ready").trim().toLowerCase();
+
   const hbAt = new Date(auth.nowMs).toISOString();
   await env.DB.prepare(
     `UPDATE registered_devices
@@ -879,18 +901,46 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
     .bind(observedModel, observedAndroidVer, JSON.stringify(safeCaps), hbAt, auth.device_id)
     .run();
 
+  // Only auto-resolve stale/offline device alerts when the physical USB device is actually ready;
+  // when connection_state is offline/disconnected/unauthorized, open or reopen an offline alert!
+  try {
+    if (reportedConnState === "ready") {
+      await env.DB.prepare(
+        `UPDATE ops_alerts
+         SET state = 'resolved',
+             resolution_reason = 'Device resumed live heartbeats',
+             updated_at = ?
+         WHERE dedup_key IN (?, ?) AND state = 'open'`
+      )
+        .bind(hbAt, `device_stale:${auth.device_id}`, `device_offline:${auth.device_id}`)
+        .run();
+    } else {
+      await env.DB.prepare(
+        `INSERT INTO ops_alerts (id, dedup_key, severity, category, title, detail, related_entity_type, related_entity_id, href, state, updated_at)
+         VALUES (?, ?, 'critical', 'device_offline', ?, ?, 'device', ?, '/admin/devices', 'open', ?)
+         ON CONFLICT(dedup_key) DO UPDATE SET
+           state = CASE WHEN ops_alerts.state = 'resolved' THEN 'open' ELSE ops_alerts.state END,
+           severity = 'critical',
+           title = excluded.title,
+           detail = excluded.detail,
+           updated_at = excluded.updated_at`
+      )
+        .bind(
+          randomId("alt_", 8),
+          `device_offline:${auth.device_id}`,
+          `Approved device ${auth.device.label || auth.device_id} is ${reportedConnState}`,
+          `Host daemon reported physical USB connection_state='${reportedConnState}' at ${hbAt}.`,
+          auth.device_id,
+          hbAt
+        )
+        .run();
+    }
+  } catch {
+    // Non-fatal on pre-0004 DBs without ops_alerts
+  }
+
   // V12-C: Record optional physical device preflight / health telemetry (nullable measurements, never zeroed)
   let healthEvent = null;
-  const rawHealth =
-    body.health && typeof body.health === "object" && !Array.isArray(body.health)
-      ? body.health
-      : body.connection_state !== undefined ||
-          body.battery_pct !== undefined ||
-          body.thermal_c !== undefined ||
-          body.free_storage_mb !== undefined ||
-          body.unsafe_halt_reason !== undefined
-        ? body
-        : null;
   if (rawHealth) {
     try {
       healthEvent = await recordDeviceHealthEvent(
@@ -1050,6 +1100,10 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
   const allowedLanes = Array.isArray(body.allowed_lanes) && body.allowed_lanes.length > 0
     ? new Set(body.allowed_lanes.map((v) => String(v)))
     : null;
+  const deviceDisablesV12c =
+    deviceCaps.v12c_capable === false ||
+    body.v12c_capable === false ||
+    (body.capabilities && typeof body.capabilities === "object" && body.capabilities.v12c_capable === false);
 
   const rankedCandidates = rankCandidatesWithWfq(candidatesRes.results || [], recentLaneCounts, auth.nowMs);
   for (const cand of rankedCandidates) {
@@ -1062,6 +1116,19 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
     }
     if (blockedOps && blockedOps.has(String(cand.operation_type || ""))) {
       continue;
+    }
+    if (deviceDisablesV12c) {
+      let hasRequestedIds = false;
+      try {
+        const parsedCandIds = JSON.parse(cand.requested_identities_json || "[]");
+        hasRequestedIds = Array.isArray(parsedCandIds) && parsedCandIds.length > 0;
+      } catch {
+        hasRequestedIds = false;
+      }
+      const hasApkR2Key = typeof cand.apk_r2_key === "string" && cand.apk_r2_key.trim().length > 0;
+      if (hasRequestedIds || hasApkR2Key) {
+        continue;
+      }
     }
     const leaseToken = randomId("lease_", 24);
     const leaseHash = await sha256Hex(leaseToken);
@@ -1128,16 +1195,20 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
       const completedSet = new Set(alreadyCompleted);
       const remainingIdentities = requestedIdentities.filter((id) => !completedSet.has(id));
 
-      // V12-F (F-03): Bridge qa_account_pool -> signed /poll response (`leased_account_recipes`)
+      // V12-F (F-03) + P1-11: Sweep expired account leases & cooldowns BEFORE checking pool availability
+      // so expired leased/quarantined accounts never cause permanent pool starvation deadlock.
       let leasedAccountRecipes = null;
+      let poolRowCount = 0;
       try {
+        await sweepExpiredAccountLeasesAndCooldowns(env, nowIso);
         const poolCountRow = await env.DB.prepare(
           `SELECT COUNT(*) AS cnt FROM qa_account_pool
            WHERE campaign_id = ? AND status IN ('available', 'cooldown')`
         )
           .bind(cand.campaign_id)
           .first();
-        if (Number(poolCountRow?.cnt || 0) > 0) {
+        poolRowCount = Number(poolCountRow?.cnt || 0);
+        if (poolRowCount > 0) {
           const wantPrimary = Math.max(
             1,
             Math.min(
@@ -1164,7 +1235,16 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
             };
           }
         }
-      } catch {
+      } catch (err) {
+        if (poolRowCount > 0) {
+          logStructured("warn", "worker.v2_poll.account_vault_decrypt_failed", {
+            job_id: cand.id,
+            campaign_id: cand.campaign_id,
+            device_id: auth.device_id,
+            pool_row_count: poolRowCount,
+            error_message: err?.message || "account_pool_decrypt_failed",
+          });
+        }
         // Non-fatal on pre-0007 DBs or environments without vault master key configured
         leasedAccountRecipes = null;
       }
@@ -1316,7 +1396,9 @@ export async function handleWorkerV2Renew(request, rawBodyText, env, options = {
     ? Math.max(30, Math.min(300, Math.trunc(requestedExtendSec)))
     : WORKER_DEFAULT_RENEW_SEC;
 
-  const newLeasedUntilMs = Math.min(auth.nowMs + extendSec * 1000, maxRuntimeAtMs);
+  // Never shrink an existing lease window on early renewal, while still enforcing strict maxRuntimeAtMs ceiling
+  const candidateLeasedUntilMs = Math.min(auth.nowMs + extendSec * 1000, maxRuntimeAtMs);
+  const newLeasedUntilMs = Math.min(Math.max(leaseUntilMs, candidateLeasedUntilMs), maxRuntimeAtMs);
   if (newLeasedUntilMs <= auth.nowMs) {
     return {
       ok: false,
@@ -1352,6 +1434,13 @@ export async function handleWorkerV2Renew(request, rawBodyText, env, options = {
       code: hasFencingToken ? "STALE_FENCING_TOKEN" : "LEASE_CONFLICT",
       error: "Lease state changed concurrently.",
     };
+  }
+
+  // Extend active qa_account_leases in lockstep so leased accounts never expire mid-run
+  try {
+    await extendAccountLeasesForJob(env, job.id, newLeasedUntilIso);
+  } catch {
+    // Non-fatal on pre-0007 DBs without qa_account_leases
   }
 
   const waitingExpressCount =
@@ -1551,6 +1640,12 @@ export async function handleWorkerV2Checkpoint(request, rawBodyText, env, option
       .bind(nextFence, nowIso, job.id, auth.device_id, attemptNo, fencingToken)
       .run();
 
+    try {
+      await releaseAccountLeasesForJob(env, job.id, "checkpoint_yield_for_express", { nowIso });
+    } catch {
+      // Non-fatal on pre-0007 DBs
+    }
+
     await writeWorkerAuditSafe(env, {
       eventType: "worker.v12d_yielded_for_express",
       targetId: job.id,
@@ -1685,6 +1780,12 @@ export async function handleWorkerV2Yield(request, rawBodyText, env, options = {
     return { ok: false, status: 409, code: "STALE_FENCING_TOKEN", error: "Lease state changed concurrently." };
   }
 
+  try {
+    await releaseAccountLeasesForJob(env, job.id, "job_yielded", { nowIso });
+  } catch {
+    // Non-fatal on pre-0007 DBs
+  }
+
   await writeWorkerAuditSafe(env, {
     eventType: "worker.v12d_yielded_for_express",
     targetId: job.id,
@@ -1719,7 +1820,10 @@ export async function handleWorkerV2ArtifactUpload(request, rawBodyText, env, op
   if (request.method.toUpperCase() !== "POST") {
     return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use POST for /api/worker/v2/artifacts/upload." };
   }
-  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, {
+    ...options,
+    maxBodyBytes: options.maxBodyBytes ?? WORKER_ARTIFACT_UPLOAD_MAX_BODY_BYTES,
+  });
   if (!auth.ok) return auth;
 
   const parsed = parseJsonBodySafe(rawBodyText);
@@ -1740,7 +1844,13 @@ export async function handleWorkerV2ArtifactUpload(request, rawBodyText, env, op
     };
   }
 
-  const job = await env.DB.prepare("SELECT * FROM qa_jobs WHERE id = ? LIMIT 1").bind(jobId).first();
+  const nowIso = new Date(auth.nowMs).toISOString();
+  const job = await env.DB.prepare(
+    `SELECT *, (leased_until IS NOT NULL AND julianday(leased_until) > julianday(?)) AS lease_valid
+     FROM qa_jobs WHERE id = ? LIMIT 1`
+  )
+    .bind(nowIso, jobId)
+    .first();
   if (!job) return { ok: false, status: 404, code: "JOB_NOT_FOUND", error: "QA job not found." };
   if (job.assigned_device_id !== auth.device_id) {
     return { ok: false, status: 403, code: "WRONG_DEVICE_FOR_JOB", error: "Job is leased to another device." };
@@ -1759,8 +1869,58 @@ export async function handleWorkerV2ArtifactUpload(request, rawBodyText, env, op
     return { ok: false, status: 403, code: "INVALID_LEASE_TOKEN", error: "Invalid lease_token." };
   }
 
-  const nowIso = new Date(auth.nowMs).toISOString();
+  if (Number(job.lease_valid) !== 1) {
+    return {
+      ok: false,
+      status: 409,
+      code: "LEASE_EXPIRED",
+      error: "Lease has expired; artifact upload rejected.",
+    };
+  }
+
   return uploadRedactedArtifactToR2(env, job, auth, body, nowIso);
+}
+
+/**
+ * P0-12: Enforce strict device-lease authorization before serving APK metadata or bytes to a worker.
+ * Requires a valid `job_id` actively leased to `auth.device_id` (`status IN ('leased', 'running')`
+ * and `julianday(leased_until) > julianday(nowIso)`). Rejects raw untrusted `apk_r2_key` lookups.
+ */
+async function verifyDeviceLeaseForApkAccess(env, auth, jobId, releaseId = null) {
+  const cleanJobId = typeof jobId === "string" ? jobId.trim() : "";
+  if (!cleanJobId) {
+    return {
+      ok: false,
+      status: 400,
+      code: "JOB_ID_REQUIRED",
+      error: "An authorized leased job_id is required to access release APKs.",
+    };
+  }
+  const nowIso = new Date(auth.nowMs).toISOString();
+  const job = await env.DB.prepare(
+    `SELECT *, (leased_until IS NOT NULL AND julianday(leased_until) > julianday(?)) AS lease_valid
+     FROM qa_jobs WHERE id = ? LIMIT 1`
+  )
+    .bind(nowIso, cleanJobId)
+    .first();
+
+  if (!job) {
+    return { ok: false, status: 404, code: "JOB_NOT_FOUND", error: "QA job not found." };
+  }
+  if (job.assigned_device_id !== auth.device_id) {
+    return { ok: false, status: 403, code: "WRONG_DEVICE_FOR_JOB", error: "Job is not leased to this device." };
+  }
+  if (job.paused_at || (job.status !== "leased" && job.status !== "running")) {
+    return { ok: false, status: 409, code: "JOB_NOT_ACTIVE", error: `Job status '${job.status}' is not actively leased.` };
+  }
+  if (Number(job.lease_valid) !== 1) {
+    return { ok: false, status: 409, code: "LEASE_EXPIRED", error: "Job lease has expired." };
+  }
+  const cleanRelId = typeof releaseId === "string" ? releaseId.trim() : "";
+  if (cleanRelId && job.release_id && cleanRelId !== job.release_id) {
+    return { ok: false, status: 403, code: "RELEASE_MISMATCH", error: "release_id does not match leased job." };
+  }
+  return { ok: true, job };
 }
 
 /**
@@ -1776,10 +1936,17 @@ export async function handleWorkerV2ApkFetchMeta(request, rawBodyText, env, opti
   const parsed = parseJsonBodySafe(rawBodyText);
   if (!parsed.ok) return parsed;
   const body = parsed.data;
+
+  const leaseCheck = await verifyDeviceLeaseForApkAccess(
+    env,
+    auth,
+    typeof body.job_id === "string" ? body.job_id.trim() : "",
+    typeof body.release_id === "string" ? body.release_id.trim() : null
+  );
+  if (!leaseCheck.ok) return leaseCheck;
+
   return fetchApkMetadataForWorker(env, {
-    jobId: typeof body.job_id === "string" ? body.job_id.trim() : null,
-    releaseId: typeof body.release_id === "string" ? body.release_id.trim() : null,
-    apkR2Key: typeof body.apk_r2_key === "string" ? body.apk_r2_key.trim() : null,
+    jobId: leaseCheck.job.id,
   });
 }
 
@@ -1794,10 +1961,17 @@ export async function handleWorkerV2ApkDownload(request, rawBodyText, env, optio
   if (!auth.ok) return auth;
 
   const url = new URL(request.url);
+  const leaseCheck = await verifyDeviceLeaseForApkAccess(
+    env,
+    auth,
+    url.searchParams.get("job_id") || "",
+    url.searchParams.get("release_id") || null
+  );
+  if (!leaseCheck.ok) return leaseCheck;
+
   return downloadVerifiedApkFromR2(env, {
-    jobId: url.searchParams.get("job_id") || null,
-    releaseId: url.searchParams.get("release_id") || null,
-    apkR2Key: url.searchParams.get("apk_r2_key") || null,
+    jobId: leaseCheck.job.id,
+    returnStream: Boolean(options.returnStream),
   });
 }
 
@@ -1813,7 +1987,10 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     return { ok: false, status: 405, code: "METHOD_NOT_ALLOWED", error: "Use POST for /api/worker/v2/complete." };
   }
 
-  const auth = await verifyWorkerV2Request(request, rawBodyText, env, options);
+  const auth = await verifyWorkerV2Request(request, rawBodyText, env, {
+    ...options,
+    maxBodyBytes: options.maxBodyBytes ?? WORKER_COMPLETE_MAX_BODY_BYTES,
+  });
   if (!auth.ok) return auth;
 
   const parsed = parseJsonBodySafe(rawBodyText);
@@ -2208,7 +2385,30 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     ),
   ];
 
+  const expectedR2JobPrefix = `${String(job.id || "").trim().replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 96)}/`;
   for (const art of v12cArtCheck.artifacts) {
+    // P0-11: Prevent cross-run / cross-tenant artifact_id stealing & preserve historical 14-day rows
+    let targetArtId = art.artifact_id || randomId("art_", 10);
+    if (art.artifact_id) {
+      const existingArt = await env.DB.prepare("SELECT id, run_id FROM qa_artifacts WHERE id = ? LIMIT 1")
+        .bind(art.artifact_id)
+        .first();
+      if (existingArt && existingArt.run_id !== runId) {
+        const namespaced = `${runId}_${art.artifact_id}`.slice(0, 128);
+        const collisionCheck = await env.DB.prepare("SELECT id, run_id FROM qa_artifacts WHERE id = ? LIMIT 1")
+          .bind(namespaced)
+          .first();
+        targetArtId = collisionCheck && collisionCheck.run_id !== runId ? randomId("art_", 10) : namespaced;
+      }
+    }
+
+    // Never allow a completion payload to attach another job's R2 object key
+    const safeR2Key =
+      typeof art.r2_object_key === "string" && art.r2_object_key.startsWith(expectedR2JobPrefix)
+        ? art.r2_object_key
+        : null;
+    const safeBackend = art.storage_backend === "r2_object" && safeR2Key ? "r2_object" : "local_ref";
+
     stmts.push(
       env.DB.prepare(
         `INSERT INTO qa_artifacts (
@@ -2217,7 +2417,6 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
            retention_days, source, r2_object_key, content_type, storage_backend, created_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
-           run_id = excluded.run_id,
            storage_ref = CASE
              WHEN qa_artifacts.storage_backend = 'r2_object' AND qa_artifacts.storage_ref LIKE 'r2://%' AND excluded.storage_backend <> 'r2_object'
              THEN qa_artifacts.storage_ref
@@ -2231,9 +2430,10 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
            storage_backend = CASE
              WHEN excluded.storage_backend = 'r2_object' OR qa_artifacts.storage_backend = 'r2_object' THEN 'r2_object'
              ELSE excluded.storage_backend
-           END`
+           END
+         WHERE qa_artifacts.run_id = excluded.run_id`
       ).bind(
-        art.artifact_id || randomId("art_", 10),
+        targetArtId,
         runId,
         art.kind,
         art.storage_ref,
@@ -2246,9 +2446,9 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
         art.opaque_id,
         art.retention_days,
         art.source,
-        art.r2_object_key || null,
+        safeR2Key,
         art.content_type || null,
-        art.storage_backend || "local_ref",
+        safeBackend,
         nowIso
       )
     );
@@ -2353,52 +2553,64 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     hotCacheSync = await syncDeviceHotCachePackages(env, auth.device_id, rawHotCache, nowIso);
   }
 
-  // V12-F (WP-F4): Dispatch signed outbound customer webhook `qa.p780_run.completed` (non-blocking)
+  // V12-F (WP-F4) + P1-7: Dispatch signed outbound customer webhook `qa.p780_run.completed`
+  // Execute via `ctx.waitUntil` in Cloudflare Workers so `/complete` never stalls on slow customer endpoints,
+  // while deterministically awaiting when no execution `ctx` is passed (e.g. unit/integration tests).
   let webhookDispatch = null;
-  try {
-    const campOwner = await env.DB.prepare("SELECT user_id FROM campaigns WHERE id = ? LIMIT 1")
-      .bind(job.campaign_id)
-      .first();
-    if (campOwner?.user_id) {
-      const ssRows = await env.DB.prepare(
-        `SELECT id, opaque_id, case_id, sha256 FROM qa_artifacts
-         WHERE run_id = ? AND kind = 'screenshot' AND redacted = 1 AND storage_backend = 'r2_object' AND artifact_status = 'present'
-         LIMIT 12`
-      )
-        .bind(runId)
-        .all();
-      const screenshots = (ssRows.results || []).map((a) => ({
-        artifact_id: a.id,
-        opaque_id: a.opaque_id || null,
-        case_id: a.case_id || null,
-        sha256: a.sha256,
-        raw_path: `/api/v1/agent/artifacts/${encodeURIComponent(a.id)}/raw`
-      }));
-      webhookDispatch = await dispatchWebhookEvent(env, {
-        userId: campOwner.user_id,
-        campaignId: job.campaign_id,
-        eventType: "qa.p780_run.completed",
-        payload: {
-          run_id: runId,
-          job_id: job.id,
-          app_package: job.app_package,
-          outcome: evalRes.outcome,
-          aggregate_outcome: aggregateOutcome,
-          evidence_status: finalEvidenceStatus,
-          ram_pss_mb: evalRes.ram_pss_mb,
-          jank_pct: evalRes.jank_pct,
-          crash_count: evalRes.crash_count,
-          anr_count: evalRes.anr_count,
-          screenshots,
-          counts_toward_human_testers: false
-        },
-        fetchFn: typeof options.fetchFn === "function" ? options.fetchFn : globalThis.fetch,
-        allowLocalhost: Boolean(options.allowLocalhostWebhooks),
-        nowMs: auth.nowMs
-      });
+  const execCtx = options?.ctx || null;
+  const webhookPromise = (async () => {
+    try {
+      const campOwner = await env.DB.prepare("SELECT user_id FROM campaigns WHERE id = ? LIMIT 1")
+        .bind(job.campaign_id)
+        .first();
+      if (campOwner?.user_id) {
+        const ssRows = await env.DB.prepare(
+          `SELECT id, opaque_id, case_id, sha256 FROM qa_artifacts
+           WHERE run_id = ? AND kind = 'screenshot' AND redacted = 1 AND storage_backend = 'r2_object' AND artifact_status = 'present'
+           LIMIT 12`
+        )
+          .bind(runId)
+          .all();
+        const screenshots = (ssRows.results || []).map((a) => ({
+          artifact_id: a.id,
+          opaque_id: a.opaque_id || null,
+          case_id: a.case_id || null,
+          sha256: a.sha256,
+          raw_path: `/api/v1/agent/artifacts/${encodeURIComponent(a.id)}/raw`
+        }));
+        return await dispatchWebhookEvent(env, {
+          userId: campOwner.user_id,
+          campaignId: job.campaign_id,
+          eventType: "qa.p780_run.completed",
+          payload: {
+            run_id: runId,
+            job_id: job.id,
+            app_package: job.app_package,
+            outcome: evalRes.outcome,
+            aggregate_outcome: aggregateOutcome,
+            evidence_status: finalEvidenceStatus,
+            ram_pss_mb: evalRes.ram_pss_mb,
+            jank_pct: evalRes.jank_pct,
+            crash_count: evalRes.crash_count,
+            anr_count: evalRes.anr_count,
+            screenshots,
+            counts_toward_human_testers: false
+          },
+          fetchFn: typeof options.fetchFn === "function" ? options.fetchFn : globalThis.fetch,
+          allowLocalhost: Boolean(options.allowLocalhostWebhooks),
+          nowMs: auth.nowMs
+        });
+      }
+    } catch {
+      // Non-fatal: webhook failures never break worker completion acknowledgement
     }
-  } catch {
-    // Non-fatal: webhook failures never break worker completion acknowledgement
+    return null;
+  })();
+
+  if (execCtx && typeof execCtx.waitUntil === "function") {
+    execCtx.waitUntil(webhookPromise);
+  } else {
+    webhookDispatch = await webhookPromise;
   }
 
   return {
@@ -2508,9 +2720,11 @@ export async function readBoundedBodyText(request, maxBytes = WORKER_MAX_BODY_BY
 
 /**
  * Unified router for all `/api/worker/*` paths.
+ * Accepts optional Workers execution `ctx` either as the 4th parameter or via `options.ctx`.
  */
-export async function handleWorkerRequest(request, env, options = {}) {
+export async function handleWorkerRequest(request, env, options = {}, ctx = null) {
   const url = new URL(request.url);
+  const effectiveOptions = ctx && !options?.ctx ? { ...options, ctx } : options;
 
   // Explicitly refuse legacy v1 endpoints (Q09)
   if (
@@ -2530,39 +2744,41 @@ export async function handleWorkerRequest(request, env, options = {}) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     const maxBody =
       url.pathname === "/api/worker/v2/artifacts/upload"
-        ? MAX_R2_ARTIFACT_BYTES
-        : WORKER_MAX_BODY_BYTES;
+        ? WORKER_ARTIFACT_UPLOAD_MAX_BODY_BYTES
+        : url.pathname === "/api/worker/v2/complete"
+          ? WORKER_COMPLETE_MAX_BODY_BYTES
+          : WORKER_MAX_BODY_BYTES;
     const bodyRes = await readBoundedBodyText(request, maxBody);
     if (!bodyRes.ok) return bodyRes;
     rawBody = bodyRes.text;
   }
 
   if (url.pathname === "/api/worker/v2/heartbeat") {
-    return handleWorkerV2Heartbeat(request, rawBody, env, options);
+    return handleWorkerV2Heartbeat(request, rawBody, env, effectiveOptions);
   }
   if (url.pathname === "/api/worker/v2/poll") {
-    return handleWorkerV2Poll(request, rawBody, env, options);
+    return handleWorkerV2Poll(request, rawBody, env, effectiveOptions);
   }
   if (url.pathname === "/api/worker/v2/renew") {
-    return handleWorkerV2Renew(request, rawBody, env, options);
+    return handleWorkerV2Renew(request, rawBody, env, effectiveOptions);
   }
   if (url.pathname === "/api/worker/v2/checkpoint") {
-    return handleWorkerV2Checkpoint(request, rawBody, env, options);
+    return handleWorkerV2Checkpoint(request, rawBody, env, effectiveOptions);
   }
   if (url.pathname === "/api/worker/v2/yield") {
-    return handleWorkerV2Yield(request, rawBody, env, options);
+    return handleWorkerV2Yield(request, rawBody, env, effectiveOptions);
   }
   if (url.pathname === "/api/worker/v2/complete") {
-    return handleWorkerV2Complete(request, rawBody, env, options);
+    return handleWorkerV2Complete(request, rawBody, env, effectiveOptions);
   }
   if (url.pathname === "/api/worker/v2/artifacts/upload") {
-    return handleWorkerV2ArtifactUpload(request, rawBody, env, options);
+    return handleWorkerV2ArtifactUpload(request, rawBody, env, effectiveOptions);
   }
   if (url.pathname === "/api/worker/v2/apk/fetch-meta") {
-    return handleWorkerV2ApkFetchMeta(request, rawBody, env, options);
+    return handleWorkerV2ApkFetchMeta(request, rawBody, env, effectiveOptions);
   }
   if (url.pathname === "/api/worker/v2/apk/download") {
-    return handleWorkerV2ApkDownload(request, rawBody, env, options);
+    return handleWorkerV2ApkDownload(request, rawBody, env, effectiveOptions);
   }
 
   return {
@@ -2635,6 +2851,11 @@ export async function runQueueWatchdog(env, options = {}) {
 
       if (Number(res?.meta?.changes ?? res?.changes ?? 0) === 1) {
         requeuedCount++;
+        try {
+          await releaseAccountLeasesForJob(env, job.id, "watchdog_lease_reclaimed", { nowIso });
+        } catch {
+          // Non-fatal on pre-0007 DBs
+        }
       }
     } else {
       const res = await env.DB.prepare(
@@ -2655,6 +2876,11 @@ export async function runQueueWatchdog(env, options = {}) {
 
       if (Number(res?.meta?.changes ?? res?.changes ?? 0) === 1) {
         deadLetterCount++;
+        try {
+          await releaseAccountLeasesForJob(env, job.id, "watchdog_dead_lettered", { nowIso });
+        } catch {
+          // Non-fatal on pre-0007 DBs
+        }
         await writeWorkerAuditSafe(env, {
           eventType: "queue.job_dead_lettered",
           targetId: job.id,
@@ -2668,6 +2894,14 @@ export async function runQueueWatchdog(env, options = {}) {
   // V12-C (C-014): Expire any non-terminal jobs that have passed their explicit deadline_at
   let deadlineExpiredCount = 0;
   try {
+    const dlJobsRes = await env.DB.prepare(
+      `SELECT id FROM qa_jobs
+       WHERE status IN ('queued', 'leased', 'running')
+         AND deadline_at IS NOT NULL
+         AND julianday(deadline_at) <= julianday(?)`
+    )
+      .bind(nowIso)
+      .all();
     const dlRes = await env.DB.prepare(
       `UPDATE qa_jobs
        SET status = 'failed',
@@ -2686,8 +2920,24 @@ export async function runQueueWatchdog(env, options = {}) {
       .bind(nowIso, nowIso, nowIso)
       .run();
     deadlineExpiredCount = Number(dlRes?.meta?.changes ?? dlRes?.changes ?? 0);
+    for (const dlJob of dlJobsRes.results || []) {
+      try {
+        await releaseAccountLeasesForJob(env, dlJob.id, "watchdog_deadline_exceeded", { nowIso });
+      } catch {
+        // Non-fatal on pre-0007 DBs
+      }
+    }
   } catch {
     // non-fatal on pre-0005 DBs
+  }
+
+  // P1-11: ALWAYS sweep expired qa_account_leases and cooldown/rate-limit windows unconditionally
+  let expiredAccountLeasesReleased = 0;
+  try {
+    const sweepRes = await sweepExpiredAccountLeasesAndCooldowns(env, nowIso);
+    expiredAccountLeasesReleased = Number(sweepRes?.expired_leases_released || 0);
+  } catch {
+    // Non-fatal on pre-0007 DBs without qa_account_pool/qa_account_leases
   }
 
   // Prune expired anti-replay nonces
@@ -2706,7 +2956,7 @@ export async function runQueueWatchdog(env, options = {}) {
         `SELECT c.id, c.app_package
          FROM campaigns c
          JOIN campaign_entitlements ce ON ce.campaign_id = c.id AND ce.status = 'active'
-         WHERE c.group_confirmed = 1 AND c.countries_confirmed = 1
+         WHERE c.group_confirmed = 1
            AND c.status IN ('active', 'queued', 'pending_qa')`
       ).all();
 
@@ -2749,6 +2999,7 @@ export async function runQueueWatchdog(env, options = {}) {
     requeued_count: requeuedCount,
     dead_letter_count: deadLetterCount,
     deadline_expired_count: deadlineExpiredCount,
+    expired_account_leases_released: expiredAccountLeasesReleased,
     pruned_nonces: prunedNonces,
     scheduled_count: scheduledCount,
     checked_at: nowIso,
@@ -2779,6 +3030,11 @@ export async function cancelQaJob(env, jobId, reason = "operator_canceled", opti
   const changes = Number(res?.meta?.changes ?? res?.changes ?? 0);
   if (changes !== 1) {
     return { ok: false, status: 409, code: "JOB_NOT_CANCELABLE", error: "Job is already terminal or not found." };
+  }
+  try {
+    await releaseAccountLeasesForJob(env, jobId, "job_canceled", { nowIso });
+  } catch {
+    // Non-fatal on pre-0007 DBs
   }
   return { ok: true, status: 200, job_id: jobId, job_status: "canceled", aggregate_outcome: "cancelled" };
 }
