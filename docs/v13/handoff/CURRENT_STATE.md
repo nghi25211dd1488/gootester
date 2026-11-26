@@ -7,7 +7,7 @@ Latest verified G2 SHA: `e2420f45ec25c6a85801966335a9b5c4b9006669` (checkpoint `
 Latest verified G3+G4 SHA: `b111133fb2c1e90f8c5800c47df7ae9e54fb62f9` (`b111133`).
 Latest verified G5 + G7-Round-1-Fixes SHA: `d6f71b65a78f37e439af771a12b52be4541b1f49` (`d6f71b6`, docs `b2b6d33`).
 Latest `origin/main` (`f512911`) Merge SHA: `b8cd669`.
-Latest Verified Rollout Readiness Code SHA: `53a4f5dd6e5cec1e2be38aa7af6d6b8019027a91` (`53a4f5d`).
+Latest Verified Rollout Readiness Code SHA: `737e5d373d6d6924dbd75502e9d6e402f831fac9` (`737e5d3`).
 
 ## Owner Decisions `O01..O07` (`2026-11-26` — ALL 7 `APPROVED`)
 - **`O01` (`APPROVED`):** Visual identity, 9 original CSP-safe SVGs (`frontend/src/workspace/assets/`), and all 21 documented production diffs in `docs/v13/handoff/VISUAL_DEVIATIONS.csv` approved (`APPROVED (O01 2026-11-26)`).

@@ -220,4 +220,4 @@ V13-218,docs/v13/handoff/DECISIONS.csv; docs/v13/DEPLOYMENT_AND_ROLLBACK_RUNBOOK
 V13-219,docs/v13/COST_MODEL.md; docs/v13/ADR-001-CONVERSATION-AND-JOURNAL.md,COST-MODEL-G1,aa5a968ba8816a1c998a8bab2fdc96efd41001d6,PASS,docs/v13/COST_MODEL.md
 V13-220,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
 V13-221,src/lib/workspace_v13.js; src/worker.js; src/lib/seo_meta.js,V13-G2-06; test:all,e2420f45ec25c6a85801966335a9b5c4b9006669,PASS,test/wp_v13_workspace_matrix.test.mjs
-V13-222,docs/v13/handoff/DECISIONS.csv; docs/v13/handoff/VISUAL_DEVIATIONS.csv; src/lib/workspace_v13.js; src/worker.js,V13-O02-RETENTION; V13-O05-CANARY,53a4f5dd6e5cec1e2be38aa7af6d6b8019027a91,PASS,docs/v13/handoff/DECISIONS.csv; test/wp_v13_workspace_matrix.test.mjs
+V13-222,docs/v13/handoff/DECISIONS.csv; docs/v13/handoff/VISUAL_DEVIATIONS.csv; src/lib/workspace_v13.js; src/worker.js,V13-O02-RETENTION; V13-O05-CANARY,737e5d373d6d6924dbd75502e9d6e402f831fac9,PASS,docs/v13/handoff/DECISIONS.csv; test/wp_v13_workspace_matrix.test.mjs
