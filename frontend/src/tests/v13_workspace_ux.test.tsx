@@ -1836,3 +1836,479 @@ describe("V13 10k-Message Bounded Virtualization, Offline/401/BroadcastChannel S
     expect(formatShortDate(null, "ja")).toBe("今日");
   });
 });
+
+describe("V13.2 Operational UX: Auto-Hide Composer, Mission Control HUD, App Operations Hub, 1-Click Copy & EN/VI/JA", () => {
+  const origInnerWidth = window.innerWidth;
+  const origInnerHeight = window.innerHeight;
+
+  const setViewport = (w: number, h: number) => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: w });
+    Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: h });
+    fireEvent(window, new Event("resize"));
+  };
+
+  afterEach(() => {
+    setViewport(origInnerWidth, origInnerHeight);
+  });
+
+  it("Mobile/compact viewport renders single-line compact composer, auto-hides on scroll-down with Ask GOO FAB, restores on FAB/scroll-up, and expands/collapses via tap, '/' and Escape", async () => {
+    const user = userEvent.setup();
+    setViewport(390, 844);
+
+    const { container } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+    await screen.findByRole("heading", { level: 1, name: "GOO Assistant" });
+
+    // Default idle on mobile = sleek compact trigger bar (NO locked textarea, NO stacked suggestion chips, NO static footnote)
+    const composeWrap = container.querySelector(".ws-compose-wrap")!;
+    expect(composeWrap).toHaveAttribute("data-composer-mode", "compact");
+    expect(container.querySelector(".ws-suggestions")).toBeNull();
+    expect(container.querySelector(".ws-footnote")).toBeNull();
+    expect(screen.getByRole("button", { name: /Ask GOO or \/command/i })).toBeInTheDocument();
+
+    // Scroll down on `.ws-scroll` (deltaY > 12, scrollTop > 40, far from bottom) -> auto-hides composer & compacts HUD + surfaces Ask GOO FAB
+    const scroller = container.querySelector(".ws-scroll") as HTMLDivElement;
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 1800 });
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 640 });
+    Object.defineProperty(scroller, "scrollTop", { configurable: true, writable: true, value: 0 });
+    fireEvent.scroll(scroller);
+
+    scroller.scrollTop = 120;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(composeWrap.classList.contains("ws-compose-hidden")).toBe(true);
+      expect(composeWrap).toHaveAttribute("data-composer-mode", "hidden");
+      expect(container.querySelector(".ws-mission-hud")?.classList.contains("compact")).toBe(true);
+      expect(screen.getByRole("button", { name: /^Ask GOO$/i })).toBeInTheDocument();
+    });
+
+    // Scroll up restores compact bar
+    scroller.scrollTop = 80;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(composeWrap.classList.contains("ws-compose-hidden")).toBe(false);
+      expect(composeWrap).toHaveAttribute("data-composer-mode", "compact");
+    });
+
+    // Scroll down again, then tap Ask GOO FAB -> restores & expands multiline composer with autofocus!
+    scroller.scrollTop = 200;
+    fireEvent.scroll(scroller);
+    const askFab = await screen.findByRole("button", { name: /^Ask GOO$/i });
+    await user.click(askFab);
+
+    await waitFor(() => {
+      expect(composeWrap).toHaveAttribute("data-composer-mode", "expanded");
+      expect(screen.getByLabelText(/Message GOOtester/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Collapse chat bar/i })).toBeInTheDocument();
+    });
+
+    // Escape collapses back to compact idle
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(composeWrap).toHaveAttribute("data-composer-mode", "compact");
+    });
+
+    // Pressing '/' expands composer again, and Collapse button collapses it
+    fireEvent.keyDown(window, { key: "/" });
+    await waitFor(() => {
+      expect(composeWrap).toHaveAttribute("data-composer-mode", "expanded");
+    });
+    await user.click(screen.getByRole("button", { name: /Collapse chat bar/i }));
+    await waitFor(() => {
+      expect(composeWrap).toHaveAttribute("data-composer-mode", "compact");
+    });
+  });
+
+  it("Desktop composer is single-row idle with Focus Mode (Hide/Show + Ctrl+.), zero redundant Tools button, zero duplicate Compare plans chip, and Plans nav opens Inspector without spamming chat cards", async () => {
+    const user = userEvent.setup();
+    setViewport(1440, 900);
+
+    const { container } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+    await screen.findByRole("heading", { level: 1, name: "GOO Assistant" });
+
+    const composeWrap = container.querySelector(".ws-compose-wrap")!;
+    expect(composeWrap).toHaveAttribute("data-composer-mode", "desktop-idle");
+    // Redundant ⚡ Tools button inside composer is gone!
+    expect(within(composeWrap as HTMLElement).queryByRole("button", { name: /^Tools$/i })).not.toBeInTheDocument();
+    // Duplicate "Compare plans" chip is dynamically suppressed when plan_picker is visible above!
+    expect(within(composeWrap as HTMLElement).queryByRole("button", { name: /^Compare plans$/i })).not.toBeInTheDocument();
+
+    // Clicking Plans in rail opens clean Plans & Owned Plans Inspector without duplicating plan_picker cards in chat!
+    const planCardsBefore = container.querySelectorAll('[data-screen="S05"]').length;
+    const railNav = screen.getByRole("navigation", { name: /Main workspace navigation/i });
+    await user.click(within(railNav).getByRole("button", { name: /^Plans$/i }));
+    await waitFor(() => {
+      expect(container.querySelector(".ws-inspector")?.hasAttribute("hidden")).toBe(false);
+      expect(screen.getByRole("button", { name: /^Available Plans$/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Owned Plans$/i })).toBeInTheDocument();
+    });
+    // Transcript still has strictly 1 plan_picker card (zero chat spam!)
+    expect(container.querySelectorAll('.ws-content [data-screen="S05"]').length).toBe(planCardsBefore);
+
+    // 1-click Focus Mode hides chat bar & surfaces Ask GOO FAB + polite toast; Ctrl+. restores it
+    await user.click(screen.getByRole("button", { name: /Hide chat bar/i }));
+    await waitFor(() => {
+      expect(composeWrap.classList.contains("ws-compose-hidden")).toBe(true);
+      expect(screen.getByRole("button", { name: /^Ask GOO$/i })).toBeInTheDocument();
+      expect(screen.getByText(/Chat bar hidden/i)).toBeInTheDocument();
+    });
+
+    fireEvent.keyDown(window, { key: ".", ctrlKey: true });
+    await waitFor(() => {
+      expect(composeWrap.classList.contains("ws-compose-hidden")).toBe(false);
+      expect(screen.getByText(/Chat bar restored/i)).toBeInTheDocument();
+    });
+  });
+
+  it("Mission Control HUD accurately tracks all 6 server-truth lifecycle stages (New, Pending, Paid, Play Setup + 1-click Copy toast, Active 14-Day Telemetry, Completed) with zero fake numbers", async () => {
+    const user = userEvent.setup();
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: writeTextSpy }
+    });
+
+    // Stage 1: New / No plan
+    const { container: c1, unmount: u1 } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+    await waitFor(() => {
+      const hud = c1.querySelector(".ws-mission-hud");
+      expect(hud).toHaveAttribute("data-mission-stage", "new");
+      expect(hud).toHaveAttribute("data-mission-step", "1");
+      expect(screen.getByRole("button", { name: /Choose Plan \(\$6\+\)/i })).toBeInTheDocument();
+    });
+    u1();
+
+    // Stage 2: Pending Payment
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(
+      makeWelcomeBootstrap({
+        next_action: {
+          priority: 2,
+          screen_id: "S02",
+          kind: "pending_payment",
+          label: "Verify payment",
+          action_id: "A06",
+          action_type: "verify_payment",
+          entity_kind: "order",
+          entity_id: "ord_hud_pend",
+          thread_id: "wth_acct_1",
+          route: "/app",
+          upsell: false
+        }
+      })
+    );
+    const { container: c2, unmount: u2 } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+    await waitFor(() => {
+      expect(c2.querySelector(".ws-mission-hud")).toHaveAttribute("data-mission-stage", "pending_payment");
+      expect(screen.getByRole("button", { name: /Verify Payment/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /View Order/i })).toBeInTheDocument();
+    });
+    u2();
+
+    // Stage 3: Paid / Unbound Entitlement
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(
+      makeWelcomeBootstrap({
+        counts: { active_apps: 0, action_required: 0, available_plans: 1 },
+        next_action: {
+          priority: 3,
+          screen_id: "S04",
+          kind: "unbound_entitlement",
+          label: "Connect app",
+          action_id: "A07",
+          action_type: "connect_preview",
+          entity_kind: "entitlement",
+          entity_id: "sent_v13_01",
+          thread_id: "wth_acct_1",
+          route: "/app/plans/owned",
+          upsell: false
+        }
+      })
+    );
+    const { container: c3, unmount: u3 } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+    await waitFor(() => {
+      expect(c3.querySelector(".ws-mission-hud")).toHaveAttribute("data-mission-stage", "paid_unbound");
+      expect(screen.getByRole("button", { name: /Connect App Now/i })).toBeInTheDocument();
+    });
+    u3();
+
+    // Stage 4: Play Setup Required + 1-Click Copy testers@gootester.com -> "Copied ✓" + Toast
+    const setupDetail = makeCampaignDetail();
+    setupDetail.campaign.service_state = "setup_incomplete";
+    setupDetail.campaign.setup_state = "missing";
+    setupDetail.human_testing.observed_days = null;
+    vi.spyOn(apiClient, "getCustomerCampaignDetail").mockResolvedValueOnce(setupDetail);
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(
+      makeWelcomeBootstrap({
+        threads: [
+          ...makeWelcomeBootstrap().threads,
+          {
+            id: "wth_setup_1",
+            kind: "campaign",
+            scope_id: "cmp_v13_01",
+            title: "SetupApp",
+            subtitle: "com.indie.setupapp",
+            status_label: "Setup required",
+            revision: 1,
+            last_seq: 1,
+            last_read_seq: 1,
+            unread_count: 0,
+            muted: false,
+            last_activity_at: "2026-11-26T00:00:00Z",
+            created_at: "2026-11-26T00:00:00Z",
+            updated_at: "2026-11-26T00:00:00Z"
+          }
+        ],
+        active_thread_id: "wth_setup_1",
+        initial_messages: [
+          {
+            id: "m_s10_hud",
+            thread_id: "wth_setup_1",
+            seq: 1,
+            kind: "setup_checklist",
+            author_kind: "assistant",
+            created_at: "2026-11-26T00:00:00Z",
+            schema_version: 1,
+            safe_text: "Complete Play setup.",
+            payload: { campaign_id: "cmp_v13_01", google_group: "testers@gootester.com" },
+            revision: 1,
+            source_event_id: "s10_h",
+            supersedes_id: null,
+            actions: []
+          }
+        ]
+      })
+    );
+    const { container: c4, unmount: u4 } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+    const copyGroupBtn = await screen.findByRole("button", { name: /Copy testers@gootester\.com/i });
+    expect(c4.querySelector(".ws-mission-hud")).toHaveAttribute("data-mission-stage", "setup_required");
+    await user.click(copyGroupBtn);
+    await waitFor(() => {
+      expect(writeTextSpy).toHaveBeenCalledWith("testers@gootester.com");
+      expect(screen.getByText(/Copied ✓/i)).toBeInTheDocument();
+      expect(screen.getByText(/Copied testers@gootester\.com/i)).toBeInTheDocument();
+    });
+    u4();
+
+    // Stage 5: Active 14-Day Testing (strictly separated Day X/14, Observed Opt-ins, Hardware QA)
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(
+      makeWelcomeBootstrap({
+        threads: [
+          ...makeWelcomeBootstrap().threads,
+          {
+            id: "wth_act_1",
+            kind: "campaign",
+            scope_id: "cmp_v13_01",
+            title: "CalmTrack Pro",
+            subtitle: "com.indie.calmtrack",
+            status_label: "Active testing",
+            revision: 1,
+            last_seq: 1,
+            last_read_seq: 1,
+            unread_count: 0,
+            muted: false,
+            last_activity_at: "2026-11-26T00:00:00Z",
+            created_at: "2026-11-26T00:00:00Z",
+            updated_at: "2026-11-26T00:00:00Z"
+          }
+        ],
+        active_thread_id: "wth_act_1",
+        initial_messages: []
+      })
+    );
+    const { container: c5, unmount: u5 } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+    await waitFor(() => {
+      const hud = c5.querySelector(".ws-mission-hud")!;
+      expect(hud).toHaveAttribute("data-mission-stage", "active_testing");
+      expect(hud).toHaveAttribute("data-mission-step", "5");
+      expect(within(hud as HTMLElement).getByText("Day 6 / 14")).toBeInTheDocument();
+      expect(within(hud as HTMLElement).getByText(/Observed Opt-ins: Not measured/i)).toBeInTheDocument();
+      expect(within(hud as HTMLElement).getByText(/Hardware QA: passed \(1\)/i)).toBeInTheDocument();
+    });
+    u5();
+
+    // Stage 6: Completed
+    const doneDetail = makeCampaignDetail();
+    doneDetail.campaign.service_state = "completed";
+    doneDetail.human_testing.observed_days = 14;
+    vi.spyOn(apiClient, "getCustomerCampaignDetail").mockResolvedValueOnce(doneDetail);
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(
+      makeWelcomeBootstrap({
+        threads: [
+          ...makeWelcomeBootstrap().threads,
+          {
+            id: "wth_done_1",
+            kind: "campaign",
+            scope_id: "cmp_v13_01",
+            title: "FinishedApp",
+            subtitle: "com.indie.finished",
+            status_label: "Completed",
+            revision: 1,
+            last_seq: 1,
+            last_read_seq: 1,
+            unread_count: 0,
+            muted: false,
+            last_activity_at: "2026-11-26T00:00:00Z",
+            created_at: "2026-11-26T00:00:00Z",
+            updated_at: "2026-11-26T00:00:00Z"
+          }
+        ],
+        active_thread_id: "wth_done_1",
+        initial_messages: []
+      })
+    );
+    const { container: c6, unmount: u6 } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+    await waitFor(() => {
+      expect(c6.querySelector(".ws-mission-hud")).toHaveAttribute("data-mission-stage", "completed");
+      expect(c6.querySelector(".ws-mission-hud")).toHaveAttribute("data-mission-step", "6");
+      expect(screen.getByRole("button", { name: /Final Report/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Test Next App/i })).toBeInTheDocument();
+    });
+    u6();
+  });
+
+  it("App Operations Hub 5-tab navigation, Copy All Answers, Smart '+' Popover, Real Quick Menu & EN/VI/JA URL switcher work with zero axe violations", async () => {
+    const user = userEvent.setup();
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: writeTextSpy }
+    });
+    vi.spyOn(apiClient, "getCampaignProductionAnswers").mockResolvedValue({
+      ok: true,
+      campaign_id: "cmp_v13_01",
+      app_name: "CalmTrack Pro",
+      app_package: "com.indie.calmtrack",
+      plan_tier: "standard",
+      generated_at: "2026-11-26T00:00:00Z",
+      provenance: {
+        source: "verified_db_snapshot",
+        counts_toward_human_testers: false,
+        automated_runs_count_as_human_testers: false,
+        production_approval_guaranteed: false,
+        truthfulness_invariant: "Google Play decides independently."
+      },
+      human_testers_summary: {
+        opted_in_count: 12,
+        active_verified_count: 12,
+        completed_14d_count: 12,
+        target_testers: 15,
+        service_window_status: "ongoing",
+        elapsed_service_days: 6,
+        target_service_days: 14
+      },
+      p780_hardware_summary: {
+        qa_category: "automated_device_qa_supplemental",
+        counts_toward_human_testers: false,
+        counts_toward_google_play_eligibility: false,
+        total_jobs: 1,
+        verified_runs: 1,
+        passed_runs: 1,
+        failed_runs: 0,
+        total_measured_crashes: 0,
+        total_measured_anrs: null,
+        avg_ram_pss_mb: 84.5,
+        avg_jank_pct: null,
+        avg_cold_start_ms: 420,
+        observed_device_models: ["TINNO P780"]
+      },
+      releases_count: 1,
+      feedback_count: 1,
+      resolved_feedback_count: 0,
+      missing_evidence_warnings: [],
+      answers: {
+        recruitment_and_tester_profile: "Answer 1 text",
+        engagement_and_testing_methodology: "Answer 2 text",
+        feedback_collected_and_iterations_shipped: "Answer 3 text",
+        production_readiness_and_hardware_stability: "Answer 4 text"
+      },
+      sections: []
+    });
+
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValue(
+      makeWelcomeBootstrap({
+        threads: [
+          ...makeWelcomeBootstrap().threads,
+          {
+            id: "wth_hub_1",
+            kind: "campaign",
+            scope_id: "cmp_v13_01",
+            title: "CalmTrack Pro",
+            subtitle: "com.indie.calmtrack",
+            status_label: "Active testing",
+            revision: 1,
+            last_seq: 1,
+            last_read_seq: 1,
+            unread_count: 0,
+            muted: false,
+            last_activity_at: "2026-11-26T00:00:00Z",
+            created_at: "2026-11-26T00:00:00Z",
+            updated_at: "2026-11-26T00:00:00Z"
+          }
+        ],
+        active_thread_id: "wth_hub_1",
+        initial_messages: []
+      })
+    );
+
+    const { container } = renderWithApp(<AppRouter />, ["/app/campaigns/cmp_v13_01/results?settle=1"]);
+    const hubNav = await screen.findByRole("navigation", { name: /App Operations Hub/i });
+    expect(within(hubNav).getByRole("button", { name: /^QA & Status$/i })).toBeInTheDocument();
+    expect(within(hubNav).getByRole("button", { name: /^Evidence$/i })).toBeInTheDocument();
+    expect(within(hubNav).getByRole("button", { name: /^Upload APK$/i })).toBeInTheDocument();
+    expect(within(hubNav).getByRole("button", { name: /^Production Kit$/i })).toBeInTheDocument();
+    expect(within(hubNav).getByRole("button", { name: /^Report & Settings$/i })).toBeInTheDocument();
+
+    // Navigate Evidence -> Screenshots & Feedback
+    await user.click(within(hubNav).getByRole("button", { name: /^Evidence$/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Screenshots \(1\)/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Feedback \(1\)/i })).toBeInTheDocument();
+    });
+
+    // Navigate Production Kit -> Copy All Answers
+    await user.click(within(hubNav).getByRole("button", { name: /^Production Kit$/i }));
+    const copyAllBtn = await screen.findByRole("button", { name: /Copy All Answers/i });
+    await user.click(copyAllBtn);
+    await waitFor(() => {
+      expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining("Answer 1 text"));
+      expect(screen.getByText(/Copied all Production Kit answers/i)).toBeInTheDocument();
+    });
+
+    // Navigate Report & Settings -> App Settings Copy package ID
+    await user.click(within(hubNav).getByRole("button", { name: /^Report & Settings$/i }));
+    await user.click(await screen.findByRole("button", { name: /^App Settings$/i }));
+    const inspPanel = screen.getByLabelText(/Context inspector/i);
+    await waitFor(() => {
+      expect(within(inspPanel).getByText("com.indie.calmtrack")).toBeInTheDocument();
+    });
+
+    // Smart '+' Contextual Quick Actions Popover shows campaign-specific actions
+    await user.click(screen.getByRole("button", { name: /^Quick actions$/i }));
+    const qaMenu = await screen.findByRole("menu", { name: /^Quick actions$/i });
+    expect(within(qaMenu).getByRole("menuitem", { name: /Upload \.apk/i })).toBeInTheDocument();
+    expect(within(qaMenu).getByRole("menuitem", { name: /Play Auto-Sync/i })).toBeInTheDocument();
+    expect(within(qaMenu).getByRole("menuitem", { name: /Copy testers@gootester\.com/i })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    // Real Quick Menu (⋯) switches EN -> VI -> JA live via URL param (zero storage!)
+    await user.click(screen.getByRole("button", { name: /Workspace quick menu/i }));
+    const qMenu = await screen.findByRole("menu", { name: /Workspace quick menu/i });
+    await user.click(within(qMenu).getByRole("menuitemradio", { name: /^VI$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Đã chuyển sang Tiếng Việt/i)).toBeInTheDocument();
+      expect(screen.getByText(/Kiểm thử Android, đơn giản hóa\./i)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Menu nhanh/i }));
+    const qMenuVi = await screen.findByRole("menu", { name: /Menu nhanh/i });
+    await user.click(within(qMenuVi).getByRole("menuitemradio", { name: /^JA$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/日本語に切り替えました/i)).toBeInTheDocument();
+      expect(screen.getByText(/Androidテストをシンプルに。/i)).toBeInTheDocument();
+    });
+
+    // Zero inline style= and zero axe-core WCAG 2.1 AA violations!
+    expect(container.querySelectorAll("[style]").length).toBe(0);
+    const axeRes = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    expect(axeRes.violations).toEqual([]);
+  });
+});

@@ -11,9 +11,16 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
+  ChevronDown,
   Code2,
+  Copy,
   CreditCard,
+  Eye,
+  EyeOff,
+  FileText,
+  Globe,
   HelpCircle,
+  Image as ImageIcon,
   LayoutGrid,
   Menu,
   MessageSquare,
@@ -23,9 +30,13 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Sun,
+  Upload,
   WifiOff,
   Zap
 } from "lucide-react";
@@ -38,6 +49,7 @@ import {
   type PurchaseIntentV122
 } from "../api/types";
 import { useAuth } from "../hooks/useAuth";
+import { copyTextToClipboard } from "./CopyButton";
 import {
   formatShortTime,
   getWorkspaceStrings,
@@ -55,6 +67,7 @@ import {
 import { useWorkspaceRealtimeSync } from "./sync";
 import {
   normalizeMessageEnvelope,
+  type InspectorTabKind,
   type WorkspaceActionDescriptor,
   type WorkspaceBootstrapResponse,
   type WorkspaceInspectorState,
@@ -64,6 +77,7 @@ import {
   type WorkspaceTheme,
   type WorkspaceThread
 } from "./types";
+import { WorkspaceMissionHud } from "./WorkspaceMissionHud";
 import {
   CommandPaletteModal,
   EvidenceLightboxModal,
@@ -273,15 +287,181 @@ const WorkspaceInner: React.FC<{
   const [composerDragOver, setComposerDragOver] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
+  // V13.2 Adaptive Composer, Scroll-Auto-Hide, Focus Mode, Popovers & Toast state
+  const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return window.innerWidth <= 1023 || window.innerHeight <= 680;
+  });
+  const [composerExpanded, setComposerExpanded] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
+  const [composerScrollHidden, setComposerScrollHidden] = useState(false);
+  const [composerFocusHidden, setComposerFocusHidden] = useState(false);
+  const [hudCompact, setHudCompact] = useState(false);
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+  const [secretShieldOpen, setSecretShieldOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const inspectorRef = useRef<HTMLElement | null>(null);
   const statusStripRef = useRef<HTMLDivElement | null>(null);
   const paletteTriggerRef = useRef<HTMLElement | null>(null);
   const toolsTriggerRef = useRef<HTMLElement | null>(null);
+  const quickMenuRef = useRef<HTMLDivElement | null>(null);
+  const quickMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const quickActionsRef = useRef<HTMLDivElement | null>(null);
+  const quickActionsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const secretShieldRef = useRef<HTMLDivElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastScrollTopRef = useRef<number>(0);
+  const toastTimerRef = useRef<number | null>(null);
   const pendingFlipRectRef = useRef<DOMRect | null>(null);
   const checkoutIdemRef = useRef<Map<string, string>>(new Map());
   const routeHandledRef = useRef<string>("");
+
+  const showToast = useCallback((msg: string) => {
+    if (!msg) return;
+    setToastMessage(msg);
+    if (typeof window !== "undefined") {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2600);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null && typeof window !== "undefined") {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleChangeLocale = useCallback(
+    (nextLocale: WorkspaceLocale) => {
+      const nextQs = new URLSearchParams(location.search);
+      nextQs.set("lang", nextLocale);
+      navigate(`${location.pathname}?${nextQs.toString()}`, { replace: true });
+      setQuickMenuOpen(false);
+      showToast(getWorkspaceStrings(nextLocale).languageSwitchedToast);
+    },
+    [location.pathname, location.search, navigate, showToast]
+  );
+
+  const expandComposer = useCallback((shouldFocus = true) => {
+    setComposerScrollHidden(false);
+    setComposerFocusHidden(false);
+    setComposerExpanded(true);
+    if (shouldFocus) {
+      requestAnimationFrame(() => {
+        composerInputRef.current?.focus();
+      });
+    }
+  }, []);
+
+  const collapseComposer = useCallback(() => {
+    setComposerExpanded(false);
+    setComposerFocused(false);
+    setQuickActionsOpen(false);
+    setSecretShieldOpen(false);
+    composerInputRef.current?.blur();
+  }, []);
+
+  const toggleFocusMode = useCallback(() => {
+    setComposerFocusHidden((prev) => {
+      const next = !prev;
+      if (next) {
+        setComposerExpanded(false);
+        setComposerFocused(false);
+        setQuickActionsOpen(false);
+        setSecretShieldOpen(false);
+        showToast(strings.focusModeHiddenToast);
+      } else {
+        setComposerScrollHidden(false);
+        showToast(strings.focusModeShownToast);
+      }
+      return next;
+    });
+  }, [showToast, strings.focusModeHiddenToast, strings.focusModeShownToast]);
+
+  // Track compact viewport (mobile/tablet <= 1023px or short <= 680px height)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const evaluate = () => {
+      const compact = window.innerWidth <= 1023 || window.innerHeight <= 680;
+      setIsCompactViewport(compact);
+      if (window.innerHeight <= 500) {
+        setHudCompact(true);
+      } else if (!compact) {
+        setComposerScrollHidden(false);
+        setHudCompact(false);
+      }
+    };
+    evaluate();
+    window.addEventListener("resize", evaluate, { passive: true });
+    return () => window.removeEventListener("resize", evaluate);
+  }, []);
+
+  // Dismiss Quick Menu / Smart Quick Actions / Secret Shield popover on outside click
+  useEffect(() => {
+    if (!quickMenuOpen && !quickActionsOpen && !secretShieldOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (
+        quickMenuOpen &&
+        quickMenuRef.current &&
+        !quickMenuRef.current.contains(target) &&
+        !quickMenuTriggerRef.current?.contains(target)
+      ) {
+        setQuickMenuOpen(false);
+      }
+      if (
+        quickActionsOpen &&
+        quickActionsRef.current &&
+        !quickActionsRef.current.contains(target) &&
+        !quickActionsTriggerRef.current?.contains(target)
+      ) {
+        setQuickActionsOpen(false);
+      }
+      if (secretShieldOpen && secretShieldRef.current && !secretShieldRef.current.contains(target)) {
+        setSecretShieldOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [quickMenuOpen, quickActionsOpen, secretShieldOpen]);
+
+  // Passive scroll listener on `.ws-scroll` for mobile auto-hide composer + compact Mission HUD
+  useEffect(() => {
+    const scroller = scrollContainerRef.current;
+    if (!scroller) return;
+    const onScroll = () => {
+      const st = scroller.scrollTop;
+      const deltaY = st - lastScrollTopRef.current;
+      lastScrollTopRef.current = st;
+
+      if (isCompactViewport) {
+        if (st > 36) setHudCompact(true);
+        else if (st <= 16) setHudCompact(false);
+      } else {
+        setHudCompact(false);
+      }
+
+      if (!isCompactViewport || composerExpanded || composerFocused || composerText.trim().length > 0) {
+        return;
+      }
+      const distFromBottom = scroller.scrollHeight - (st + scroller.clientHeight);
+      if (deltaY > 12 && st > 40 && distFromBottom > 48) {
+        setComposerScrollHidden(true);
+        setQuickActionsOpen(false);
+        setSecretShieldOpen(false);
+      } else if (deltaY < -10 || distFromBottom <= 48 || st <= 16) {
+        setComposerScrollHidden(false);
+      }
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [isCompactViewport, composerExpanded, composerFocused, composerText]);
 
   const effectiveTheme = resolveEffectiveTheme(preferences.theme, qs.get("theme"));
 
@@ -309,6 +489,10 @@ const WorkspaceInner: React.FC<{
       setOneTimeSecret(null);
       setAutoSyncCampaignId(null);
       setLightboxState(null);
+      setQuickMenuOpen(false);
+      setQuickActionsOpen(false);
+      setSecretShieldOpen(false);
+      setToastMessage(null);
       checkoutIdemRef.current.clear();
       savedDraftIdsRef.current.clear();
     });
@@ -320,7 +504,13 @@ const WorkspaceInner: React.FC<{
     const vv = window.visualViewport;
     const onResize = () => {
       const shrinkRatio = vv.height / Math.max(1, window.innerHeight);
-      setKeyboardOpen(window.innerWidth <= 767 && shrinkRatio < 0.78);
+      const isKb = window.innerWidth <= 767 && shrinkRatio < 0.78;
+      setKeyboardOpen(isKb);
+      if (isKb) {
+        setComposerScrollHidden(false);
+        setComposerFocusHidden(false);
+        setComposerExpanded(true);
+      }
     };
     vv.addEventListener("resize", onResize);
     return () => vv.removeEventListener("resize", onResize);
@@ -387,6 +577,12 @@ const WorkspaceInner: React.FC<{
       setActiveThreadId(threadId);
       setSidebarOpen(false);
       setTransientCards([]);
+      setComposerScrollHidden(false);
+      setHudCompact(false);
+      setQuickMenuOpen(false);
+      setQuickActionsOpen(false);
+      setSecretShieldOpen(false);
+      lastScrollTopRef.current = 0;
       const thr = threads.find((t) => t.id === threadId);
       if (thr && thr.unread_count > 0) {
         setThreads((prev) =>
@@ -472,28 +668,96 @@ const WorkspaceInner: React.FC<{
     }
   }, [sync.isOnline, sync.isStale, animateStatusPill]);
 
-  // Global keyboard shortcuts (Cmd/Ctrl+K Palette, Escape closes drawers/inspector)
+  // Global keyboard shortcuts (Cmd/Ctrl+K Palette, Cmd/Ctrl+. Focus Mode, `/` expand composer, Escape closes layers)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setQuickMenuOpen(false);
+        setQuickActionsOpen(false);
         paletteTriggerRef.current = document.activeElement as HTMLElement | null;
         setPaletteOpen((open) => !open);
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && e.key === ".") {
+        e.preventDefault();
+        toggleFocusMode();
+        return;
+      }
+      if (
+        e.key === "/" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !paletteOpen &&
+        !toolsModalMode &&
+        !autoSyncCampaignId &&
+        !lightboxState
+      ) {
+        const tag = (document.activeElement?.tagName || "").toUpperCase();
+        const isEditable =
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          (document.activeElement as HTMLElement | null)?.isContentEditable;
+        if (!isEditable) {
+          e.preventDefault();
+          expandComposer(true);
+          return;
+        }
+      }
       if (e.key === "Escape" && !paletteOpen && !toolsModalMode && !autoSyncCampaignId && !lightboxState) {
-        if (sidebarOpen) setSidebarOpen(false);
-        else if (inspector.open) setInspector((prev) => ({ ...prev, open: false }));
+        if (quickMenuOpen) {
+          setQuickMenuOpen(false);
+          quickMenuTriggerRef.current?.focus();
+        } else if (quickActionsOpen) {
+          setQuickActionsOpen(false);
+          quickActionsTriggerRef.current?.focus();
+        } else if (secretShieldOpen) {
+          setSecretShieldOpen(false);
+        } else if (composerExpanded) {
+          collapseComposer();
+        } else if (sidebarOpen) {
+          setSidebarOpen(false);
+        } else if (inspector.open) {
+          setInspector((prev) => ({ ...prev, open: false }));
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [paletteOpen, toolsModalMode, autoSyncCampaignId, lightboxState, sidebarOpen, inspector.open]);
+  }, [
+    paletteOpen,
+    toolsModalMode,
+    autoSyncCampaignId,
+    lightboxState,
+    quickMenuOpen,
+    quickActionsOpen,
+    secretShieldOpen,
+    composerExpanded,
+    sidebarOpen,
+    inspector.open,
+    toggleFocusMode,
+    expandComposer,
+    collapseComposer
+  ]);
 
-  // Helper: fetch live plans for S05
+  // Helper: fetch live plans for /app/plans route WITHOUT spamming duplicate plan cards into chat
   const openPlansPickerInChat = useCallback(async () => {
     const accountThread = threads.find((t) => t.kind === "account_guide");
+    const targetTid = accountThread?.id || activeThreadId;
     if (accountThread) setActiveThreadId(accountThread.id);
+
+    const existingPersisted = (messagesByThread[targetTid] || []).some((m) => m.kind === "plan_picker");
+    const existingTransient = transientCards.some((m) => m.kind === "plan_picker");
+    if (existingPersisted || existingTransient) {
+      requestAnimationFrame(() => {
+        const el = document.querySelector<HTMLElement>('[data-screen="S05"]');
+        el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      });
+      return;
+    }
+
     try {
       const res = await apiClient.getCustomerPlans();
       setLivePlans(res.plans);
@@ -513,7 +777,12 @@ const WorkspaceInner: React.FC<{
         payload: { request_id: err instanceof ApiClientError ? err.requestId : "req_plans" }
       });
     }
-  }, [threads, pushTransientCard]);
+  }, [threads, activeThreadId, messagesByThread, transientCards, pushTransientCard]);
+
+  // Clean Plans Inspector View (zero duplicate plan cards appended into chat!)
+  const openPlansInspectorView = useCallback(() => {
+    setInspector({ open: true, tab: "plan_compare" });
+  }, []);
 
   // Action: A01 Select Plan -> createPurchaseIntent -> S06 Checkout Review
   const handleSelectPlan = useCallback(
@@ -766,11 +1035,28 @@ const WorkspaceInner: React.FC<{
         if (!messagesByThread[campThread.id]) void loadThreadMessages(campThread.id);
       }
       if (path.endsWith("/setup")) {
-        pushTransientCard({
-          kind: "setup_checklist",
-          safe_text: "Complete Google Play closed testing setup for your connected app.",
-          payload: { campaign_id: campId, google_group: "testers@gootester.com" }
-        });
+        const targetTid = campThread?.id || activeThreadId;
+        const alreadyHasSetup =
+          (messagesByThread[targetTid] || []).some(
+            (m) => m.kind === "setup_checklist" && String(m.payload?.campaign_id || "") === campId
+          ) ||
+          transientCards.some(
+            (m) => m.kind === "setup_checklist" && String(m.payload?.campaign_id || "") === campId
+          );
+        if (!alreadyHasSetup) {
+          pushTransientCard({
+            kind: "setup_checklist",
+            safe_text: "Complete Google Play closed testing setup for your connected app.",
+            payload: { campaign_id: campId, google_group: "testers@gootester.com" }
+          });
+        } else {
+          requestAnimationFrame(() => {
+            document.querySelector<HTMLElement>('[data-screen="S10"]')?.scrollIntoView?.({
+              behavior: "smooth",
+              block: "center"
+            });
+          });
+        }
       } else if (path.endsWith("/results") || path.endsWith("/testers") || path.endsWith("/activity")) {
         setInspector({ open: true, tab: "campaign_results", campaignId: campId });
       } else if (path.endsWith("/feedback")) {
@@ -965,8 +1251,7 @@ const WorkspaceInner: React.FC<{
 
       switch (target) {
         case "plans":
-          navigate("/app/plans");
-          void openPlansPickerInChat();
+          openPlansInspectorView();
           break;
         case "connect":
           if (bootstrap.next_action?.entity_kind === "entitlement" && bootstrap.next_action.entity_id) {
@@ -1018,7 +1303,7 @@ const WorkspaceInner: React.FC<{
       threads,
       bootstrap.next_action,
       navigate,
-      openPlansPickerInChat,
+      openPlansInspectorView,
       handleOpenConnectForEntitlement,
       sendComposerMessage
     ]
@@ -1290,7 +1575,8 @@ const WorkspaceInner: React.FC<{
         setInspector({ open: true, tab: "support_inbox", orderId: ctx?.orderId, campaignId: ctx?.campaignId }),
       onOpenLightbox: (artifactId, caseId, sha256) => setLightboxState({ artifactId, caseId, sha256 }),
       onRetryUserMessage: (msg) => void sendComposerMessage(msg.safe_text, msg.client_message_id),
-      onReconnect: () => void sync.syncNow()
+      onReconnect: () => void sync.syncNow(),
+      onToast: showToast
     }),
     [
       handleSelectPlan,
@@ -1304,7 +1590,8 @@ const WorkspaceInner: React.FC<{
       pushTransientCard,
       queryClient,
       onOpenClassicView,
-      sendComposerMessage
+      sendComposerMessage,
+      showToast
     ]
   );
 
@@ -1322,20 +1609,98 @@ const WorkspaceInner: React.FC<{
 
   const isSupportThread = activeThread?.kind === "support";
   const isCampaignThread = activeThread?.kind === "campaign";
+  const activeCampaignId = isCampaignThread ? activeThread.scope_id : null;
+  const totalCampaignCount =
+    groupedApps.actionNeeded.length + groupedApps.active.length + groupedApps.completed.length;
   const avatarInitial = (user?.name || user?.email || "U").trim().charAt(0).toUpperCase() || "U";
+  const latestMessage = threadMessages[threadMessages.length - 1] || null;
 
-  const suggestionChips: Array<{ label: string; target: Parameters<typeof handleRunCommandTarget>[0] }> =
-    isCampaignThread
-      ? [
-          { label: "View results", target: "results" },
-          { label: "Upload APK", target: "upload" },
-          { label: "Final report", target: "report" }
-        ]
-      : [
-          { label: "Compare plans", target: "plans" },
-          { label: "Billing & orders", target: "billing" },
+  // V13.2 Zero-duplication quick chips: hidden on mobile/compact viewports; dynamically deduplicated
+  // against the latest visible card & Mission HUD on desktop so CTAs NEVER stack twice!
+  const suggestionChips = useMemo<
+    Array<{ label: string; target: Parameters<typeof handleRunCommandTarget>[0] }>
+  >(() => {
+    if (isCompactViewport) return [];
+    const latestKind = latestMessage?.kind;
+    if (isCampaignThread) {
+      if (latestKind === "setup_checklist") {
+        return [{ label: "App settings", target: "settings" }];
+      }
+      if (latestKind === "report_ready") {
+        return [
+          { label: "QA screenshots", target: "gallery" },
           { label: "Get help", target: "support" }
         ];
+      }
+      // On active testing / QA cards, "View results" & "Upload APK" are already on card + HUD
+      return [
+        { label: "QA screenshots", target: "gallery" },
+        { label: "Billing & orders", target: "billing" }
+      ];
+    }
+    const plansAlreadyVisible =
+      latestKind === "plan_picker" ||
+      latestKind === "checkout_review" ||
+      bootstrap.next_action?.screen_id === "S01" ||
+      threadMessages.some((m) => m.kind === "plan_picker" || m.kind === "checkout_review");
+    const chips: Array<{ label: string; target: Parameters<typeof handleRunCommandTarget>[0] }> = [];
+    if (!plansAlreadyVisible) {
+      chips.push({ label: "Compare plans", target: "plans" });
+    }
+    chips.push({ label: "Billing & orders", target: "billing" });
+    chips.push({ label: "Get help", target: "support" });
+    return chips;
+  }, [isCompactViewport, isCampaignThread, latestMessage?.kind, bootstrap.next_action?.screen_id, threadMessages]);
+
+  const composerHidden =
+    composerFocusHidden ||
+    (isCompactViewport && composerScrollHidden && !composerExpanded && !composerFocused && !composerText.trim());
+  const isCompactIdle = isCompactViewport && !composerExpanded && !composerText.trim();
+  const isMultilineComposer =
+    isCompactViewport ||
+    composerExpanded ||
+    composerText.includes("\n") ||
+    composerText.length > 68 ||
+    isSupportThread;
+
+  const handleHudChoosePlan = useCallback(() => {
+    if (!isCampaignThread && threadMessages.some((m) => m.kind === "plan_picker")) {
+      const el = document.querySelector<HTMLElement>('[data-screen="S05"]');
+      if (el) {
+        el.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        return;
+      }
+    }
+    openPlansInspectorView();
+  }, [isCampaignThread, threadMessages, openPlansInspectorView]);
+
+  const handleHudCompleteSetup = useCallback(
+    (campId: string) => {
+      const existingEl = document.querySelector<HTMLElement>('[data-screen="S10"]');
+      if (existingEl) {
+        existingEl.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        return;
+      }
+      const alreadyHas = threadMessages.some(
+        (m) => m.kind === "setup_checklist" && String(m.payload?.campaign_id || "") === campId
+      );
+      if (!alreadyHas) {
+        pushTransientCard({
+          kind: "setup_checklist",
+          safe_text: "Complete Google Play closed testing setup for your connected app.",
+          payload: { campaign_id: campId, google_group: "testers@gootester.com" }
+        });
+      }
+    },
+    [threadMessages, pushTransientCard]
+  );
+
+  const handleCopyGroupFromMenu = useCallback(async () => {
+    const group = "testers@gootester.com";
+    await copyTextToClipboard(group);
+    setQuickActionsOpen(false);
+    showToast(`${strings.copiedToastPrefix} ${group}`);
+  }, [showToast, strings.copiedToastPrefix]);
 
   const handleLoadOlderFromServer = useCallback(async () => {
     const persisted = messagesByThread[activeThreadId] || [];
@@ -1394,10 +1759,10 @@ const WorkspaceInner: React.FC<{
           </button>
           <button
             type="button"
-            className={`ws-rail-btn${inspector.open && inspector.tab === "plan_compare" ? " active" : ""}`}
+            className={`ws-rail-btn${inspector.open && (inspector.tab === "plan_compare" || inspector.tab === "owned_plans") ? " active" : ""}`}
             aria-label={strings.navPlans}
             title={strings.navPlans}
-            onClick={() => handleRunCommandTarget("plans")}
+            onClick={() => openPlansInspectorView()}
           >
             <ShoppingBag size={22} aria-hidden="true" />
           </button>
@@ -1499,7 +1864,7 @@ const WorkspaceInner: React.FC<{
               <HelpCircle size={18} />
             </div>
             <div className="ws-thread-meta">
-              <strong>Support</strong>
+              <strong>{strings.navSupport}</strong>
               <small>
                 {supportThreads.length > 0 ? `${supportThreads.length} ticket thread(s)` : "Help & support requests"}
               </small>
@@ -1643,7 +2008,7 @@ const WorkspaceInner: React.FC<{
           </button>
           <button type="button" className="ws-quick-btn" onClick={onOpenClassicView}>
             <LayoutGrid size={16} aria-hidden="true" />
-            <span>Classic dashboard</span>
+            <span>{strings.openClassicView}</span>
           </button>
         </div>
 
@@ -1651,7 +2016,7 @@ const WorkspaceInner: React.FC<{
           <span className={`ws-dot${!sync.isOnline ? " ws-dot-warn" : ""}`} aria-hidden="true" />{" "}
           {sync.isOnline ? "Synced" : "Offline"}
           <small>
-            {sync.lastSyncedAt ? `Last synced ${formatShortTime(sync.lastSyncedAt)}` : "Connected to workspace"}
+            {sync.lastSyncedAt ? `Last synced ${formatShortTime(sync.lastSyncedAt, locale)}` : "Connected to workspace"}
           </small>
         </div>
       </aside>
@@ -1691,21 +2056,50 @@ const WorkspaceInner: React.FC<{
               </span>
             ) : null}
 
+            {/* Explicit Search button (🔍 + desktop ⌘K pill — replaces misleading ⋯ palette trigger!) */}
             <button
               type="button"
-              className="ws-icon-btn"
-              aria-label={`Switch to ${effectiveTheme === "dark" ? "light" : "dark"} theme`}
-              onClick={() =>
-                void handleUpdatePreferences({ theme: effectiveTheme === "dark" ? "light" : "dark" })
-              }
+              className="ws-header-pill-btn"
+              title={`${strings.searchShort} (${strings.searchShortcut})`}
+              onClick={(e) => {
+                paletteTriggerRef.current = e.currentTarget;
+                setQuickMenuOpen(false);
+                setPaletteOpen(true);
+              }}
             >
-              {effectiveTheme === "dark" ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+              <Search size={17} aria-hidden="true" />
+              <span className="ws-desktop-label">{strings.searchShort}</span>
+              <span className="ws-mobile-sr-only">{strings.searchShort}</span>
+              <kbd className="ws-desktop-kbd">{strings.searchShortcut}</kbd>
             </button>
 
+            {/* Desktop quick theme toggle (mobile accesses theme cleanly inside Quick Menu ⋯) */}
             <button
               type="button"
-              className="ws-icon-btn"
-              aria-label={inspector.open ? "Close details inspector" : "Open details inspector"}
+              className="ws-icon-btn ws-desktop-only"
+              aria-label={`Switch to ${effectiveTheme === "dark" ? "light" : "dark"} theme`}
+              onClick={() => {
+                const nextTheme = effectiveTheme === "dark" ? "light" : "dark";
+                void handleUpdatePreferences({ theme: nextTheme });
+                showToast(nextTheme === "light" ? strings.themeSwitchedLightToast : strings.themeSwitchedDarkToast);
+              }}
+            >
+              {effectiveTheme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+            </button>
+
+            {/* Explicit Details / App Hub Toggle */}
+            <button
+              type="button"
+              className={`ws-header-pill-btn${inspector.open ? " active" : ""}`}
+              aria-label={
+                inspector.open
+                  ? locale === "en"
+                    ? "Close details inspector"
+                    : `${strings.close} ${strings.detailsHeading}`
+                  : locale === "en"
+                    ? "Open details inspector"
+                    : strings.detailsHeading
+              }
               aria-expanded={inspector.open}
               onClick={() =>
                 setInspector((prev) => ({
@@ -1720,20 +2114,112 @@ const WorkspaceInner: React.FC<{
                 }))
               }
             >
-              <PanelRight size={19} aria-hidden="true" />
+              <PanelRight size={17} aria-hidden="true" />
+              <span className="ws-desktop-label">{strings.detailsHeading}</span>
             </button>
 
-            <button
-              type="button"
-              className="ws-icon-btn"
-              aria-label="Open command palette"
-              onClick={(e) => {
-                paletteTriggerRef.current = e.currentTarget;
-                setPaletteOpen(true);
-              }}
-            >
-              <MoreHorizontal size={19} aria-hidden="true" />
-            </button>
+            {/* Real Quick Menu (⋯): Theme, EN/VI/JA Language, Focus Mode Chat Bar, Classic Dashboard */}
+            <div className="ws-menu-anchor">
+              <button
+                ref={quickMenuTriggerRef}
+                type="button"
+                className={`ws-icon-btn${quickMenuOpen ? " active" : ""}`}
+                aria-label={strings.quickMenuLabel}
+                aria-haspopup="menu"
+                aria-expanded={quickMenuOpen}
+                onClick={() => {
+                  setQuickActionsOpen(false);
+                  setSecretShieldOpen(false);
+                  setQuickMenuOpen((v) => !v);
+                }}
+              >
+                <MoreHorizontal size={19} aria-hidden="true" />
+              </button>
+
+              {quickMenuOpen ? (
+                <div
+                  ref={quickMenuRef}
+                  className="ws-popover ws-quick-menu"
+                  role="menu"
+                  aria-label={strings.quickMenuLabel}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      const nextTheme = effectiveTheme === "dark" ? "light" : "dark";
+                      void handleUpdatePreferences({ theme: nextTheme });
+                      setQuickMenuOpen(false);
+                      showToast(
+                        nextTheme === "light" ? strings.themeSwitchedLightToast : strings.themeSwitchedDarkToast
+                      );
+                    }}
+                  >
+                    {effectiveTheme === "dark" ? (
+                      <Sun size={16} aria-hidden="true" />
+                    ) : (
+                      <Moon size={16} aria-hidden="true" />
+                    )}
+                    <span>{effectiveTheme === "dark" ? strings.themeLightLabel : strings.themeDarkLabel}</span>
+                  </button>
+
+                  <div className="ws-popover-section" role="group" aria-label={strings.languageLabel}>
+                    <div className="ws-popover-label" role="presentation">
+                      <Globe size={14} aria-hidden="true" />
+                      <span>{strings.languageLabel}</span>
+                    </div>
+                    <div className="ws-lang-row" role="presentation">
+                      {(["en", "vi", "ja"] as const).map((code) => (
+                        <button
+                          key={code}
+                          type="button"
+                          role="menuitemradio"
+                          className={`ws-lang-btn${locale === code ? " active" : ""}`}
+                          aria-checked={locale === code}
+                          onClick={() => handleChangeLocale(code)}
+                        >
+                          {code.toUpperCase()}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickMenuOpen(false);
+                      toggleFocusMode();
+                    }}
+                  >
+                    {composerFocusHidden ? (
+                      <Eye size={16} aria-hidden="true" />
+                    ) : (
+                      <EyeOff size={16} aria-hidden="true" />
+                    )}
+                    <span>{composerFocusHidden ? strings.showChatBar : strings.hideChatBar}</span>
+                    <kbd className="ws-popover-kbd">⌘.</kbd>
+                  </button>
+
+                  <div className="ws-line" role="separator" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickMenuOpen(false);
+                      onOpenClassicView();
+                    }}
+                  >
+                    <LayoutGrid size={16} aria-hidden="true" />
+                    <span>{strings.openClassicView}</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
 
@@ -1758,6 +2244,32 @@ const WorkspaceInner: React.FC<{
             </div>
           </div>
         ) : null}
+
+        {/* Pillar B: Server-Truth Mission Control HUD & 6-Step Google Play Journey */}
+        <WorkspaceMissionHud
+          bootstrap={bootstrap}
+          activeThread={activeThread}
+          threads={threads}
+          threadMessages={threadMessages}
+          compact={hudCompact}
+          isOffline={!sync.isOnline}
+          strings={strings}
+          onToast={showToast}
+          onChoosePlan={handleHudChoosePlan}
+          onVerifyPayment={(orderId) => void handleVerifyPayment(orderId)}
+          onConnectApp={() => handleRunCommandTarget("connect")}
+          onOpenAutoSync={(campId) => setAutoSyncCampaignId(campId)}
+          onCompleteSetup={handleHudCompleteSetup}
+          onOpenInspector={(tab: InspectorTabKind, p) =>
+            setInspector({
+              open: true,
+              tab,
+              campaignId: p?.campaignId ?? undefined,
+              orderId: p?.orderId ?? undefined
+            })
+          }
+          onSelectThread={(id) => selectThread(id)}
+        />
 
         {/* Scrollable Canvas with Bounded Windowed Message List */}
         <div
@@ -1799,20 +2311,215 @@ const WorkspaceInner: React.FC<{
           />
         </div>
 
-        {/* Sticky Composer */}
-        <div className="ws-compose-wrap">
-          <div className="ws-suggestions">
-            {suggestionChips.map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                className="ws-chip"
-                onClick={() => handleRunCommandTarget(chip.target)}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
+        {/* Floating "Ask GOO" Action Button when composer is auto-hidden on scroll or hidden in Focus Mode */}
+        {composerHidden ? (
+          <button
+            type="button"
+            className="ws-ask-fab"
+            aria-label={strings.askFabLabel}
+            onClick={() => expandComposer(true)}
+          >
+            <MessageSquare size={18} aria-hidden="true" />
+            <span>{strings.askFabLabel}</span>
+          </button>
+        ) : null}
+
+        {/* Pillar A: Adaptive Collapsible & Scroll-Aware Auto-Hide Composer */}
+        <div
+          className={`ws-compose-wrap${composerHidden ? " ws-compose-hidden" : ""}${
+            isCompactIdle ? " ws-compose-compact" : ""
+          }`}
+          data-composer-mode={
+            composerHidden
+              ? "hidden"
+              : isCompactIdle
+                ? "compact"
+                : isCompactViewport
+                  ? "expanded"
+                  : isMultilineComposer
+                    ? "multiline"
+                    : "desktop-idle"
+          }
+          aria-hidden={composerHidden ? true : undefined}
+        >
+          {/* Desktop-only deduplicated complementary quick chips (0 chips on mobile!) */}
+          {suggestionChips.length > 0 && !composerHidden ? (
+            <div className="ws-suggestions">
+              {suggestionChips.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  className="ws-chip"
+                  onClick={() => handleRunCommandTarget(chip.target)}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {/* Smart Contextual `+` Quick Actions Popover (replaces dead-end 2-button modal!) */}
+          {quickActionsOpen && !composerHidden ? (
+            <div
+              ref={quickActionsRef}
+              className="ws-popover ws-quick-actions-popover"
+              role="menu"
+              aria-label={strings.quickActionsLabel}
+              data-screen="S30"
+            >
+              <div className="ws-popover-title" role="presentation">
+                {isCampaignThread ? `App actions · ${activeThread?.title}` : strings.quickActionsLabel}
+              </div>
+              {isCampaignThread && activeCampaignId ? (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      setInspector({ open: true, tab: "campaign_upload", campaignId: activeCampaignId });
+                    }}
+                  >
+                    <Upload size={16} aria-hidden="true" />
+                    <span>Upload .apk</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    disabled={!sync.isOnline}
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      setAutoSyncCampaignId(activeCampaignId);
+                    }}
+                  >
+                    <ShieldCheck size={16} aria-hidden="true" />
+                    <span>Play Auto-Sync</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => void handleCopyGroupFromMenu()}
+                  >
+                    <Copy size={16} aria-hidden="true" />
+                    <span>Copy testers@gootester.com</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      setInspector({ open: true, tab: "campaign_production", campaignId: activeCampaignId });
+                    }}
+                  >
+                    <Sparkles size={16} aria-hidden="true" />
+                    <span>Production Kit</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      setInspector({ open: true, tab: "campaign_gallery", campaignId: activeCampaignId });
+                    }}
+                  >
+                    <ImageIcon size={16} aria-hidden="true" />
+                    <span>QA Screenshots</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      setInspector({ open: true, tab: "campaign_report", campaignId: activeCampaignId });
+                    }}
+                  >
+                    <FileText size={16} aria-hidden="true" />
+                    <span>Final Report</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      openPlansInspectorView();
+                    }}
+                  >
+                    <ShoppingBag size={16} aria-hidden="true" />
+                    <span>Compare Plans ($6–$20)</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      handleRunCommandTarget("connect");
+                    }}
+                  >
+                    <Smartphone size={16} aria-hidden="true" />
+                    <span>Connect Purchased Plan</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      handleRunCommandTarget("billing");
+                    }}
+                  >
+                    <CreditCard size={16} aria-hidden="true" />
+                    <span>Billing &amp; Receipts</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      handleRunCommandTarget("tools");
+                    }}
+                  >
+                    <Code2 size={16} aria-hidden="true" />
+                    <span>API / MCP / Webhooks</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-popover-item"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      handleRunCommandTarget("support");
+                    }}
+                  >
+                    <HelpCircle size={16} aria-hidden="true" />
+                    <span>Support</span>
+                  </button>
+                </>
+              )}
+            </div>
+          ) : null}
+
+          {/* Secret-Guard Shield Popover (replaces static 2-line footnote while keeping red paste alert!) */}
+          {secretShieldOpen && !composerHidden ? (
+            <div ref={secretShieldRef} className="ws-popover ws-shield-popover" role="note">
+              <div className="ws-row-start">
+                <ShieldCheck size={15} aria-hidden="true" />
+                <strong>{strings.securityNoticeLabel}</strong>
+              </div>
+              <small>{strings.securityNoticeBody}</small>
+            </div>
+          ) : null}
 
           {composerSecretWarn ? (
             <div className="ws-error-box" role="alert">
@@ -1820,128 +2527,301 @@ const WorkspaceInner: React.FC<{
             </div>
           ) : null}
 
-          <form
-            className={`ws-composer${composerDragOver ? " drag-over" : ""}`}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setComposerDragOver(true);
-            }}
-            onDragLeave={() => setComposerDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setComposerDragOver(false);
-              setToolsModalMode("attachments");
-            }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendComposerMessage(composerText);
-            }}
-          >
-            {isSupportThread ? (
-              <div className="ws-composer-channel">
-                Replying to Support Ticket ({activeThread?.title}) — separate from GOO Assistant
-              </div>
-            ) : null}
-
-            <textarea
-              ref={composerInputRef}
-              rows={1}
-              aria-label={isSupportThread ? "Reply to support ticket" : "Message GOOtester"}
-              placeholder={isSupportThread ? strings.composerSupportPlaceholder : strings.composerPlaceholder}
-              value={composerText}
-              onChange={(e) => {
-                setComposerText(e.target.value);
-                if (composerSecretWarn) setComposerSecretWarn(null);
-              }}
-              onKeyDown={(e) => {
-                // Respect IME composition (Vietnamese / Japanese / CJK — V13-187!)
-                const nativeEv = e.nativeEvent as KeyboardEvent & { isComposing?: boolean; keyCode?: number };
-                if (nativeEv.isComposing || nativeEv.keyCode === 229) return;
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void sendComposerMessage(composerText);
-                }
-              }}
-            />
-
-            <div className="ws-compose-tools">
+          {isCompactIdle ? (
+            /* Mobile / Tablet / Short Viewport Compact Single-Line Trigger Bar (44px-48px) */
+            <div className="ws-composer ws-composer-compact-bar">
               <button
+                ref={quickActionsTriggerRef}
                 type="button"
-                className="ws-icon-btn"
-                aria-label={strings.attachmentsLabel}
-                onClick={(e) => {
-                  toolsTriggerRef.current = e.currentTarget;
-                  setToolsModalMode("attachments");
+                className="ws-icon-btn ws-compose-icon-btn"
+                aria-label={strings.quickActionsLabel}
+                aria-haspopup="menu"
+                aria-expanded={quickActionsOpen}
+                tabIndex={composerHidden ? -1 : 0}
+                onClick={() => {
+                  setQuickMenuOpen(false);
+                  setSecretShieldOpen(false);
+                  setQuickActionsOpen((v) => !v);
                 }}
               >
                 <Plus size={18} aria-hidden="true" />
               </button>
               <button
                 type="button"
-                className="ws-tool-btn"
-                onClick={(e) => {
-                  toolsTriggerRef.current = e.currentTarget;
-                  setToolsModalMode("tools");
-                }}
+                className="ws-compose-trigger"
+                tabIndex={composerHidden ? -1 : 0}
+                onClick={() => expandComposer(true)}
               >
-                <Zap size={16} aria-hidden="true" />
-                <span>{strings.toolsLabel}</span>
+                {isSupportThread ? `Reply to ${activeThread?.title || "Support"}…` : strings.composerCompactPlaceholder}
               </button>
-              <span className="ws-hint">{strings.composerHint}</span>
               <button
-                type="submit"
-                className="ws-send-btn"
-                aria-label={strings.sendMessage}
-                disabled={!composerText.trim()}
+                type="button"
+                className="ws-send-btn ws-send-compact"
+                aria-label={strings.askFabLabel}
+                tabIndex={composerHidden ? -1 : 0}
+                onClick={() => expandComposer(true)}
               >
-                <ArrowUp size={18} aria-hidden="true" />
+                <ArrowUp size={17} aria-hidden="true" />
               </button>
             </div>
-          </form>
+          ) : (
+            <form
+              className={`ws-composer${composerDragOver ? " drag-over" : ""}${
+                !isMultilineComposer ? " ws-composer-single" : " ws-composer-expanded"
+              }`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setComposerDragOver(true);
+              }}
+              onDragLeave={() => setComposerDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setComposerDragOver(false);
+                setToolsModalMode("attachments");
+              }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendComposerMessage(composerText);
+              }}
+            >
+              {isSupportThread ? (
+                <div className="ws-composer-channel">
+                  Replying to Support Ticket ({activeThread?.title}) — separate from GOO Assistant
+                </div>
+              ) : null}
 
-          <small className="ws-footnote">
-            Verified server truth · Never paste private keys, Service Account JSON, API tokens, or card numbers in chat.
-          </small>
+              {!isMultilineComposer ? (
+                /* Desktop Sleek Single-Row Idle Bar (~50px tall) */
+                <div className="ws-compose-single-row">
+                  <button
+                    ref={quickActionsTriggerRef}
+                    type="button"
+                    className="ws-icon-btn ws-compose-icon-btn"
+                    aria-label={strings.quickActionsLabel}
+                    aria-haspopup="menu"
+                    aria-expanded={quickActionsOpen}
+                    tabIndex={composerHidden ? -1 : 0}
+                    onClick={() => {
+                      setQuickMenuOpen(false);
+                      setSecretShieldOpen(false);
+                      setQuickActionsOpen((v) => !v);
+                    }}
+                  >
+                    <Plus size={18} aria-hidden="true" />
+                  </button>
+
+                  <textarea
+                    ref={composerInputRef}
+                    rows={1}
+                    aria-label={isSupportThread ? "Reply to support ticket" : "Message GOOtester"}
+                    placeholder={isSupportThread ? strings.composerSupportPlaceholder : strings.composerPlaceholder}
+                    value={composerText}
+                    tabIndex={composerHidden ? -1 : 0}
+                    onFocus={() => setComposerFocused(true)}
+                    onBlur={() => setComposerFocused(false)}
+                    onChange={(e) => {
+                      setComposerText(e.target.value);
+                      if (composerSecretWarn) setComposerSecretWarn(null);
+                    }}
+                    onKeyDown={(e) => {
+                      // Respect IME composition (Vietnamese / Japanese / CJK — V13-187!)
+                      const nativeEv = e.nativeEvent as KeyboardEvent & { isComposing?: boolean; keyCode?: number };
+                      if (nativeEv.isComposing || nativeEv.keyCode === 229) return;
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void sendComposerMessage(composerText);
+                      }
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    className="ws-icon-btn ws-compose-icon-btn"
+                    aria-label={strings.securityNoticeLabel}
+                    aria-expanded={secretShieldOpen}
+                    title={strings.securityNoticeLabel}
+                    tabIndex={composerHidden ? -1 : 0}
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      setSecretShieldOpen((v) => !v);
+                    }}
+                  >
+                    <ShieldCheck size={16} aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="ws-icon-btn ws-compose-icon-btn"
+                    aria-label={strings.hideChatBar}
+                    title={`${strings.hideChatBar} (Ctrl/Cmd+.)`}
+                    tabIndex={composerHidden ? -1 : 0}
+                    onClick={toggleFocusMode}
+                  >
+                    <EyeOff size={16} aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="submit"
+                    className="ws-send-btn ws-send-compact"
+                    aria-label={strings.sendMessage}
+                    tabIndex={composerHidden ? -1 : 0}
+                    disabled={!composerText.trim()}
+                  >
+                    <ArrowUp size={17} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                /* Expanded Mobile / Multiline Desktop Composer */
+                <>
+                  <textarea
+                    ref={composerInputRef}
+                    rows={2}
+                    aria-label={isSupportThread ? "Reply to support ticket" : "Message GOOtester"}
+                    placeholder={isSupportThread ? strings.composerSupportPlaceholder : strings.composerPlaceholder}
+                    value={composerText}
+                    tabIndex={composerHidden ? -1 : 0}
+                    onFocus={() => setComposerFocused(true)}
+                    onBlur={() => setComposerFocused(false)}
+                    onChange={(e) => {
+                      setComposerText(e.target.value);
+                      if (composerSecretWarn) setComposerSecretWarn(null);
+                    }}
+                    onKeyDown={(e) => {
+                      // Respect IME composition (Vietnamese / Japanese / CJK — V13-187!)
+                      const nativeEv = e.nativeEvent as KeyboardEvent & { isComposing?: boolean; keyCode?: number };
+                      if (nativeEv.isComposing || nativeEv.keyCode === 229) return;
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void sendComposerMessage(composerText);
+                      }
+                    }}
+                  />
+
+                  <div className="ws-compose-tools">
+                    <button
+                      ref={quickActionsTriggerRef}
+                      type="button"
+                      className="ws-icon-btn ws-compose-icon-btn"
+                      aria-label={strings.quickActionsLabel}
+                      aria-haspopup="menu"
+                      aria-expanded={quickActionsOpen}
+                      tabIndex={composerHidden ? -1 : 0}
+                      onClick={() => {
+                        setQuickMenuOpen(false);
+                        setSecretShieldOpen(false);
+                        setQuickActionsOpen((v) => !v);
+                      }}
+                    >
+                      <Plus size={18} aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      className="ws-icon-btn ws-compose-icon-btn"
+                      aria-label={strings.securityNoticeLabel}
+                      aria-expanded={secretShieldOpen}
+                      title={strings.securityNoticeLabel}
+                      tabIndex={composerHidden ? -1 : 0}
+                      onClick={() => {
+                        setQuickActionsOpen(false);
+                        setSecretShieldOpen((v) => !v);
+                      }}
+                    >
+                      <ShieldCheck size={16} aria-hidden="true" />
+                    </button>
+
+                    <span className="ws-hint">{strings.composerHint}</span>
+
+                    <div className="ws-compose-tools-right">
+                      {isCompactViewport ? (
+                        <button
+                          type="button"
+                          className="ws-icon-btn ws-compose-icon-btn"
+                          aria-label={strings.collapseComposer}
+                          title={strings.collapseComposer}
+                          tabIndex={composerHidden ? -1 : 0}
+                          onClick={collapseComposer}
+                        >
+                          <ChevronDown size={18} aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ws-icon-btn ws-compose-icon-btn"
+                          aria-label={strings.hideChatBar}
+                          title={`${strings.hideChatBar} (Ctrl/Cmd+.)`}
+                          tabIndex={composerHidden ? -1 : 0}
+                          onClick={toggleFocusMode}
+                        >
+                          <EyeOff size={16} aria-hidden="true" />
+                        </button>
+                      )}
+
+                      <button
+                        type="submit"
+                        className="ws-send-btn ws-send-compact"
+                        aria-label={strings.sendMessage}
+                        tabIndex={composerHidden ? -1 : 0}
+                        disabled={!composerText.trim()}
+                      >
+                        <ArrowUp size={17} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </form>
+          )}
         </div>
 
-        {/* Mobile Bottom Tab Bar (320-767px; collapses via .keyboard-open when soft keyboard opens) */}
+        {/* Mobile Bottom Tab Bar — 4 Crisp Customer Jobs: Workspace · My Apps · Plans · Hub */}
         <nav className="ws-tabs" aria-label="Mobile workspace navigation">
           <button
             type="button"
             className={`ws-tab-btn${!inspector.open ? " active" : ""}`}
             onClick={() => setInspector((p) => ({ ...p, open: false }))}
           >
-            <MessageSquare size={19} aria-hidden="true" />
-            <span>{strings.navChat}</span>
+            <MessageSquare size={18} aria-hidden="true" />
+            <span>{strings.navWorkspace}</span>
           </button>
           <button
             type="button"
             className={`ws-tab-btn${inspector.open && inspector.tab === "apps" ? " active" : ""}`}
             onClick={() => handleRunCommandTarget("apps")}
           >
-            <LayoutGrid size={19} aria-hidden="true" />
-            <span>{strings.navApps}</span>
+            <span className="ws-tab-icon-wrap" aria-hidden="true">
+              <LayoutGrid size={18} />
+              {totalCampaignCount > 0 ? <span className="ws-tab-badge">{totalCampaignCount}</span> : null}
+            </span>
+            <span>{strings.navMyApps}</span>
           </button>
           <button
             type="button"
-            className={`ws-tab-btn${inspector.open && inspector.tab === "plan_compare" ? " active" : ""}`}
-            onClick={() => handleRunCommandTarget("plans")}
+            className={`ws-tab-btn${
+              inspector.open && (inspector.tab === "plan_compare" || inspector.tab === "owned_plans") ? " active" : ""
+            }`}
+            onClick={() => openPlansInspectorView()}
           >
-            <ShoppingBag size={19} aria-hidden="true" />
+            <ShoppingBag size={18} aria-hidden="true" />
             <span>{strings.navPlans}</span>
           </button>
           <button
             type="button"
-            className={`ws-tab-btn${inspector.open && inspector.tab === "tools" ? " active" : ""}`}
-            onClick={() => handleRunCommandTarget("tools")}
+            className={`ws-tab-btn${
+              inspector.open &&
+              ["overview", "billing", "order_detail", "tools", "support_inbox", "settings"].includes(inspector.tab)
+                ? " active"
+                : ""
+            }`}
+            onClick={() => setInspector({ open: true, tab: "overview" })}
           >
-            <Zap size={19} aria-hidden="true" />
-            <span>{strings.navTools}</span>
+            <SlidersHorizontal size={18} aria-hidden="true" />
+            <span>{strings.navHub}</span>
           </button>
         </nav>
       </main>
 
-      {/* 4. OPTIONAL CONTEXT INSPECTOR (344px desktop, closed by default; sheet on mobile S30) */}
+      {/* 4. OPTIONAL CONTEXT INSPECTOR (min(420px,34vw) >=1280px, 344px 1200..1279px, bottom sheet <=767px) */}
       <aside
         ref={inspectorRef}
         className="ws-inspector"
@@ -1985,9 +2865,18 @@ const WorkspaceInner: React.FC<{
               await onRefreshBootstrap();
             }}
             onOpenClassicView={onOpenClassicView}
+            onToast={showToast}
+            onChangeLocale={handleChangeLocale}
           />
         ) : null}
       </aside>
+
+      {/* Lightweight CSP-safe Polite Toast Pill (mounted strictly while active so idle workspace keeps 1 polite live region per V13-191) */}
+      {toastMessage ? (
+        <div className="ws-toast-region" role="status" aria-live="polite" aria-atomic="true">
+          <div className="ws-toast-pill">{toastMessage}</div>
+        </div>
+      ) : null}
 
       {/* MODALS */}
       <CommandPaletteModal

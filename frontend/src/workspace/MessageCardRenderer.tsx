@@ -8,13 +8,13 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
-  Copy,
   FileCheck2,
   HelpCircle,
   Image as ImageIcon,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Upload,
   WifiOff
 } from "lucide-react";
@@ -28,6 +28,7 @@ import { androidPackageSchema, playOptInUrlSchema } from "../api/schemas";
 import { parseApkFileLocally, type ParsedApkManifest } from "../features/customer/apkParser";
 import { parseConfigLocally } from "../features/customer/configParser";
 import { WORKSPACE_ASSETS } from "./assets";
+import { CopyButton } from "./CopyButton";
 import {
   formatExactMinorUsd,
   formatMeasuredMetric,
@@ -81,6 +82,7 @@ export interface MessageCardHandlers {
   onOpenLightbox: (artifactId: string, caseId?: string | null, sha256?: string | null) => void;
   onRetryUserMessage: (msg: WorkspaceMessageEnvelope) => void;
   onReconnect: () => void;
+  onToast?: (message: string) => void;
 }
 
 export interface MessageCardRendererProps {
@@ -723,31 +725,21 @@ const ConnectAppCard: React.FC<{
   );
 };
 
-/** Manual Google Play Setup Checklist Card (S10 / M09) */
+/** Manual Google Play Setup Speed-Run Stepper Card (S10 / M09 — V13.2) */
 const SetupChecklistCard: React.FC<{
   campaignId: string;
   googleGroup: string;
   initialOptInUrl: string;
   isOffline: boolean;
   busyActionKey: string | null;
+  strings: WorkspaceStrings;
   handlers: MessageCardHandlers;
-}> = ({ campaignId, googleGroup, initialOptInUrl, isOffline, busyActionKey, handlers }) => {
+}> = ({ campaignId, googleGroup, initialOptInUrl, isOffline, busyActionKey, strings, handlers }) => {
   const [optInUrl, setOptInUrl] = useState(initialOptInUrl);
   const [groupConfirmed, setGroupConfirmed] = useState(false);
   const [countriesConfirmed, setCountriesConfirmed] = useState(true);
-  const [copied, setCopied] = useState(false);
   const [preflightResult, setPreflightResult] = useState<{ status?: number | null; note?: string } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const handleCopyGroup = async () => {
-    try {
-      await navigator.clipboard.writeText(googleGroup);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   const handlePreflight = async () => {
     setErrorMsg(null);
@@ -789,85 +781,118 @@ const SetupChecklistCard: React.FC<{
   return (
     <form onSubmit={(e) => void handleSubmit(e)} noValidate className="ws-card ws-stack" data-screen="S10">
       <div className="ws-row">
-        <h2>Google Play closed testing setup</h2>
+        <div>
+          <h2>Google Play closed testing setup</h2>
+          <small>3-step speed-run · Service clock begins once testers opt in</small>
+        </div>
         <span className="ws-badge warn">Setup required</span>
       </div>
 
-      <div className="ws-stack-sm">
-        <h3>1. Add the testing Google Group in Play Console</h3>
-        <div className="ws-row">
-          <code className="ws-mono">{googleGroup}</code>
-          <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => void handleCopyGroup()}>
-            <Copy size={14} aria-hidden="true" />
-            <span>{copied ? "Copied" : "Copy group"}</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="ws-stack-sm">
-        <h3>2. Enter your Closed Testing opt-in URL</h3>
-        <label className="ws-field" htmlFor={`ws-optin-${campaignId}`}>
-          Google Play opt-in URL
-          <input
-            id={`ws-optin-${campaignId}`}
-            type="url"
-            placeholder="https://play.google.com/apps/testing/com.example.app"
-            value={optInUrl}
-            onChange={(e) => setOptInUrl(e.target.value)}
-          />
-        </label>
-        <div className="ws-row-start">
-          <button
-            type="button"
-            className="ws-btn-secondary ws-btn-sm"
-            disabled={isOffline || busyActionKey === "A09" || !optInUrl.trim()}
-            onClick={() => void handlePreflight()}
-          >
-            {busyActionKey === "A09" ? "Checking reachability…" : "Check URL reachability"}
-          </button>
-          <button
-            type="button"
-            className="ws-btn-secondary ws-btn-sm"
-            disabled={isOffline}
-            onClick={() => handlers.onOpenAutoSyncModal(campaignId)}
-          >
-            <ShieldCheck size={14} aria-hidden="true" />
-            <span>Auto-Sync securely (Play API)</span>
-          </button>
-        </div>
-
-        {preflightResult ? (
-          <div className="ws-notice">
-            Observed HTTP {preflightResult.status ?? "unknown"} —{" "}
-            {preflightResult.note || "Unauthenticated HTTP reachability is an observation only, not Google Play eligibility proof."}
+      {/* Prominent 1-Click Play Auto-Sync Shortcut Callout */}
+      <div className="ws-autosync-callout">
+        <div className="ws-item-meta">
+          <div className="ws-row-start">
+            <Sparkles size={15} aria-hidden="true" />
+            <strong>{strings.setupAutoSyncCalloutTitle}</strong>
           </div>
-        ) : (
-          <small>
-            HTTP reachability is an observation only, not Google Play eligibility proof. Private closed tracks often
-            return HTTP 404 to unauthenticated checks.
-          </small>
-        )}
+          <small>{strings.setupAutoSyncCalloutBody}</small>
+        </div>
+        <button
+          type="button"
+          className="ws-btn-secondary ws-btn-sm"
+          disabled={isOffline}
+          onClick={() => handlers.onOpenAutoSyncModal(campaignId)}
+        >
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>Auto-Sync securely (Play API)</span>
+        </button>
       </div>
 
-      <label className="ws-check" htmlFor={`ws-group-ok-${campaignId}`}>
-        <input
-          id={`ws-group-ok-${campaignId}`}
-          type="checkbox"
-          checked={groupConfirmed}
-          onChange={(e) => setGroupConfirmed(e.target.checked)}
-        />
-        <span>I saved {googleGroup} on my Google Play Closed Testing track.</span>
-      </label>
+      <ol className="ws-speedrun-list">
+        {/* Step 1: Copy Google Group */}
+        <li className="ws-speedrun-step">
+          <span className="ws-speedrun-num" aria-hidden="true">1</span>
+          <div className="ws-speedrun-body">
+            <h3>Copy {googleGroup}</h3>
+            <div className="ws-copy-bar">
+              <code className="ws-mono">{googleGroup}</code>
+              <CopyButton
+                value={googleGroup}
+                label="Copy group"
+                copiedLabel={strings.copiedLabel}
+                toastText={`${strings.copiedToastPrefix} ${googleGroup}`}
+                className="ws-btn-secondary ws-btn-sm"
+                onCopied={handlers.onToast}
+              />
+            </div>
+          </div>
+        </li>
 
-      <label className="ws-check" htmlFor={`ws-countries-ok-${campaignId}`}>
-        <input
-          id={`ws-countries-ok-${campaignId}`}
-          type="checkbox"
-          checked={countriesConfirmed}
-          onChange={(e) => setCountriesConfirmed(e.target.checked)}
-        />
-        <span>Countries &amp; regions are enabled for closed testing in Play Console.</span>
-      </label>
+        {/* Step 2: Add to Play Console Closed Testing & Countries */}
+        <li className="ws-speedrun-step">
+          <span className="ws-speedrun-num" aria-hidden="true">2</span>
+          <div className="ws-speedrun-body">
+            <h3>Add to Play Console Closed Testing &amp; Countries</h3>
+            <label className="ws-check" htmlFor={`ws-group-ok-${campaignId}`}>
+              <input
+                id={`ws-group-ok-${campaignId}`}
+                type="checkbox"
+                checked={groupConfirmed}
+                onChange={(e) => setGroupConfirmed(e.target.checked)}
+              />
+              <span>I saved {googleGroup} on my Google Play Closed Testing track.</span>
+            </label>
+            <label className="ws-check" htmlFor={`ws-countries-ok-${campaignId}`}>
+              <input
+                id={`ws-countries-ok-${campaignId}`}
+                type="checkbox"
+                checked={countriesConfirmed}
+                onChange={(e) => setCountriesConfirmed(e.target.checked)}
+              />
+              <span>Countries &amp; regions are enabled for closed testing in Play Console.</span>
+            </label>
+          </div>
+        </li>
+
+        {/* Step 3: Paste Opt-in URL & Launch */}
+        <li className="ws-speedrun-step">
+          <span className="ws-speedrun-num" aria-hidden="true">3</span>
+          <div className="ws-speedrun-body">
+            <h3>Paste Opt-in URL &amp; Launch</h3>
+            <label className="ws-field" htmlFor={`ws-optin-${campaignId}`}>
+              Google Play opt-in URL
+              <input
+                id={`ws-optin-${campaignId}`}
+                type="url"
+                placeholder="https://play.google.com/apps/testing/com.example.app"
+                value={optInUrl}
+                onChange={(e) => setOptInUrl(e.target.value)}
+              />
+            </label>
+            <div className="ws-row-start">
+              <button
+                type="button"
+                className="ws-btn-secondary ws-btn-sm"
+                disabled={isOffline || busyActionKey === "A09" || !optInUrl.trim()}
+                onClick={() => void handlePreflight()}
+              >
+                {busyActionKey === "A09" ? "Checking reachability…" : "Check URL reachability"}
+              </button>
+            </div>
+            {preflightResult ? (
+              <div className="ws-notice">
+                Observed HTTP {preflightResult.status ?? "unknown"} —{" "}
+                {preflightResult.note || "Unauthenticated HTTP reachability is an observation only, not Google Play eligibility proof."}
+              </div>
+            ) : (
+              <small>
+                HTTP reachability is an observation only, not Google Play eligibility proof. Private closed tracks often
+                return HTTP 404 to unauthenticated checks.
+              </small>
+            )}
+          </div>
+        </li>
+      </ol>
 
       {errorMsg ? (
         <div className="ws-error-box" role="alert">
@@ -1003,7 +1028,7 @@ export const MessageCardRenderer: React.FC<MessageCardRendererProps> = ({
     switch (message.kind) {
       case "welcome": {
         return (
-          <div className="ws-rich" data-screen="S01">
+          <div className="ws-rich ws-welcome-rich" data-screen="S01">
             <img
               className="ws-welcome-art"
               src={WORKSPACE_ASSETS.welcomeIllustration.src}
@@ -1231,13 +1256,23 @@ export const MessageCardRenderer: React.FC<MessageCardRendererProps> = ({
               </div>
               <div className="ws-row-start">
                 {orderId ? (
-                  <button
-                    type="button"
-                    className="ws-btn-secondary ws-btn-sm"
-                    onClick={() => handlers.onOpenInspector("order_detail", { orderId })}
-                  >
-                    View order
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="ws-btn-secondary ws-btn-sm"
+                      onClick={() => handlers.onOpenInspector("order_detail", { orderId })}
+                    >
+                      View order
+                    </button>
+                    <CopyButton
+                      value={orderId}
+                      label="Copy ID"
+                      copiedLabel={strings.copiedLabel}
+                      toastText={`${strings.copiedToastPrefix} ${orderId}`}
+                      className="ws-btn-secondary ws-btn-sm"
+                      onCopied={handlers.onToast}
+                    />
+                  </>
                 ) : null}
               </div>
             </div>
@@ -1373,6 +1408,7 @@ export const MessageCardRenderer: React.FC<MessageCardRendererProps> = ({
               initialOptInUrl={optIn}
               isOffline={isOffline}
               busyActionKey={busyActionKey}
+              strings={strings}
               handlers={handlers}
             />
           </div>

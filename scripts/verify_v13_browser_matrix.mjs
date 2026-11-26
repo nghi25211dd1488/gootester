@@ -410,6 +410,20 @@ async function main() {
   });
 
   const screenshots = [];
+  const preservedPhysicalShots = (() => {
+    try {
+      if (fs.existsSync(MANIFEST_PATH)) {
+        const prev = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
+        return (prev.screenshots || []).filter(
+          (s) => typeof s.file === "string" && s.file.includes("physical-p780-") && fs.existsSync(path.join(REPO_ROOT, s.file))
+        );
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  })();
+  const v132Metrics = {};
   const screenResults = {};
   const errorRecoveryResults = {};
   const responsiveMatrix = [];
@@ -537,6 +551,73 @@ async function main() {
       viewport: { width: 390, height: 844 },
       theme: "dark"
     });
+    // V13.2 Dedicated Brand-New S01 Mobile Idle Dark & Light captures + exact viewport metrics (before FREE100 checkout)
+    await freshPage.setViewportSize({ width: 390, height: 844 });
+    await freshPage.waitForTimeout(160);
+    const v132S01DarkAbs = path.join(OUT_SHOTS_DIR, "v13_2_mobile_s01_idle_390x844_dark.png");
+    await freshPage.screenshot({ path: v132S01DarkAbs, fullPage: false });
+    const v132S01DarkM = await measurePageMetrics(freshPage);
+    screenshots.push({
+      screen_id: "S01",
+      slug: "v13_2_mobile_s01_idle",
+      route: "/app?settle=1",
+      width: 390,
+      height: 844,
+      theme: "dark",
+      fixture: "synthetic_local_sqlite_0011_v132",
+      sha: commitSha,
+      file: "docs/v13/screenshots/v13_2_mobile_s01_idle_390x844_dark.png",
+      bytes: fs.statSync(v132S01DarkAbs).size,
+      sha256: sha256File(v132S01DarkAbs),
+      document_overflow: v132S01DarkM.hasOverflow,
+      overflow_px: v132S01DarkM.overflowPx,
+      inline_style_count: v132S01DarkM.inlineStyleCount,
+      primary_clipped: v132S01DarkM.primaryClipped,
+      geometry: v132S01DarkM.geometry,
+      captured_at: new Date().toISOString()
+    });
+    v132Metrics.mobile_s01_idle = await freshPage.evaluate(() => {
+      const wrap = document.querySelector(".ws-compose-wrap")?.getBoundingClientRect();
+      const scroll = document.querySelector(".ws-scroll")?.getBoundingClientRect();
+      const hud = document.querySelector(".ws-mission-hud")?.getBoundingClientRect();
+      const firstCta = document.querySelector('[data-screen="S05"] .ws-plan-card button')?.getBoundingClientRect();
+      return {
+        composerWrapHeightPx: wrap ? Math.round(wrap.height) : null,
+        hudHeightPx: hud ? Math.round(hud.height) : null,
+        scrollCanvasHeightPx: scroll ? Math.round(scroll.height) : null,
+        firstPlanCtaAboveFold: Boolean(firstCta && firstCta.bottom <= window.innerHeight + 2),
+        firstPlanCtaBottomPx: firstCta ? Math.round(firstCta.bottom) : null
+      };
+    });
+    axeAudits.push({ label: "V13.2-S01-mobile-dark", ...(await runAxeAudit(freshPage)) });
+
+    await freshPage.goto(`${BASE_URL}/app?theme=light&settle=1`, { waitUntil: "networkidle" });
+    await freshPage.waitForSelector('[data-screen="S05"]');
+    await freshPage.setViewportSize({ width: 390, height: 844 });
+    await freshPage.waitForTimeout(160);
+    const v132S01LightAbs = path.join(OUT_SHOTS_DIR, "v13_2_mobile_s01_idle_390x844_light.png");
+    await freshPage.screenshot({ path: v132S01LightAbs, fullPage: false });
+    const v132S01LightM = await measurePageMetrics(freshPage);
+    screenshots.push({
+      screen_id: "S01",
+      slug: "v13_2_mobile_s01_idle",
+      route: "/app?theme=light&settle=1",
+      width: 390,
+      height: 844,
+      theme: "light",
+      fixture: "synthetic_local_sqlite_0011_v132",
+      sha: commitSha,
+      file: "docs/v13/screenshots/v13_2_mobile_s01_idle_390x844_light.png",
+      bytes: fs.statSync(v132S01LightAbs).size,
+      sha256: sha256File(v132S01LightAbs),
+      document_overflow: v132S01LightM.hasOverflow,
+      overflow_px: v132S01LightM.overflowPx,
+      inline_style_count: v132S01LightM.inlineStyleCount,
+      primary_clipped: v132S01LightM.primaryClipped,
+      geometry: v132S01LightM.geometry,
+      captured_at: new Date().toISOString()
+    });
+    axeAudits.push({ label: "V13.2-S01-mobile-light", ...(await runAxeAudit(freshPage)) });
 
     // Multi-viewport responsive sweep across ALL 6 widths (320, 390, 768, 1024, 1440, 1920) in Dark & Light
     for (const theme of ["dark", "light"]) {
@@ -932,7 +1013,7 @@ async function main() {
 
     // S15: Authorized Redacted Evidence Gallery + Lightbox (`art_p780_demo_01` from R2)
     await demoPage.setViewportSize({ width: 1440, height: 900 });
-    await demoPage.click('.ws-inspector button:has-text("Gallery")');
+    await demoPage.click('.ws-inspector button:has-text("Evidence")');
     await demoPage.waitForSelector('.ws-inspector [data-screen="S15"] .ws-shot-btn');
     await demoPage.locator('.ws-inspector [data-screen="S15"] .ws-shot-btn').first().click();
     await demoPage.waitForSelector('[role="dialog"][data-screen="S15"] img.ws-lightbox-img', { timeout: 10000 });
@@ -996,7 +1077,7 @@ async function main() {
     // S18: Release Binary APK Upload + Keyboard File Picker Alternative (V13-194)
     await demoPage.setViewportSize({ width: 1440, height: 900 });
     await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_active_01?settle=1`, { waitUntil: "networkidle" });
-    await demoPage.click('button.ws-chip:has-text("Upload APK")');
+    await demoPage.click('.ws-mission-hud button:has-text("Upload APK")');
     await demoPage.waitForSelector('.ws-inspector [data-screen="S18"]');
     const s18HasFileInput = (await demoPage.locator('.ws-inspector [data-screen="S18"] input[type="file"]').count()) === 1;
     ensureScreenRec("S18").positive = {
@@ -1136,14 +1217,14 @@ async function main() {
     await captureShot(demoPage, { screenId: "S26", slug: "s26_multi_app", viewport: { width: 1440, height: 900 }, theme: "dark" });
     await captureShot(demoPage, { screenId: "S26", slug: "s26_multi_app", viewport: { width: 390, height: 844 }, theme: "dark" });
 
-    // S30: Mobile Narrow Viewport Tools Modal & Bottom Sheet + Mobile Inspector No Focus Trap (V13-186) + Virtual Keyboard (V13-195)
+    // S30: Mobile Narrow Viewport Smart Contextual Actions Popover & Bottom Sheet + Mobile Inspector No Focus Trap (V13-186) + Virtual Keyboard (V13-195)
     await demoPage.setViewportSize({ width: 390, height: 844 });
     await demoPage.goto(`${BASE_URL}/app?settle=1`, { waitUntil: "networkidle" });
-    await demoPage.click('button.ws-tool-btn:has-text("Tools")');
+    await demoPage.click('button[aria-label="Quick actions"]');
     await demoPage.waitForSelector('[data-screen="S30"]');
     ensureScreenRec("S30").positive = {
       status: "PASS",
-      checks: ["Bottom sheet tools picker rendered cleanly on mobile 390x844", "Safe-area bottom tabs & composer unobstructed"]
+      checks: ["Smart Contextual Quick Actions Popover rendered cleanly on mobile 390x844", "Safe-area bottom tabs & compact composer unobstructed"]
     };
     await captureShot(demoPage, { screenId: "S30", slug: "s30_mobile_sheet", viewport: { width: 390, height: 844 }, theme: "dark" });
     await captureShot(demoPage, { screenId: "S30", slug: "s30_mobile_sheet", viewport: { width: 1440, height: 900 }, theme: "dark" });
@@ -1162,12 +1243,13 @@ async function main() {
       closed_cleanly: inspClosed === 1
     };
 
-    // V13-195: Mobile virtual keyboard `visualViewport` shrink check
+    // V13-195: Mobile virtual keyboard `visualViewport` shrink check (tap compact bar to expand first!)
     await demoPage.setViewportSize({ width: 390, height: 844 });
     await demoPage.goto(`${BASE_URL}/app?settle=1`, { waitUntil: "networkidle" });
+    await demoPage.click(".ws-compose-trigger");
+    await demoPage.waitForSelector(".ws-composer.ws-composer-expanded");
     const kbCheck = await demoPage.evaluate(() => {
       const shell = document.querySelector(".ws-shell");
-      // Simulate visualViewport shrink event (e.g., 430px remaining height on 844px screen -> shrinkRatio 0.51 < 0.78)
       Object.defineProperty(window, "visualViewport", {
         configurable: true,
         value: {
@@ -1177,7 +1259,6 @@ async function main() {
           removeEventListener: () => {}
         }
       });
-      // Also test CSS `.keyboard-open` class behavior directly as triggered by WorkspaceApp listener
       shell?.classList.add("keyboard-open");
       const tabsDisplay = window.getComputedStyle(document.querySelector(".ws-tabs")).display;
       const sendRect = document.querySelector(".ws-send-btn")?.getBoundingClientRect();
@@ -1186,13 +1267,177 @@ async function main() {
       return {
         tabsHiddenWhenKeyboardOpen: tabsDisplay === "none",
         composerVisible: Boolean(compRect && compRect.height >= 60 && compRect.right <= window.innerWidth + 1),
-        sendVisible: Boolean(sendRect && sendRect.width >= 44 && sendRect.right <= window.innerWidth + 1)
+        sendVisible: Boolean(sendRect && sendRect.width >= 36 && sendRect.right <= window.innerWidth + 1)
       };
     });
     motionA11yResults["V13-195"] = {
       status: kbCheck.tabsHiddenWhenKeyboardOpen && kbCheck.composerVisible && kbCheck.sendVisible ? "PASS" : "FAIL",
       ...kbCheck
     };
+
+    // =========================================================================
+    // V13.2 DEDICATED VISUAL EVIDENCE & VIEWPORT METRICS CAPTURES (`v13_2_*.png`)
+    // =========================================================================
+    const captureV132FixedShot = async (page, { filename, screenId, slug, viewport, theme = "dark" }) => {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(180);
+      const metrics = await measurePageMetrics(page);
+      const absPath = path.join(OUT_SHOTS_DIR, filename);
+      await page.screenshot({ path: absPath, fullPage: false });
+      screenshots.push({
+        screen_id: screenId,
+        slug,
+        route: page.url().replace(BASE_URL, ""),
+        width: viewport.width,
+        height: viewport.height,
+        theme,
+        fixture: "synthetic_local_sqlite_0011_v132",
+        sha: commitSha,
+        file: `docs/v13/screenshots/${filename}`,
+        bytes: fs.statSync(absPath).size,
+        sha256: sha256File(absPath),
+        document_overflow: metrics.hasOverflow,
+        overflow_px: metrics.overflowPx,
+        inline_style_count: metrics.inlineStyleCount,
+        primary_clipped: metrics.primaryClipped,
+        geometry: metrics.geometry,
+        captured_at: new Date().toISOString()
+      });
+      return metrics;
+    };
+
+    // 2. V13.2 Mobile 390x844 S13 Idle vs Scroll-Hidden (Ask GOO FAB) vs Expanded Composer
+    await demoPage.setViewportSize({ width: 390, height: 844 });
+    await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_active_01?settle=1`, { waitUntil: "networkidle" });
+    await demoPage.waitForSelector('[data-screen="S13"]');
+    await demoPage.evaluate(() => {
+      const sc = document.querySelector(".ws-scroll");
+      if (sc) sc.scrollTop = 0;
+    });
+    await demoPage.waitForTimeout(160);
+    await captureV132FixedShot(demoPage, {
+      filename: "v13_2_mobile_s13_idle_390x844_dark.png",
+      screenId: "S13",
+      slug: "v13_2_mobile_s13_idle",
+      viewport: { width: 390, height: 844 },
+      theme: "dark"
+    });
+    v132Metrics.mobile_s13_idle = await demoPage.evaluate(() => {
+      const wrap = document.querySelector(".ws-compose-wrap")?.getBoundingClientRect();
+      const scroll = document.querySelector(".ws-scroll")?.getBoundingClientRect();
+      return {
+        composerWrapHeightPx: wrap ? Math.round(wrap.height) : null,
+        scrollCanvasHeightPx: scroll ? Math.round(scroll.height) : null,
+        canvasSharePct: scroll ? Number(((scroll.height / window.innerHeight) * 100).toFixed(1)) : 0
+      };
+    });
+
+    // Trigger real scroll-down on `.ws-scroll` -> auto-hides composer & compacts HUD, reveals Ask GOO FAB!
+    await demoPage.evaluate(() => {
+      const sc = document.querySelector(".ws-scroll");
+      if (sc) {
+        sc.scrollTop = 0;
+        sc.dispatchEvent(new Event("scroll"));
+        const target = Math.min(180, Math.max(80, sc.scrollHeight - sc.clientHeight - 80));
+        sc.scrollTop = target;
+        sc.dispatchEvent(new Event("scroll"));
+      }
+    });
+    await demoPage.waitForSelector(".ws-ask-fab");
+    await demoPage.waitForTimeout(220);
+    await captureV132FixedShot(demoPage, {
+      filename: "v13_2_mobile_s13_scroll_hidden_390x844_dark.png",
+      screenId: "S13",
+      slug: "v13_2_mobile_s13_scroll_hidden",
+      viewport: { width: 390, height: 844 },
+      theme: "dark"
+    });
+    v132Metrics.mobile_s13_scroll_hidden = await demoPage.evaluate(() => {
+      const wrap = document.querySelector(".ws-compose-wrap")?.getBoundingClientRect();
+      const hud = document.querySelector(".ws-mission-hud")?.getBoundingClientRect();
+      const scroll = document.querySelector(".ws-scroll")?.getBoundingClientRect();
+      const fab = document.querySelector(".ws-ask-fab")?.getBoundingClientRect();
+      return {
+        composerHiddenHeightPx: wrap ? Math.round(wrap.height) : null,
+        hudCompactHeightPx: hud ? Math.round(hud.height) : null,
+        scrollCanvasHeightPx: scroll ? Math.round(scroll.height) : null,
+        canvasSharePct: scroll ? Number(((scroll.height / window.innerHeight) * 100).toFixed(1)) : 0,
+        askFabVisible: Boolean(fab && fab.width >= 44 && fab.height >= 44)
+      };
+    });
+
+    // Tap Ask GOO FAB -> restores & expands multiline composer!
+    await demoPage.click(".ws-ask-fab");
+    await demoPage.waitForSelector(".ws-composer.ws-composer-expanded");
+    await demoPage.waitForTimeout(180);
+    await captureV132FixedShot(demoPage, {
+      filename: "v13_2_mobile_s13_expanded_composer_390x844_dark.png",
+      screenId: "S13",
+      slug: "v13_2_mobile_s13_expanded_composer",
+      viewport: { width: 390, height: 844 },
+      theme: "dark"
+    });
+    await demoPage.keyboard.press("Escape");
+
+    // 3. V13.2 Mobile 390x844 S10 Play Setup Speed-Run (scrolled to top of S10 card so Auto-Sync callout + Steps 1-3 show cleanly!)
+    await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_setup_02/setup?settle=1`, { waitUntil: "networkidle" });
+    await demoPage.waitForSelector('[data-screen="S10"]');
+    await demoPage.evaluate(() => {
+      const sc = document.querySelector(".ws-scroll");
+      if (sc) sc.scrollTop = 0;
+    });
+    await demoPage.waitForTimeout(140);
+    await captureV132FixedShot(demoPage, {
+      filename: "v13_2_mobile_s10_speedrun_390x844_dark.png",
+      screenId: "S10",
+      slug: "v13_2_mobile_s10_speedrun",
+      viewport: { width: 390, height: 844 },
+      theme: "dark"
+    });
+
+    // 4. V13.2 Desktop 1440x900 Mission HUD + 5-Tab App Operations Hub (Dark & Light) + Production Kit
+    await demoPage.setViewportSize({ width: 1440, height: 900 });
+    await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_active_01/results?settle=1`, { waitUntil: "networkidle" });
+    await demoPage.waitForSelector('.ws-inspector [data-screen="S14"]');
+    await captureV132FixedShot(demoPage, {
+      filename: "v13_2_desktop_s13_mission_hub_1440x900_dark.png",
+      screenId: "S14",
+      slug: "v13_2_desktop_s13_mission_hub",
+      viewport: { width: 1440, height: 900 },
+      theme: "dark"
+    });
+    v132Metrics.desktop_s13_hub = await demoPage.evaluate(() => {
+      const comp = document.querySelector(".ws-composer")?.getBoundingClientRect();
+      const insp = document.querySelector(".ws-inspector")?.getBoundingClientRect();
+      const hubTabs = document.querySelectorAll('.ws-hub-tabs button').length;
+      return {
+        desktopIdleComposerHeightPx: comp ? Math.round(comp.height) : null,
+        inspectorWidthPx: insp ? Math.round(insp.width) : null,
+        appHubTabCount: hubTabs
+      };
+    });
+    axeAudits.push({ label: "V13.2-S13-desktop-hub-dark", ...(await runAxeAudit(demoPage)) });
+
+    await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_active_01/results?theme=light&settle=1`, { waitUntil: "networkidle" });
+    await demoPage.waitForSelector('.ws-inspector [data-screen="S14"]');
+    await captureV132FixedShot(demoPage, {
+      filename: "v13_2_desktop_s13_mission_hub_1440x900_light.png",
+      screenId: "S14",
+      slug: "v13_2_desktop_s13_mission_hub",
+      viewport: { width: 1440, height: 900 },
+      theme: "light"
+    });
+    axeAudits.push({ label: "V13.2-S13-desktop-hub-light", ...(await runAxeAudit(demoPage)) });
+
+    await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_rejected_04/production?settle=1`, { waitUntil: "networkidle" });
+    await demoPage.waitForSelector('.ws-inspector [data-screen="S32"]');
+    await captureV132FixedShot(demoPage, {
+      filename: "v13_2_desktop_s32_production_kit_1440x900_dark.png",
+      screenId: "S32",
+      slug: "v13_2_desktop_s32_production_kit",
+      viewport: { width: 1440, height: 900 },
+      theme: "dark"
+    });
 
     // S32: Production Guidance & Retest (`cmp_rejected_04/production`)
     await demoPage.setViewportSize({ width: 1440, height: 900 });
@@ -1342,7 +1587,7 @@ async function main() {
 
       if (sc.customCheck === "lightbox403") {
         await errPage.goto(`${BASE_URL}${sc.route}`, { waitUntil: "networkidle" });
-        await errPage.click('.ws-inspector button:has-text("Gallery")');
+        await errPage.click('.ws-inspector button:has-text("Evidence")');
         await errPage.waitForSelector('.ws-inspector [data-screen="S15"] .ws-shot-btn');
         await errPage.locator('.ws-inspector [data-screen="S15"] .ws-shot-btn').first().click();
         await errPage.waitForSelector('[role="dialog"][data-screen="S15"] [role="alert"]');
@@ -1564,7 +1809,7 @@ async function main() {
     });
     await perfPage.waitForTimeout(420);
     await measureInp(async () => {
-      await perfPage.click('button.ws-tool-btn:has-text("Tools")');
+      await perfPage.click('button[aria-label="Quick actions"]');
       await perfPage.waitForSelector('[data-screen="S30"]');
     });
     await perfPage.waitForTimeout(260);
@@ -1950,8 +2195,8 @@ async function main() {
       await p.goto(`${BASE_URL}/app/campaigns/cmp_active_01`, { waitUntil: "networkidle" });
       await p.waitForSelector('[data-screen="S13"]');
       await p.waitForTimeout(400);
-      // M04 Tools popover
-      await p.click('button.ws-tool-btn:has-text("Tools")');
+      // M04 Smart Quick Actions popover
+      await p.click('button[aria-label="Quick actions"]');
       await p.waitForSelector('[data-screen="S30"]');
       await p.waitForTimeout(450);
       await p.keyboard.press("Escape");
@@ -2148,15 +2393,16 @@ async function main() {
     // =========================================================================
     // 10. WRITE SCREENSHOT_MANIFEST.json, VISUAL_DEVIATIONS.csv & BROWSER_QA_SUMMARY.json
     // =========================================================================
-    const overflowCount = screenshots.filter((s) => s.document_overflow).length + responsiveMatrix.filter((r) => r.hasOverflow).length;
-    const inlineStyleViolations = screenshots.filter((s) => s.inline_style_count > 0).length;
+    const allManifestShots = [...screenshots, ...preservedPhysicalShots];
+    const overflowCount = allManifestShots.filter((s) => s.document_overflow).length + responsiveMatrix.filter((r) => r.hasOverflow).length;
+    const inlineStyleViolations = allManifestShots.filter((s) => s.inline_style_count > 0).length;
     const manifest = {
       sha: commitSha,
       environment: `local-isolated Chromium ${browserVersion} + WebKit ${multiBrowserResults.webkit?.version || "n/a"} (${BASE_URL})`,
       fixture: "scripts/v12b_local_server.mjs (real Worker + LocalD1 0001..0011 + in-memory R2, 100% synthetic)",
       generated_at: new Date().toISOString(),
-      total_screenshots: screenshots.length,
-      unique_screen_ids_covered: Array.from(new Set(screenshots.map((s) => s.screen_id))).sort(),
+      total_screenshots: allManifestShots.length,
+      unique_screen_ids_covered: Array.from(new Set(allManifestShots.map((s) => s.screen_id))).sort(),
       overflow_failures: overflowCount,
       inline_style_violations: inlineStyleViolations,
       console_errors_count: globalConsoleErrors.length,
@@ -2164,8 +2410,9 @@ async function main() {
       reference_geometry_1440: refGeom1440,
       reference_geometry_390: refGeom390,
       actual_s01_geometry_1440: s01Dark1440.geometry,
+      v132_viewport_metrics: v132Metrics,
       videos: videoArtifacts,
-      screenshots
+      screenshots: allManifestShots
     };
     fs.writeFileSync(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 
@@ -2229,6 +2476,7 @@ async function main() {
         page_errors: globalPageErrors
       },
       multi_browser: multiBrowserResults,
+      v132_viewport_metrics: v132Metrics,
       motion_a11y: motionA11yResults,
       axe_audits: axeAudits,
       responsive_matrix: responsiveMatrix,

@@ -20,7 +20,6 @@ import {
   ArrowUp,
   BellRing,
   Code2,
-  Copy,
   CreditCard,
   Download,
   FileText,
@@ -29,6 +28,7 @@ import {
   KeyRound,
   Link2,
   LogOut,
+  Settings,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -39,6 +39,7 @@ import { apiClient } from "../api/client";
 import { ApiClientError, type PlanTier, type UserProfile } from "../api/types";
 import { parseApkFileLocally, type ParsedApkManifest } from "../features/customer/apkParser";
 import { WORKSPACE_ASSETS } from "./assets";
+import { CopyButton } from "./CopyButton";
 import {
   formatExactMinorUsd,
   formatMeasuredMetric,
@@ -81,6 +82,8 @@ export interface WorkspacePanelsProps {
   onLogout: (allDevices: boolean) => Promise<void>;
   onRefreshWorkspace: () => Promise<void>;
   onOpenClassicView: () => void;
+  onToast?: (message: string) => void;
+  onChangeLocale?: (nextLocale: WorkspaceLocale) => void;
 }
 
 export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
@@ -103,7 +106,9 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
   onRevealOneTimeSecret,
   onLogout,
   onRefreshWorkspace,
-  onOpenClassicView
+  onOpenClassicView,
+  onToast,
+  onChangeLocale
 }) => {
   const queryClient = useQueryClient();
 
@@ -159,7 +164,9 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
     queryFn: ({ signal }) => apiClient.getCampaignArtifacts(activeCampaignId!, undefined, signal),
     enabled:
       inspector.open &&
-      (inspector.tab === "campaign_gallery" || inspector.tab === "campaign_results") &&
+      (inspector.tab === "campaign_gallery" ||
+        inspector.tab === "campaign_results" ||
+        inspector.tab === "campaign_feedback") &&
       Boolean(activeCampaignId)
   });
 
@@ -365,33 +372,60 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
   };
 
   const panelTitleMap: Record<WorkspaceInspectorState["tab"], string> = {
-    overview: strings.detailsHeading,
-    plan_compare: "Compare testing plans",
+    overview: strings.navHub,
+    plan_compare: "Testing plans",
     owned_plans: "Owned plans",
     billing: "Billing & orders",
     order_detail: "Order details",
-    campaign_results: "QA & test results",
-    campaign_gallery: "Evidence gallery",
-    campaign_feedback: "Feedback & bugs",
-    campaign_report: "Final report",
-    campaign_production: "Production guidance",
-    campaign_retest: "Retest & refund",
-    campaign_upload: "Upload APK release",
-    campaign_settings: "App settings",
+    campaign_results: strings.hubTabQaStatus,
+    campaign_gallery: strings.hubTabEvidence,
+    campaign_feedback: strings.hubTabEvidence,
+    campaign_report: strings.hubTabReportSettings,
+    campaign_production: strings.hubTabProductionKit,
+    campaign_retest: strings.hubTabReportSettings,
+    campaign_upload: strings.hubTabUploadApk,
+    campaign_settings: strings.hubTabReportSettings,
     support_inbox: "Support inbox",
     tools: "Developer tools",
     settings: "Account & security",
-    apps: "My applications"
+    apps: strings.navMyApps
   };
+
+  const isPlansTab = inspector.tab === "plan_compare" || inspector.tab === "owned_plans";
 
   return (
     <>
+      <div className="ws-sheet-handle" aria-hidden="true">
+        <span />
+      </div>
       <div className="ws-inspect-head">
         <h2>{panelTitleMap[inspector.tab] || strings.detailsHeading}</h2>
         <button type="button" className="ws-icon-btn" aria-label="Close details panel" onClick={onClose}>
           <X size={20} aria-hidden="true" />
         </button>
       </div>
+
+      {/* Plans & Owned Plans Clean Switcher (zero chat card spam!) */}
+      {isPlansTab ? (
+        <nav className="ws-hub-tabs" aria-label="Plans navigation">
+          <button
+            type="button"
+            className={`ws-hub-tab${inspector.tab === "plan_compare" ? " active" : ""}`}
+            aria-current={inspector.tab === "plan_compare" ? "page" : undefined}
+            onClick={() => onNavigateInspector({ tab: "plan_compare" })}
+          >
+            Available Plans
+          </button>
+          <button
+            type="button"
+            className={`ws-hub-tab${inspector.tab === "owned_plans" ? " active" : ""}`}
+            aria-current={inspector.tab === "owned_plans" ? "page" : undefined}
+            onClick={() => onNavigateInspector({ tab: "owned_plans" })}
+          >
+            Owned Plans
+          </button>
+        </nav>
+      ) : null}
 
       {/* S01 / S05 PLAN COMPARISON */}
       {inspector.tab === "plan_compare" ? (
@@ -493,7 +527,17 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                     {ent.plan_snapshot.target_testers} testers · {ent.plan_snapshot.service_days} days ·{" "}
                     {formatMinorUsd(ent.plan_snapshot.amount_cents, ent.plan_snapshot.currency)}
                   </small>
-                  <small className="ws-mono">Plan ID: {ent.id}</small>
+                  <div className="ws-row">
+                    <small className="ws-mono">Plan ID: {ent.id}</small>
+                    <CopyButton
+                      value={ent.id}
+                      label={strings.copyLabel}
+                      copiedLabel={strings.copiedLabel}
+                      toastText={`${strings.copiedToastPrefix} ${ent.id}`}
+                      className="ws-btn-secondary ws-btn-xs"
+                      onCopied={onToast}
+                    />
+                  </div>
                   <div className="ws-row-start">
                     {ent.state === "available" && ent.hold_state === "none" ? (
                       <button
@@ -612,7 +656,17 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                     )}
                   </strong>
                 </div>
-                <small className="ws-mono">Order ID: {orderDetailQuery.data.order.id}</small>
+                <div className="ws-row">
+                  <small className="ws-mono">Order ID: {orderDetailQuery.data.order.id}</small>
+                  <CopyButton
+                    value={orderDetailQuery.data.order.id}
+                    label={strings.copyLabel}
+                    copiedLabel={strings.copiedLabel}
+                    toastText={`${strings.copiedToastPrefix} ${orderDetailQuery.data.order.id}`}
+                    className="ws-btn-secondary ws-btn-xs"
+                    onCopied={onToast}
+                  />
+                </div>
                 <small>Status: {orderDetailQuery.data.order.display_label}</small>
                 <small>
                   Terms snapshot: {orderDetailQuery.data.order.plan_snapshot.terms_version} · Created{" "}
@@ -700,32 +754,102 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
         </div>
       ) : null}
 
-      {/* CAMPAIGN INSPECTOR SUB-NAV + S14..S18 & S32 */}
+      {/* CAMPAIGN "APP OPERATIONS HUB" STICKY 5-TAB SUB-NAV + S14..S18 & S32 */}
       {isCampaignTab ? (
         <div className="ws-stack">
-          <div className="ws-row-start">
+          <nav className="ws-hub-tabs ws-hub-tabs-sticky" aria-label="App Operations Hub">
             {(
               [
-                ["campaign_results", "Results"],
-                ["campaign_gallery", "Gallery"],
-                ["campaign_feedback", "Feedback"],
-                ["campaign_report", "Report"],
-                ["campaign_upload", "Upload APK"],
-                ["campaign_production", "Production"],
-                ["campaign_retest", "Retest"],
-                ["campaign_settings", "Settings"]
-              ] as const
-            ).map(([tabKey, lbl]) => (
+                {
+                  key: "campaign_results" as const,
+                  label: strings.hubTabQaStatus,
+                  active: inspector.tab === "campaign_results"
+                },
+                {
+                  key: "campaign_gallery" as const,
+                  label: strings.hubTabEvidence,
+                  active: inspector.tab === "campaign_gallery" || inspector.tab === "campaign_feedback"
+                },
+                {
+                  key: "campaign_upload" as const,
+                  label: strings.hubTabUploadApk,
+                  active: inspector.tab === "campaign_upload"
+                },
+                {
+                  key: "campaign_production" as const,
+                  label: strings.hubTabProductionKit,
+                  active: inspector.tab === "campaign_production"
+                },
+                {
+                  key: "campaign_report" as const,
+                  label: strings.hubTabReportSettings,
+                  active:
+                    inspector.tab === "campaign_report" ||
+                    inspector.tab === "campaign_settings" ||
+                    inspector.tab === "campaign_retest"
+                }
+              ]
+            ).map((t) => (
               <button
-                key={tabKey}
+                key={t.key}
                 type="button"
-                className={`ws-chip${inspector.tab === tabKey ? " active" : ""}`}
-                onClick={() => onNavigateInspector({ tab: tabKey, campaignId: activeCampaignId })}
+                className={`ws-hub-tab${t.active ? " active" : ""}`}
+                aria-current={t.active ? "page" : undefined}
+                onClick={() => onNavigateInspector({ tab: t.key, campaignId: activeCampaignId })}
               >
-                {lbl}
+                {t.label}
               </button>
             ))}
-          </div>
+          </nav>
+
+          {/* Evidence Sub-Toggle (Screenshots | Feedback) */}
+          {inspector.tab === "campaign_gallery" || inspector.tab === "campaign_feedback" ? (
+            <div className="ws-row-start" aria-label="Evidence sections">
+              <button
+                type="button"
+                className={`ws-chip${inspector.tab === "campaign_gallery" ? " active" : ""}`}
+                onClick={() => onNavigateInspector({ tab: "campaign_gallery", campaignId: activeCampaignId })}
+              >
+                Screenshots ({artifactsQuery.data?.artifacts?.length ?? 0})
+              </button>
+              <button
+                type="button"
+                className={`ws-chip${inspector.tab === "campaign_feedback" ? " active" : ""}`}
+                onClick={() => onNavigateInspector({ tab: "campaign_feedback", campaignId: activeCampaignId })}
+              >
+                Feedback ({campaignDetailQuery.data?.feedback?.length ?? 0})
+              </button>
+            </div>
+          ) : null}
+
+          {/* Report & Settings Sub-Toggle (Final Report | App Settings | Retest & Refund) */}
+          {inspector.tab === "campaign_report" ||
+          inspector.tab === "campaign_settings" ||
+          inspector.tab === "campaign_retest" ? (
+            <div className="ws-row-start" aria-label="Report and settings sections">
+              <button
+                type="button"
+                className={`ws-chip${inspector.tab === "campaign_report" ? " active" : ""}`}
+                onClick={() => onNavigateInspector({ tab: "campaign_report", campaignId: activeCampaignId })}
+              >
+                Final Report
+              </button>
+              <button
+                type="button"
+                className={`ws-chip${inspector.tab === "campaign_settings" ? " active" : ""}`}
+                onClick={() => onNavigateInspector({ tab: "campaign_settings", campaignId: activeCampaignId })}
+              >
+                App Settings
+              </button>
+              <button
+                type="button"
+                className={`ws-chip${inspector.tab === "campaign_retest" ? " active" : ""}`}
+                onClick={() => onNavigateInspector({ tab: "campaign_retest", campaignId: activeCampaignId })}
+              >
+                Retest &amp; Refund
+              </button>
+            </div>
+          ) : null}
 
           {!activeCampaignId ? (
             <div className="ws-card">
@@ -1042,20 +1166,38 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                           title: a.question,
                           body: a.evidence_backed_draft
                         }));
-                    return items.map((ans, i) => (
-                      <div key={i} className="ws-card ws-stack-sm">
-                        <strong>{ans.title}</strong>
-                        <p>{ans.body}</p>
-                        <button
-                          type="button"
-                          className="ws-btn-secondary ws-btn-sm"
-                          onClick={() => void navigator.clipboard?.writeText(ans.body)}
-                        >
-                          <Copy size={14} aria-hidden="true" />
-                          <span>Copy draft</span>
-                        </button>
-                      </div>
-                    ));
+                    const allAnswersText = items.map((a) => `${a.title}\n${a.body}`).join("\n\n");
+                    return (
+                      <>
+                        {items.length > 0 ? (
+                          <div className="ws-row">
+                            <strong>Google Play Production Answer Kit</strong>
+                            <CopyButton
+                              value={allAnswersText}
+                              label={strings.copyAllAnswers}
+                              copiedLabel={strings.copiedLabel}
+                              toastText={strings.copiedAllAnswersToast}
+                              className="ws-btn-primary ws-btn-sm"
+                              onCopied={onToast}
+                            />
+                          </div>
+                        ) : null}
+                        {items.map((ans, i) => (
+                          <div key={i} className="ws-card ws-stack-sm">
+                            <strong>{ans.title}</strong>
+                            <p>{ans.body}</p>
+                            <CopyButton
+                              value={ans.body}
+                              label="Copy draft"
+                              copiedLabel={strings.copiedLabel}
+                              toastText={`${strings.copiedToastPrefix}: ${ans.title}`}
+                              className="ws-btn-secondary ws-btn-sm"
+                              onCopied={onToast}
+                            />
+                          </div>
+                        ))}
+                      </>
+                    );
                   })()}
                   <div className="ws-card ws-stack-sm">
                     <h3>Record Google Play decision</h3>
@@ -1160,7 +1302,53 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
               {inspector.tab === "campaign_settings" ? (
                 <div className="ws-card ws-stack-sm">
                   <h3>{campaignDetailQuery.data.campaign.app_name}</h3>
-                  <small className="ws-mono">{campaignDetailQuery.data.campaign.app_package}</small>
+                  <div className="ws-copy-bar">
+                    <span className="ws-mono">{campaignDetailQuery.data.campaign.app_package}</span>
+                    <CopyButton
+                      value={campaignDetailQuery.data.campaign.app_package}
+                      label={strings.copyLabel}
+                      copiedLabel={strings.copiedLabel}
+                      toastText={`${strings.copiedToastPrefix} ${campaignDetailQuery.data.campaign.app_package}`}
+                      className="ws-btn-secondary ws-btn-xs"
+                      onCopied={onToast}
+                    />
+                  </div>
+                  <div className="ws-copy-bar">
+                    <span className="ws-mono">
+                      {campaignDetailQuery.data.setup?.google_group ||
+                        campaignDetailQuery.data.campaign.google_group ||
+                        "testers@gootester.com"}
+                    </span>
+                    <CopyButton
+                      value={
+                        campaignDetailQuery.data.setup?.google_group ||
+                        campaignDetailQuery.data.campaign.google_group ||
+                        "testers@gootester.com"
+                      }
+                      label="Copy group"
+                      copiedLabel={strings.copiedLabel}
+                      toastText={`${strings.copiedToastPrefix} ${
+                        campaignDetailQuery.data.setup?.google_group ||
+                        campaignDetailQuery.data.campaign.google_group ||
+                        "testers@gootester.com"
+                      }`}
+                      className="ws-btn-secondary ws-btn-xs"
+                      onCopied={onToast}
+                    />
+                  </div>
+                  {campaignDetailQuery.data.setup?.play_optin_url ? (
+                    <div className="ws-copy-bar">
+                      <span className="ws-mono">{campaignDetailQuery.data.setup.play_optin_url}</span>
+                      <CopyButton
+                        value={campaignDetailQuery.data.setup.play_optin_url}
+                        label="Copy URL"
+                        copiedLabel={strings.copiedLabel}
+                        toastText={`${strings.copiedToastPrefix} Opt-in URL`}
+                        className="ws-btn-secondary ws-btn-xs"
+                        onCopied={onToast}
+                      />
+                    </div>
+                  ) : null}
                   <small>Package ID is locked after plan connection.</small>
                   <div className="ws-row-start">
                     <button
@@ -1488,9 +1676,19 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
 
           {/* MCP & IDE Bundle */}
           <div className="ws-card ws-stack-sm">
-            <div className="ws-row-start">
-              <Code2 size={16} aria-hidden="true" />
-              <h3>MCP &amp; Gradle Starter</h3>
+            <div className="ws-row">
+              <div className="ws-row-start">
+                <Code2 size={16} aria-hidden="true" />
+                <h3>MCP &amp; Gradle Starter</h3>
+              </div>
+              <CopyButton
+                value={ideBundleQuery.data?.mcp_json || "/api/mcp"}
+                label={ideBundleQuery.data?.mcp_json ? "Copy snippet" : "Copy endpoint"}
+                copiedLabel={strings.copiedLabel}
+                toastText={`${strings.copiedToastPrefix} MCP snippet`}
+                className="ws-btn-secondary ws-btn-xs"
+                onCopied={onToast}
+              />
             </div>
             <small className="ws-mono">Endpoint: /api/mcp (customer-scoped tools only)</small>
             {ideBundleQuery.data?.mcp_json ? (
@@ -1523,6 +1721,20 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                 <option value="system">System</option>
               </select>
             </label>
+            {onChangeLocale ? (
+              <label className="ws-field" htmlFor="ws-pref-locale">
+                {strings.languageLabel}
+                <select
+                  id="ws-pref-locale"
+                  value={locale}
+                  onChange={(e) => onChangeLocale(e.target.value as WorkspaceLocale)}
+                >
+                  <option value="en">English (EN)</option>
+                  <option value="vi">Tiếng Việt (VI)</option>
+                  <option value="ja">日本語 (JA)</option>
+                </select>
+              </label>
+            ) : null}
             <label className="ws-check" htmlFor="ws-pref-reduce">
               <input
                 id="ws-pref-reduce"
@@ -1720,32 +1932,38 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
         </div>
       ) : null}
 
-      {/* DEFAULT OVERVIEW INSPECTOR */}
+      {/* DEFAULT ACCOUNT & OPERATIONS HUB OVERVIEW */}
       {inspector.tab === "overview" ? (
         <div className="ws-stack">
+          <div className="ws-tools-grid">
+            <button type="button" className="ws-tooltile" onClick={() => onNavigateInspector({ tab: "billing" })}>
+              <CreditCard size={20} aria-hidden="true" />
+              <span>{strings.navBilling}</span>
+            </button>
+            <button type="button" className="ws-tooltile" onClick={() => onNavigateInspector({ tab: "owned_plans" })}>
+              <Smartphone size={20} aria-hidden="true" />
+              <span>Owned Plans</span>
+            </button>
+            <button type="button" className="ws-tooltile" onClick={() => onNavigateInspector({ tab: "tools" })}>
+              <Code2 size={20} aria-hidden="true" />
+              <span>{strings.navTools}</span>
+            </button>
+            <button type="button" className="ws-tooltile" onClick={() => onNavigateInspector({ tab: "support_inbox" })}>
+              <HelpCircle size={20} aria-hidden="true" />
+              <span>{strings.navSupport}</span>
+            </button>
+            <button type="button" className="ws-tooltile" onClick={() => onNavigateInspector({ tab: "settings" })}>
+              <Settings size={20} aria-hidden="true" />
+              <span>{strings.navSettings}</span>
+            </button>
+            <button type="button" className="ws-tooltile" onClick={() => onNavigateInspector({ tab: "apps" })}>
+              <FileText size={20} aria-hidden="true" />
+              <span>{strings.navMyApps}</span>
+            </button>
+          </div>
           <div className="ws-card ws-stack-sm">
             <h3>Workspace overview</h3>
             <p>All financial, entitlement, and QA actions run against authoritative server records.</p>
-            <div className="ws-row-start">
-              <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => onNavigateInspector({ tab: "billing" })}>
-                Billing
-              </button>
-              <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => onNavigateInspector({ tab: "owned_plans" })}>
-                Owned plans
-              </button>
-              <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => onNavigateInspector({ tab: "tools" })}>
-                Developer tools
-              </button>
-              <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={() => onNavigateInspector({ tab: "settings" })}>
-                Settings
-              </button>
-            </div>
-          </div>
-          <div className="ws-card ws-stack-sm">
-            <div className="ws-row-start">
-              <HelpCircle size={16} aria-hidden="true" />
-              <strong>Need classic view?</strong>
-            </div>
             <button type="button" className="ws-btn-secondary ws-btn-sm" onClick={onOpenClassicView}>
               {strings.openClassicView}
             </button>
