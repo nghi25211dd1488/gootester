@@ -3,7 +3,7 @@
 - **Branch:** `feat/v13-conversational-workspace` (merged cleanly with `origin/main` `f512911` SEO/GEO Wave 7)
 - **Database Migration:** `migrations/0011_v13_conversational_workspace.sql` (strictly additive; SHA-256 `0a402ea3f4a02bb087ba084b763fa2b00edf3f049a37af3f2a455e59f75136c7`)
 - **Feature Flag & Canary Controls (`O05`):**
-  - `v13_workspace_enabled` (`system_settings` / `env.V13_WORKSPACE_ENABLED`): `'false' | 'canary' | 'true'` (default **`'false'`** in staging/production until explicitly promoted)
+  - `v13_workspace_enabled` (`system_settings` runtime control, falling back to initial deploy default `env.V13_WORKSPACE_ENABLED`): `'false' | 'canary' | 'true'` (default **`'false'`** in staging/production until explicitly promoted; optional `env.V13_WORKSPACE_FORCE_OFF="true"` provides an env-level hard lock)
   - `v13_workspace_canary_pct` (`system_settings` / `env.V13_WORKSPACE_CANARY_PCT`): integer `0..100` (default `10` when mode is `'canary'`; deterministic `sha256Hex("v13_canary:" + user.id)` bucketing)
   - `v13_workspace_canary_allowlist` (`system_settings` / `env.V13_WORKSPACE_CANARY_ALLOWLIST`): comma-separated case-insensitive emails / user IDs
   - `v13_ai_adapter_enabled` (`O03`): `'false'` (`$0.00/mo`, locked OFF)
@@ -57,7 +57,7 @@ Immediately flip `v13_workspace_enabled = 'false'` if **ANY** of the following o
 **Recovery Owners:** Platform On-Call / Product Owner (`O05`).
 
 1. **Flip Feature Flag OFF (No Redeploy Required, `< 60s`):**
-   - Via Admin Step-Up API (`POST /api/admin/settings` with `X-Admin-StepUp-Token`): set `{"v13_workspace_enabled": "false", "reason": "<rollback_reason>"}` (or set Cloudflare Worker env var `V13_WORKSPACE_ENABLED="false"`). Runtime `system_settings` takes immediate effect across all `W01..W14` endpoints without Worker redeployment.
+   - Via Admin Step-Up API (`POST /api/admin/settings` with `X-Admin-StepUp-Token`): set `{"v13_workspace_enabled": "false", "reason": "<rollback_reason>"}` (or set Cloudflare Worker emergency lock `V13_WORKSPACE_FORCE_OFF="true"`). Runtime `system_settings.v13_workspace_enabled` takes immediate precedence over the initial deploy default `V13_WORKSPACE_ENABLED` across all `W01..W14` endpoints without Worker redeployment.
    - **Fail-Closed Behavior Verified (`V13-207..209`):**
      - `GET /api/app/workspace/bootstrap` immediately returns `403 WORKSPACE_DISABLED` with `fallback_route: "/app?view=classic"`.
      - If D1 config lookup errors, Worker fails closed with `503 WORKSPACE_CONFIG_UNAVAILABLE` (zero unauthenticated access).

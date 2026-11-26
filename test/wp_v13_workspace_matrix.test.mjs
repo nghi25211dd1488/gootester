@@ -1729,9 +1729,10 @@ test("V13-O02-RETENTION: 30d draft TTL, expired draft 404, 180d event/message pr
     assert.equal(lazyCheck, null, "W11 must lazily delete expired draft row");
 
     // 3. Seed >30d draft, >180d & <180d events/messages (including supersedes_id chains & action_receipt ref),
-    //    plus >365d authoritative financial & QA records that MUST NEVER be deleted!
+    //    plus >365d authoritative financial & QA records that MUST NEVER be deleted or re-churned!
     const nowMs = Date.parse("2026-11-26T12:00:00.000Z");
     const nowIso = new Date(nowMs).toISOString();
+    env.V13_RETENTION_NOW_ISO = nowIso;
     const old45d = new Date(nowMs - 45 * 86400 * 1000).toISOString();
     const old200d = new Date(nowMs - 200 * 86400 * 1000).toISOString();
     const old210d = new Date(nowMs - 210 * 86400 * 1000).toISOString();
@@ -1782,21 +1783,6 @@ test("V13-O02-RETENTION: 30d draft TTL, expired draft 404, 180d event/message pr
       createdAt: old200d
     });
 
-    // Aged parent superseded by a RECENT (<180d) child -> parent MUST be retained so ON DELETE RESTRICT is never violated!
-    const msgOldPinnedByRecent = await appendWorkspaceMessage(env, user.id, threadId, {
-      kind: "user_text",
-      authorKind: "customer",
-      safeText: "Aged parent superseded by recent child",
-      createdAt: old200d
-    });
-    const msgRecentChild = await appendWorkspaceMessage(env, user.id, threadId, {
-      kind: "assistant_text",
-      authorKind: "assistant",
-      safeText: "Recent child <180d",
-      supersedesId: msgOldPinnedByRecent.message.id,
-      createdAt: recent20d
-    });
-
     // Aged message referenced by an immutable workspace_action_receipts row -> skipped safely, receipt retained!
     const msgOldReceiptRef = await appendWorkspaceMessage(env, user.id, threadId, {
       kind: "system_notice",
@@ -1814,6 +1800,22 @@ test("V13-O02-RETENTION: 30d draft TTL, expired draft 404, 180d event/message pr
       )
       .bind(user.id, threadId, msgOldReceiptRef.message.id, old400d, old400d)
       .run();
+
+    // Aged parent superseded by a RECENT (<180d) child -> parent MUST be retained so ON DELETE RESTRICT is never violated,
+    // and msgRecentChild must remain the highest seq on threadId even after subsequent W01/W05 reconciliations!
+    const msgOldPinnedByRecent = await appendWorkspaceMessage(env, user.id, threadId, {
+      kind: "user_text",
+      authorKind: "customer",
+      safeText: "Aged parent superseded by recent child",
+      createdAt: old200d
+    });
+    const msgRecentChild = await appendWorkspaceMessage(env, user.id, threadId, {
+      kind: "assistant_text",
+      authorKind: "assistant",
+      safeText: "Recent child <180d",
+      supersedesId: msgOldPinnedByRecent.message.id,
+      createdAt: recent20d
+    });
 
     // Authoritative >400d financial & QA rows (MUST remain 100% untouched forever!)
     await db
@@ -1942,6 +1944,51 @@ test("V13-O02-RETENTION: 30d draft TTL, expired draft 404, 180d event/message pr
     assert.equal(stalePoll.status, 410);
     assert.equal(errCode(stalePoll), "CURSOR_RESET_REQUIRED");
 
+    // Trigger BOTH W01 bootstrap & W05 fresh poll AFTER pruning:
+    // - Authoritative >400d campaign thread ('cmp_o02_forever') MUST still exist in threads list,
+    // - ZERO >180d domain events/messages may be re-projected (no infinite 6h prune/re-insert churn!),
+    // - Second pruneWorkspaceRetentionV13 pass MUST delete 0 events & 0 messages,
+    // - Thread last_activity_at MUST NOT regress backwards, and msgRecentChild MUST remain highest seq!
+    const bootAfterPrune = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie });
+    assert.equal(bootAfterPrune.status, 200, bootAfterPrune.text);
+    assert.ok(
+      bootAfterPrune.json.threads.some((t) => t.kind === "campaign" && t.scope_id === "cmp_o02_forever"),
+      "Historical >180d campaign thread must remain accessible via W01"
+    );
+
+    const freshPoll = await httpReq(env, "GET", "/api/app/workspace/events?after=0", { cookie });
+    assert.equal(freshPoll.status, 200, freshPoll.text);
+    for (const ev of freshPoll.json.events) {
+      assert.ok(
+        Date.parse(ev.created_at) >= Date.parse("2026-05-30T12:00:00.000Z"),
+        `W05 must not re-project >180d events, found ${ev.event_type} at ${ev.created_at}`
+      );
+    }
+
+    const pruneRes2 = await pruneWorkspaceRetentionV13(env, { nowIso, batchLimit: 500 });
+    assert.equal(pruneRes2.ok, true);
+    assert.equal(pruneRes2.deleted_drafts, 0, "Second prune pass after W01/W05 must delete 0 drafts");
+    assert.equal(pruneRes2.deleted_events, 0, "Second prune pass after W01/W05 must delete 0 events (zero 6h churn)");
+    assert.equal(pruneRes2.deleted_messages, 0, "Second prune pass after W01/W05 must delete 0 messages (zero 6h churn)");
+
+    const threadAfter = await db.prepare("SELECT last_activity_at, last_seq FROM workspace_threads WHERE id = ?").bind(threadId).first();
+    const threadLastActIso = threadAfter.last_activity_at.includes("T")
+      ? threadAfter.last_activity_at
+      : `${threadAfter.last_activity_at.replace(" ", "T")}Z`;
+    assert.ok(
+      Date.parse(threadLastActIso) >= Date.parse(recent20d),
+      `Thread last_activity_at (${threadLastActIso}) must never regress below recent20d (${recent20d})`
+    );
+    const highestMsgOnThread = await db
+      .prepare("SELECT id, seq FROM workspace_messages WHERE thread_id = ? ORDER BY seq DESC LIMIT 1")
+      .bind(threadId)
+      .first();
+    assert.equal(
+      highestMsgOnThread.id,
+      msgRecentChild.message.id,
+      "msgRecentChild must remain the highest seq on threadId with zero aged card seq inversion"
+    );
+
     // Verify messages: aged chain pruned, <180d child + FK-pinned parent + receipt-referenced message preserved!
     assert.equal(
       await db.prepare("SELECT id FROM workspace_messages WHERE id = ?").bind(msgOldLeaf.message.id).first(),
@@ -2007,8 +2054,9 @@ test("V13-O02-RETENTION: 30d draft TTL, expired draft 404, 180d event/message pr
 // ============================================================================
 test("V13-O05-CANARY: v13_workspace_enabled canary cohorts (admin, allowlist, 0%/10%/100% SHA-256) & <60s Admin Step-Up toggle", async () => {
   const db = createMigratedD1();
-  // Keep V13_WORKSPACE_ENABLED="true" in env to prove runtime system_settings overrides without redeploy (<60s rollback!)
-  const env = buildEnv(db, { V13_WORKSPACE_ENABLED: "true" });
+  // Start in production Dark Deploy mode per DEPLOYMENT_AND_ROLLBACK_RUNBOOK.md (APP_ENV="production", V13_WORKSPACE_ENABLED="false")
+  // and prove Stage 0 -> Stage 1 ('canary') -> Stage 2 (10%) -> Stage 3 ('true') -> <60s rollback ('false') ALL work without redeploy!
+  const env = buildEnv(db, { APP_ENV: "production", V13_WORKSPACE_ENABLED: "false" });
   const ADMIN_ORIGIN = "https://admin.gootester.com";
 
   try {
@@ -2060,6 +2108,15 @@ test("V13-O05-CANARY: v13_workspace_enabled canary cohorts (admin, allowlist, 0%
       const bucket = parseInt(hex.slice(0, 8), 16) % 100;
       bucketUsers.push({ ...u, bucket });
     }
+
+    // 0. Stage 0 Dark Deploy (before any system_settings write, with APP_ENV="production" & V13_WORKSPACE_ENABLED="false"):
+    //    workspace returns 403 WORKSPACE_DISABLED for both admin & customers!
+    const darkAdminBoot = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: adminCookie });
+    const darkCustBoot = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: allowEmailCust.cookie });
+    assert.equal(darkAdminBoot.status, 403);
+    assert.equal(darkCustBoot.status, 403);
+    assert.equal(errCode(darkCustBoot), "WORKSPACE_DISABLED");
+    assert.equal(darkCustBoot.json.flags.mode, "off");
 
     // 1. Admin Step-Up enforcement & input validation (including O03 AI governance lock)
     const noStepUp = await updateAdminSettings({ v13_workspace_enabled: "canary" }, null);
@@ -2192,6 +2249,23 @@ test("V13-O05-CANARY: v13_workspace_enabled canary cohorts (admin, allowlist, 0%
     const highBoot100 = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: highUser.cookie });
     assert.equal(highBoot100.status, 200);
     assert.equal(highBoot100.json.flags.cohort, "canary_pct");
+
+    // Promote to Stage 3 ('true' global ON) at runtime while env.V13_WORKSPACE_ENABLED remains "false" (zero redeploy!)
+    await updateAdminSettings({ v13_workspace_enabled: "true" }, await mintAdminStepUp());
+    const fullOnBoot = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: highUser.cookie });
+    assert.equal(fullOnBoot.status, 200);
+    assert.equal(fullOnBoot.json.flags.mode, "on");
+    assert.equal(fullOnBoot.json.flags.cohort, "all");
+
+    // Verify dedicated emergency env lock V13_WORKSPACE_FORCE_OFF="true" overrides even system_settings='true'
+    const forceOffBoot = await httpReq(
+      { ...env, V13_WORKSPACE_FORCE_OFF: "true" },
+      "GET",
+      "/api/app/workspace/bootstrap",
+      { cookie: highUser.cookie }
+    );
+    assert.equal(forceOffBoot.status, 403);
+    assert.equal(forceOffBoot.json.flags.mode, "off");
 
     // 4. Instant <60s Admin Step-Up kill-switch ('false') disables workspace for EVERYONE (even admin) with 0 redeploy!
     const killSwitch = await updateAdminSettings(

@@ -12,11 +12,11 @@
 - **Gate G3+G4 Frontend Studio Chat Shell, Motion & Unit/A11y:** `b111133fb2c1e90f8c5800c47df7ae9e54fb62f9` (`docs/v13/CHECKPOINT-G3-G4-b111133.md`)
 - **Gate G5 + G7-Round-1-Fixes Verified Code SHA:** `d6f71b65a78f37e439af771a12b52be4541b1f49` (`d6f71b6`, following QA fixes in `e997de9` + `bde1860` and G7 audit Round 1 P1 fixes in `d6f71b6`)
 - **Branch:** `feat/v13-conversational-workspace` (isolated worktree; **zero `git push`**, **zero merge to `main`**)
-- **CI URL / Deployed Environment:** Local-only — remote CI push and Cloudflare Workers/D1/R2 staging or production deploys are **NOT authorized** until after Gate G7 reviewer signoff and owner approvals `O05` & `O07`.
+- **CI URL / Deployed Environment:** Local-only (pre-G6 phase boundary) — Owner approvals `O01..O07` are explicitly **`APPROVED` (`2026-11-26`)**; remote CI push and Cloudflare Workers/D1/R2 staging or canary deploys execute strictly **after Gate G7 Round 2 Independent Auditor Sign-Off (`@v13-auditor-r2`)**.
 
 ---
 
-## 2. Scope Shipped, Explicitly Deferred & Pending Owner Decisions (`O01..O07`)
+## 2. Scope Shipped, Explicitly Deferred & Approved Owner Decisions (`O01..O07`)
 - **Shipped (Local Verified):**
   - Full Studio Chat Conversational Operating Workspace (`frontend/src/workspace/*`): 64px Navigation Rail, 264px Conversation Sidebar, 72px/60px Header (conditional Sandbox badge strictly on `payment_environment === 'test'`), 860px Conversation Canvas, optional 344px Context Inspector (hidden by default), responsive Tablet/Mobile (`320..1920px`, Dark + Light themes).
   - Complete backend workspace layer (`migrations/0011_v13_conversational_workspace.sql`, `src/lib/workspace_v13.js`, `src/worker.js`, `scripts/v12b_local_server.mjs`): `W01..W14` endpoints, `A01..A32` idempotent ActionRegistry with `expected_revision` & single-use `confirmation_nonce`, `M01..M24` discriminated-union rich messages (including completed-campaign `report_ready` + `A13` `view_report` and `A29` order-scoped ownership fencing on `W06` & `W07`), deterministic EN/VI/JA slash/intent parser (AI **OFF** by default), 8-category secret scanner, additive 7-table D1 journal, and instant fail-closed `v13_workspace_enabled` feature flag + `?view=classic` escape hatch.
@@ -71,7 +71,7 @@
 - **Visual Deviation Audit (`docs/v13/handoff/VISUAL_DEVIATIONS.csv`):** All `21` reference comparisons documented against `design/screenshots/*`:
   - Core shell geometry (`rail 64px`, `sidebar 264px`, `header 72px/60px`, `composer`) matches reference within `0px..+1px` desktop (`<= ±4px` budget) and `+0px..+4px` mobile (`<= ±6px` budget).
   - Chrome-masked pixel diffs on key screens: `S01` dark `1.57%` / light `1.60%`; `S06` dark `2.05%` / light `1.61%`; `S13` dark `2.60%` / light `2.17%`; `S14` dropped to `12.90%` after 2-column inspector metrics polish.
-  - Intentional production differences (live `Sandbox` badge replacing static `DEMO` pill, real server plan quotes & versioned terms instead of `DEMO-001`, dedicated `S11` secure Play Auto-Sync modal outside chat, live authorized R2 evidence lightbox) documented with `PENDING_O01`.
+  - Intentional production differences (live `Sandbox` badge replacing static `DEMO` pill, real server plan quotes & versioned terms instead of `DEMO-001`, dedicated `S11` secure Play Auto-Sync modal outside chat, live authorized R2 evidence lightbox) documented and owner-approved (`APPROVED (O01 2026-11-26)` across all 21 rows).
 - **Recorded Motion Videos (`docs/v13/videos/`):**
   - `m01_m03_m06_onboarding_promo_connect.webm` (`1,642,867` bytes, SHA-256 `33bf6c5710e7f71304e6f2fe9ea6951b2ffe4c44233837c842ec7afb336e986d`)
   - `m04_m05_m10_m15_tools_inspector_theme_palette.webm` (`1,739,410` bytes, SHA-256 `8b2d36268457f2e1d3596e662368e7d142ee3f7410b17ffc86408058fc53919e`)
@@ -132,9 +132,8 @@ node scripts/soak_v13_workspace.mjs --duration-sec=180
   - Measured `chunk-workspace` transfer size: **`61.51 kB` gzip** (`<= 200 KiB`).
   - Default infrastructure uses existing Cloudflare Workers + D1 + R2 (**DO = OFF**, **AI = OFF** -> `$0` incremental AI/DO spend at launch).
 - **Release Blockers Before Production Rollout:**
-  1. Gate G7 Independent Auditor signoff (`@v13-auditor`).
-  2. Owner approvals `O01..O07` (`docs/v13/handoff/DECISIONS.csv`).
-  3. Gate G6 external verification (`V13-212` staging migration/rollback, `V13-213` Dodo sandbox checkout, `V13-214` authorized physical P780 QA smoke, `V13-215`/`V13-216` real 24h/72h soaks, `V13-218` physical iOS/Android devices).
+  1. Gate G7 Round 2 Independent Auditor signoff (`@v13-auditor-r2`). *(Owner approvals `O01..O07` completed `2026-11-26` in `docs/v13/handoff/DECISIONS.csv`.)*
+  2. Gate G6 external verification (`V13-212` staging migration/rollback, `V13-213` Dodo sandbox checkout, `V13-214` authorized physical P780 QA smoke, `V13-215`/`V13-216` real 24h/72h soaks, `V13-218` physical iOS/Android devices).
 
 ---
 
@@ -158,7 +157,6 @@ node scripts/soak_v13_workspace.mjs --duration-sec=180
 ## 12. Residual Risks, Next Actions & Independent Reviewer Verdict
 - **Residual Risks:**
   1. Local Firefox Playwright binary mismatch (`firefox-1543` vs `playwright-core 1.65.1`) — execute full Firefox check on CI/staging runner with synced Playwright browsers.
-  2. Real elapsed 24h/72h wall-clock soak (`V13-215`/`V13-216`) and physical iOS/Android virtual keyboard testing (`V13-218`) remain to be executed on authorized Gate G6 infrastructure.
-  3. Pending owner decisions `O01..O07` (visual deviations, retention policy, AI/DO governance, rollout authorization).
-- **Immediate Next Action:** **Gate G7 Round 2 Independent Auditor Review (`@v13-auditor`)** against the pinned commit SHA.
-- **Independent Reviewer Verdict:** `PENDING_G7_ROUND2_SIGN_OFF` (awaiting `@v13-auditor` Round 2 verdict under `handoff/REVIEWER_PROMPT.md`). **No automatic deployment permitted.**
+  2. Real elapsed 24h/72h wall-clock soak (`V13-215`/`V13-216`) and physical iOS/Android virtual keyboard testing (`V13-218`) remain to be executed on authorized Gate G6 infrastructure (`O05` & `O07` approved `2026-11-26`).
+- **Immediate Next Action:** **Gate G7 Round 2 Independent Auditor Review (`@v13-auditor-r2`)** against the pinned commit SHA.
+- **Independent Reviewer Verdict:** `PENDING_G7_ROUND2_SIGN_OFF` (awaiting `@v13-auditor-r2` Round 2 verdict). **No premature deployment permitted.**

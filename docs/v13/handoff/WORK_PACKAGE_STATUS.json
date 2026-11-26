@@ -28,7 +28,7 @@
       "id": "V13-B",
       "status": "COMPLETE_BROWSER_VERIFIED",
       "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
-      "next_action": "Gate G7 Independent Auditor review; physical mobile Safari/Chrome (V13-218) remains BLOCKED pending O07",
+      "next_action": "O07 approved 2026-11-26; physical mobile Safari/Chrome (V13-218) remains BLOCKED pre-G6 until after Gate G7 Round 2 sign-off",
       "evidence": [
         "frontend/src/workspace/WorkspaceApp.tsx",
         "frontend/src/workspace/WorkspaceRouteGate.tsx",
@@ -67,7 +67,7 @@
       "id": "V13-D",
       "status": "COMPLETE_BROWSER_VERIFIED",
       "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
-      "next_action": "Gate G7 Independent Auditor review; live Dodo sandbox checkout (V13-213) remains BLOCKED pending O07",
+      "next_action": "O07 approved 2026-11-26; live Dodo sandbox checkout (V13-213) remains BLOCKED pre-G6 until after Gate G7 Round 2 sign-off",
       "evidence": [
         "src/lib/workspace_v13.js",
         "frontend/src/api/client.ts",
@@ -87,7 +87,7 @@
       "id": "V13-E",
       "status": "COMPLETE_BROWSER_VERIFIED",
       "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
-      "next_action": "Gate G7 Independent Auditor review; dedicated physical P780 QA smoke (V13-214) remains BLOCKED pending O07",
+      "next_action": "O07 approved 2026-11-26; dedicated physical P780 QA smoke (V13-214) remains BLOCKED pre-G6 until after Gate G7 Round 2 sign-off",
       "evidence": [
         "src/lib/workspace_v13.js",
         "src/lib/agent_api_v12e.js",
@@ -106,7 +106,7 @@
       "id": "V13-F",
       "status": "COMPLETE_BROWSER_VERIFIED",
       "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
-      "next_action": "Full 24h (V13-215) & 72h (V13-216) wall-clock browser soaks remain NOT_RUN pending O07 (180s real burn-in verified)",
+      "next_action": "O07 approved 2026-11-26; full 24h (V13-215) & 72h (V13-216) wall-clock browser soaks remain NOT_RUN pre-G6 until after Gate G7 Round 2 sign-off (180s real burn-in verified)",
       "evidence": [
         "migrations/0011_v13_conversational_workspace.sql",
         "src/lib/workspace_v13.js",

@@ -307,6 +307,7 @@ function byteLength(str) {
 
 export async function getWorkspaceFeatureFlags(env, user = null) {
   const envOverride = typeof env?.V13_WORKSPACE_ENABLED === "string" ? env.V13_WORKSPACE_ENABLED.trim().toLowerCase() : "";
+  const envForceOff = typeof env?.V13_WORKSPACE_FORCE_OFF === "string" ? env.V13_WORKSPACE_FORCE_OFF.trim().toLowerCase() : "";
   const aiEnvOverride = typeof env?.V13_AI_ADAPTER_ENABLED === "string" ? env.V13_AI_ADAPTER_ENABLED.trim().toLowerCase() : "";
   const envCanaryPct = env?.V13_WORKSPACE_CANARY_PCT;
   const envCanaryAllowlist = typeof env?.V13_WORKSPACE_CANARY_ALLOWLIST === "string" ? env.V13_WORKSPACE_CANARY_ALLOWLIST : "";
@@ -345,10 +346,12 @@ export async function getWorkspaceFeatureFlags(env, user = null) {
       }
     }
 
-    // Emergency env='false'/'0' always forces OFF; otherwise runtime system_settings takes immediate
-    // precedence (<60s Admin Step-Up toggle without redeploy), falling back to env var or local default.
+    // Runtime system_settings.v13_workspace_enabled ('false' | 'canary' | 'true') takes immediate
+    // precedence over initial deploy env default V13_WORKSPACE_ENABLED (<60s Admin Step-Up promotion
+    // & rollback without Worker redeploy per DEPLOYMENT_AND_ROLLBACK_RUNBOOK.md). Dedicated
+    // V13_WORKSPACE_FORCE_OFF="true" provides an optional Cloudflare env-level hard lock.
     let rawMode;
-    if (envOverride === "false" || envOverride === "0") {
+    if (envForceOff === "true" || envForceOff === "1") {
       rawMode = "false";
     } else if (settingsMap.v13_workspace_enabled !== undefined && settingsMap.v13_workspace_enabled !== "") {
       rawMode = settingsMap.v13_workspace_enabled.toLowerCase();
@@ -717,7 +720,8 @@ export async function appendWorkspaceMessage(
     }
   }
 
-  const ts = toIsoDateTime(createdAt || new Date().toISOString());
+  const nowWallIso = new Date().toISOString();
+  const ts = toIsoDateTime(createdAt || nowWallIso, nowWallIso);
   const cleanText = sanitizePlainText(safeText, MAX_SAFE_TEXT_LEN);
   const cleanPayload = sanitizePayloadObject(payload, env);
   let payloadJson = JSON.stringify(cleanPayload);
@@ -731,16 +735,21 @@ export async function appendWorkspaceMessage(
   const msgId = randomId("wmsg");
 
   // 2. Atomic seq allocation via conditional increment RETURNING last_seq
+  //    (monotonic last_activity_at prevents historical domain projections from regressing thread sort order)
   const seqRow = await env.DB.prepare(
     `UPDATE workspace_threads
        SET last_seq = last_seq + 1,
            revision = revision + 1,
-           last_activity_at = ?,
+           last_activity_at = CASE
+             WHEN last_activity_at IS NOT NULL AND julianday(last_activity_at) > julianday(?)
+             THEN last_activity_at
+             ELSE ?
+           END,
            updated_at = ?
      WHERE id = ? AND user_id = ?
      RETURNING last_seq`
   )
-    .bind(ts, ts, threadId, userId)
+    .bind(ts, ts, nowWallIso, threadId, userId)
     .first();
 
   if (!seqRow || !Number.isInteger(Number(seqRow.last_seq))) {
@@ -845,11 +854,30 @@ function humanCampaignStatusLabel(c) {
  * `workspace_messages` idempotently. Never drops partial failure flags and
  * never limits QA runs to 30 or webhook deliveries to 20 (V13-129, V13-133).
  */
-export async function reconcileWorkspaceForUser(env, user, { includeWelcome = true } = {}) {
+export async function reconcileWorkspaceForUser(env, user, { includeWelcome = true, nowIso = null } = {}) {
   const userId = user.id;
   const degradedSources = [];
   let projectedEvents = 0;
   let projectedMessages = 0;
+
+  // Enforce O02 180-day event/message retention boundary during projection so historical (>180d)
+  // domain rows remain 100% available for threads & next_action without causing infinite 6h prune/re-insert churn.
+  const rawClock = nowIso || env?.V13_RETENTION_NOW_ISO || null;
+  const parsedNow = rawClock ? Date.parse(toIsoDateTime(rawClock, "")) : Date.now();
+  const reconcileNowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now();
+  const eventCutoffMs = reconcileNowMs - WORKSPACE_EVENT_RETENTION_DAYS * 86400 * 1000;
+  const messageCutoffMs = reconcileNowMs - WORKSPACE_MESSAGE_RETENTION_DAYS * 86400 * 1000;
+
+  const isWithinEventRetention = (tsVal) => {
+    if (!tsVal) return true;
+    const ms = Date.parse(toIsoDateTime(tsVal, ""));
+    return !Number.isFinite(ms) || ms >= eventCutoffMs;
+  };
+  const isWithinMessageRetention = (tsVal) => {
+    if (!tsVal) return true;
+    const ms = Date.parse(toIsoDateTime(tsVal, ""));
+    return !Number.isFinite(ms) || ms >= messageCutoffMs;
+  };
 
   // Test hook for V13-132 (projector failure isolation after committed payment)
   if (env?.__V13_FAIL_PROJECTOR === true) {
@@ -898,68 +926,16 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
       const hold = String(o.refund_hold_state || "none");
       const rev = Math.max(1, Number(o.order_revision || 1));
       const dedupKey = `order:${o.id}:rev:${rev}:${life}:${hold}`;
-      const evRes = await appendWorkspaceEvent(env, userId, {
-        threadId: accountThread.id,
-        sourceKind: "payment_order",
-        sourceId: o.id,
-        sourceRevision: rev,
-        eventType: `order.${life}`,
-        dedupKey,
-        createdAt: o.paid_at || o.created_at,
-        payload: {
-          order_id: o.id,
-          plan_tier: o.plan_tier,
-          amount_cents: amountCents,
-          currency: o.currency || "USD",
-          lifecycle_state: life,
-          refund_hold_state: hold,
-          status_label: humanOrderStatusLabel(o)
-        }
-      });
-      if (evRes.inserted) projectedEvents += 1;
-
-      if (life === "paid" && hold === "none") {
-        const msgRes = await appendWorkspaceMessage(env, userId, accountThread.id, {
-          kind: "order_receipt",
-          authorKind: "system",
-          templateKey: "M21_order_receipt_v1",
-          sourceEventId: `order_paid:${o.id}`,
-          safeText: `Payment verified for ${String(o.plan_tier || "plan")} (${formatMoneyUsd(amountCents, o.currency)}). Order reference: ${o.id}.`,
-          payload: {
-            order_id: o.id,
-            plan_tier: o.plan_tier,
-            amount_cents: amountCents,
-            currency: o.currency || "USD",
-            settled_at: toIsoDateTime(o.paid_at || o.created_at),
-            status_label: "Paid"
-          },
-          actions: [
-            {
-              id: "A29",
-              action_type: "open_billing",
-              entity_kind: "order",
-              entity_id: o.id,
-              expected_revision: rev,
-              label: "View order",
-              confirmation: "none",
-              enabled_hint: true
-            }
-          ],
-          createdAt: o.paid_at || o.created_at
-        });
-        if (msgRes.inserted) projectedMessages += 1;
-      } else if (
-        life === "review_required" ||
-        life === "disputed" ||
-        life === "paid_ungranted" ||
-        hold !== "none"
-      ) {
-        const msgRes = await appendWorkspaceMessage(env, userId, accountThread.id, {
-          kind: "payment_status",
-          authorKind: "system",
-          templateKey: `M06_order_review_${life}_${hold}`,
-          sourceEventId: `order_state:${o.id}:rev:${rev}`,
-          safeText: `Order ${o.id} is ${humanOrderStatusLabel(o).toLowerCase()}. No duplicate payment is needed.`,
+      const orderEvTs = o.paid_at || o.created_at;
+      if (isWithinEventRetention(orderEvTs)) {
+        const evRes = await appendWorkspaceEvent(env, userId, {
+          threadId: accountThread.id,
+          sourceKind: "payment_order",
+          sourceId: o.id,
+          sourceRevision: rev,
+          eventType: `order.${life}`,
+          dedupKey,
+          createdAt: orderEvTs,
           payload: {
             order_id: o.id,
             plan_tier: o.plan_tier,
@@ -967,54 +943,116 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
             currency: o.currency || "USD",
             lifecycle_state: life,
             refund_hold_state: hold,
-            status_label: humanOrderStatusLabel(o),
-            review_state: true
-          },
-          actions: [
-            {
-              id: "A29",
-              action_type: "open_billing",
-              entity_kind: "order",
-              entity_id: o.id,
-              expected_revision: rev,
-              label: "View order",
-              confirmation: "none",
-              enabled_hint: true
-            }
-          ],
-          createdAt: o.created_at
+            status_label: humanOrderStatusLabel(o)
+          }
         });
-        if (msgRes.inserted) projectedMessages += 1;
+        if (evRes.inserted) projectedEvents += 1;
+      }
+
+      if (life === "paid" && hold === "none") {
+        const paidMsgTs = o.paid_at || o.created_at;
+        if (isWithinMessageRetention(paidMsgTs)) {
+          const msgRes = await appendWorkspaceMessage(env, userId, accountThread.id, {
+            kind: "order_receipt",
+            authorKind: "system",
+            templateKey: "M21_order_receipt_v1",
+            sourceEventId: `order_paid:${o.id}`,
+            safeText: `Payment verified for ${String(o.plan_tier || "plan")} (${formatMoneyUsd(amountCents, o.currency)}). Order reference: ${o.id}.`,
+            payload: {
+              order_id: o.id,
+              plan_tier: o.plan_tier,
+              amount_cents: amountCents,
+              currency: o.currency || "USD",
+              settled_at: toIsoDateTime(paidMsgTs),
+              status_label: "Paid"
+            },
+            actions: [
+              {
+                id: "A29",
+                action_type: "open_billing",
+                entity_kind: "order",
+                entity_id: o.id,
+                expected_revision: rev,
+                label: "View order",
+                confirmation: "none",
+                enabled_hint: true
+              }
+            ],
+            createdAt: paidMsgTs
+          });
+          if (msgRes.inserted) projectedMessages += 1;
+        }
+      } else if (
+        life === "review_required" ||
+        life === "disputed" ||
+        life === "paid_ungranted" ||
+        hold !== "none"
+      ) {
+        if (isWithinMessageRetention(o.created_at)) {
+          const msgRes = await appendWorkspaceMessage(env, userId, accountThread.id, {
+            kind: "payment_status",
+            authorKind: "system",
+            templateKey: `M06_order_review_${life}_${hold}`,
+            sourceEventId: `order_state:${o.id}:rev:${rev}`,
+            safeText: `Order ${o.id} is ${humanOrderStatusLabel(o).toLowerCase()}. No duplicate payment is needed.`,
+            payload: {
+              order_id: o.id,
+              plan_tier: o.plan_tier,
+              amount_cents: amountCents,
+              currency: o.currency || "USD",
+              lifecycle_state: life,
+              refund_hold_state: hold,
+              status_label: humanOrderStatusLabel(o),
+              review_state: true
+            },
+            actions: [
+              {
+                id: "A29",
+                action_type: "open_billing",
+                entity_kind: "order",
+                entity_id: o.id,
+                expected_revision: rev,
+                label: "View order",
+                confirmation: "none",
+                enabled_hint: true
+              }
+            ],
+            createdAt: o.created_at
+          });
+          if (msgRes.inserted) projectedMessages += 1;
+        }
       } else if (["created", "pending", "checkout_pending", "pending_provider"].includes(life)) {
-        const msgRes = await appendWorkspaceMessage(env, userId, accountThread.id, {
-          kind: "payment_status",
-          authorKind: "system",
-          templateKey: "M06_order_pending_v1",
-          sourceEventId: `order_pending:${o.id}`,
-          safeText: "We're checking your payment. You can leave this page and return later.",
-          payload: {
-            order_id: o.id,
-            plan_tier: o.plan_tier,
-            amount_cents: amountCents,
-            currency: o.currency || "USD",
-            lifecycle_state: life,
-            status_label: "Checking payment"
-          },
-          actions: [
-            {
-              id: "A06",
-              action_type: "verify_payment",
-              entity_kind: "order",
-              entity_id: o.id,
-              expected_revision: rev,
-              label: "Check payment status",
-              confirmation: "none",
-              enabled_hint: true
-            }
-          ],
-          createdAt: o.created_at
-        });
-        if (msgRes.inserted) projectedMessages += 1;
+        if (isWithinMessageRetention(o.created_at)) {
+          const msgRes = await appendWorkspaceMessage(env, userId, accountThread.id, {
+            kind: "payment_status",
+            authorKind: "system",
+            templateKey: "M06_order_pending_v1",
+            sourceEventId: `order_pending:${o.id}`,
+            safeText: "We're checking your payment. You can leave this page and return later.",
+            payload: {
+              order_id: o.id,
+              plan_tier: o.plan_tier,
+              amount_cents: amountCents,
+              currency: o.currency || "USD",
+              lifecycle_state: life,
+              status_label: "Checking payment"
+            },
+            actions: [
+              {
+                id: "A06",
+                action_type: "verify_payment",
+                entity_kind: "order",
+                entity_id: o.id,
+                expected_revision: rev,
+                label: "Check payment status",
+                confirmation: "none",
+                enabled_hint: true
+              }
+            ],
+            createdAt: o.created_at
+          });
+          if (msgRes.inserted) projectedMessages += 1;
+        }
       }
     }
   } catch {
@@ -1035,28 +1073,30 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
     entitlements = res.results || [];
     for (const e of entitlements) {
       const rev = Math.max(1, Number(e.revision || 1));
-      const evRes = await appendWorkspaceEvent(env, userId, {
-        threadId: accountThread.id,
-        sourceKind: "service_entitlement",
-        sourceId: e.id,
-        sourceRevision: rev,
-        eventType: `entitlement.${e.state}`,
-        dedupKey: `entitlement:${e.id}:rev:${rev}:${e.state}:${e.hold_state}`,
-        createdAt: e.granted_at,
-        payload: {
-          entitlement_id: e.id,
-          order_id: e.order_id,
-          plan_tier: e.plan_tier,
-          target_testers: Number(e.target_testers),
-          service_days: Number(e.service_days),
-          buffer_days: Number(e.buffer_days || 0),
-          state: e.state,
-          hold_state: e.hold_state
-        }
-      });
-      if (evRes.inserted) projectedEvents += 1;
+      if (isWithinEventRetention(e.granted_at)) {
+        const evRes = await appendWorkspaceEvent(env, userId, {
+          threadId: accountThread.id,
+          sourceKind: "service_entitlement",
+          sourceId: e.id,
+          sourceRevision: rev,
+          eventType: `entitlement.${e.state}`,
+          dedupKey: `entitlement:${e.id}:rev:${rev}:${e.state}:${e.hold_state}`,
+          createdAt: e.granted_at,
+          payload: {
+            entitlement_id: e.id,
+            order_id: e.order_id,
+            plan_tier: e.plan_tier,
+            target_testers: Number(e.target_testers),
+            service_days: Number(e.service_days),
+            buffer_days: Number(e.buffer_days || 0),
+            state: e.state,
+            hold_state: e.hold_state
+          }
+        });
+        if (evRes.inserted) projectedEvents += 1;
+      }
 
-      if (e.state === "available" && e.hold_state === "none") {
+      if (e.state === "available" && e.hold_state === "none" && isWithinMessageRetention(e.granted_at)) {
         const msgRes = await appendWorkspaceMessage(env, userId, accountThread.id, {
           kind: "entitlement_ready",
           authorKind: "system",
@@ -1133,24 +1173,27 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
       });
       campaignThreadMap.set(c.id, cThread);
 
-      const evRes = await appendWorkspaceEvent(env, userId, {
-        threadId: cThread.id,
-        sourceKind: "campaign",
-        sourceId: c.id,
-        sourceRevision: 1,
-        eventType: `campaign.${c.delivery_state || c.status || "draft"}`,
-        dedupKey: `campaign:${c.id}:${c.status}:${c.setup_state}:${c.delivery_state}`,
-        createdAt: c.updated_at || c.created_at,
-        payload: {
-          campaign_id: c.id,
-          app_name: c.app_name,
-          app_package: c.app_package,
-          status_label: humanCampaignStatusLabel(c),
-          setup_state: c.setup_state,
-          delivery_state: c.delivery_state
-        }
-      });
-      if (evRes.inserted) projectedEvents += 1;
+      const campaignTs = c.updated_at || c.created_at;
+      if (isWithinEventRetention(campaignTs)) {
+        const evRes = await appendWorkspaceEvent(env, userId, {
+          threadId: cThread.id,
+          sourceKind: "campaign",
+          sourceId: c.id,
+          sourceRevision: 1,
+          eventType: `campaign.${c.delivery_state || c.status || "draft"}`,
+          dedupKey: `campaign:${c.id}:${c.status}:${c.setup_state}:${c.delivery_state}`,
+          createdAt: campaignTs,
+          payload: {
+            campaign_id: c.id,
+            app_name: c.app_name,
+            app_package: c.app_package,
+            status_label: humanCampaignStatusLabel(c),
+            setup_state: c.setup_state,
+            delivery_state: c.delivery_state
+          }
+        });
+        if (evRes.inserted) projectedEvents += 1;
+      }
 
       const isBoundOrPaid = c.payment_status === "paid" || bindings.some((b) => b.campaign_id === c.id);
       const isCompleted =
@@ -1170,150 +1213,156 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
           ));
 
       if (isCompleted) {
-        const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
-          kind: "report_ready",
-          authorKind: "system",
-          templateKey: "M15_service_complete_v1",
-          sourceEventId: `campaign_complete:${c.id}`,
-          safeText: "Your service window has completed. Review your final summary report and Google Play guidance.",
-          payload: {
-            campaign_id: c.id,
-            app_name: c.app_name,
-            app_package: c.app_package,
-            version: 1,
-            service_days_completed: Number(c.current_day || c.target_days || 14),
-            service_days_target: Number(c.target_days || 14),
-            google_outcome_independent: true
-          },
-          actions: [
-            {
-              id: "A13",
-              action_type: "view_report",
-              entity_kind: "campaign",
-              entity_id: c.id,
-              expected_revision: 1,
-              label: "View final report",
-              confirmation: "none",
-              enabled_hint: true
+        if (isWithinMessageRetention(campaignTs)) {
+          const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
+            kind: "report_ready",
+            authorKind: "system",
+            templateKey: "M15_service_complete_v1",
+            sourceEventId: `campaign_complete:${c.id}`,
+            safeText: "Your service window has completed. Review your final summary report and Google Play guidance.",
+            payload: {
+              campaign_id: c.id,
+              app_name: c.app_name,
+              app_package: c.app_package,
+              version: 1,
+              service_days_completed: Number(c.current_day || c.target_days || 14),
+              service_days_target: Number(c.target_days || 14),
+              google_outcome_independent: true
             },
-            {
-              id: "A32",
-              action_type: "production_guidance",
-              entity_kind: "campaign",
-              entity_id: c.id,
-              expected_revision: 1,
-              label: "Production guidance",
-              confirmation: "none",
-              enabled_hint: true
-            }
-          ],
-          createdAt: c.updated_at || c.created_at
-        });
-        if (msgRes.inserted) projectedMessages += 1;
-      } else if (isActive || isWaitingSetup) {
-        let observedHumans =
-          c.testers_opted_in !== null && c.testers_opted_in !== undefined && Number(c.testers_opted_in) > 0
-            ? Number(c.testers_opted_in)
-            : null;
-        let assignedSlots = Number(c.testers_assigned || 0);
-        if (observedHumans === null || assignedSlots === 0) {
-          try {
-            const hRes = await env.DB.prepare(
-              `SELECT
-                 SUM(CASE WHEN enrollment_status IN ('opted_in_verified','opted_in_reported') THEN 1 ELSE 0 END) AS opted_cnt,
-                 SUM(CASE WHEN enrollment_status IN ('assigned','opted_in_verified','opted_in_reported') THEN 1 ELSE 0 END) AS assigned_cnt
-               FROM human_tester_enrollments
-               WHERE campaign_id = ?`
-            )
-              .bind(c.id)
-              .first();
-            if (hRes && Number(hRes.opted_cnt || 0) > 0 && observedHumans === null) {
-              observedHumans = Number(hRes.opted_cnt);
-            }
-            if (hRes && Number(hRes.assigned_cnt || 0) > 0 && assignedSlots === 0) {
-              assignedSlots = Number(hRes.assigned_cnt);
-            }
-          } catch {
-            // keep safe null
-          }
+            actions: [
+              {
+                id: "A13",
+                action_type: "view_report",
+                entity_kind: "campaign",
+                entity_id: c.id,
+                expected_revision: 1,
+                label: "View final report",
+                confirmation: "none",
+                enabled_hint: true
+              },
+              {
+                id: "A32",
+                action_type: "production_guidance",
+                entity_kind: "campaign",
+                entity_id: c.id,
+                expected_revision: 1,
+                label: "Production guidance",
+                confirmation: "none",
+                enabled_hint: true
+              }
+            ],
+            createdAt: campaignTs
+          });
+          if (msgRes.inserted) projectedMessages += 1;
         }
-        const dayVal =
-          isActive && c.current_day !== null && c.current_day !== undefined && Number(c.current_day) > 0
-            ? Number(c.current_day)
-            : null;
-        const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
-          kind: "testing_progress",
-          authorKind: "system",
-          templateKey: dayVal ? `M12_progress_day_${dayVal}` : "M12_waiting_start_v1",
-          sourceEventId: dayVal ? `campaign_progress:${c.id}:day_${dayVal}` : `campaign_waiting:${c.id}`,
-          safeText: dayVal
-            ? "Your service is in progress. We'll show verified updates here."
-            : "Your Google Play setup has been submitted. Service clock will start once review and tester assignment begin.",
-          payload: {
-            campaign_id: c.id,
-            service_day_current: dayVal,
-            service_days_target: Number(c.target_days || 14),
-            buffer_days: Number(c.buffer_days || 0),
-            observed_human_opt_ins: observedHumans,
-            assigned_human_slots: assignedSlots > 0 ? assignedSlots : null,
-            counts_toward_human_testers: true,
-            google_outcome_independent: true
-          },
-          actions: [
-            {
-              id: "A12",
-              action_type: "view_status",
-              entity_kind: "campaign",
-              entity_id: c.id,
-              expected_revision: 1,
-              label: dayVal ? "View results" : "View status",
-              confirmation: "none",
-              enabled_hint: true
+      } else if (isActive || isWaitingSetup) {
+        if (isWithinMessageRetention(campaignTs)) {
+          let observedHumans =
+            c.testers_opted_in !== null && c.testers_opted_in !== undefined && Number(c.testers_opted_in) > 0
+              ? Number(c.testers_opted_in)
+              : null;
+          let assignedSlots = Number(c.testers_assigned || 0);
+          if (observedHumans === null || assignedSlots === 0) {
+            try {
+              const hRes = await env.DB.prepare(
+                `SELECT
+                   SUM(CASE WHEN enrollment_status IN ('opted_in_verified','opted_in_reported') THEN 1 ELSE 0 END) AS opted_cnt,
+                   SUM(CASE WHEN enrollment_status IN ('assigned','opted_in_verified','opted_in_reported') THEN 1 ELSE 0 END) AS assigned_cnt
+                 FROM human_tester_enrollments
+                 WHERE campaign_id = ?`
+              )
+                .bind(c.id)
+                .first();
+              if (hRes && Number(hRes.opted_cnt || 0) > 0 && observedHumans === null) {
+                observedHumans = Number(hRes.opted_cnt);
+              }
+              if (hRes && Number(hRes.assigned_cnt || 0) > 0 && assignedSlots === 0) {
+                assignedSlots = Number(hRes.assigned_cnt);
+              }
+            } catch {
+              // keep safe null
             }
-          ],
-          createdAt: c.updated_at || c.created_at
-        });
-        if (msgRes.inserted) projectedMessages += 1;
-      } else if (isBoundOrPaid && (!c.setup_state || ["missing", "review_required"].includes(c.setup_state))) {
-        const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
-          kind: "setup_checklist",
-          authorKind: "assistant",
-          templateKey: "M09_setup_checklist_v1",
-          sourceEventId: `campaign_setup:${c.id}:${c.setup_state || "missing"}`,
-          safeText: "Your app is connected. Complete the Google Play setup to continue.",
-          payload: {
-            campaign_id: c.id,
-            app_name: c.app_name,
-            app_package: c.app_package,
-            google_group: c.google_group || "testers@gootester.com",
-            play_optin_url: c.play_optin_url || null,
-            setup_state: c.setup_state || "not_started"
-          },
-          actions: [
-            {
-              id: "A09",
-              action_type: "preflight",
-              entity_kind: "campaign",
-              entity_id: c.id,
-              expected_revision: 1,
-              label: "Check opt-in URL",
-              confirmation: "explicit",
-              enabled_hint: true
+          }
+          const dayVal =
+            isActive && c.current_day !== null && c.current_day !== undefined && Number(c.current_day) > 0
+              ? Number(c.current_day)
+              : null;
+          const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
+            kind: "testing_progress",
+            authorKind: "system",
+            templateKey: dayVal ? `M12_progress_day_${dayVal}` : "M12_waiting_start_v1",
+            sourceEventId: dayVal ? `campaign_progress:${c.id}:day_${dayVal}` : `campaign_waiting:${c.id}`,
+            safeText: dayVal
+              ? "Your service is in progress. We'll show verified updates here."
+              : "Your Google Play setup has been submitted. Service clock will start once review and tester assignment begin.",
+            payload: {
+              campaign_id: c.id,
+              service_day_current: dayVal,
+              service_days_target: Number(c.target_days || 14),
+              buffer_days: Number(c.buffer_days || 0),
+              observed_human_opt_ins: observedHumans,
+              assigned_human_slots: assignedSlots > 0 ? assignedSlots : null,
+              counts_toward_human_testers: true,
+              google_outcome_independent: true
             },
-            {
-              id: "A10",
-              action_type: "submit_setup",
-              entity_kind: "campaign",
-              entity_id: c.id,
-              expected_revision: 1,
-              label: "Submit setup",
-              confirmation: "explicit",
-              enabled_hint: true
-            }
-          ],
-          createdAt: c.created_at
-        });
-        if (msgRes.inserted) projectedMessages += 1;
+            actions: [
+              {
+                id: "A12",
+                action_type: "view_status",
+                entity_kind: "campaign",
+                entity_id: c.id,
+                expected_revision: 1,
+                label: dayVal ? "View results" : "View status",
+                confirmation: "none",
+                enabled_hint: true
+              }
+            ],
+            createdAt: campaignTs
+          });
+          if (msgRes.inserted) projectedMessages += 1;
+        }
+      } else if (isBoundOrPaid && (!c.setup_state || ["missing", "review_required"].includes(c.setup_state))) {
+        if (isWithinMessageRetention(c.created_at)) {
+          const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
+            kind: "setup_checklist",
+            authorKind: "assistant",
+            templateKey: "M09_setup_checklist_v1",
+            sourceEventId: `campaign_setup:${c.id}:${c.setup_state || "missing"}`,
+            safeText: "Your app is connected. Complete the Google Play setup to continue.",
+            payload: {
+              campaign_id: c.id,
+              app_name: c.app_name,
+              app_package: c.app_package,
+              google_group: c.google_group || "testers@gootester.com",
+              play_optin_url: c.play_optin_url || null,
+              setup_state: c.setup_state || "not_started"
+            },
+            actions: [
+              {
+                id: "A09",
+                action_type: "preflight",
+                entity_kind: "campaign",
+                entity_id: c.id,
+                expected_revision: 1,
+                label: "Check opt-in URL",
+                confirmation: "explicit",
+                enabled_hint: true
+              },
+              {
+                id: "A10",
+                action_type: "submit_setup",
+                entity_kind: "campaign",
+                entity_id: c.id,
+                expected_revision: 1,
+                label: "Submit setup",
+                confirmation: "explicit",
+                enabled_hint: true
+              }
+            ],
+            createdAt: c.created_at
+          });
+          if (msgRes.inserted) projectedMessages += 1;
+        }
       }
     }
   } catch {
@@ -1334,6 +1383,11 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
       .bind(userId)
       .all();
     for (const r of qaRows.results || []) {
+      const runTs = r.completed_at || r.started_at;
+      const keepRunEvent = isWithinEventRetention(runTs);
+      const keepRunMsg = isWithinMessageRetention(runTs);
+      if (!keepRunEvent && !keepRunMsg) continue;
+
       const cThread = campaignThreadMap.get(r.campaign_id) || accountThread;
       const rev = Math.max(1, Number(r.attempt_no || 1));
       const artRows = await env.DB.prepare(
@@ -1354,97 +1408,101 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
           download_url: `/api/app/artifacts/${encodeURIComponent(a.id)}/raw`
         }));
 
-      const evRes = await appendWorkspaceEvent(env, userId, {
-        threadId: cThread.id,
-        sourceKind: "qa_run",
-        sourceId: r.id,
-        sourceRevision: rev,
-        eventType: "qa.run.observed",
-        dedupKey: `qa_run:${r.id}:rev:${rev}:${r.outcome || "unknown"}:${r.evidence_status || "unknown"}`,
-        createdAt: r.completed_at || r.started_at,
-        payload: {
-          run_id: r.id,
-          job_id: r.job_id,
-          campaign_id: r.campaign_id,
-          outcome: r.outcome || "unknown",
-          evidence_status: r.evidence_status || "unknown",
-          observed_package: r.observed_package || null,
-          observed_version_name: r.observed_version_name || null,
-          observed_version_code: r.observed_version_code ?? null,
-          ram_pss_mb: r.ram_pss_mb ?? null,
-          jank_pct: r.jank_pct ?? null,
-          crash_count: r.crash_count ?? null,
-          anr_count: r.anr_count ?? null,
-          screenshots_count: authorizedScreenshots.length,
-          counts_toward_human_testers: false
-        }
-      });
-      if (evRes.inserted) projectedEvents += 1;
-
-      const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
-        kind: "qa_run",
-        authorKind: "system",
-        templateKey: "M11_qa_run_v1",
-        sourceEventId: `qa_run:${r.id}:rev:${rev}`,
-        safeText: `Supplemental hardware QA run ${r.id} recorded (${r.outcome || "recorded"}; separate from human testers).`,
-        payload: {
-          run_id: r.id,
-          job_id: r.job_id,
-          campaign_id: r.campaign_id,
-          outcome: r.outcome || "unknown",
-          evidence_status: r.evidence_status || "unknown",
-          observed_package: r.observed_package || null,
-          observed_version_name: r.observed_version_name || null,
-          observed_version_code: r.observed_version_code ?? null,
-          ram_pss_mb: r.ram_pss_mb ?? null,
-          jank_pct: r.jank_pct ?? null,
-          crash_count: r.crash_count ?? null,
-          anr_count: r.anr_count ?? null,
-          counts_toward_human_testers: false
-        },
-        actions: [
-          {
-            id: "A13",
-            action_type: "view_report",
-            entity_kind: "campaign",
-            entity_id: r.campaign_id,
-            expected_revision: rev,
-            label: "Open report",
-            confirmation: "none",
-            enabled_hint: true
-          }
-        ],
-        createdAt: r.completed_at || r.started_at
-      });
-      if (msgRes.inserted) projectedMessages += 1;
-
-      if (authorizedScreenshots.length > 0) {
-        const galRes = await appendWorkspaceMessage(env, userId, cThread.id, {
-          kind: "gallery",
-          authorKind: "system",
-          templateKey: "M13_gallery_v1",
-          sourceEventId: `qa_gallery:${r.id}:${authorizedScreenshots.length}`,
-          safeText: `${authorizedScreenshots.length} redacted screenshot artifact${authorizedScreenshots.length === 1 ? "" : "s"} available from QA run ${r.id}.`,
+      if (keepRunEvent) {
+        const evRes = await appendWorkspaceEvent(env, userId, {
+          threadId: cThread.id,
+          sourceKind: "qa_run",
+          sourceId: r.id,
+          sourceRevision: rev,
+          eventType: "qa.run.observed",
+          dedupKey: `qa_run:${r.id}:rev:${rev}:${r.outcome || "unknown"}:${r.evidence_status || "unknown"}`,
+          createdAt: runTs,
           payload: {
             run_id: r.id,
+            job_id: r.job_id,
             campaign_id: r.campaign_id,
-            artifacts: authorizedScreenshots.slice(0, 12)
+            outcome: r.outcome || "unknown",
+            evidence_status: r.evidence_status || "unknown",
+            observed_package: r.observed_package || null,
+            observed_version_name: r.observed_version_name || null,
+            observed_version_code: r.observed_version_code ?? null,
+            ram_pss_mb: r.ram_pss_mb ?? null,
+            jank_pct: r.jank_pct ?? null,
+            crash_count: r.crash_count ?? null,
+            anr_count: r.anr_count ?? null,
+            screenshots_count: authorizedScreenshots.length,
+            counts_toward_human_testers: false
+          }
+        });
+        if (evRes.inserted) projectedEvents += 1;
+      }
+
+      if (keepRunMsg) {
+        const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
+          kind: "qa_run",
+          authorKind: "system",
+          templateKey: "M11_qa_run_v1",
+          sourceEventId: `qa_run:${r.id}:rev:${rev}`,
+          safeText: `Supplemental hardware QA run ${r.id} recorded (${r.outcome || "recorded"}; separate from human testers).`,
+          payload: {
+            run_id: r.id,
+            job_id: r.job_id,
+            campaign_id: r.campaign_id,
+            outcome: r.outcome || "unknown",
+            evidence_status: r.evidence_status || "unknown",
+            observed_package: r.observed_package || null,
+            observed_version_name: r.observed_version_name || null,
+            observed_version_code: r.observed_version_code ?? null,
+            ram_pss_mb: r.ram_pss_mb ?? null,
+            jank_pct: r.jank_pct ?? null,
+            crash_count: r.crash_count ?? null,
+            anr_count: r.anr_count ?? null,
+            counts_toward_human_testers: false
           },
           actions: [
             {
-              id: "A14",
-              action_type: "view_artifact",
-              entity_kind: "artifact",
-              entity_id: authorizedScreenshots[0].artifact_id,
-              expected_revision: 1,
-              label: "Open image",
+              id: "A13",
+              action_type: "view_report",
+              entity_kind: "campaign",
+              entity_id: r.campaign_id,
+              expected_revision: rev,
+              label: "Open report",
               confirmation: "none",
               enabled_hint: true
             }
           ],
-          createdAt: r.completed_at || r.started_at
+          createdAt: runTs
         });
-        if (galRes.inserted) projectedMessages += 1;
+        if (msgRes.inserted) projectedMessages += 1;
+
+        if (authorizedScreenshots.length > 0) {
+          const galRes = await appendWorkspaceMessage(env, userId, cThread.id, {
+            kind: "gallery",
+            authorKind: "system",
+            templateKey: "M13_gallery_v1",
+            sourceEventId: `qa_gallery:${r.id}:${authorizedScreenshots.length}`,
+            safeText: `${authorizedScreenshots.length} redacted screenshot artifact${authorizedScreenshots.length === 1 ? "" : "s"} available from QA run ${r.id}.`,
+            payload: {
+              run_id: r.id,
+              campaign_id: r.campaign_id,
+              artifacts: authorizedScreenshots.slice(0, 12)
+            },
+            actions: [
+              {
+                id: "A14",
+                action_type: "view_artifact",
+                entity_kind: "artifact",
+                entity_id: authorizedScreenshots[0].artifact_id,
+                expected_revision: 1,
+                label: "Open image",
+                confirmation: "none",
+                enabled_hint: true
+              }
+            ],
+            createdAt: runTs
+          });
+          if (galRes.inserted) projectedMessages += 1;
+        }
       }
     }
   } catch {
@@ -1465,55 +1523,60 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
       .all();
     for (const f of fbRows.results || []) {
       const cThread = campaignThreadMap.get(f.campaign_id) || accountThread;
-      const evRes = await appendWorkspaceEvent(env, userId, {
-        threadId: cThread.id,
-        sourceKind: "tester_feedback",
-        sourceId: f.id,
-        sourceRevision: 1,
-        eventType: `feedback.${f.status}`,
-        dedupKey: `feedback:${f.id}:${f.status}`,
-        createdAt: f.updated_at || f.observed_at,
-        payload: {
-          feedback_id: f.id,
-          campaign_id: f.campaign_id,
-          severity: f.severity,
-          category: f.category,
-          status: f.status,
-          provenance: f.provenance
-        }
-      });
-      if (evRes.inserted) projectedEvents += 1;
-
-      const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
-        kind: "feedback",
-        authorKind: "system",
-        templateKey: `M14_feedback_${f.status}`,
-        sourceEventId: `feedback:${f.id}:${f.status}`,
-        safeText: `Observed ${f.severity} feedback (${f.category}) from ${f.participant_alias}: ${sanitizePlainText(f.body, 400)}`,
-        payload: {
-          feedback_id: f.id,
-          campaign_id: f.campaign_id,
-          participant_alias: f.participant_alias,
-          severity: f.severity,
-          category: f.category,
-          status: f.status,
-          provenance: f.provenance
-        },
-        actions: [
-          {
-            id: "A16",
-            action_type: "resolve_feedback",
-            entity_kind: "feedback",
-            entity_id: f.id,
-            expected_revision: 1,
-            label: f.status === "resolved" ? "Resolved" : "Mark acknowledged",
-            confirmation: "explicit",
-            enabled_hint: f.status !== "resolved"
+      const fbEvTs = f.updated_at || f.observed_at;
+      if (isWithinEventRetention(fbEvTs)) {
+        const evRes = await appendWorkspaceEvent(env, userId, {
+          threadId: cThread.id,
+          sourceKind: "tester_feedback",
+          sourceId: f.id,
+          sourceRevision: 1,
+          eventType: `feedback.${f.status}`,
+          dedupKey: `feedback:${f.id}:${f.status}`,
+          createdAt: fbEvTs,
+          payload: {
+            feedback_id: f.id,
+            campaign_id: f.campaign_id,
+            severity: f.severity,
+            category: f.category,
+            status: f.status,
+            provenance: f.provenance
           }
-        ],
-        createdAt: f.observed_at
-      });
-      if (msgRes.inserted) projectedMessages += 1;
+        });
+        if (evRes.inserted) projectedEvents += 1;
+      }
+
+      if (isWithinMessageRetention(f.observed_at)) {
+        const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
+          kind: "feedback",
+          authorKind: "system",
+          templateKey: `M14_feedback_${f.status}`,
+          sourceEventId: `feedback:${f.id}:${f.status}`,
+          safeText: `Observed ${f.severity} feedback (${f.category}) from ${f.participant_alias}: ${sanitizePlainText(f.body, 400)}`,
+          payload: {
+            feedback_id: f.id,
+            campaign_id: f.campaign_id,
+            participant_alias: f.participant_alias,
+            severity: f.severity,
+            category: f.category,
+            status: f.status,
+            provenance: f.provenance
+          },
+          actions: [
+            {
+              id: "A16",
+              action_type: "resolve_feedback",
+              entity_kind: "feedback",
+              entity_id: f.id,
+              expected_revision: 1,
+              label: f.status === "resolved" ? "Resolved" : "Mark acknowledged",
+              confirmation: "explicit",
+              enabled_hint: f.status !== "resolved"
+            }
+          ],
+          createdAt: f.observed_at
+        });
+        if (msgRes.inserted) projectedMessages += 1;
+      }
     }
   } catch {
     degradedSources.push("v12b_tester_feedback");
@@ -1532,59 +1595,63 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
       .all();
     for (const r of repRows.results || []) {
       const cThread = campaignThreadMap.get(r.campaign_id) || accountThread;
-      const evRes = await appendWorkspaceEvent(env, userId, {
-        threadId: cThread.id,
-        sourceKind: "report_version",
-        sourceId: r.id,
-        sourceRevision: Number(r.version || 1),
-        eventType: "report.ready",
-        dedupKey: `report:${r.id}:v${r.version}`,
-        createdAt: r.generated_at,
-        payload: {
-          report_id: r.id,
-          campaign_id: r.campaign_id,
-          version: Number(r.version)
-        }
-      });
-      if (evRes.inserted) projectedEvents += 1;
-
-      const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
-        kind: "report_ready",
-        authorKind: "system",
-        templateKey: "M15_report_ready_v1",
-        sourceEventId: `report:${r.id}:v${r.version}`,
-        safeText: "Your report is ready to review. Google Play makes its own eligibility decision.",
-        payload: {
-          report_id: r.id,
-          campaign_id: r.campaign_id,
-          version: Number(r.version),
-          as_of: toIsoDateTime(r.as_of || r.generated_at)
-        },
-        actions: [
-          {
-            id: "A13",
-            action_type: "view_report",
-            entity_kind: "campaign",
-            entity_id: r.campaign_id,
-            expected_revision: Number(r.version || 1),
-            label: "View final report",
-            confirmation: "none",
-            enabled_hint: true
-          },
-          {
-            id: "A32",
-            action_type: "production_guidance",
-            entity_kind: "campaign",
-            entity_id: r.campaign_id,
-            expected_revision: Number(r.version || 1),
-            label: "Production guidance",
-            confirmation: "none",
-            enabled_hint: true
+      if (isWithinEventRetention(r.generated_at)) {
+        const evRes = await appendWorkspaceEvent(env, userId, {
+          threadId: cThread.id,
+          sourceKind: "report_version",
+          sourceId: r.id,
+          sourceRevision: Number(r.version || 1),
+          eventType: "report.ready",
+          dedupKey: `report:${r.id}:v${r.version}`,
+          createdAt: r.generated_at,
+          payload: {
+            report_id: r.id,
+            campaign_id: r.campaign_id,
+            version: Number(r.version)
           }
-        ],
-        createdAt: r.generated_at
-      });
-      if (msgRes.inserted) projectedMessages += 1;
+        });
+        if (evRes.inserted) projectedEvents += 1;
+      }
+
+      if (isWithinMessageRetention(r.generated_at)) {
+        const msgRes = await appendWorkspaceMessage(env, userId, cThread.id, {
+          kind: "report_ready",
+          authorKind: "system",
+          templateKey: "M15_report_ready_v1",
+          sourceEventId: `report:${r.id}:v${r.version}`,
+          safeText: "Your report is ready to review. Google Play makes its own eligibility decision.",
+          payload: {
+            report_id: r.id,
+            campaign_id: r.campaign_id,
+            version: Number(r.version),
+            as_of: toIsoDateTime(r.as_of || r.generated_at)
+          },
+          actions: [
+            {
+              id: "A13",
+              action_type: "view_report",
+              entity_kind: "campaign",
+              entity_id: r.campaign_id,
+              expected_revision: Number(r.version || 1),
+              label: "View final report",
+              confirmation: "none",
+              enabled_hint: true
+            },
+            {
+              id: "A32",
+              action_type: "production_guidance",
+              entity_kind: "campaign",
+              entity_id: r.campaign_id,
+              expected_revision: Number(r.version || 1),
+              label: "Production guidance",
+              confirmation: "none",
+              enabled_hint: true
+            }
+          ],
+          createdAt: r.generated_at
+        });
+        if (msgRes.inserted) projectedMessages += 1;
+      }
     }
   } catch {
     degradedSources.push("report_versions");
@@ -1629,45 +1696,49 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
             : sm.author_role === "system"
               ? "support_status"
               : "user_text";
-        const evRes = await appendWorkspaceEvent(env, userId, {
-          threadId: sThread.id,
-          sourceKind: "support_message",
-          sourceId: sm.id,
-          sourceRevision: 1,
-          eventType: `support.${msgKind}`,
-          dedupKey: `support_msg:${sm.id}`,
-          createdAt: sm.created_at,
-          payload: {
-            ticket_id: t.id,
-            message_id: sm.id,
-            author_role: sm.author_role,
-            author_alias: sm.author_alias
-          }
-        });
-        if (evRes.inserted) projectedEvents += 1;
+        if (isWithinEventRetention(sm.created_at)) {
+          const evRes = await appendWorkspaceEvent(env, userId, {
+            threadId: sThread.id,
+            sourceKind: "support_message",
+            sourceId: sm.id,
+            sourceRevision: 1,
+            eventType: `support.${msgKind}`,
+            dedupKey: `support_msg:${sm.id}`,
+            createdAt: sm.created_at,
+            payload: {
+              ticket_id: t.id,
+              message_id: sm.id,
+              author_role: sm.author_role,
+              author_alias: sm.author_alias
+            }
+          });
+          if (evRes.inserted) projectedEvents += 1;
+        }
 
-        const msgRes = await appendWorkspaceMessage(env, userId, sThread.id, {
-          kind: msgKind,
-          authorKind,
-          templateKey: `support_msg_${msgKind}_v1`,
-          sourceEventId: `support_msg:${sm.id}`,
-          safeText: sanitizePlainText(sm.body, MAX_SAFE_TEXT_LEN),
-          payload: {
-            ticket_id: t.id,
-            support_message_id: sm.id,
-            author_alias: sm.author_alias,
-            author_label: sm.author_role === "admin" ? "Support team" : sm.author_role === "system" ? "System update" : "You"
-          },
-          createdAt: sm.created_at
-        });
-        if (msgRes.inserted) projectedMessages += 1;
+        if (isWithinMessageRetention(sm.created_at)) {
+          const msgRes = await appendWorkspaceMessage(env, userId, sThread.id, {
+            kind: msgKind,
+            authorKind,
+            templateKey: `support_msg_${msgKind}_v1`,
+            sourceEventId: `support_msg:${sm.id}`,
+            safeText: sanitizePlainText(sm.body, MAX_SAFE_TEXT_LEN),
+            payload: {
+              ticket_id: t.id,
+              support_message_id: sm.id,
+              author_alias: sm.author_alias,
+              author_label: sm.author_role === "admin" ? "Support team" : sm.author_role === "system" ? "System update" : "You"
+            },
+            createdAt: sm.created_at
+          });
+          if (msgRes.inserted) projectedMessages += 1;
+        }
       }
     }
   } catch {
     degradedSources.push("v12b_support_tickets");
   }
 
-  // 9. Play Track Sync Events (unbounded chronological journal)
+  // 9. Play Track Sync Events (unbounded chronological journal within 180d retention)
   try {
     const syncRows = await env.DB.prepare(
       `SELECT s.id, s.campaign_id, s.track_name, s.google_group, s.latest_version_name,
@@ -1680,6 +1751,7 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
       .bind(userId)
       .all();
     for (const s of syncRows.results || []) {
+      if (!isWithinEventRetention(s.synced_at)) continue;
       const cThread = campaignThreadMap.get(s.campaign_id) || accountThread;
       const evRes = await appendWorkspaceEvent(env, userId, {
         threadId: cThread.id,
@@ -1717,6 +1789,7 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
       .bind(userId)
       .all();
     for (const w of whRows.results || []) {
+      if (!isWithinEventRetention(w.delivered_at)) continue;
       const cThread = campaignThreadMap.get(w.campaign_id) || accountThread;
       const evRes = await appendWorkspaceEvent(env, userId, {
         threadId: cThread.id,
