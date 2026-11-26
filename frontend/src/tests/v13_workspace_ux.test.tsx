@@ -37,6 +37,7 @@ import {
   validateClientApkFile
 } from "../workspace/security";
 import { WORKSPACE_SYNC_CHANNEL } from "../workspace/sync";
+import { formatShortDate, resolveWorkspaceIntlLocale } from "../workspace/i18n";
 import { normalizeMessageEnvelope, type WorkspaceBootstrapResponse, type WorkspaceMessageEnvelope } from "../workspace/types";
 
 const SYNTHETIC_USER: UserProfile = {
@@ -1815,5 +1816,23 @@ describe("V13 10k-Message Bounded Virtualization, Offline/401/BroadcastChannel S
     } finally {
       window.matchMedia = origMatchMedia;
     }
+  });
+
+  it("P2-1: formatShortDate binds active workspace locale (en-US, vi-VN, ja-JP) deterministically", () => {
+    expect(resolveWorkspaceIntlLocale("en")).toBe("en-US");
+    expect(resolveWorkspaceIntlLocale("vi")).toBe("vi-VN");
+    expect(resolveWorkspaceIntlLocale("ja")).toBe("ja-JP");
+
+    const sampleIso = "2026-11-26T12:00:00.000Z";
+    const enFormatted = formatShortDate(sampleIso, "en");
+    const viFormatted = formatShortDate(sampleIso, "vi");
+    const jaFormatted = formatShortDate(sampleIso, "ja");
+    expect(enFormatted).toContain("2026");
+    expect(enFormatted).toMatch(/Nov/i);
+    expect(viFormatted).toContain("2026");
+    expect(jaFormatted).toContain("2026");
+    expect(formatShortDate(null, "en")).toBe("Today");
+    expect(formatShortDate(null, "vi")).toBe("Hôm nay");
+    expect(formatShortDate(null, "ja")).toBe("今日");
   });
 });

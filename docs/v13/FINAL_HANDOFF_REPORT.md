@@ -1,6 +1,6 @@
 # GOOtester V13 — Conversational Operating Workspace Final Handoff Report
 
-> **Release Discipline:** Local engineering, full automated regression (`345/345`), live 32-screen browser E2E (`82` screenshots, `3` videos, `9/9` WCAG AA axe audits), Gate G7 Round 1 P1 fixes (`P1-1`, `P1-2`, `P1-3`), and `181.04s` real burn-in soak are **COMPLETE** and ready for **Gate G7 Round 2 Independent Auditor Signoff (`@v13-auditor`)**. **NO automatic deployment** has occurred; staging/sandbox/physical/soak verification (`G6`) and production rollout remain strictly gated on explicit owner approvals `O01..O07` (`docs/v13/handoff/DECISIONS.csv`).
+> **Release Discipline:** Latest `origin/main` (`f512911` SEO/GEO Wave 7: 273 canonical URLs, 15 locales, 60 reciprocal guides, `/declarations` silo, 16 tools, 80 blog guides, Speculation-Rules & MCP manifest) is cleanly merged (`b8cd669`), **ALL 7 Owner Decisions `O01..O07` (`2026-11-26`) are `APPROVED` and codified**, full automated regression (`348/348`), live 32-screen browser E2E (`82` screenshots, `3` videos, `9/9` WCAG AA axe audits), and `181.04s` real burn-in soak are **COMPLETE** and ready for **Gate G7 Round 2 Independent Auditor Signoff (`@v13-auditor-r2`)**. **NO premature deployment** has occurred; remote Gate G6 staging/sandbox/physical/24h-72h soak execution and progressive canary rollout execute strictly AFTER `@v13-auditor-r2` sign-off.
 
 ---
 
@@ -20,21 +20,20 @@
 - **Shipped (Local Verified):**
   - Full Studio Chat Conversational Operating Workspace (`frontend/src/workspace/*`): 64px Navigation Rail, 264px Conversation Sidebar, 72px/60px Header (conditional Sandbox badge strictly on `payment_environment === 'test'`), 860px Conversation Canvas, optional 344px Context Inspector (hidden by default), responsive Tablet/Mobile (`320..1920px`, Dark + Light themes).
   - Complete backend workspace layer (`migrations/0011_v13_conversational_workspace.sql`, `src/lib/workspace_v13.js`, `src/worker.js`, `scripts/v12b_local_server.mjs`): `W01..W14` endpoints, `A01..A32` idempotent ActionRegistry with `expected_revision` & single-use `confirmation_nonce`, `M01..M24` discriminated-union rich messages (including completed-campaign `report_ready` + `A13` `view_report` and `A29` order-scoped ownership fencing on `W06` & `W07`), deterministic EN/VI/JA slash/intent parser (AI **OFF** by default), 8-category secret scanner, additive 7-table D1 journal, and instant fail-closed `v13_workspace_enabled` feature flag + `?view=classic` escape hatch.
-- **Explicitly Deferred / External Gated:**
-  - Remote staging rollout & rollback rehearsal (`V13-212` — `BLOCKED`, `O05`)
-  - Live Dodo sandbox end-to-end checkout (`V13-213` — `BLOCKED`, `O07`)
-  - Dedicated physical `TINNO P780` V13 QA smoke (`V13-214` — `BLOCKED`, `O07`; strictly non-interference with live production `agent.cloud_daemon`)
-  - Real elapsed 24h (`V13-215`) & 72h (`V13-216`) wall-clock browser soaks (`NOT_RUN` — `181.04s` real burn-in completed; full runs pending `O07`)
-  - Physical iOS Safari & Android Chrome device touch/keyboard verification (`V13-218` — `BLOCKED`, `O07`)
-  - Optional AI adapter (`O03` — remains **OFF** by default, `$0.00/mo`) and Cloudflare Durable Objects (`O04` — remains **OFF** by default)
-- **Pending Owner Decisions (`docs/v13/handoff/DECISIONS.csv` — `V13-222` `BLOCKED`):**
-  - `O01`: Brand/mascot & intentional production visual deviations (`PENDING`)
-  - `O02`: Message/draft retention & export/delete rules (`PENDING`)
-  - `O03`: Optional AI adapter vendor/privacy/budget (`PENDING`; default OFF)
-  - `O04`: Additional Cloudflare resources / DO (`PENDING`; default existing Workers/D1/R2)
-  - `O05`: Staging/canary & production release authorization (`PENDING`)
-  - `O06`: Commercial terms preservation (`PENDING`; current verified terms preserved unchanged)
-  - `O07`: Staging, Dodo sandbox, physical P780/mobile & 24h/72h soak environment authorization (`PENDING`)
+- **Explicitly Deferred to Gate G6 (Post-G7-Round-2 Auditor Signoff; `O05`/`O07` Approved `2026-11-26`):**
+  - Remote staging rollout & rollback rehearsal (`V13-212` — `BLOCKED` pre-G6)
+  - Live Dodo sandbox end-to-end checkout (`V13-213` — `BLOCKED` pre-G6)
+  - Dedicated physical `TINNO P780` V13 QA smoke (`V13-214` — `BLOCKED` pre-G6; strictly non-interference with live production `agent.cloud_daemon`)
+  - Real elapsed 24h (`V13-215`) & 72h (`V13-216`) wall-clock browser soaks (`NOT_RUN` pre-G6 — `181.04s` real burn-in completed)
+  - Physical iOS Safari & Android Chrome device touch/keyboard verification (`V13-218` — `BLOCKED` pre-G6)
+- **Approved Owner Decisions (`docs/v13/handoff/DECISIONS.csv` — `V13-222` `PASS`, Approved `2026-11-26`):**
+  - `O01`: Brand/mascot, 9 CSP-safe SVGs & all 21 intentional production visual deviations (`APPROVED`)
+  - `O02`: Retention policy — `30d` safe drafts, `180d` messages/events, indefinite financial & QA records (`APPROVED` & codified in `pruneWorkspaceRetentionV13` + `0 */6 * * *` cron)
+  - `O03`: Optional AI adapter remains **OFF** (`v13_ai_adapter_enabled = 'false'`, `$0.00/mo`) (`APPROVED`)
+  - `O04`: Existing Cloudflare Workers + D1 + R2 (`Durable Objects` **OFF**) (`APPROVED`)
+  - `O05`: Staging/canary (`v13_workspace_enabled = 'false' | 'canary' | 'true'`, `<60s` Admin Step-Up toggle) & rollout after Gate G7 Round 2 sign-off (`APPROVED`)
+  - `O06`: Current verified commercial & refund terms preserved (`$6/$12/$20` live + legacy `$14/$24/$49` untouched) (`APPROVED`)
+  - `O07`: Staging, Dodo sandbox, physical P780/mobile & 24h/72h soak environments authorized for Gate G6 (`APPROVED`)
 
 ---
 
@@ -84,9 +83,9 @@
 
 | Ledger | PASS | FAIL | NOT_RUN | BLOCKED | Total | Evidence File |
 |---|---:|---:|---:|---:|---:|---|
-| **V13 Acceptance Matrix (`V13-001..222`)** | **`215`** | **`0`** | **`2`** (`V13-215`, `V13-216`) | **`5`** (`V13-212..214`, `V13-218`, `V13-222`) | **`222`** | `docs/v13/handoff/TEST_RESULTS.csv` & `TRACEABILITY.csv` |
+| **V13 Acceptance Matrix (`V13-001..222`)** | **`216`** | **`0`** | **`2`** (`V13-215`, `V13-216`) | **`4`** (`V13-212..214`, `V13-218`) | **`222`** | `docs/v13/handoff/TEST_RESULTS.csv` & `TRACEABILITY.csv` |
 | **V12.2 Regression Mapping (`V13-203`)** | **`118`** | **`0`** | **`0`** | **`7`** (external staging/sandbox/device) | **`125`** | `docs/v13/V122_REGRESSION_MAP.csv` |
-| **Automated Unit / API / UI / Python Suite** | **`345`** | **`0`** | **`0`** | **`0`** | **`345`** | `npm run test:all` (222) + `test:v12b:api` (3) + `test:v12b:ui` (120) |
+| **Automated Unit / API / UI / Python Suite** | **`348`** | **`0`** | **`0`** | **`0`** | **`348`** | `npm run test:all` (224) + `test:v12b:api` (3) + `test:v12b:ui` (121) |
 
 **Exact Verification Commands (All `0` exit code at `d6f71b6`):**
 ```bash

@@ -1,12 +1,14 @@
 {
   "baseline": "c73a12725a44f8a835449389858a7106101cac4e",
-  "current_gate": "G5_QA_VISUAL_SOAK_HANDOFF_COMPLETE_READY_FOR_G7_AUDIT",
+  "main_merged": "f512911",
+  "owner_decisions_status": "ALL_APPROVED_2026-11-26 (O01..O07)",
+  "current_gate": "G7_ROUND2_INDEPENDENT_AUDIT_PRE_G6_ROLLOUT",
   "packages": [
     {
       "id": "V13-A",
       "status": "COMPLETE",
       "sha": "aa5a968ba8816a1c998a8bab2fdc96efd41001d6",
-      "next_action": "Owner signoff on O01 (brand assets) & O02/O04 (retention/cost)",
+      "next_action": "O01, O02, O04 approved by owner on 2026-11-26; ready for G7 Round 2 sign-off",
       "evidence": [
         "docs/v13/BASELINE.md",
         "docs/v13/CI_FAILURES.md",
@@ -123,7 +125,7 @@
       "id": "V13-G",
       "status": "COMPLETE_BROWSER_VERIFIED",
       "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
-      "next_action": "Gate G7 Independent Auditor review & owner signoff on O01 visual deviations",
+      "next_action": "O01 visual deviations approved by owner on 2026-11-26 across all 21 rows",
       "evidence": [
         "frontend/src/workspace/motion.tsx",
         "frontend/src/workspace/workspace.css",
@@ -138,10 +140,11 @@
     },
     {
       "id": "V13-H",
-      "status": "COMPLETE_LOCAL_READY_FOR_G7_AUDIT",
-      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
-      "next_action": "Gate G7 Independent Auditor review (@v13-auditor); G6 staging/sandbox/physical/24h-72h soak & prod rollout remain gated on owner approvals O01..O07",
+      "status": "COMPLETE_O01_O07_CODIFIED_READY_FOR_G7_R2_AUDIT",
+      "sha": "b8cd669",
+      "next_action": "Gate G7 Round 2 Independent Auditor review (@v13-auditor-r2) on pinned HEAD SHA prior to executing Gate G6 staging/sandbox/physical/24h-72h soak & progressive canary rollout",
       "evidence": [
+        "docs/v13/handoff/DECISIONS.csv",
         "docs/v13/handoff/TEST_RESULTS.csv",
         "docs/v13/handoff/MIGRATION_RECONCILIATION.csv",
         "docs/v13/handoff/TRACEABILITY.csv",
@@ -151,6 +154,7 @@
         "docs/v13/PERFORMANCE_AND_MOTION_REPORT.md",
         "docs/v13/SOAK_REPORT.md",
         "docs/v13/SECURITY_AND_PRIVACY_REPORT.md",
+        "docs/v13/COST_MODEL.md",
         "docs/v13/DEPLOYMENT_AND_ROLLBACK_RUNBOOK.md",
         "docs/v13/V122_REGRESSION_MAP.csv",
         "docs/v13/handoff/SCREENSHOT_MANIFEST.json",

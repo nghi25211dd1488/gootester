@@ -54,6 +54,7 @@ import {
 } from "./security";
 import type {
   WorkspaceInspectorState,
+  WorkspaceLocale,
   WorkspacePreferences,
   WorkspaceTheme,
   WorkspaceThread
@@ -66,6 +67,7 @@ export interface WorkspacePanelsProps {
   preferences: WorkspacePreferences;
   aiAdapterAvailable: boolean;
   isOffline: boolean;
+  locale?: WorkspaceLocale;
   strings: WorkspaceStrings;
   onClose: () => void;
   onNavigateInspector: (next: Partial<WorkspaceInspectorState>) => void;
@@ -88,6 +90,7 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
   preferences,
   aiAdapterAvailable,
   isOffline,
+  locale = "en",
   strings,
   onClose,
   onNavigateInspector,
@@ -613,7 +616,7 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                 <small>Status: {orderDetailQuery.data.order.display_label}</small>
                 <small>
                   Terms snapshot: {orderDetailQuery.data.order.plan_snapshot.terms_version} · Created{" "}
-                  {formatShortDate(orderDetailQuery.data.order.created_at)}
+                  {formatShortDate(orderDetailQuery.data.order.created_at, locale)}
                 </small>
                 {orderDetailQuery.data.settlement_receipt ? (
                   <small className="ws-mono">
@@ -885,7 +888,7 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                           </div>
                           <p>{item.body}</p>
                           <small>
-                            {item.participant_alias} · {formatShortDate(item.observed_at)}
+                            {item.participant_alias} · {formatShortDate(item.observed_at, locale)}
                           </small>
                           {item.status !== "resolved" ? (
                             <div className="ws-row-start">
@@ -1304,7 +1307,7 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                     <span className="ws-badge neutral">{t.state}</span>
                   </div>
                   <small>
-                    {t.category} · Updated {formatShortDate(t.updated_at)}
+                    {t.category} · Updated {formatShortDate(t.updated_at, locale)}
                   </small>
                   {matchingThread ? (
                     <button

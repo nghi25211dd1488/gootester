@@ -1,9 +1,13 @@
 # GOOtester V13 — Deployment, Canary Rollout & Zero-Destructive Rollback Runbook
 
-- **Branch:** `feat/v13-conversational-workspace`
+- **Branch:** `feat/v13-conversational-workspace` (merged cleanly with `origin/main` `f512911` SEO/GEO Wave 7)
 - **Database Migration:** `migrations/0011_v13_conversational_workspace.sql` (strictly additive; SHA-256 `0a402ea3f4a02bb087ba084b763fa2b00edf3f049a37af3f2a455e59f75136c7`)
-- **Feature Flag:** `v13_workspace_enabled` (`system_settings` / `env.V13_WORKSPACE_ENABLED`; default **OFF** in staging/production until explicitly enabled)
-- **Authorization Prerequisite:** **NO automatic deployment.** Staging & production execution require explicit owner approvals `O05` and `O07` (`docs/v13/handoff/DECISIONS.csv`).
+- **Feature Flag & Canary Controls (`O05`):**
+  - `v13_workspace_enabled` (`system_settings` / `env.V13_WORKSPACE_ENABLED`): `'false' | 'canary' | 'true'` (default **`'false'`** in staging/production until explicitly promoted)
+  - `v13_workspace_canary_pct` (`system_settings` / `env.V13_WORKSPACE_CANARY_PCT`): integer `0..100` (default `10` when mode is `'canary'`; deterministic `sha256Hex("v13_canary:" + user.id)` bucketing)
+  - `v13_workspace_canary_allowlist` (`system_settings` / `env.V13_WORKSPACE_CANARY_ALLOWLIST`): comma-separated case-insensitive emails / user IDs
+  - `v13_ai_adapter_enabled` (`O03`): `'false'` (`$0.00/mo`, locked OFF)
+- **Authorization Prerequisite:** Owner decisions **`O01..O07` EXPLICITLY APPROVED on `2026-11-26`** (`docs/v13/handoff/DECISIONS.csv`). Remote Gate G6 staging/sandbox/physical execution and production canary promotion execute **ONLY AFTER Gate G7 Round 2 Independent Auditor Sign-Off (`@v13-auditor-r2`)**.
 
 ---
 
@@ -26,14 +30,14 @@
 
 ---
 
-## 2. Progressive Production Canary Plan (Post-G6 & Post-Owner Approval `O05`)
+## 2. Progressive Production Canary Plan (`O05` Approved `2026-11-26` — Post-G6 & Post-G7-R2)
 
-| Stage | Exposure | Minimum Bake | Required Telemetry & Checks |
+| Stage | Exposure & Runtime Settings (`POST /api/admin/settings`) | Minimum Bake | Required Telemetry & Checks |
 |---|---|---|---|
-| **Stage 0 (Dark Deploy)** | `0%` (`v13_workspace_enabled='false'`) | `24h` | Classic V12.2 routes, Dodo webhooks, SEO hosts, admin routes unchanged (`0` error spike). |
-| **Stage 1 (Internal Cohort)** | Internal owner/ops accounts only | `24h` | Full walkthrough: login, plan quote, promo/sandbox check, bind, setup, results, gallery, billing, support, `?view=classic`. |
-| **Stage 2 (10% Canary)** | `10%` of verified customer accounts | `48h` | Monitor checkout conversion vs V12.2 baseline, 5xx rate, `W05` D1 row reads/min, P95 latency, CLS/LCP/INP, support tickets. |
-| **Stage 3 (50% -> 100%)** | Progressive cohort expansion | `72h` per step | Classic escape hatch `?view=classic` stays active throughout rollout. |
+| **Stage 0 (Dark Deploy)** | `0%` (`v13_workspace_enabled='false'`) | `24h` | Classic V12.2 routes, Dodo webhooks, Wave 7 SEO hosts (`273` URLs), admin routes unchanged (`0` error spike). |
+| **Stage 1 (Internal Cohort)** | `v13_workspace_enabled='canary'`, `v13_workspace_canary_pct='0'`, `v13_workspace_canary_allowlist='<internal_emails>'` (`role='admin'` + allowlist) | `24h` | Full walkthrough: login, plan quote, promo/sandbox check, bind, setup, results, gallery, billing, support, `?view=classic`. |
+| **Stage 2 (10% Canary)** | `v13_workspace_enabled='canary'`, `v13_workspace_canary_pct='10'` (deterministic SHA-256 `v13_canary:<user.id>` bucket `< 10`) | `48h` | Monitor checkout conversion vs V12.2 baseline, 5xx rate, `W05` D1 row reads/min, P95 latency, CLS/LCP/INP, support tickets. Non-canary holdout (`>= 10`) receives `403 WORKSPACE_DISABLED` -> transparent classic V12.2 fallback. |
+| **Stage 3 (50% -> 100%)** | `v13_workspace_canary_pct='50'` -> `v13_workspace_enabled='true'` | `72h` per step | Classic escape hatch `?view=classic` stays active throughout rollout; `O02` cron (`0 */6 * * *`) prunes `>30d` drafts & `>180d` events/messages safely. |
 
 ---
 
@@ -52,8 +56,8 @@ Immediately flip `v13_workspace_enabled = 'false'` if **ANY** of the following o
 
 **Recovery Owners:** Platform On-Call / Product Owner (`O05`).
 
-1. **Flip Feature Flag OFF (No Redeploy Required):**
-   - Via Admin Step-Up API (`POST /api/admin/settings` with `X-Admin-StepUp-Token`): set `v13_workspace_enabled = 'false'` (or set Cloudflare Worker env var `V13_WORKSPACE_ENABLED="false"`).
+1. **Flip Feature Flag OFF (No Redeploy Required, `< 60s`):**
+   - Via Admin Step-Up API (`POST /api/admin/settings` with `X-Admin-StepUp-Token`): set `{"v13_workspace_enabled": "false", "reason": "<rollback_reason>"}` (or set Cloudflare Worker env var `V13_WORKSPACE_ENABLED="false"`). Runtime `system_settings` takes immediate effect across all `W01..W14` endpoints without Worker redeployment.
    - **Fail-Closed Behavior Verified (`V13-207..209`):**
      - `GET /api/app/workspace/bootstrap` immediately returns `403 WORKSPACE_DISABLED` with `fallback_route: "/app?view=classic"`.
      - If D1 config lookup errors, Worker fails closed with `503 WORKSPACE_CONFIG_UNAVAILABLE` (zero unauthenticated access).

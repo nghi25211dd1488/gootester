@@ -171,6 +171,7 @@ import {
   handleWorkspacePostMessage,
   handleWorkspacePutDraft,
   handleWorkspaceSearch,
+  pruneWorkspaceRetentionV13,
   scanForSecretMaterial
 } from "./lib/workspace_v13.js";
 
@@ -841,6 +842,14 @@ export default {
     const run = async () => {
       await runQueueWatchdog(env, { scheduleDaily: true });
       await reconcileOrphanOrders(env, { fetchFn });
+      try {
+        await pruneWorkspaceRetentionV13(env);
+      } catch (err) {
+        logStructured("warn", "v13.retention_prune_failed", {
+          error_name: err?.name || "Error",
+          message: String(err?.message || "").slice(0, 200)
+        });
+      }
     };
     if (ctx && typeof ctx.waitUntil === "function") {
       ctx.waitUntil(run());
@@ -2444,11 +2453,11 @@ export default {
 
         if (url.pathname === "/api/app/workspace/preferences") {
           if (method === "GET") {
-            const flags = await getWorkspaceFeatureFlags(env);
+            const flags = await getWorkspaceFeatureFlags(env, user);
             const res = await handleWorkspaceBootstrap(env, user);
             return mapResultToResponse(
               request,
-              res.ok ? { ok: true, status: 200, preferences: res.preferences, flags } : res,
+              res.ok ? { ok: true, status: 200, preferences: res.preferences, flags: res.flags || flags } : res,
               requestId,
               corsHeaders
             );
@@ -4076,7 +4085,11 @@ export default {
             "terms_version_current",
             "policy_terms_version",
             "policy_privacy_version",
-            "policy_refund_version"
+            "policy_refund_version",
+            "v13_workspace_enabled",
+            "v13_workspace_canary_pct",
+            "v13_workspace_canary_allowlist",
+            "v13_ai_adapter_enabled"
           ];
           const policyKeys = new Set([
             "policy_terms_version",
@@ -4106,6 +4119,111 @@ export default {
                   400,
                   `INVALID_${key.toUpperCase()}`,
                   `${key} must be 'true' or 'false'.`,
+                  requestId,
+                  corsHeaders
+                );
+              }
+            } else if (key === "v13_workspace_enabled") {
+              if (typeof rawVal === "boolean") {
+                val = rawVal ? "true" : "false";
+              } else if (typeof rawVal === "string") {
+                const normFlag = rawVal.trim().toLowerCase();
+                if (normFlag === "false" || normFlag === "0") val = "false";
+                else if (normFlag === "canary") val = "canary";
+                else if (normFlag === "true" || normFlag === "1") val = "true";
+              }
+              if (!val) {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_WORKSPACE_ENABLED",
+                  "v13_workspace_enabled must be 'false', 'canary', or 'true'.",
+                  requestId,
+                  corsHeaders
+                );
+              }
+            } else if (key === "v13_workspace_canary_pct") {
+              const strPct = String(rawVal).trim();
+              const n = Number(strPct);
+              if (!strPct || !Number.isInteger(n) || n < 0 || n > 100) {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_WORKSPACE_CANARY_PCT",
+                  "v13_workspace_canary_pct must be an integer between 0 and 100.",
+                  requestId,
+                  corsHeaders
+                );
+              }
+              val = String(n);
+            } else if (key === "v13_workspace_canary_allowlist") {
+              const rawItems = Array.isArray(rawVal)
+                ? rawVal
+                : typeof rawVal === "string"
+                  ? rawVal.split(",")
+                  : null;
+              if (!rawItems) {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_WORKSPACE_CANARY_ALLOWLIST",
+                  "v13_workspace_canary_allowlist must be a comma-separated string or array of emails/user IDs.",
+                  requestId,
+                  corsHeaders
+                );
+              }
+              const cleaned = [];
+              const seen = new Set();
+              for (const item of rawItems) {
+                const token = String(item ?? "").trim().toLowerCase();
+                if (!token) continue;
+                if (!/^[a-z0-9._@:+-]{1,160}$/.test(token)) {
+                  return errorEnvelope(
+                    request,
+                    400,
+                    "INVALID_V13_WORKSPACE_CANARY_ALLOWLIST",
+                    "v13_workspace_canary_allowlist contains an invalid identifier.",
+                    requestId,
+                    corsHeaders
+                  );
+                }
+                if (!seen.has(token)) {
+                  seen.add(token);
+                  cleaned.push(token);
+                }
+              }
+              const joined = cleaned.join(",");
+              if (joined.length > 2048) {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_WORKSPACE_CANARY_ALLOWLIST",
+                  "v13_workspace_canary_allowlist exceeds maximum length (2048 chars).",
+                  requestId,
+                  corsHeaders
+                );
+              }
+              val = joined;
+            } else if (key === "v13_ai_adapter_enabled") {
+              const normAi =
+                typeof rawVal === "boolean"
+                  ? rawVal
+                    ? "true"
+                    : "false"
+                  : typeof rawVal === "string"
+                    ? rawVal.trim().toLowerCase()
+                    : "";
+              const vendorApproved = String(env?.V13_AI_VENDOR_APPROVED || "").trim().toLowerCase() === "true";
+              if (normAi === "false" || normAi === "0") {
+                val = "false";
+              } else if ((normAi === "true" || normAi === "1") && vendorApproved) {
+                val = "true";
+              } else {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_AI_ADAPTER_ENABLED",
+                  "v13_ai_adapter_enabled must remain 'false' under Owner Decision O03 until AI vendor/privacy/budget governance is approved.",
                   requestId,
                   corsHeaders
                 );

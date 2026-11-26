@@ -1776,6 +1776,7 @@ const WorkspaceInner: React.FC<{
             loadEarlierLabel={strings.loadEarlier}
             showNewerLabel={strings.showNewer}
             newUpdatePillLabel={strings.newUpdatePill}
+            locale={locale}
             scrollContainerRef={scrollContainerRef}
             renderMessage={(msg, _idx, isLatest) => (
               <MessageCardRenderer
@@ -1955,6 +1956,7 @@ const WorkspaceInner: React.FC<{
             preferences={preferences}
             aiAdapterAvailable={Boolean(bootstrap.flags?.ai_adapter_enabled)}
             isOffline={!sync.isOnline}
+            locale={locale}
             strings={strings}
             onClose={() => setInspector((p) => ({ ...p, open: false }))}
             onNavigateInspector={(next) => setInspector((p) => ({ ...p, open: true, ...next }))}

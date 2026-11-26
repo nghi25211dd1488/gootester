@@ -137,6 +137,9 @@ export interface WorkspacePreferences {
 
 export interface WorkspaceFeatureFlags {
   v13_workspace_enabled: boolean;
+  mode?: "off" | "canary" | "on";
+  cohort?: string;
+  canary_pct?: number;
   ai_adapter_enabled: boolean;
   schema_ready: boolean;
   config_error: boolean;

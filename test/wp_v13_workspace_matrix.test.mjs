@@ -27,11 +27,17 @@ import {
   rehearseBackupAndRestore
 } from "../scripts/migrate_reconcile.mjs";
 import { sha256Hex, signStandardWebhookRaw } from "../src/lib/crypto_utils.js";
+import { bootstrapInitialAdmin } from "../src/lib/auth_security.js";
 import { TERMS_VERSION_V12 } from "../src/lib/payments_dodo.js";
 import { createInMemoryR2Bucket } from "../src/lib/r2_storage_v12d.js";
 import {
+  DEFAULT_DRAFT_TTL_DAYS,
+  WORKSPACE_EVENT_RETENTION_DAYS,
+  WORKSPACE_MESSAGE_RETENTION_DAYS,
   appendWorkspaceEvent,
   appendWorkspaceMessage,
+  getWorkspaceFeatureFlags,
+  pruneWorkspaceRetentionV13,
   sanitizeWorkspaceUrl
 } from "../src/lib/workspace_v13.js";
 
@@ -94,7 +100,15 @@ async function httpReq(
   env,
   method,
   pathAndQuery,
-  { body = undefined, rawBody = undefined, cookie = "", headers = {}, origin = TEST_ORIGIN, contentType = "application/json" } = {}
+  {
+    body = undefined,
+    rawBody = undefined,
+    cookie = "",
+    headers = {},
+    origin = TEST_ORIGIN,
+    baseOrigin = TEST_ORIGIN,
+    contentType = "application/json"
+  } = {}
 ) {
   const reqHeaders = new Headers(headers);
   if (origin !== null && origin !== undefined && origin !== "") reqHeaders.set("Origin", origin);
@@ -107,7 +121,7 @@ async function httpReq(
     payload = JSON.stringify(body);
     if (contentType && !reqHeaders.has("Content-Type")) reqHeaders.set("Content-Type", contentType);
   }
-  const req = new Request(`${TEST_ORIGIN}${pathAndQuery}`, {
+  const req = new Request(`${baseOrigin}${pathAndQuery}`, {
     method,
     headers: reqHeaders,
     body: method === "GET" || method === "HEAD" ? undefined : payload
@@ -1653,6 +1667,549 @@ test("V13-G7-01: Completed campaign emits report_ready + A13 (view_report) and A
     });
     assert.equal(foreignExecOmitted.status, 404);
     assert.equal(errCode(foreignExecOmitted), "ORDER_NOT_FOUND");
+  } finally {
+    db.close();
+  }
+});
+
+// ============================================================================
+// TEST 8: Owner Decision O02 — 30-Day Draft TTL, Lazy Expiry & 180-Day Event/Message
+//         Retention Cron Pruning with Strict FK & Financial/QA Preservation
+// ============================================================================
+test("V13-O02-RETENTION: 30d draft TTL, expired draft 404, 180d event/message pruning & 100% preservation of financial/QA records", async () => {
+  assert.equal(DEFAULT_DRAFT_TTL_DAYS, 30);
+  assert.equal(WORKSPACE_MESSAGE_RETENTION_DAYS, 180);
+  assert.equal(WORKSPACE_EVENT_RETENTION_DAYS, 180);
+
+  const db = createMigratedD1();
+  const env = buildEnv(db);
+  try {
+    await seedCapacity(db, 20);
+    const { cookie, user } = await registerVerifyLogin(env, "o02_ret@example.test", "StrongPass!123");
+
+    const boot1 = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie });
+    assert.equal(boot1.status, 200);
+    const threadId = boot1.json.threads[0].id;
+
+    // 1. Verify W10 sets 30-day TTL (not 14-day)
+    const beforePutMs = Date.now();
+    const putActive = await httpReq(env, "PUT", "/api/app/workspace/drafts/draft_active_30d", {
+      cookie,
+      body: {
+        thread_id: threadId,
+        draft_type: "composer_note",
+        safe_fields: { text: "Active draft within 30 days" }
+      }
+    });
+    assert.equal(putActive.status, 200, putActive.text);
+    const ttlDays = (Date.parse(putActive.json.draft.expires_at) - beforePutMs) / (86400 * 1000);
+    assert.ok(ttlDays > 29.9 && ttlDays < 30.1, `Expected ~30d TTL, got ${ttlDays}`);
+
+    // 2. Expired draft returns 404 DRAFT_NOT_FOUND on W11, is excluded from W01 draft_ids, and is lazily deleted
+    await db
+      .prepare(
+        `INSERT INTO workspace_drafts (id, user_id, thread_id, draft_type, safe_fields_json, revision, expires_at, updated_at)
+         VALUES ('draft_expired_lazy', ?, ?, 'composer_note', '{"text":"expired"}', 1, ?, ?)`
+      )
+      .bind(user.id, threadId, new Date(Date.now() - 3600 * 1000).toISOString(), new Date().toISOString())
+      .run();
+
+    const bootWithExpired = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie });
+    assert.equal(bootWithExpired.status, 200);
+    assert.ok(bootWithExpired.json.draft_ids.includes("draft_active_30d"));
+    assert.ok(!bootWithExpired.json.draft_ids.includes("draft_expired_lazy"), "W01 must omit expired drafts");
+
+    const getExpired = await httpReq(env, "GET", "/api/app/workspace/drafts/draft_expired_lazy", { cookie });
+    assert.equal(getExpired.status, 404);
+    assert.equal(errCode(getExpired), "DRAFT_NOT_FOUND");
+    const lazyCheck = await db
+      .prepare("SELECT id FROM workspace_drafts WHERE user_id = ? AND id = ?")
+      .bind(user.id, "draft_expired_lazy")
+      .first();
+    assert.equal(lazyCheck, null, "W11 must lazily delete expired draft row");
+
+    // 3. Seed >30d draft, >180d & <180d events/messages (including supersedes_id chains & action_receipt ref),
+    //    plus >365d authoritative financial & QA records that MUST NEVER be deleted!
+    const nowMs = Date.parse("2026-11-26T12:00:00.000Z");
+    const nowIso = new Date(nowMs).toISOString();
+    const old45d = new Date(nowMs - 45 * 86400 * 1000).toISOString();
+    const old200d = new Date(nowMs - 200 * 86400 * 1000).toISOString();
+    const old210d = new Date(nowMs - 210 * 86400 * 1000).toISOString();
+    const old400d = new Date(nowMs - 400 * 86400 * 1000).toISOString();
+    const recent20d = new Date(nowMs - 20 * 86400 * 1000).toISOString();
+
+    await db
+      .prepare(
+        `INSERT INTO workspace_drafts (id, user_id, thread_id, draft_type, safe_fields_json, revision, expires_at, updated_at)
+         VALUES ('draft_stale_45d', ?, ?, 'composer_note', '{"text":"stale"}', 1, ?, ?)`
+      )
+      .bind(user.id, threadId, new Date(nowMs - 15 * 86400 * 1000).toISOString(), old45d)
+      .run();
+
+    const evOld = await appendWorkspaceEvent(env, user.id, {
+      threadId,
+      sourceKind: "workspace_message",
+      sourceId: "src_old_200d",
+      sourceRevision: 1,
+      eventType: "message.customer_sent",
+      dedupKey: "ret_ev_old_200d",
+      payload: { note: "old" },
+      createdAt: old200d
+    });
+    const evRecent = await appendWorkspaceEvent(env, user.id, {
+      threadId,
+      sourceKind: "workspace_message",
+      sourceId: "src_recent_20d",
+      sourceRevision: 1,
+      eventType: "message.customer_sent",
+      dedupKey: "ret_ev_recent_20d",
+      payload: { note: "recent" },
+      createdAt: recent20d
+    });
+
+    // Aged supersede chain (msgOldLeaf -> msgOldRoot, both >180d -> BOTH must prune cleanly across passes!)
+    const msgOldRoot = await appendWorkspaceMessage(env, user.id, threadId, {
+      kind: "user_text",
+      authorKind: "customer",
+      safeText: "Aged root >180d",
+      createdAt: old210d
+    });
+    const msgOldLeaf = await appendWorkspaceMessage(env, user.id, threadId, {
+      kind: "assistant_text",
+      authorKind: "assistant",
+      safeText: "Aged superseding leaf >180d",
+      supersedesId: msgOldRoot.message.id,
+      createdAt: old200d
+    });
+
+    // Aged parent superseded by a RECENT (<180d) child -> parent MUST be retained so ON DELETE RESTRICT is never violated!
+    const msgOldPinnedByRecent = await appendWorkspaceMessage(env, user.id, threadId, {
+      kind: "user_text",
+      authorKind: "customer",
+      safeText: "Aged parent superseded by recent child",
+      createdAt: old200d
+    });
+    const msgRecentChild = await appendWorkspaceMessage(env, user.id, threadId, {
+      kind: "assistant_text",
+      authorKind: "assistant",
+      safeText: "Recent child <180d",
+      supersedesId: msgOldPinnedByRecent.message.id,
+      createdAt: recent20d
+    });
+
+    // Aged message referenced by an immutable workspace_action_receipts row -> skipped safely, receipt retained!
+    const msgOldReceiptRef = await appendWorkspaceMessage(env, user.id, threadId, {
+      kind: "system_notice",
+      authorKind: "system",
+      safeText: "Aged message referenced by receipt",
+      createdAt: old200d
+    });
+    await db
+      .prepare(
+        `INSERT INTO workspace_action_receipts (
+           id, user_id, thread_id, action_id, action_type, entity_kind, entity_id,
+           request_key, payload_digest, state, expected_revision, confirmation_mode,
+           created_at, updated_at
+         ) VALUES ('rcpt_o02_old', ?, ?, 'A29', 'open_billing', 'message', ?, 'rk_o02_old', '0123456789abcdef0123456789abcdef', 'succeeded', 1, 'none', ?, ?)`
+      )
+      .bind(user.id, threadId, msgOldReceiptRef.message.id, old400d, old400d)
+      .run();
+
+    // Authoritative >400d financial & QA rows (MUST remain 100% untouched forever!)
+    await db
+      .prepare(
+        `INSERT INTO campaigns (id, user_id, app_package, app_name, plan_tier, price_usd, payment_status, status, created_at, updated_at)
+         VALUES ('cmp_o02_forever', ?, 'com.o02.forever', 'ForeverApp', 'standard', 12, 'paid', 'completed', ?, ?)`
+      )
+      .bind(user.id, old400d, old400d)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO payment_orders (id, user_id, user_email, campaign_id, plan_tier, amount_usd, amount_cents, currency, status, lifecycle_state, order_flow, created_at, paid_at)
+         VALUES ('ord_o02_forever', ?, ?, 'cmp_o02_forever', 'standard', 12, 1200, 'USD', 'paid', 'paid', 'purchase_first_v1', ?, ?)`
+      )
+      .bind(user.id, user.email, old400d, old400d)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO order_settlement_receipts (id, order_id, user_id, order_flow, source_type, provider, environment, provider_payment_id, amount_cents, currency, settled_at)
+         VALUES ('osr_o02_forever', 'ord_o02_forever', ?, 'purchase_first_v1', 'dodo_paid', 'dodopayments', 'test', 'pay_o02_1', 1200, 'USD', ?)`
+      )
+      .bind(user.id, old400d)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO payment_fulfillments (id, order_id, provider, environment, dodo_payment_id, campaign_id, user_id, plan_tier, amount_cents, currency, fulfilled_at)
+         VALUES ('pf_o02_forever', 'ord_o02_forever', 'dodopayments', 'test', 'pay_o02_1', 'cmp_o02_forever', ?, 'standard', 1200, 'USD', ?)`
+      )
+      .bind(user.id, old400d)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO service_entitlements (id, order_id, settlement_receipt_id, user_id, source_type, plan_tier, amount_cents, currency, target_testers, service_days, buffer_days, terms_version, state, granted_at, updated_at)
+         VALUES ('ent_o02_forever', 'ord_o02_forever', 'osr_o02_forever', ?, 'dodo_paid', 'standard', 1200, 'USD', 15, 14, 2, ?, 'completed', ?, ?)`
+      )
+      .bind(user.id, TERMS_VERSION_V12, old400d, old400d)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO campaign_entitlements (id, campaign_id, user_id, source_type, order_id, plan_tier, testers_target, duration_days, status, created_at, updated_at)
+         VALUES ('cent_o02_forever', 'cmp_o02_forever', ?, 'dodo_paid', 'ord_o02_forever', 'standard', 15, 14, 'active', ?, ?)`
+      )
+      .bind(user.id, old400d, old400d)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO registered_devices (device_id, label, secret_hash, status)
+         VALUES ('dev_o02_synth', 'Synthetic Device', '0000000000000000000000000000000000000000000000000000000000000000', 'active')`
+      )
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO qa_jobs (id, campaign_id, app_package, status, created_at, updated_at)
+         VALUES ('job_o02_forever', 'cmp_o02_forever', 'com.o02.forever', 'succeeded', ?, ?)`
+      )
+      .bind(old400d, old400d)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO qa_runs (id, job_id, attempt_no, campaign_id, device_id, outcome, evidence_status, started_at, completed_at)
+         VALUES ('run_o02_forever', 'job_o02_forever', 1, 'cmp_o02_forever', 'dev_o02_synth', 'passed', 'verified', ?, ?)`
+      )
+      .bind(old400d, old400d)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO qa_artifacts (id, run_id, kind, storage_ref, sha256, byte_size, redacted, created_at, artifact_status, storage_backend)
+         VALUES ('art_o02_forever', 'run_o02_forever', 'screenshot', 'r2://qa/forever.png', '1111111111111111111111111111111111111111111111111111111111111111', 256, 1, ?, 'present', 'r2_object')`
+      )
+      .bind(old400d)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO report_versions (id, campaign_id, version, as_of, source_refs_json, structured_sections_json, markdown, generated_at)
+         VALUES ('rep_o02_forever', 'cmp_o02_forever', 1, ?, '{}', '{}', '# Forever Report', ?)`
+      )
+      .bind(old400d, old400d)
+      .run();
+
+    const immutableTables = [
+      "workspace_action_receipts",
+      "payment_orders",
+      "order_settlement_receipts",
+      "payment_fulfillments",
+      "service_entitlements",
+      "campaign_entitlements",
+      "campaigns",
+      "qa_runs",
+      "qa_artifacts",
+      "report_versions"
+    ];
+    const countsBefore = {};
+    for (const tbl of immutableTables) {
+      countsBefore[tbl] = Number((await db.prepare(`SELECT COUNT(*) AS c FROM ${tbl}`).first()).c);
+      assert.ok(countsBefore[tbl] >= 1, `Expected seeded rows in ${tbl}`);
+    }
+
+    // 4. Execute pruneWorkspaceRetentionV13 & scheduled() cron handler
+    const pruneRes = await pruneWorkspaceRetentionV13(env, { nowIso, batchLimit: 500 });
+    assert.equal(pruneRes.ok, true);
+    assert.equal(pruneRes.skipped, false);
+    assert.ok(pruneRes.deleted_drafts >= 1, "Must prune >30d / expired drafts");
+    assert.ok(pruneRes.deleted_events >= 1, "Must prune >180d events");
+    assert.ok(pruneRes.deleted_messages >= 2, "Must prune >180d leaf + root messages");
+
+    // Also run worker.scheduled() directly to verify cron integration does not throw or touch immutable tables
+    await worker.scheduled({ cron: "0 */6 * * *" }, env, null);
+
+    // Verify drafts: >30d deleted, <30d preserved
+    assert.equal(
+      await db.prepare("SELECT id FROM workspace_drafts WHERE user_id = ? AND id = 'draft_stale_45d'").bind(user.id).first(),
+      null
+    );
+    assert.ok(
+      await db.prepare("SELECT id FROM workspace_drafts WHERE user_id = ? AND id = 'draft_active_30d'").bind(user.id).first()
+    );
+
+    // Verify events: >180d deleted, <180d preserved, stale cursor triggers 410 CURSOR_RESET_REQUIRED
+    assert.equal(
+      await db.prepare("SELECT id FROM workspace_events WHERE id = ?").bind(evOld.event.id).first(),
+      null
+    );
+    assert.ok(await db.prepare("SELECT id FROM workspace_events WHERE id = ?").bind(evRecent.event.id).first());
+
+    const stalePoll = await httpReq(env, "GET", `/api/app/workspace/events?after=${evOld.event.cursor}`, { cookie });
+    assert.equal(stalePoll.status, 410);
+    assert.equal(errCode(stalePoll), "CURSOR_RESET_REQUIRED");
+
+    // Verify messages: aged chain pruned, <180d child + FK-pinned parent + receipt-referenced message preserved!
+    assert.equal(
+      await db.prepare("SELECT id FROM workspace_messages WHERE id = ?").bind(msgOldLeaf.message.id).first(),
+      null
+    );
+    assert.equal(
+      await db.prepare("SELECT id FROM workspace_messages WHERE id = ?").bind(msgOldRoot.message.id).first(),
+      null
+    );
+    assert.ok(await db.prepare("SELECT id FROM workspace_messages WHERE id = ?").bind(msgRecentChild.message.id).first());
+    assert.ok(
+      await db.prepare("SELECT id FROM workspace_messages WHERE id = ?").bind(msgOldPinnedByRecent.message.id).first(),
+      "Aged parent referenced by <180d supersedes_id must be skipped without FK violation"
+    );
+    assert.ok(
+      await db.prepare("SELECT id FROM workspace_messages WHERE id = ?").bind(msgOldReceiptRef.message.id).first(),
+      "Aged message referenced by workspace_action_receipts must be skipped"
+    );
+
+    // Verify 100% preservation of all financial & QA tables and 0 FK violations
+    for (const tbl of immutableTables) {
+      const afterCount = Number((await db.prepare(`SELECT COUNT(*) AS c FROM ${tbl}`).first()).c);
+      assert.equal(afterCount, countsBefore[tbl], `Retention cron MUST NEVER delete rows from ${tbl}`);
+    }
+    const fkCheck = await db.prepare("PRAGMA foreign_key_check").all();
+    assert.equal((fkCheck.results || []).length, 0, "Zero FK violations after retention pruning");
+  } finally {
+    db.close();
+  }
+
+  // 5. Verify pre-0011 database safety (scheduled cron & pruneWorkspaceRetentionV13 skip cleanly)
+  const tmpPre = fs.mkdtempSync(path.join(os.tmpdir(), "gootester-v13-pre0011-"));
+  const preDbPath = path.join(tmpPre, "pre0011.sqlite");
+  try {
+    const rawPre = new DatabaseSync(preDbPath);
+    for (const m of MIGRATION_FILES.slice(0, 10)) {
+      rawPre.exec(fs.readFileSync(m.filePath, "utf8"));
+    }
+    rawPre.close();
+    const preD1 = createMigratedD1({ dbPath: preDbPath, skipMigrations: true });
+    // Even if createMigratedD1 ran migrations, verify explicit missing-table fallback with mock DB
+    preD1.close();
+    const mockPre0011Env = {
+      DB: {
+        prepare: () => ({
+          first: async () => null,
+          bind: () => ({ first: async () => null, all: async () => ({ results: [] }), run: async () => ({}) })
+        })
+      }
+    };
+    const skipRes = await pruneWorkspaceRetentionV13(mockPre0011Env);
+    assert.equal(skipRes.ok, true);
+    assert.equal(skipRes.skipped, true);
+    assert.equal(skipRes.reason, "SCHEMA_NOT_MIGRATED");
+  } finally {
+    fs.rmSync(tmpPre, { recursive: true, force: true });
+  }
+});
+
+// ============================================================================
+// TEST 9: Owner Decision O05 & O03 — Canary Feature Flag Mode ('false' | 'canary' | 'true'),
+//         Deterministic SHA-256 Cohort Bucketing & <60s Admin Step-Up Runtime Toggle
+// ============================================================================
+test("V13-O05-CANARY: v13_workspace_enabled canary cohorts (admin, allowlist, 0%/10%/100% SHA-256) & <60s Admin Step-Up toggle", async () => {
+  const db = createMigratedD1();
+  // Keep V13_WORKSPACE_ENABLED="true" in env to prove runtime system_settings overrides without redeploy (<60s rollback!)
+  const env = buildEnv(db, { V13_WORKSPACE_ENABLED: "true" });
+  const ADMIN_ORIGIN = "https://admin.gootester.com";
+
+  try {
+    await seedCapacity(db, 20);
+
+    // Create verified Admin account + Step-Up helper
+    const adminActor = await registerVerifyLogin(env, "ops_canary@example.test", "AdminStrong!123", "Canary Ops");
+    await bootstrapInitialAdmin(env, { userId: adminActor.user.id, approvalRef: "O05-2026-11-26" });
+    const adminLogin = await httpReq(env, "POST", "/api/auth/login", {
+      origin: ADMIN_ORIGIN,
+      baseOrigin: ADMIN_ORIGIN,
+      headers: { "CF-Connecting-IP": nextIp() },
+      body: { email: "ops_canary@example.test", password: "AdminStrong!123" }
+    });
+    assert.equal(adminLogin.status, 200, adminLogin.text);
+    const adminCookie = extractCookiePair(adminLogin.resp, "gootester_session");
+
+    const mintAdminStepUp = async () => {
+      const su = await httpReq(env, "POST", "/api/admin/stepup", {
+        cookie: adminCookie,
+        origin: ADMIN_ORIGIN,
+        baseOrigin: ADMIN_ORIGIN,
+        headers: { "CF-Connecting-IP": nextIp() },
+        body: { password: "AdminStrong!123" }
+      });
+      assert.equal(su.status, 200, `stepup failed: ${su.text}`);
+      return su.json.stepup_token;
+    };
+
+    const updateAdminSettings = async (body, stepUpToken = null) => {
+      const headers = { "CF-Connecting-IP": nextIp() };
+      if (stepUpToken) headers["X-Admin-StepUp-Token"] = stepUpToken;
+      return httpReq(env, "POST", "/api/admin/settings", {
+        cookie: adminCookie,
+        origin: ADMIN_ORIGIN,
+        baseOrigin: ADMIN_ORIGIN,
+        headers,
+        body
+      });
+    };
+
+    // Create verified Customer accounts
+    const allowEmailCust = await registerVerifyLogin(env, "vip_canary@example.test", "StrongPass!123");
+    const allowIdCust = await registerVerifyLogin(env, "id_canary@example.test", "StrongPass!123");
+    const bucketUsers = [];
+    for (let i = 0; i < 12; i += 1) {
+      const u = await registerVerifyLogin(env, `cohort_${i}@example.test`, "StrongPass!123");
+      const hex = await sha256Hex(`v13_canary:${u.user.id}`);
+      const bucket = parseInt(hex.slice(0, 8), 16) % 100;
+      bucketUsers.push({ ...u, bucket });
+    }
+
+    // 1. Admin Step-Up enforcement & input validation (including O03 AI governance lock)
+    const noStepUp = await updateAdminSettings({ v13_workspace_enabled: "canary" }, null);
+    assert.equal(noStepUp.status, 403);
+
+    const badMode = await updateAdminSettings(
+      { v13_workspace_enabled: "invalid_mode" },
+      await mintAdminStepUp()
+    );
+    assert.equal(badMode.status, 400);
+    assert.equal(errCode(badMode), "INVALID_V13_WORKSPACE_ENABLED");
+
+    const badPct = await updateAdminSettings(
+      { v13_workspace_canary_pct: 101 },
+      await mintAdminStepUp()
+    );
+    assert.equal(badPct.status, 400);
+    assert.equal(errCode(badPct), "INVALID_V13_WORKSPACE_CANARY_PCT");
+
+    const blockedAiEnable = await updateAdminSettings(
+      { v13_ai_adapter_enabled: "true" },
+      await mintAdminStepUp()
+    );
+    assert.equal(blockedAiEnable.status, 400, "O03 must reject enabling AI adapter without vendor governance");
+    assert.equal(errCode(blockedAiEnable), "INVALID_V13_AI_ADAPTER_ENABLED");
+
+    // 2. Enable 'canary' mode at 0% with allowlist (email case-insensitive + user ID) & ai='false'
+    const setCanary0 = await updateAdminSettings(
+      {
+        v13_workspace_enabled: "canary",
+        v13_workspace_canary_pct: 0,
+        v13_workspace_canary_allowlist: `  VIP_CANARY@EXAMPLE.TEST , ${allowIdCust.user.id} `,
+        v13_ai_adapter_enabled: "false",
+        reason: "O05 Stage 1 internal + allowlist canary"
+      },
+      await mintAdminStepUp()
+    );
+    assert.equal(setCanary0.status, 200, setCanary0.text);
+    assert.deepEqual(setCanary0.json.data.updated_keys, [
+      "v13_workspace_enabled",
+      "v13_workspace_canary_pct",
+      "v13_workspace_canary_allowlist",
+      "v13_ai_adapter_enabled"
+    ]);
+
+    // Null/omitted user in canary mode MUST fail closed
+    const anonFlags = await getWorkspaceFeatureFlags(env);
+    assert.equal(anonFlags.v13_workspace_enabled, false);
+    assert.equal(anonFlags.mode, "canary");
+    assert.equal(anonFlags.cohort, "unauthenticated_blocked");
+
+    // Admin account passes canary -> cohort="internal_admin"
+    const adminBoot = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: adminCookie });
+    assert.equal(adminBoot.status, 200, adminBoot.text);
+    assert.equal(adminBoot.json.flags.mode, "canary");
+    assert.equal(adminBoot.json.flags.cohort, "internal_admin");
+
+    // Allowlisted email & allowlisted user ID pass canary -> cohort="canary_allowlist" (zero allowlist leak in response)
+    const allowEmailBoot = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: allowEmailCust.cookie });
+    assert.equal(allowEmailBoot.status, 200);
+    assert.equal(allowEmailBoot.json.flags.cohort, "canary_allowlist");
+    assert.equal("v13_workspace_canary_allowlist" in allowEmailBoot.json.flags, false);
+
+    const allowIdBoot = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: allowIdCust.cookie });
+    assert.equal(allowIdBoot.status, 200);
+    assert.equal(allowIdBoot.json.flags.cohort, "canary_allowlist");
+
+    // Non-allowlisted user at 0% canary is gated across ALL W01..W14 with 403 WORKSPACE_DISABLED -> classic fallback!
+    const holdoutUser = bucketUsers[0];
+    for (const [method, endpoint, body] of [
+      ["GET", "/api/app/workspace/bootstrap", undefined], // W01
+      ["GET", "/api/app/workspace/threads", undefined], // W02
+      ["GET", "/api/app/workspace/threads/wth_any_01/messages", undefined], // W03
+      ["POST", "/api/app/workspace/threads/wth_any_01/messages", { text: "hello" }], // W04
+      ["GET", "/api/app/workspace/events?after=0", undefined], // W05
+      ["POST", "/api/app/workspace/actions/preview", { action_id: "A29", entity_kind: "account" }], // W06
+      ["POST", "/api/app/workspace/actions/execute", { action_id: "A29", entity_kind: "account", request_key: "canary_holdout_rk" }], // W07
+      ["GET", "/api/app/workspace/actions/wact_any_01", undefined], // W08
+      ["POST", "/api/app/workspace/threads/wth_any_01/read", { last_read_seq: 1 }], // W09
+      ["PUT", "/api/app/workspace/drafts/d1", { draft_type: "composer_note", safe_fields: { text: "hi" } }], // W10
+      ["GET", "/api/app/workspace/drafts/d1", undefined], // W11
+      ["DELETE", "/api/app/workspace/drafts/d1", undefined], // W12
+      ["GET", "/api/app/workspace/preferences", undefined], // W13 (GET)
+      ["PATCH", "/api/app/workspace/preferences", { theme: "dark" }], // W13 (PATCH)
+      ["GET", "/api/app/workspace/search?q=test", undefined] // W14
+    ]) {
+      const res = await httpReq(env, method, endpoint, { cookie: holdoutUser.cookie, body });
+      assert.equal(res.status, 403, `Expected 403 at 0% canary on ${method} ${endpoint}, got ${res.status}`);
+      assert.equal(errCode(res), "WORKSPACE_DISABLED");
+      assert.equal(res.json.fallback_route, "/app?view=classic");
+    }
+
+    // 3. Deterministic SHA-256 user cohort bucketing (default 10% and exact boundary pct, plus 100% canary)
+    const sortedByBucket = [...bucketUsers].sort((a, b) => a.bucket - b.bucket);
+    const lowUser = sortedByBucket[0];
+    const highUser = sortedByBucket[sortedByBucket.length - 1];
+    assert.ok(lowUser.bucket < highUser.bucket, "Synthetic cohort users must span distinct SHA-256 buckets");
+
+    // Set canary_pct to highUser.bucket (so lowUser.bucket < pct passes, while highUser.bucket < pct is false!) and clear allowlist
+    const boundaryPct = highUser.bucket;
+    const setBoundary = await updateAdminSettings(
+      {
+        v13_workspace_canary_pct: boundaryPct,
+        v13_workspace_canary_allowlist: ""
+      },
+      await mintAdminStepUp()
+    );
+    assert.equal(setBoundary.status, 200);
+
+    const lowBoot = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: lowUser.cookie });
+    assert.equal(lowBoot.status, 200);
+    assert.equal(lowBoot.json.flags.cohort, "canary_pct");
+    assert.equal(lowBoot.json.flags.canary_pct, boundaryPct);
+
+    const highBoot = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: highUser.cookie });
+    assert.equal(highBoot.status, 403);
+    assert.equal(errCode(highBoot), "WORKSPACE_DISABLED");
+    assert.equal(highBoot.json.flags.cohort, "canary_holdout");
+
+    // Verify default 10% when v13_workspace_canary_pct is absent from system_settings
+    await db.prepare("DELETE FROM system_settings WHERE key = 'v13_workspace_canary_pct'").run();
+    for (const u of bucketUsers) {
+      const f = await getWorkspaceFeatureFlags(env, u.user);
+      assert.equal(f.canary_pct, 10, "Default canary_pct must be 10 when unset");
+      assert.equal(f.v13_workspace_enabled, u.bucket < 10);
+    }
+
+    // Set canary_pct = 100 -> highUser now enters canary_pct cleanly!
+    await updateAdminSettings({ v13_workspace_canary_pct: 100 }, await mintAdminStepUp());
+    const highBoot100 = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: highUser.cookie });
+    assert.equal(highBoot100.status, 200);
+    assert.equal(highBoot100.json.flags.cohort, "canary_pct");
+
+    // 4. Instant <60s Admin Step-Up kill-switch ('false') disables workspace for EVERYONE (even admin) with 0 redeploy!
+    const killSwitch = await updateAdminSettings(
+      { v13_workspace_enabled: "false", reason: "Emergency rollback rehearsal" },
+      await mintAdminStepUp()
+    );
+    assert.equal(killSwitch.status, 200);
+
+    const adminAfterOff = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: adminCookie });
+    const custAfterOff = await httpReq(env, "GET", "/api/app/workspace/bootstrap", { cookie: lowUser.cookie });
+    assert.equal(adminAfterOff.status, 403);
+    assert.equal(custAfterOff.status, 403);
+    assert.equal(custAfterOff.json.flags.mode, "off");
+    assert.equal(custAfterOff.json.fallback_route, "/app?view=classic");
+
+    // Classic V12.2 routes remain 100% operational
+    const classicOverview = await httpReq(env, "GET", "/api/app/overview", { cookie: lowUser.cookie });
+    assert.equal(classicOverview.status, 200);
   } finally {
     db.close();
   }

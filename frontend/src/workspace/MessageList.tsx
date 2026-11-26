@@ -12,7 +12,7 @@
  *   plus IntersectionObserver sentinels and a single polite live region (V13-145, V13-191).
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { WorkspaceMessageEnvelope } from "./types";
+import type { WorkspaceLocale, WorkspaceMessageEnvelope } from "./types";
 import { formatShortDate } from "./i18n";
 import { useMotion } from "./motion";
 
@@ -32,6 +32,7 @@ export interface MessageListProps {
   loadEarlierLabel: string;
   showNewerLabel: string;
   newUpdatePillLabel: string;
+  locale?: WorkspaceLocale;
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -52,6 +53,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   loadEarlierLabel,
   showNewerLabel,
   newUpdatePillLabel,
+  locale = "en",
   scrollContainerRef
 }) => {
   const { animateCanvasSwitch, reducedMotion } = useMotion();
@@ -304,7 +306,7 @@ export const MessageList: React.FC<MessageListProps> = ({
       {topSlot}
 
       {visibleMessages.map((msg, idx) => {
-        const dateLabel = formatShortDate(msg.created_at);
+        const dateLabel = formatShortDate(msg.created_at, locale);
         const showDate = dateLabel && dateLabel !== lastDateLabel;
         if (showDate) lastDateLabel = dateLabel;
         const isLatest = effectiveStart + idx === total - 1;

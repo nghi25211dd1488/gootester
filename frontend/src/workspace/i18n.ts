@@ -245,23 +245,38 @@ export function formatExactMinorUsd(amountCents: number | null | undefined, curr
   return code === "USD" ? `$${major} USD` : `${major} ${code}`;
 }
 
-export function formatShortTime(iso: string | null | undefined): string {
+const WORKSPACE_INTL_LOCALE: Record<WorkspaceLocale, string> = {
+  en: "en-US",
+  vi: "vi-VN",
+  ja: "ja-JP"
+};
+
+export function resolveWorkspaceIntlLocale(locale: WorkspaceLocale = "en"): string {
+  return WORKSPACE_INTL_LOCALE[locale] || "en-US";
+}
+
+export function formatShortTime(iso: string | null | undefined, locale: WorkspaceLocale = "en"): string {
   if (!iso) return "";
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "";
   try {
-    return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return new Date(ms).toLocaleTimeString(resolveWorkspaceIntlLocale(locale), { hour: "2-digit", minute: "2-digit" });
   } catch {
     return iso.slice(11, 16);
   }
 }
 
-export function formatShortDate(iso: string | null | undefined): string {
-  if (!iso) return "Today";
+export function formatShortDate(iso: string | null | undefined, locale: WorkspaceLocale = "en"): string {
+  const todayLabel = locale === "vi" ? "Hôm nay" : locale === "ja" ? "今日" : "Today";
+  if (!iso) return todayLabel;
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return "Today";
+  if (!Number.isFinite(ms)) return todayLabel;
   try {
-    return new Date(ms).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+    return new Date(ms).toLocaleDateString(resolveWorkspaceIntlLocale(locale), {
+      month: "short",
+      day: "numeric",
+      year: "numeric"
+    });
   } catch {
     return iso.slice(0, 10);
   }

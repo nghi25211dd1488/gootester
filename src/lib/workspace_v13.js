@@ -77,7 +77,9 @@ export const DEFAULT_MESSAGE_LIMIT = 50;
 export const MAX_MESSAGE_LIMIT = 100;
 export const DEFAULT_EVENT_LIMIT = 50;
 export const MAX_EVENT_LIMIT = 200;
-export const DEFAULT_DRAFT_TTL_DAYS = 14;
+export const DEFAULT_DRAFT_TTL_DAYS = 30;
+export const WORKSPACE_MESSAGE_RETENTION_DAYS = 180;
+export const WORKSPACE_EVENT_RETENTION_DAYS = 180;
 export const CONFIRMATION_NONCE_TTL_MS = 15 * 60 * 1000;
 export const AI_ADAPTER_DAILY_CAP = 20;
 
@@ -300,12 +302,14 @@ function byteLength(str) {
 }
 
 // ============================================================================
-// 2. Feature Flag Evaluation (Fail-Closed on DB Error — V13-207..209)
+// 2. Feature Flag & Canary Cohort Evaluation (Fail-Closed on DB Error — O05, V13-207..209)
 // ============================================================================
 
-export async function getWorkspaceFeatureFlags(env) {
+export async function getWorkspaceFeatureFlags(env, user = null) {
   const envOverride = typeof env?.V13_WORKSPACE_ENABLED === "string" ? env.V13_WORKSPACE_ENABLED.trim().toLowerCase() : "";
   const aiEnvOverride = typeof env?.V13_AI_ADAPTER_ENABLED === "string" ? env.V13_AI_ADAPTER_ENABLED.trim().toLowerCase() : "";
+  const envCanaryPct = env?.V13_WORKSPACE_CANARY_PCT;
+  const envCanaryAllowlist = typeof env?.V13_WORKSPACE_CANARY_ALLOWLIST === "string" ? env.V13_WORKSPACE_CANARY_ALLOWLIST : "";
 
   try {
     const schemaRow = await env.DB.prepare(
@@ -315,6 +319,9 @@ export async function getWorkspaceFeatureFlags(env) {
     if (!schemaReady) {
       return {
         v13_workspace_enabled: false,
+        mode: "off",
+        cohort: "schema_not_migrated",
+        canary_pct: 0,
         ai_adapter_enabled: false,
         schema_ready: false,
         config_error: false,
@@ -322,33 +329,114 @@ export async function getWorkspaceFeatureFlags(env) {
       };
     }
 
-    const flagRow = await env.DB.prepare(
-      "SELECT value FROM system_settings WHERE key = 'v13_workspace_enabled' LIMIT 1"
-    ).first();
-    const aiRow = await env.DB.prepare(
-      "SELECT value FROM system_settings WHERE key = 'v13_ai_adapter_enabled' LIMIT 1"
-    ).first();
+    const settingsRes = await env.DB.prepare(
+      `SELECT key, value FROM system_settings
+       WHERE key IN (
+         'v13_workspace_enabled',
+         'v13_workspace_canary_pct',
+         'v13_workspace_canary_allowlist',
+         'v13_ai_adapter_enabled'
+       )`
+    ).all();
+    const settingsMap = {};
+    for (const r of settingsRes?.results || []) {
+      if (r.key && typeof r.value === "string") {
+        settingsMap[r.key] = r.value.trim();
+      }
+    }
 
-    let enabled;
+    // Emergency env='false'/'0' always forces OFF; otherwise runtime system_settings takes immediate
+    // precedence (<60s Admin Step-Up toggle without redeploy), falling back to env var or local default.
+    let rawMode;
     if (envOverride === "false" || envOverride === "0") {
-      enabled = false;
-    } else if (envOverride === "true" || envOverride === "1") {
-      enabled = true;
-    } else if (flagRow && typeof flagRow.value === "string") {
-      enabled = flagRow.value.trim().toLowerCase() === "true" || flagRow.value.trim() === "1";
+      rawMode = "false";
+    } else if (settingsMap.v13_workspace_enabled !== undefined && settingsMap.v13_workspace_enabled !== "") {
+      rawMode = settingsMap.v13_workspace_enabled.toLowerCase();
+    } else if (envOverride !== "") {
+      rawMode = envOverride;
     } else {
-      enabled = isLocalOrTestEnv(env);
+      rawMode = isLocalOrTestEnv(env) ? "true" : "false";
+    }
+
+    let mode = "off";
+    if (rawMode === "false" || rawMode === "0") {
+      mode = "off";
+    } else if (rawMode === "canary") {
+      mode = "canary";
+    } else if (rawMode === "true" || rawMode === "1") {
+      mode = "on";
     }
 
     let aiEnabled = false;
-    if (aiEnvOverride === "true" || aiEnvOverride === "1") {
+    if (aiEnvOverride === "false" || aiEnvOverride === "0") {
+      aiEnabled = false;
+    } else if (settingsMap.v13_ai_adapter_enabled !== undefined && settingsMap.v13_ai_adapter_enabled !== "") {
+      const aiVal = settingsMap.v13_ai_adapter_enabled.toLowerCase();
+      aiEnabled = aiVal === "true" || aiVal === "1";
+    } else if (aiEnvOverride === "true" || aiEnvOverride === "1") {
       aiEnabled = true;
-    } else if (aiRow && typeof aiRow.value === "string") {
-      aiEnabled = aiRow.value.trim().toLowerCase() === "true" || aiRow.value.trim() === "1";
+    }
+
+    let enabled = false;
+    let cohort = "disabled";
+    let canaryPct = 0;
+
+    if (mode === "on") {
+      enabled = true;
+      cohort = "all";
+      canaryPct = 100;
+    } else if (mode === "canary") {
+      const rawPct =
+        settingsMap.v13_workspace_canary_pct !== undefined && settingsMap.v13_workspace_canary_pct !== ""
+          ? settingsMap.v13_workspace_canary_pct
+          : envCanaryPct;
+      canaryPct = 10;
+      if (rawPct !== undefined && rawPct !== null && String(rawPct).trim() !== "" && Number.isFinite(Number(rawPct))) {
+        canaryPct = Math.max(0, Math.min(100, Math.trunc(Number(rawPct))));
+      }
+
+      const rawAllowlist =
+        settingsMap.v13_workspace_canary_allowlist !== undefined
+          ? settingsMap.v13_workspace_canary_allowlist
+          : envCanaryAllowlist;
+      const allowlistSet = new Set(
+        String(rawAllowlist || "")
+          .split(",")
+          .map((item) => item.trim().toLowerCase())
+          .filter(Boolean)
+      );
+
+      if (!user || !user.id) {
+        enabled = false;
+        cohort = "unauthenticated_blocked";
+      } else if (String(user.role || "").trim().toLowerCase() === "admin") {
+        enabled = true;
+        cohort = "internal_admin";
+      } else {
+        const uidLower = String(user.id || "").trim().toLowerCase();
+        const emailLower = String(user.email || "").trim().toLowerCase();
+        if ((uidLower && allowlistSet.has(uidLower)) || (emailLower && allowlistSet.has(emailLower))) {
+          enabled = true;
+          cohort = "canary_allowlist";
+        } else {
+          const hex = await sha256Hex(`v13_canary:${String(user.id)}`);
+          const bucket = parseInt(hex.slice(0, 8), 16) % 100;
+          if (bucket < canaryPct) {
+            enabled = true;
+            cohort = "canary_pct";
+          } else {
+            enabled = false;
+            cohort = "canary_holdout";
+          }
+        }
+      }
     }
 
     return {
       v13_workspace_enabled: enabled,
+      mode,
+      cohort,
+      canary_pct: canaryPct,
       ai_adapter_enabled: aiEnabled,
       schema_ready: true,
       config_error: false,
@@ -361,6 +449,9 @@ export async function getWorkspaceFeatureFlags(env) {
     });
     return {
       v13_workspace_enabled: false,
+      mode: "off",
+      cohort: "config_error",
+      canary_pct: 0,
       ai_adapter_enabled: false,
       schema_ready: false,
       config_error: true,
@@ -369,8 +460,8 @@ export async function getWorkspaceFeatureFlags(env) {
   }
 }
 
-async function ensureWorkspaceEnabledOrFallback(env) {
-  const flags = await getWorkspaceFeatureFlags(env);
+export async function ensureWorkspaceEnabledOrFallback(env, user = null) {
+  const flags = await getWorkspaceFeatureFlags(env, user);
   if (!flags.v13_workspace_enabled) {
     return {
       ok: false,
@@ -2136,7 +2227,7 @@ function formatReceiptDto(row) {
 export async function handleWorkspaceActionPreview(env, user, body = {}, ctx = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   // Enforce session-derived tenant only (I01 / V13-151)
@@ -2306,7 +2397,7 @@ export async function handleWorkspaceActionPreview(env, user, body = {}, ctx = {
 export async function handleWorkspaceActionExecute(env, user, body = {}, ctx = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   // Enforce session-derived tenant only (I01 / V13-151)
@@ -2991,7 +3082,7 @@ async function listFormattedThreads(env, userId, { cursor = null, limit = 50 } =
 export async function handleWorkspaceBootstrap(env, user) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const [prefs, reconcile, overview] = await Promise.all([
@@ -3005,10 +3096,10 @@ export async function handleWorkspaceBootstrap(env, user) {
     getTenantCursorBounds(env, user.id),
     env.DB.prepare(
       `SELECT id FROM workspace_drafts
-       WHERE user_id = ? AND (expires_at IS NULL OR expires_at > datetime('now'))
+       WHERE user_id = ? AND (expires_at IS NULL OR julianday(expires_at) > julianday(?))
        ORDER BY updated_at DESC LIMIT 50`
     )
-      .bind(user.id)
+      .bind(user.id, new Date().toISOString())
       .all()
       .catch(() => ({ results: [] }))
   ]);
@@ -3056,7 +3147,7 @@ export async function handleWorkspaceBootstrap(env, user) {
 export async function handleWorkspaceListThreads(env, user, query = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   await ensureThread(env, user.id, {
@@ -3088,7 +3179,7 @@ export async function handleWorkspaceListThreads(env, user, query = {}) {
 export async function handleWorkspaceGetThreadMessages(env, user, threadId, query = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const cleanThreadId = String(threadId || "").trim();
@@ -3183,7 +3274,7 @@ export async function handleWorkspaceGetThreadMessages(env, user, threadId, quer
 export async function handleWorkspacePostMessage(env, user, threadId, body = {}, ctx = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   // Enforce session-derived tenant only (I01 / V13-151)
@@ -3542,7 +3633,7 @@ async function buildAssistantGuidanceForIntent(env, user, thread, route, aiMeta)
 export async function handleWorkspaceGetEvents(env, user, query = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const limit = Math.max(1, Math.min(MAX_EVENT_LIMIT, Number(query.limit) || DEFAULT_EVENT_LIMIT));
@@ -3573,8 +3664,11 @@ export async function handleWorkspaceGetEvents(env, user, query = {}) {
   const reconcile = await reconcileWorkspaceForUser(env, user, { includeWelcome: false });
   const bounds = await getTenantCursorBounds(env, user.id);
 
-  // Explicit cursor retention gap check (V13-130)
-  if (afterCursor > 0 && bounds.earliest_cursor > 0 && afterCursor < bounds.earliest_cursor) {
+  // Explicit cursor retention gap check (V13-130 / O02 180d event retention)
+  if (
+    afterCursor > 0 &&
+    (bounds.latest_cursor === 0 || (bounds.earliest_cursor > 0 && afterCursor < bounds.earliest_cursor))
+  ) {
     return {
       ok: false,
       status: 410,
@@ -3655,7 +3749,7 @@ export async function handleWorkspaceGetEvents(env, user, query = {}) {
 export async function handleWorkspaceGetActionReceipt(env, user, receiptId) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const cleanId = String(receiptId || "").trim();
@@ -3683,7 +3777,7 @@ export async function handleWorkspaceGetActionReceipt(env, user, receiptId) {
 export async function handleWorkspaceMarkRead(env, user, threadId, body = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const cleanThreadId = String(threadId || "").trim();
@@ -3753,7 +3847,7 @@ const DRAFT_SAFE_FIELDS = Object.freeze({
 export async function handleWorkspacePutDraft(env, user, draftId, body = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const cleanId = String(draftId || "").trim();
@@ -3801,10 +3895,21 @@ export async function handleWorkspacePutDraft(env, user, draftId, body = {}) {
   }
 
   const ts = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + DEFAULT_DRAFT_TTL_DAYS * 86400 * 1000).toISOString();
-  const existing = await env.DB.prepare("SELECT * FROM workspace_drafts WHERE user_id = ? AND id = ? LIMIT 1")
+  const nowMs = Date.parse(ts);
+  const expiresAt = new Date(nowMs + DEFAULT_DRAFT_TTL_DAYS * 86400 * 1000).toISOString();
+  let existing = await env.DB.prepare("SELECT * FROM workspace_drafts WHERE user_id = ? AND id = ? LIMIT 1")
     .bind(user.id, cleanId)
     .first();
+
+  if (existing && existing.expires_at) {
+    const existingExpMs = Date.parse(toIsoDateTime(existing.expires_at, ""));
+    if (Number.isFinite(existingExpMs) && existingExpMs <= nowMs) {
+      await env.DB.prepare("DELETE FROM workspace_drafts WHERE user_id = ? AND id = ?")
+        .bind(user.id, cleanId)
+        .run();
+      existing = null;
+    }
+  }
 
   if (existing) {
     if (body?.expected_revision !== undefined && Number(body.expected_revision) !== Number(existing.revision)) {
@@ -3863,7 +3968,7 @@ export async function handleWorkspacePutDraft(env, user, draftId, body = {}) {
 export async function handleWorkspaceGetDraft(env, user, draftId) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const cleanId = String(draftId || "").trim();
@@ -3872,6 +3977,15 @@ export async function handleWorkspaceGetDraft(env, user, draftId) {
     .first();
   if (!row) {
     return { ok: false, status: 404, code: "DRAFT_NOT_FOUND", message: "Draft not found." };
+  }
+  if (row.expires_at) {
+    const expMs = Date.parse(toIsoDateTime(row.expires_at, ""));
+    if (Number.isFinite(expMs) && expMs <= Date.now()) {
+      await env.DB.prepare("DELETE FROM workspace_drafts WHERE user_id = ? AND id = ?")
+        .bind(user.id, cleanId)
+        .run();
+      return { ok: false, status: 404, code: "DRAFT_NOT_FOUND", message: "Draft not found." };
+    }
   }
   return {
     ok: true,
@@ -3894,7 +4008,7 @@ export async function handleWorkspaceGetDraft(env, user, draftId) {
 export async function handleWorkspaceDeleteDraft(env, user, draftId) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const cleanId = String(draftId || "").trim();
@@ -3913,7 +4027,7 @@ export async function handleWorkspaceDeleteDraft(env, user, draftId) {
 export async function handleWorkspacePatchPreferences(env, user, body = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const current = await ensureWorkspacePreferences(env, user.id);
@@ -3986,7 +4100,7 @@ export async function handleWorkspacePatchPreferences(env, user, body = {}) {
 export async function handleWorkspaceSearch(env, user, query = {}) {
   const verified = requireVerifiedCustomer(user);
   if (!verified.ok) return verified;
-  const gate = await ensureWorkspaceEnabledOrFallback(env);
+  const gate = await ensureWorkspaceEnabledOrFallback(env, user);
   if (!gate.ok) return gate;
 
   const rawQ = String(query.q || "").trim();
@@ -4069,5 +4183,142 @@ export async function handleWorkspaceSearch(env, user, query = {}) {
       orders: ordersRes.results || [],
       support_tickets: ticketsRes.results || []
     }
+  };
+}
+
+// ============================================================================
+// 8. Scheduled Retention Pruning (Owner Decision O02 — 30d Drafts / 180d Events & Messages)
+// ============================================================================
+// HARD INVARIANT: NEVER deletes workspace_action_receipts, workspace_threads,
+// payment_orders, order_settlement_receipts, payment_fulfillments, service_entitlements,
+// campaign_entitlements, qa_runs, qa_artifacts, evidence_records, or campaigns.
+
+export async function pruneWorkspaceRetentionV13(env, { nowIso, batchLimit = 500 } = {}) {
+  const parsedNow = nowIso ? Date.parse(toIsoDateTime(nowIso, "")) : Date.now();
+  const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now();
+  const effectiveNowIso = new Date(nowMs).toISOString();
+  const boundedLimit = Math.max(1, Math.min(5000, Math.trunc(Number(batchLimit) || 500)));
+
+  const cutoffDraftIso = new Date(nowMs - DEFAULT_DRAFT_TTL_DAYS * 86400 * 1000).toISOString();
+  const cutoffEventIso = new Date(nowMs - WORKSPACE_EVENT_RETENTION_DAYS * 86400 * 1000).toISOString();
+  const cutoffMessageIso = new Date(nowMs - WORKSPACE_MESSAGE_RETENTION_DAYS * 86400 * 1000).toISOString();
+
+  if (!env?.DB) {
+    return {
+      ok: true,
+      skipped: true,
+      reason: "NO_DB_BINDING",
+      now_iso: effectiveNowIso,
+      cutoff_draft_30d_iso: cutoffDraftIso,
+      cutoff_event_180d_iso: cutoffEventIso,
+      cutoff_message_180d_iso: cutoffMessageIso,
+      deleted_drafts: 0,
+      deleted_events: 0,
+      deleted_messages: 0
+    };
+  }
+
+  const schemaRow = await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace_threads' LIMIT 1"
+  ).first();
+  if (!schemaRow?.name) {
+    return {
+      ok: true,
+      skipped: true,
+      reason: "SCHEMA_NOT_MIGRATED",
+      now_iso: effectiveNowIso,
+      cutoff_draft_30d_iso: cutoffDraftIso,
+      cutoff_event_180d_iso: cutoffEventIso,
+      cutoff_message_180d_iso: cutoffMessageIso,
+      deleted_drafts: 0,
+      deleted_events: 0,
+      deleted_messages: 0
+    };
+  }
+
+  // 1. Delete expired safe workflow drafts (expires_at <= nowIso OR updated_at < cutoff30d)
+  const draftDel = await env.DB.prepare(
+    `DELETE FROM workspace_drafts
+      WHERE rowid IN (
+        SELECT rowid
+          FROM workspace_drafts
+         WHERE julianday(expires_at) <= julianday(?)
+            OR julianday(updated_at) < julianday(?)
+         ORDER BY updated_at ASC
+         LIMIT ?
+      )`
+  )
+    .bind(effectiveNowIso, cutoffDraftIso, boundedLimit)
+    .run();
+  const deletedDrafts = Number(draftDel?.meta?.changes || 0);
+
+  // 2. Delete aged workspace_events (> 180 days) BEFORE aged workspace_messages
+  const eventDel = await env.DB.prepare(
+    `DELETE FROM workspace_events
+      WHERE cursor IN (
+        SELECT cursor
+          FROM workspace_events
+         WHERE julianday(created_at) < julianday(?)
+         ORDER BY cursor ASC
+         LIMIT ?
+      )`
+  )
+    .bind(cutoffEventIso, boundedLimit)
+    .run();
+  const deletedEvents = Number(eventDel?.meta?.changes || 0);
+
+  // 3. Delete aged workspace_messages (> 180 days), strictly respecting ON DELETE RESTRICT
+  //    on workspace_messages(supersedes_id) and skipping any message referenced by an
+  //    immutable workspace_action_receipts row.
+  let deletedMessages = 0;
+  let remainingMsgBudget = boundedLimit;
+  for (let pass = 0; pass < 4 && remainingMsgBudget > 0; pass += 1) {
+    const msgDel = await env.DB.prepare(
+      `DELETE FROM workspace_messages
+        WHERE id IN (
+          SELECT m.id
+            FROM workspace_messages m
+           WHERE julianday(m.created_at) < julianday(?)
+             AND NOT EXISTS (
+               SELECT 1 FROM workspace_messages child
+                WHERE child.supersedes_id = m.id
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM workspace_action_receipts r
+                WHERE r.user_id = m.user_id AND r.entity_id = m.id
+             )
+           ORDER BY m.created_at ASC, m.seq DESC
+           LIMIT ?
+        )`
+    )
+      .bind(cutoffMessageIso, remainingMsgBudget)
+      .run();
+    const passDeleted = Number(msgDel?.meta?.changes || 0);
+    deletedMessages += passDeleted;
+    remainingMsgBudget -= passDeleted;
+    if (passDeleted === 0) break;
+  }
+
+  if (deletedDrafts > 0 || deletedEvents > 0 || deletedMessages > 0) {
+    logStructured("info", "v13.retention_pruned", {
+      deleted_drafts: deletedDrafts,
+      deleted_events: deletedEvents,
+      deleted_messages: deletedMessages,
+      cutoff_draft_30d_iso: cutoffDraftIso,
+      cutoff_event_180d_iso: cutoffEventIso,
+      cutoff_message_180d_iso: cutoffMessageIso
+    });
+  }
+
+  return {
+    ok: true,
+    skipped: false,
+    now_iso: effectiveNowIso,
+    cutoff_draft_30d_iso: cutoffDraftIso,
+    cutoff_event_180d_iso: cutoffEventIso,
+    cutoff_message_180d_iso: cutoffMessageIso,
+    deleted_drafts: deletedDrafts,
+    deleted_events: deletedEvents,
+    deleted_messages: deletedMessages
   };
 }

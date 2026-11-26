@@ -2066,7 +2066,7 @@ async function main() {
           ? `chrome_masked_diff=${px.chromeDiffPct}%; raw_full_diff=${px.rawDiffPct}% (fixture-text/macOS-font delta); geometry=[${geomDelta}]`
           : `geometry=[${geomDelta}]`,
         reason: c.reason,
-        owner_approval: "PENDING_O01"
+        owner_approval: "APPROVED (O01 2026-11-26)"
       });
     }
     await diffCtx.close();
