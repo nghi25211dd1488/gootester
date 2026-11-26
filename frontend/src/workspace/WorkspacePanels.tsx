@@ -1317,20 +1317,20 @@ export const WorkspacePanels: React.FC<WorkspacePanelsProps> = ({
                     <span className="ws-mono">
                       {campaignDetailQuery.data.setup?.google_group ||
                         campaignDetailQuery.data.campaign.google_group ||
-                        "testers@gootester.com"}
+                        "gootester-community@googlegroups.com"}
                     </span>
                     <CopyButton
                       value={
                         campaignDetailQuery.data.setup?.google_group ||
                         campaignDetailQuery.data.campaign.google_group ||
-                        "testers@gootester.com"
+                        "gootester-community@googlegroups.com"
                       }
                       label="Copy group"
                       copiedLabel={strings.copiedLabel}
                       toastText={`${strings.copiedToastPrefix} ${
                         campaignDetailQuery.data.setup?.google_group ||
                         campaignDetailQuery.data.campaign.google_group ||
-                        "testers@gootester.com"
+                        "gootester-community@googlegroups.com"
                       }`}
                       className="ws-btn-secondary ws-btn-xs"
                       onCopied={onToast}

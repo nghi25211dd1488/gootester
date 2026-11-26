@@ -1335,7 +1335,7 @@ export async function reconcileWorkspaceForUser(env, user, { includeWelcome = tr
               campaign_id: c.id,
               app_name: c.app_name,
               app_package: c.app_package,
-              google_group: c.google_group || "testers@gootester.com",
+              google_group: c.google_group || "gootester-community@googlegroups.com",
               play_optin_url: c.play_optin_url || null,
               setup_state: c.setup_state || "not_started"
             },

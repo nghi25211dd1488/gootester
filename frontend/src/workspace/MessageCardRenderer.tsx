@@ -878,8 +878,13 @@ const SetupChecklistCard: React.FC<{
                 checked={countriesConfirmed}
                 onChange={(e) => setCountriesConfirmed(e.target.checked)}
               />
-              <span>Countries &amp; regions are enabled for closed testing in Play Console.</span>
+              <span>Countries &amp; regions are enabled for Closed Testing (not Open/Internal Testing) in Play Console.</span>
             </label>
+            <small>
+              Reminder: Open Play Console → <strong>Publishing overview</strong> and click{" "}
+              <strong>Send changes for review</strong> so Google activates your Closed Testing track (initial review can
+              take 1–7 days).
+            </small>
           </div>
         </li>
 
@@ -895,7 +900,17 @@ const SetupChecklistCard: React.FC<{
                 type="url"
                 placeholder="https://play.google.com/apps/testing/com.example.app"
                 value={optInUrl}
-                onChange={(e) => setOptInUrl(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setOptInUrl(val);
+                  if (val.toLowerCase().includes("/apps/internaltest/")) {
+                    setErrorMsg(
+                      "That is an Internal Testing link (/apps/internaltest/...). Internal Testing does NOT count toward Google Play's 14-day Closed Testing requirement. Create a Closed Testing track instead."
+                    );
+                  } else if (errorMsg && errorMsg.includes("/apps/internaltest/")) {
+                    setErrorMsg(null);
+                  }
+                }}
               />
             </label>
             <div className="ws-row-start">
@@ -1426,7 +1441,7 @@ export const MessageCardRenderer: React.FC<MessageCardRendererProps> = ({
 
       case "setup_checklist": {
         const campaignId = typeof payload.campaign_id === "string" ? payload.campaign_id : "";
-        const group = typeof payload.google_group === "string" ? payload.google_group : "testers@gootester.com";
+        const group = typeof payload.google_group === "string" ? payload.google_group : "gootester-community@googlegroups.com";
         const optIn = typeof payload.play_optin_url === "string" ? payload.play_optin_url : "";
         if (!campaignId) return null;
         return (

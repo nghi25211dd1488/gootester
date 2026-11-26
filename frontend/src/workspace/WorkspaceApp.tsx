@@ -1071,7 +1071,7 @@ const WorkspaceInner: React.FC<{
           pushTransientCard({
             kind: "setup_checklist",
             safe_text: "Complete Google Play closed testing setup for your connected app.",
-            payload: { campaign_id: campId, google_group: "testers@gootester.com" }
+            payload: { campaign_id: campId, google_group: "gootester-community@googlegroups.com" }
           });
         } else {
           requestAnimationFrame(() => {
@@ -1721,7 +1721,7 @@ const WorkspaceInner: React.FC<{
         pushTransientCard({
           kind: "setup_checklist",
           safe_text: "Complete Google Play closed testing setup for your connected app.",
-          payload: { campaign_id: campId, google_group: "testers@gootester.com" }
+          payload: { campaign_id: campId, google_group: "gootester-community@googlegroups.com" }
         });
       }
     },
@@ -1729,7 +1729,7 @@ const WorkspaceInner: React.FC<{
   );
 
   const handleCopyGroupFromMenu = useCallback(async () => {
-    const group = "testers@gootester.com";
+    const group = "gootester-community@googlegroups.com";
     await copyTextToClipboard(group);
     setQuickActionsOpen(false);
     showToast(`${strings.copiedToastPrefix} ${group}`);
@@ -2437,7 +2437,7 @@ const WorkspaceInner: React.FC<{
                     onClick={() => void handleCopyGroupFromMenu()}
                   >
                     <Copy size={16} aria-hidden="true" />
-                    <span>Copy testers@gootester.com</span>
+                    <span>Copy gootester-community@googlegroups.com</span>
                   </button>
                   <button
                     type="button"

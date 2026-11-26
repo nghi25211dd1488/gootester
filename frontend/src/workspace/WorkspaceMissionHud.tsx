@@ -139,7 +139,7 @@ function resolveMissionState(
   threadMessages: WorkspaceMessageEnvelope[],
   campaignDetail: CampaignDetailResponse | undefined
 ): ResolvedMissionState {
-  const defaultGroup = "testers@gootester.com";
+  const defaultGroup = "gootester-community@googlegroups.com";
   const availablePlansCount = bootstrap.counts?.available_plans ?? 0;
 
   // 1. Campaign thread -> derive strictly from live CampaignDetailResponse or server-projected thread/messages
@@ -156,23 +156,29 @@ function resolveMissionState(
       campaignDetail?.campaign?.google_group ||
       (typeof setupPayload?.google_group === "string" ? setupPayload.google_group : defaultGroup);
 
+    const detailObservedDays = campaignDetail?.human_testing?.observed_days;
     const observedDays =
-      campaignDetail?.human_testing?.observed_days !== undefined
-        ? campaignDetail.human_testing.observed_days
+      typeof detailObservedDays === "number" && (detailObservedDays > 0 || typeof progPayload?.service_day_current !== "number")
+        ? detailObservedDays
         : typeof progPayload?.service_day_current === "number"
           ? progPayload.service_day_current
-          : null;
+          : typeof detailObservedDays === "number"
+            ? detailObservedDays
+            : null;
 
     const targetDays =
       campaignDetail?.human_testing?.service_target_days ||
       (typeof progPayload?.service_days_target === "number" ? progPayload.service_days_target : 14);
 
+    const detailOptIns = campaignDetail?.human_testing?.confirmed_opt_in_count;
     const observedHumanOptIns =
-      campaignDetail?.human_testing?.confirmed_opt_in_count !== undefined
-        ? campaignDetail.human_testing.confirmed_opt_in_count
+      typeof detailOptIns === "number" && (detailOptIns > 0 || typeof progPayload?.observed_human_opt_ins !== "number")
+        ? detailOptIns
         : typeof progPayload?.observed_human_opt_ins === "number"
           ? progPayload.observed_human_opt_ins
-          : null;
+          : typeof detailOptIns === "number"
+            ? detailOptIns
+            : null;
 
     const qaRunCount =
       campaignDetail?.qa_summary?.run_count !== undefined

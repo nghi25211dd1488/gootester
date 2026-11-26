@@ -207,8 +207,8 @@ const EN_STRINGS: WorkspaceStrings = {
   hudViewOrderCta: "View Order",
   hudPaidSummary: "Plan ready · Connect your Android app to start Play setup",
   hudConnectAppCta: "Connect App Now",
-  hudSetupSummary: "Add testers@gootester.com in Play Console closed testing",
-  hudCopyGroupCta: "Copy testers@gootester.com",
+  hudSetupSummary: "Add gootester-community@googlegroups.com in Play Console closed testing",
+  hudCopyGroupCta: "Copy gootester-community@googlegroups.com",
   hudAutoSyncCta: "Play Auto-Sync",
   hudCompleteSetupCta: "Complete Setup",
   hudWaitingSummary: "Setup submitted · Service clock starts once testers opt in",
@@ -231,7 +231,7 @@ const EN_STRINGS: WorkspaceStrings = {
   hubTabReportSettings: "Report & Settings",
   setupAutoSyncCalloutTitle: "Skip manual steps: 1-Click Play Auto-Sync",
   setupAutoSyncCalloutBody:
-    "Merge testers@gootester.com into your Play Closed Testing track via the dedicated zero-retention Play API modal."
+    "Merge gootester-community@googlegroups.com into your Play Closed Testing track via the dedicated zero-retention Play API modal."
 };
 
 const VI_STRINGS: Partial<WorkspaceStrings> = {
@@ -317,8 +317,8 @@ const VI_STRINGS: Partial<WorkspaceStrings> = {
   hudViewOrderCta: "Xem đơn hàng",
   hudPaidSummary: "Gói đã sẵn sàng · Kết nối ứng dụng Android để bắt đầu cài đặt Play",
   hudConnectAppCta: "Kết nối ứng dụng",
-  hudSetupSummary: "Thêm testers@gootester.com vào kênh Closed Testing trên Play Console",
-  hudCopyGroupCta: "Chép testers@gootester.com",
+  hudSetupSummary: "Thêm gootester-community@googlegroups.com vào kênh Closed Testing trên Play Console",
+  hudCopyGroupCta: "Chép gootester-community@googlegroups.com",
   hudAutoSyncCta: "Play Auto-Sync",
   hudCompleteSetupCta: "Hoàn tất cài đặt",
   hudWaitingSummary: "Đã gửi cài đặt · Đồng hồ 14 ngày bắt đầu khi tester tham gia",
@@ -341,7 +341,7 @@ const VI_STRINGS: Partial<WorkspaceStrings> = {
   hubTabReportSettings: "Báo cáo & Cài đặt",
   setupAutoSyncCalloutTitle: "Bỏ qua thao tác thủ công: 1-Click Play Auto-Sync",
   setupAutoSyncCalloutBody:
-    "Tự động thêm testers@gootester.com vào kênh Closed Testing qua biểu mẫu bảo mật không lưu khóa."
+    "Tự động thêm gootester-community@googlegroups.com vào kênh Closed Testing qua biểu mẫu bảo mật không lưu khóa."
 };
 
 const JA_STRINGS: Partial<WorkspaceStrings> = {
@@ -427,8 +427,8 @@ const JA_STRINGS: Partial<WorkspaceStrings> = {
   hudViewOrderCta: "注文を表示",
   hudPaidSummary: "プラン準備完了 · Androidアプリを接続してPlay設定へ",
   hudConnectAppCta: "アプリを接続",
-  hudSetupSummary: "Play Consoleのクローズドテストに testers@gootester.com を追加",
-  hudCopyGroupCta: "testers@gootester.com をコピー",
+  hudSetupSummary: "Play Consoleのクローズドテストに gootester-community@googlegroups.com を追加",
+  hudCopyGroupCta: "gootester-community@googlegroups.com をコピー",
   hudAutoSyncCta: "Play Auto-Sync",
   hudCompleteSetupCta: "設定を完了",
   hudWaitingSummary: "設定提出済み · テスター参加確認後に14日間の計測を開始します",
@@ -451,7 +451,7 @@ const JA_STRINGS: Partial<WorkspaceStrings> = {
   hubTabReportSettings: "レポート・設定",
   setupAutoSyncCalloutTitle: "手動設定をスキップ: 1クリック Play Auto-Sync",
   setupAutoSyncCalloutBody:
-    "認証情報を保存しない専用フォームから Play Console クローズドテストへ testers@gootester.com を安全に追加します。"
+    "認証情報を保存しない専用フォームから Play Console クローズドテストへ gootester-community@googlegroups.com を安全に追加します。"
 };
 
 export function getWorkspaceStrings(locale: WorkspaceLocale = "en"): WorkspaceStrings {

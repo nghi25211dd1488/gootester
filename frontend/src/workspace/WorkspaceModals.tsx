@@ -611,7 +611,7 @@ export const PlayAutoSyncSecureModal: React.FC<{
               onChange={(e) => setConsentChecked(e.target.checked)}
             />
             <span>
-              I authorize GOOtester to merge <code>testers@gootester.com</code> into the selected Google Play Closed
+              I authorize GOOtester to merge <code>gootester-community@googlegroups.com</code> into the selected Google Play Closed
               Testing track while preserving my existing tester groups.
             </span>
           </label>

@@ -66,7 +66,7 @@ function makePublicSummary(env: "test" | "live" = "live"): PublicSummaryResponse
     api_version: "v13",
     payment_provider: "dodopayments",
     payment_environment: env,
-    default_google_group: "testers@gootester.com",
+    default_google_group: "gootester-community@googlegroups.com",
     capabilities: {
       automated_device_qa: true,
       human_closed_testing_coordination: true,
@@ -304,7 +304,7 @@ function makeCampaignDetail(): CampaignDetailResponse {
       setup_state: "ready_for_recruitment",
       human_testing_state: "ongoing",
       provenance: "verified_observation",
-      google_group: "testers@gootester.com",
+      google_group: "gootester-community@googlegroups.com",
       next_action: { code: "monitor", label: "View results", href: "/app/campaigns/cmp_v13_01/results" },
       as_of: "2026-11-26T00:00:00Z",
       permissions: {
@@ -327,7 +327,7 @@ function makeCampaignDetail(): CampaignDetailResponse {
       reason: null
     },
     setup: {
-      google_group: "testers@gootester.com",
+      google_group: "gootester-community@googlegroups.com",
       play_optin_url: "https://play.google.com/apps/testing/com.indie.calmtrack",
       group_saved_attested: true,
       countries_saved_attested: true,
@@ -492,7 +492,7 @@ beforeEach(() => {
     campaigns: [],
     orders: [],
     api_keys: [],
-    default_google_group: "testers@gootester.com",
+    default_google_group: "gootester-community@googlegroups.com",
     pagination: { limit: 50, offset: 0, total: 0 },
     as_of: "2026-11-26T00:00:00Z"
   });
@@ -951,7 +951,7 @@ describe("V13 Operational Screens (S10..S26, S32), IME Safety, Command Palette &
           created_at: "2026-11-26T00:00:00Z",
           schema_version: 1,
           safe_text: "Complete Google Play setup.",
-          payload: { campaign_id: "cmp_v13_01", google_group: "testers@gootester.com" },
+          payload: { campaign_id: "cmp_v13_01", google_group: "gootester-community@googlegroups.com" },
           revision: 1,
           source_event_id: "s1",
           supersedes_id: null,
@@ -2030,7 +2030,7 @@ describe("V13.2 Operational UX: Auto-Hide Composer, Mission Control HUD, App Ope
     });
     u3();
 
-    // Stage 4: Play Setup Required + 1-Click Copy testers@gootester.com -> "Copied ✓" + Toast
+    // Stage 4: Play Setup Required + 1-Click Copy gootester-community@googlegroups.com -> "Copied ✓" + Toast
     const setupDetail = makeCampaignDetail();
     setupDetail.campaign.service_state = "setup_incomplete";
     setupDetail.campaign.setup_state = "missing";
@@ -2068,7 +2068,7 @@ describe("V13.2 Operational UX: Auto-Hide Composer, Mission Control HUD, App Ope
             created_at: "2026-11-26T00:00:00Z",
             schema_version: 1,
             safe_text: "Complete Play setup.",
-            payload: { campaign_id: "cmp_v13_01", google_group: "testers@gootester.com" },
+            payload: { campaign_id: "cmp_v13_01", google_group: "gootester-community@googlegroups.com" },
             revision: 1,
             source_event_id: "s10_h",
             supersedes_id: null,
@@ -2078,13 +2078,13 @@ describe("V13.2 Operational UX: Auto-Hide Composer, Mission Control HUD, App Ope
       })
     );
     const { container: c4, unmount: u4 } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
-    const copyGroupBtn = await screen.findByRole("button", { name: /Copy testers@gootester\.com/i });
+    const copyGroupBtn = await screen.findByRole("button", { name: /Copy gootester-community@googlegroups\.com/i });
     expect(c4.querySelector(".ws-mission-hud")).toHaveAttribute("data-mission-stage", "setup_required");
     await user.click(copyGroupBtn);
     await waitFor(() => {
-      expect(writeTextSpy).toHaveBeenCalledWith("testers@gootester.com");
+      expect(writeTextSpy).toHaveBeenCalledWith("gootester-community@googlegroups.com");
       expect(screen.getByText(/Copied ✓/i)).toBeInTheDocument();
-      expect(screen.getByText(/Copied testers@gootester\.com/i)).toBeInTheDocument();
+      expect(screen.getByText(/Copied gootester-community@googlegroups\.com/i)).toBeInTheDocument();
     });
     u4();
 
@@ -2286,7 +2286,7 @@ describe("V13.2 Operational UX: Auto-Hide Composer, Mission Control HUD, App Ope
     const qaMenu = await screen.findByRole("menu", { name: /^Quick actions$/i });
     expect(within(qaMenu).getByRole("menuitem", { name: /Upload \.apk/i })).toBeInTheDocument();
     expect(within(qaMenu).getByRole("menuitem", { name: /Play Auto-Sync/i })).toBeInTheDocument();
-    expect(within(qaMenu).getByRole("menuitem", { name: /Copy testers@gootester\.com/i })).toBeInTheDocument();
+    expect(within(qaMenu).getByRole("menuitem", { name: /Copy gootester-community@googlegroups\.com/i })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
 
     // Real Quick Menu (⋯) switches EN -> VI -> JA live via URL param (zero storage!)
@@ -2454,7 +2454,7 @@ describe("V13.2 Operational UX: Auto-Hide Composer, Mission Control HUD, App Ope
         campaign_id: "cmp_v13_01",
         app_name: "CalmTrack Pro",
         app_package: "com.indie.calmtrack",
-        google_group: "testers@gootester.com"
+        google_group: "gootester-community@googlegroups.com"
       }
     };
     vi.spyOn(apiClient, "getWorkspaceThreadMessages").mockResolvedValue({

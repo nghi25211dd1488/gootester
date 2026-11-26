@@ -4101,7 +4101,8 @@ export default {
             supportCasesRes,
             refundCasesRes,
             v12cHardware,
-            policyVersions
+            policyVersions,
+            govSettingsRes
           ] = await Promise.all([
             getAdminOverviewV12(env, { limit, offset }),
             getPaymentDiscrepancyReport(env),
@@ -4157,15 +4158,29 @@ export default {
               .all()
               .catch(() => ({ results: [] })),
             getAdminV12cHardwareOverview(env, { limit }).catch(() => null),
-            getPolicyVersions(env)
+            getPolicyVersions(env),
+            env.DB.prepare(
+              `SELECT key, value FROM system_settings
+               WHERE key IN ('capacity_policy_approved', 'managed_backlog_max', 'sales_recruitment_mode')`
+            )
+              .all()
+              .catch(() => ({ results: [] }))
           ]);
 
+          const govSettingsMap = new Map(
+            (govSettingsRes?.results || []).map((r) => [String(r.key), String(r.value ?? "")])
+          );
           const discrepancyReport = buildEnrichedDiscrepancyReport(rawDisc);
           const fullSettings = {
             ...settings,
             default_google_group: defaultGroup,
             sales_capacity_enabled: availability ? (availability.sales_enabled ? "true" : "false") : "true",
-            sales_recruitment_mode: availability?.sales_recruitment_mode || "strict_pre_enrolled",
+            sales_recruitment_mode:
+              govSettingsMap.get("sales_recruitment_mode") ||
+              availability?.sales_recruitment_mode ||
+              "strict_pre_enrolled",
+            capacity_policy_approved: govSettingsMap.get("capacity_policy_approved") ?? "false",
+            managed_backlog_max: govSettingsMap.get("managed_backlog_max") ?? "0",
             policy_terms_version: policyVersions.terms,
             policy_privacy_version: policyVersions.privacy,
             policy_refund_version: policyVersions.refund
@@ -5189,7 +5204,7 @@ export default {
           if (method === "GET") {
             const [listRes, avail, v12bRes] = await Promise.all([
               listConsentedTesters(env, {
-                limit: url.searchParams.get("limit") || undefined,
+                limit: url.searchParams.get("limit") || 200,
                 offset: url.searchParams.get("offset") || url.searchParams.get("cursor") || undefined
               }),
               getPlanAvailability(env),
@@ -5199,24 +5214,39 @@ export default {
                 capacity_summary: { total_registered: 0, consented_available: 0, at_capacity: 0, withdrawn_consent: 0 }
               }))
             ]);
-            const rev2Items = (listRes.testers || []).map((t) => ({
-              id: t.id,
-              participant_ref: t.id,
-              display_alias: t.pseudonym_alias || t.id,
-              consent_status: t.consent_state === "consented" ? "consented" : t.consent_state === "revoked" ? "withdrawn" : "pending",
-              consent_recorded_at: t.consented_at || null,
-              availability_status: t.status === "active" ? "available" : t.status === "paused" ? "paused" : "inactive",
-              active_assignments_count: Number(t.active_assignments ?? t.active_assignments_count ?? 0),
-              max_concurrent_assignments: Number(t.capacity_limit || 3),
-              android_version_observed: t.android_version || null,
-              device_class_label:
-                t.device_class === "android_phone"
-                  ? "Android phone"
-                  : t.device_class === "android_tablet"
-                    ? "Android tablet"
-                    : t.device_class || "Android phone",
-              created_at: t.created_at
-            }));
+            const v12bByRef = new Map((v12bRes?.items || []).map((i) => [i.participant_ref, i]));
+            const rev2Items = (listRes.testers || []).map((t) => {
+              const v12bMeta = v12bByRef.get(t.id) || null;
+              let parsedRegions = Array.isArray(t.regions) ? t.regions : [];
+              if (parsedRegions.length === 0 && typeof t.regions_json === "string") {
+                try {
+                  const arr = JSON.parse(t.regions_json);
+                  if (Array.isArray(arr)) parsedRegions = arr;
+                } catch {
+                  // ignore malformed regions_json
+                }
+              }
+              return {
+                id: t.id,
+                participant_ref: t.id,
+                display_alias: t.pseudonym_alias || t.id,
+                consent_status: t.consent_state === "consented" ? "consented" : t.consent_state === "revoked" ? "withdrawn" : "pending",
+                consent_recorded_at: t.consented_at || null,
+                availability_status: t.status === "active" ? "available" : t.status === "paused" ? "paused" : "inactive",
+                active_assignments_count: Number(t.active_assignments ?? t.active_assignments_count ?? 0),
+                max_concurrent_assignments: Number(t.capacity_limit || 3),
+                android_version_observed: v12bMeta?.android_version_observed || t.android_version || null,
+                device_class_label:
+                  v12bMeta?.device_class_label ||
+                  (t.device_class === "android_phone"
+                    ? "Android phone"
+                    : t.device_class === "android_tablet"
+                      ? "Android tablet"
+                      : t.device_class || "Android phone"),
+                regions: parsedRegions,
+                created_at: t.created_at
+              };
+            });
             const seenRefs = new Set(rev2Items.map((i) => i.participant_ref));
             const mergedItems = [
               ...rev2Items,
