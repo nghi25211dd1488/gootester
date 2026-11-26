@@ -1366,7 +1366,33 @@ async function main() {
       };
     });
 
-    // Tap Ask GOO FAB -> restores & expands multiline composer!
+    // Scroll back up -> restores compact idle composer bar automatically!
+    await demoPage.evaluate(() => {
+      const sc = document.querySelector(".ws-scroll");
+      if (sc) {
+        sc.scrollTop = Math.max(0, sc.scrollTop - 60);
+        sc.dispatchEvent(new Event("scroll"));
+      }
+    });
+    await demoPage.waitForTimeout(160);
+    const scrollUpRestored = await demoPage.evaluate(() => {
+      const wrap = document.querySelector(".ws-compose-wrap");
+      return Boolean(wrap && !wrap.classList.contains("ws-compose-hidden") && !document.querySelector(".ws-ask-fab"));
+    });
+    v132Metrics.mobile_s13_scroll_hidden.scrollUpRestoredBar = scrollUpRestored;
+
+    // Trigger scroll-down again, then tap Ask GOO FAB -> restores & expands multiline composer!
+    await demoPage.evaluate(() => {
+      const sc = document.querySelector(".ws-scroll");
+      if (sc) {
+        sc.scrollTop = 0;
+        sc.dispatchEvent(new Event("scroll"));
+        const target = Math.min(180, Math.max(80, sc.scrollHeight - sc.clientHeight - 80));
+        sc.scrollTop = target;
+        sc.dispatchEvent(new Event("scroll"));
+      }
+    });
+    await demoPage.waitForSelector(".ws-ask-fab");
     await demoPage.click(".ws-ask-fab");
     await demoPage.waitForSelector(".ws-composer.ws-composer-expanded");
     await demoPage.waitForTimeout(180);
@@ -1378,6 +1404,44 @@ async function main() {
       theme: "dark"
     });
     await demoPage.keyboard.press("Escape");
+
+    // 2b. V13.2 Small Android 360x800 Viewport Verification (0px overflow, <=56px idle composer, scroll auto-hide >=80% canvas)
+    await demoPage.setViewportSize({ width: 360, height: 800 });
+    await demoPage.waitForTimeout(140);
+    const android360Idle = await demoPage.evaluate(() => {
+      const wrap = document.querySelector(".ws-compose-wrap")?.getBoundingClientRect();
+      const scroll = document.querySelector(".ws-scroll")?.getBoundingClientRect();
+      return {
+        overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+        composerWrapHeightPx: wrap ? Math.round(wrap.height) : null,
+        scrollCanvasHeightPx: scroll ? Math.round(scroll.height) : null
+      };
+    });
+    await demoPage.evaluate(() => {
+      const sc = document.querySelector(".ws-scroll");
+      if (sc) {
+        sc.scrollTop = 0;
+        sc.dispatchEvent(new Event("scroll"));
+        const target = Math.min(180, Math.max(80, sc.scrollHeight - sc.clientHeight - 80));
+        sc.scrollTop = target;
+        sc.dispatchEvent(new Event("scroll"));
+      }
+    });
+    await demoPage.waitForSelector(".ws-ask-fab");
+    await demoPage.waitForTimeout(160);
+    const android360Hidden = await demoPage.evaluate(() => {
+      const wrap = document.querySelector(".ws-compose-wrap")?.getBoundingClientRect();
+      const scroll = document.querySelector(".ws-scroll")?.getBoundingClientRect();
+      return {
+        overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+        composerHiddenHeightPx: wrap ? Math.round(wrap.height) : null,
+        scrollCanvasHeightPx: scroll ? Math.round(scroll.height) : null,
+        canvasSharePct: scroll ? Number(((scroll.height / window.innerHeight) * 100).toFixed(1)) : 0,
+        askFabVisible: Boolean(document.querySelector(".ws-ask-fab"))
+      };
+    });
+    v132Metrics.mobile_360x800_s13 = { idle: android360Idle, scroll_hidden: android360Hidden };
+    await demoPage.setViewportSize({ width: 390, height: 844 });
 
     // 3. V13.2 Mobile 390x844 S10 Play Setup Speed-Run (scrolled to top of S10 card so Auto-Sync callout + Steps 1-3 show cleanly!)
     await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_setup_02/setup?settle=1`, { waitUntil: "networkidle" });
@@ -1416,6 +1480,18 @@ async function main() {
         appHubTabCount: hubTabs
       };
     });
+    // Verify 1-click Desktop Focus Mode hide + restore
+    await demoPage.click('button[aria-label="Hide chat bar"]');
+    await demoPage.waitForSelector(".ws-ask-fab");
+    v132Metrics.desktop_s13_hub.focusModeHiddenPx = await demoPage.evaluate(() => {
+      const wrap = document.querySelector(".ws-compose-wrap")?.getBoundingClientRect();
+      return wrap ? Math.round(wrap.height) : null;
+    });
+    await demoPage.click(".ws-ask-fab");
+    await demoPage.waitForSelector(".ws-compose-wrap:not(.ws-compose-hidden)");
+    v132Metrics.desktop_s13_hub.focusModeRestored = await demoPage.evaluate(() =>
+      Boolean(!document.querySelector(".ws-compose-wrap")?.classList.contains("ws-compose-hidden"))
+    );
     axeAudits.push({ label: "V13.2-S13-desktop-hub-dark", ...(await runAxeAudit(demoPage)) });
 
     await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_active_01/results?theme=light&settle=1`, { waitUntil: "networkidle" });
@@ -2431,12 +2507,32 @@ async function main() {
     const motionFailures = Object.entries(motionA11yResults).filter(([, v]) => v.status !== "PASS");
     const routeFailures = routeParityResults.filter((r) => r.status !== "PASS");
 
+    const v132MetricChecks = {
+      mobile_390_s01_idle_le_56: (v132Metrics.mobile_s01_idle?.composerWrapHeightPx ?? 999) <= 56,
+      mobile_390_s01_cta_above_fold: Boolean(v132Metrics.mobile_s01_idle?.basicCtaAboveFold),
+      mobile_390_s13_idle_le_56: (v132Metrics.mobile_s13_idle?.composerWrapHeightPx ?? 999) <= 56,
+      mobile_390_s13_hidden_canvas_ge_80: (v132Metrics.mobile_s13_scroll_hidden?.canvasSharePct ?? 0) >= 80,
+      mobile_390_s13_fab_visible: Boolean(v132Metrics.mobile_s13_scroll_hidden?.askFabVisible),
+      mobile_390_s13_scroll_up_restored: Boolean(v132Metrics.mobile_s13_scroll_hidden?.scrollUpRestoredBar),
+      mobile_360_s13_idle_le_56: (v132Metrics.mobile_360x800_s13?.idle?.composerWrapHeightPx ?? 999) <= 56,
+      mobile_360_s13_overflow_0: (v132Metrics.mobile_360x800_s13?.idle?.overflowPx ?? 999) === 0 && (v132Metrics.mobile_360x800_s13?.scroll_hidden?.overflowPx ?? 999) === 0,
+      mobile_360_s13_hidden_canvas_ge_80: (v132Metrics.mobile_360x800_s13?.scroll_hidden?.canvasSharePct ?? 0) >= 80,
+      mobile_360_s13_fab_visible: Boolean(v132Metrics.mobile_360x800_s13?.scroll_hidden?.askFabVisible),
+      desktop_1440_idle_le_56: (v132Metrics.desktop_s13_hub?.desktopIdleComposerHeightPx ?? 999) <= 56,
+      desktop_1440_hub_5_tabs: (v132Metrics.desktop_s13_hub?.appHubTabCount ?? 0) === 5,
+      desktop_1440_focus_mode_toggle: (v132Metrics.desktop_s13_hub?.focusModeHiddenPx ?? 999) === 0 && Boolean(v132Metrics.desktop_s13_hub?.focusModeRestored)
+    };
+    const v132MetricFailures = Object.entries(v132MetricChecks)
+      .filter(([, pass]) => !pass)
+      .map(([k]) => k);
+
     const overallOk =
       positiveFailures.length === 0 &&
       recoveryFailures.length === 0 &&
       responsiveFailures.length === 0 &&
       motionFailures.length === 0 &&
       routeFailures.length === 0 &&
+      v132MetricFailures.length === 0 &&
       overflowCount === 0 &&
       inlineStyleViolations === 0 &&
       axeViolationCount === 0 &&
@@ -2456,6 +2552,7 @@ async function main() {
         recovery_pass: all32Ids.length - recoveryFailures.length,
         responsive_pass: all32Ids.length - responsiveFailures.length,
         screenshots_captured: screenshots.length,
+        manifest_screenshots_total: allManifestShots.length,
         videos_recorded: videoArtifacts.length,
         routes_verified: routeParityResults.length,
         routes_pass: routeParityResults.length - routeFailures.length,
@@ -2472,11 +2569,13 @@ async function main() {
         responsive: responsiveFailures,
         motion_a11y: motionFailures.map(([k]) => k),
         routes: routeFailures.map((r) => r.route),
+        v132_metrics: v132MetricFailures,
         console_errors: globalConsoleErrors,
         page_errors: globalPageErrors
       },
       multi_browser: multiBrowserResults,
       v132_viewport_metrics: v132Metrics,
+      v132_metric_checks: v132MetricChecks,
       motion_a11y: motionA11yResults,
       axe_audits: axeAudits,
       responsive_matrix: responsiveMatrix,
@@ -2494,6 +2593,8 @@ async function main() {
           counts: summary.counts,
           failures: summary.failures,
           multi_browser: multiBrowserResults,
+          v132_viewport_metrics: v132Metrics,
+          v132_metric_checks: v132MetricChecks,
           perf_v13_196: motionA11yResults["V13-196"],
           cls_v13_197: motionA11yResults["V13-197"],
           lcp_inp_v13_198: motionA11yResults["V13-198"],
