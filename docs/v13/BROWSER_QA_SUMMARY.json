@@ -1,8 +1,8 @@
 {
   "ok": true,
-  "started_at_utc": "2026-11-26T00:21:06.798Z",
-  "finished_at_utc": "2026-11-26T00:23:29.663Z",
-  "commit_sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+  "started_at_utc": "2026-11-26T00:50:07.580Z",
+  "finished_at_utc": "2026-11-26T00:52:30.511Z",
+  "commit_sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
   "environment": "local-isolated Chromium 158.0.8127.18 + WebKit 27.2 (http://127.0.0.1:4211)",
   "counts": {
     "screens_covered": 32,
@@ -45,7 +45,7 @@
     "firefox": {
       "status": "UNAVAILABLE_LOCAL_BINARY_MISMATCH",
       "note": "Cached firefox-1543 binary incompatible with playwright-core 1.65.1 (expects firefox-1572); offline policy prohibits downloading new binaries. Documented honestly per V13-217.",
-      "error": "Error: browser.newContext: Protocol error (Browser.setDownloadOptions): ERROR: failed to call method 'Browser.setDownloadOptions' with parameters {\n  \"browserContextId\": \"f350b555-"
+      "error": "Error: browser.newContext: Protocol error (Browser.setDownloadOptions): ERROR: failed to call method 'Browser.setDownloadOptions' with parameters {\n  \"browserContextId\": \"16ee09d7-"
     }
   },
   "motion_a11y": {
@@ -102,11 +102,11 @@
     },
     "V13-196": {
       "status": "PASS",
-      "sampleCount": 128,
+      "sampleCount": 129,
       "p50FrameMs": 16.7,
       "p95FrameMs": 16.7,
       "maxFrameMs": 16.8,
-      "lcpMs": 412,
+      "lcpMs": 656,
       "cls": 0.0114,
       "longTasksOver100Ms": [],
       "device": "darwin arm64 Apple M1 Pro",
@@ -119,15 +119,15 @@
     },
     "V13-198": {
       "status": "PASS",
-      "lab_lcp_ms": 412,
-      "lab_inp_max_ms": 88.4,
+      "lab_lcp_ms": 656,
+      "lab_inp_max_ms": 102,
       "lab_inp_samples_ms": [
-        88.4,
-        60.4,
-        62.6,
-        69.2,
-        60.4,
-        42.7
+        102,
+        59.9,
+        65.4,
+        68,
+        62.8,
+        27.7
       ]
     },
     "V13-180": {
@@ -462,7 +462,7 @@
   "route_parity": [
     {
       "route": "/app/entitlements/:id/connect",
-      "final_url": "/app/entitlements/sent_p_mwwt4i8k_ebd1f11a7546/connect",
+      "final_url": "/app/entitlements/sent_p_mwwu5tkq_1f36c55fa2fc/connect",
       "http_status": 200,
       "overflow_px": 0,
       "inline_styles": 0,
@@ -477,8 +477,8 @@
       "status": "PASS"
     },
     {
-      "route": "/app/workspace/wth_mwwt4m6v_cce1d30728c919b23918",
-      "final_url": "/app/workspace/wth_mwwt4m6v_cce1d30728c919b23918",
+      "route": "/app/workspace/wth_mwwu5xh6_dbd5e27e8c068298bf16",
+      "final_url": "/app/workspace/wth_mwwu5xh6_dbd5e27e8c068298bf16",
       "http_status": 200,
       "overflow_px": 0,
       "inline_styles": 0,
@@ -1092,7 +1092,8 @@
       "positive": {
         "status": "PASS",
         "checks": [
-          "Honest service report card & Download CTA",
+          "S17 thread renders report_ready card with View final report CTA (0 unknown-format fallback)",
+          "Honest service report inspector & Download CTA",
           "No Google Play approval guarantee"
         ]
       },
@@ -1351,6 +1352,7 @@
         "status": "PASS",
         "checks": [
           "Evidence limitations & policy guidance rendered",
+          "Zero unknown-format fallback in completed campaign thread",
           "Zero auto-submit button for Google Play form"
         ]
       },
@@ -1466,20 +1468,20 @@
   "videos": [
     {
       "file": "docs/v13/videos/m01_m03_m06_onboarding_promo_connect.webm",
-      "bytes": 1575531,
-      "sha256": "bdd76ff2011c310de024693bcd9b31e1bd6309e93e97f64358e67a035d1cc0fd",
+      "bytes": 1642867,
+      "sha256": "33bf6c5710e7f71304e6f2fe9ea6951b2ffe4c44233837c842ec7afb336e986d",
       "reduced_motion": "no-preference"
     },
     {
       "file": "docs/v13/videos/m04_m05_m10_m15_tools_inspector_theme_palette.webm",
-      "bytes": 1662374,
-      "sha256": "3b5de4a9032d9706a28d3a5fdcc18aa10db239ca4fcf0def5bfe75e5c28330e4",
+      "bytes": 1739410,
+      "sha256": "8b2d36268457f2e1d3596e662368e7d142ee3f7410b17ffc86408058fc53919e",
       "reduced_motion": "no-preference"
     },
     {
       "file": "docs/v13/videos/reduced_motion_instant.webm",
-      "bytes": 770273,
-      "sha256": "bf40ba321f047d2d232deaa648bce2c540a37953c003ff59c20f7267aaf3a01d",
+      "bytes": 750301,
+      "sha256": "82ca027bea1088bfbbbd84283faf5118591501cdf9d910c656f7d4571c4191e2",
       "reduced_motion": "reduce"
     }
   ]

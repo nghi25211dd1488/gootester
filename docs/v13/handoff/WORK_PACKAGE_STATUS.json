@@ -25,7 +25,7 @@
     {
       "id": "V13-B",
       "status": "COMPLETE_BROWSER_VERIFIED",
-      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
       "next_action": "Gate G7 Independent Auditor review; physical mobile Safari/Chrome (V13-218) remains BLOCKED pending O07",
       "evidence": [
         "frontend/src/workspace/WorkspaceApp.tsx",
@@ -64,7 +64,7 @@
     {
       "id": "V13-D",
       "status": "COMPLETE_BROWSER_VERIFIED",
-      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
       "next_action": "Gate G7 Independent Auditor review; live Dodo sandbox checkout (V13-213) remains BLOCKED pending O07",
       "evidence": [
         "src/lib/workspace_v13.js",
@@ -84,7 +84,7 @@
     {
       "id": "V13-E",
       "status": "COMPLETE_BROWSER_VERIFIED",
-      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
       "next_action": "Gate G7 Independent Auditor review; dedicated physical P780 QA smoke (V13-214) remains BLOCKED pending O07",
       "evidence": [
         "src/lib/workspace_v13.js",
@@ -103,7 +103,7 @@
     {
       "id": "V13-F",
       "status": "COMPLETE_BROWSER_VERIFIED",
-      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
       "next_action": "Full 24h (V13-215) & 72h (V13-216) wall-clock browser soaks remain NOT_RUN pending O07 (180s real burn-in verified)",
       "evidence": [
         "migrations/0011_v13_conversational_workspace.sql",
@@ -122,7 +122,7 @@
     {
       "id": "V13-G",
       "status": "COMPLETE_BROWSER_VERIFIED",
-      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
       "next_action": "Gate G7 Independent Auditor review & owner signoff on O01 visual deviations",
       "evidence": [
         "frontend/src/workspace/motion.tsx",
@@ -139,7 +139,7 @@
     {
       "id": "V13-H",
       "status": "COMPLETE_LOCAL_READY_FOR_G7_AUDIT",
-      "sha": "bde1860a2de35e0a0e7294f41d28a8639e92887f",
+      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
       "next_action": "Gate G7 Independent Auditor review (@v13-auditor); G6 staging/sandbox/physical/24h-72h soak & prod rollout remain gated on owner approvals O01..O07",
       "evidence": [
         "docs/v13/handoff/TEST_RESULTS.csv",
@@ -155,7 +155,8 @@
         "docs/v13/V122_REGRESSION_MAP.csv",
         "docs/v13/handoff/SCREENSHOT_MANIFEST.json",
         "docs/v13/handoff/VISUAL_DEVIATIONS.csv",
-        "docs/v13/CHECKPOINT-G5-bde1860.md"
+        "docs/v13/CHECKPOINT-G5-bde1860.md",
+        "docs/v13/CHECKPOINT-G5-d6f71b6.md"
       ]
     }
   ]
