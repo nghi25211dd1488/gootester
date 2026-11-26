@@ -1,8 +1,8 @@
 {
   "ok": true,
-  "started_at_utc": "2026-11-26T14:01:14.562Z",
-  "finished_at_utc": "2026-11-26T14:03:50.376Z",
-  "commit_sha": "7796b09cefff0c4de97f3562be655e4efdb688c9",
+  "started_at_utc": "2026-11-26T14:33:53.492Z",
+  "finished_at_utc": "2026-11-26T14:36:30.924Z",
+  "commit_sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
   "environment": "local-isolated Chromium 158.0.8127.18 + WebKit 27.2 (http://127.0.0.1:4211)",
   "counts": {
     "screens_covered": 32,
@@ -47,7 +47,7 @@
     "firefox": {
       "status": "UNAVAILABLE_LOCAL_BINARY_MISMATCH",
       "note": "Cached firefox-1543 binary incompatible with playwright-core 1.65.1 (expects firefox-1572); offline policy prohibits downloading new binaries. Documented honestly per V13-217.",
-      "error": "Error: browser.newContext: Protocol error (Browser.setDownloadOptions): ERROR: failed to call method 'Browser.setDownloadOptions' with parameters {\n  \"browserContextId\": \"b5391cc8-"
+      "error": "Error: browser.newContext: Protocol error (Browser.setDownloadOptions): ERROR: failed to call method 'Browser.setDownloadOptions' with parameters {\n  \"browserContextId\": \"0db85a94-"
     }
   },
   "v132_viewport_metrics": {
@@ -60,8 +60,10 @@
     },
     "mobile_s13_idle": {
       "composerWrapHeightPx": 56,
-      "scrollCanvasHeightPx": 578,
-      "canvasSharePct": 68.4
+      "scrollCanvasHeightPx": 515,
+      "canvasSharePct": 61,
+      "hudTelemetryPillCount": 3,
+      "hudTelemetryPillsClipped": false
     },
     "mobile_s13_scroll_hidden": {
       "composerHiddenHeightPx": 0,
@@ -97,6 +99,7 @@
     "mobile_390_s01_idle_le_56": true,
     "mobile_390_s01_cta_above_fold": true,
     "mobile_390_s13_idle_le_56": true,
+    "mobile_390_s13_hud_telemetry_unclipped": true,
     "mobile_390_s13_hidden_canvas_ge_80": true,
     "mobile_390_s13_fab_visible": true,
     "mobile_390_s13_scroll_up_restored": true,
@@ -162,11 +165,11 @@
     },
     "V13-196": {
       "status": "PASS",
-      "sampleCount": 130,
+      "sampleCount": 132,
       "p50FrameMs": 16.7,
       "p95FrameMs": 16.8,
       "maxFrameMs": 16.8,
-      "lcpMs": 460,
+      "lcpMs": 464,
       "cls": 0.0114,
       "longTasksOver100Ms": [],
       "device": "darwin arm64 Apple M1 Pro",
@@ -179,15 +182,15 @@
     },
     "V13-198": {
       "status": "PASS",
-      "lab_lcp_ms": 460,
-      "lab_inp_max_ms": 89.1,
+      "lab_lcp_ms": 464,
+      "lab_inp_max_ms": 100.9,
       "lab_inp_samples_ms": [
-        89.1,
-        75.2,
-        66,
-        84.5,
-        60.8,
-        27.8
+        100.9,
+        76.1,
+        59.7,
+        91.6,
+        54.1,
+        44.6
       ]
     },
     "V13-180": {
@@ -229,13 +232,13 @@
     "V13-200": {
       "status": "PASS",
       "before_10k": {
-        "totalDomNodes": 1094,
+        "totalDomNodes": 1097,
         "mountedRows": 60,
         "inlineStyles": 0
       },
       "after_load_earlier": {
         "mountedRows": 60,
-        "totalDomNodes": 1096,
+        "totalDomNodes": 1099,
         "hasShowNewerBtn": true
       },
       "remount_running_animations": 0
@@ -542,7 +545,7 @@
   "route_parity": [
     {
       "route": "/app/entitlements/:id/connect",
-      "final_url": "/app/entitlements/sent_p_mwxmf92k_ee6f419f32b7/connect",
+      "final_url": "/app/entitlements/sent_p_mwxnl8tz_fb753eae0fcb/connect",
       "http_status": 200,
       "overflow_px": 0,
       "inline_styles": 0,
@@ -557,8 +560,8 @@
       "status": "PASS"
     },
     {
-      "route": "/app/workspace/wth_mwxmfd1d_560b579bd42c4e54f5f8",
-      "final_url": "/app/workspace/wth_mwxmfd1d_560b579bd42c4e54f5f8",
+      "route": "/app/workspace/wth_mwxnlcvu_ce89f75d6519d1c6f73d",
+      "final_url": "/app/workspace/wth_mwxnlcvu_ce89f75d6519d1c6f73d",
       "http_status": 200,
       "overflow_px": 0,
       "inline_styles": 0,
@@ -1548,20 +1551,20 @@
   "videos": [
     {
       "file": "docs/v13/videos/m01_m03_m06_onboarding_promo_connect.webm",
-      "bytes": 1590771,
-      "sha256": "d7fca7f086563444edacb7de55b6f5fe5612126e5dd3fba31011d64f62dfb64e",
+      "bytes": 1617635,
+      "sha256": "bc6c75b6687e79fe29986ee655f700ef0dac9782da43930a8df1089d6b8949aa",
       "reduced_motion": "no-preference"
     },
     {
       "file": "docs/v13/videos/m04_m05_m10_m15_tools_inspector_theme_palette.webm",
-      "bytes": 1617068,
-      "sha256": "ee101a0d19e03f67542dc2a24be5733832616e5bb3552e35a471c2ba59e3d7d4",
+      "bytes": 1583741,
+      "sha256": "933859e3591711b618afe0474187c0cd19e074449534c5a133cdf489784f07e0",
       "reduced_motion": "no-preference"
     },
     {
       "file": "docs/v13/videos/reduced_motion_instant.webm",
-      "bytes": 1014209,
-      "sha256": "c0e6c0a139163f45f44ae792d8c8f1a81808195d1cb06c12d6abf3d6a0ef8bce",
+      "bytes": 1116280,
+      "sha256": "21a13235409131fa765979f6aea5d8eb111062c0b931c73138b26468be35dae1",
       "reduced_motion": "reduce"
     }
   ]
