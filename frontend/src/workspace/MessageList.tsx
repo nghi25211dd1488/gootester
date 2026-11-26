@@ -195,9 +195,11 @@ export const MessageList: React.FC<MessageListProps> = ({
         pinnedToTail &&
         (tail.author_kind === "customer" ||
           !scroller ||
+          nearBottomRef.current ||
           scroller.scrollHeight - (scroller.scrollTop + scroller.clientHeight) <= BOTTOM_STICKY_PX);
 
       if (shouldStick) {
+        nearBottomRef.current = true;
         setWindowEnd(messages.length);
         setUnseenNewCount(0);
         if (scroller) {

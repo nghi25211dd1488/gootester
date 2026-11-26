@@ -904,6 +904,7 @@ async function main() {
     await demoPage.setViewportSize({ width: 1440, height: 900 });
     await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_active_01?settle=1`, { waitUntil: "networkidle" });
     await demoPage.waitForSelector('[data-screen="S13"]');
+    await demoPage.locator('[data-screen="S13"]').first().scrollIntoViewIfNeeded();
     const s13Text = await demoPage.locator('[data-screen="S13"]').first().innerText();
     ensureScreenRec("S13").positive = {
       status: s13Text.includes("Day 6 of 14") && s13Text.includes("Independent") ? "PASS" : "FAIL",
@@ -913,6 +914,7 @@ async function main() {
     await captureShot(demoPage, { screenId: "S13", slug: "s13_active_service", viewport: { width: 390, height: 844 }, theme: "dark" });
     await demoPage.goto(`${BASE_URL}/app/campaigns/cmp_active_01?theme=light&settle=1`, { waitUntil: "networkidle" });
     await demoPage.waitForSelector('[data-screen="S13"]');
+    await demoPage.locator('[data-screen="S13"]').first().scrollIntoViewIfNeeded();
     await captureShot(demoPage, { screenId: "S13", slug: "s13_active_service", viewport: { width: 1440, height: 900 }, theme: "light" });
 
     // S14: Completed Authorized QA Event & Results Inspector (`cmp_active_01/results`)
