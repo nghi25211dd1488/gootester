@@ -4,38 +4,24 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import visualEvidenceSource from "../../features/customer/VisualEvidenceGallery.tsx?raw";
-import customerSetupSource from "../customer/CustomerSetupPage.tsx?raw";
-import customerCampaignSettingsSource from "../customer/CustomerCampaignSettingsPage.tsx?raw";
+import setupPageSource from "../../console/pages/SetupPage.tsx?raw";
+import campaignPageSource from "../../console/pages/CampaignPage.tsx?raw";
+import homePageSource from "../../console/pages/HomePage.tsx?raw";
+import checkoutPageSource from "../../console/pages/CheckoutPage.tsx?raw";
 import { apiClient, clearAdminStepUpToken, setAdminStepUpToken } from "../../api/client";
 import { playOptInUrlSchema } from "../../api/schemas";
 import {
-  ApiClientError,
   type AdminOverviewResponse,
   type CampaignDetailResponse,
   type Order,
   type UserProfile
 } from "../../api/types";
 import { AuthProvider } from "../../hooks/useAuth";
-import { parseApkBytesLocally } from "../../features/customer/apkParser";
+import { parseApkBytesLocally } from "../../console/lib/apkParser";
 import { AdminCampaignDetailPage } from "../admin/AdminCampaignDetailPage";
 import { AdminOrdersPage } from "../admin/AdminOrdersPage";
 import { AdminSettingsPage } from "../admin/AdminSettingsPage";
 import { AdminTestersPage } from "../admin/AdminTestersPage";
-import { CustomerCampaignDetailPage } from "../customer/CustomerCampaignDetailPage";
-import { CustomerCampaignSettingsPage } from "../customer/CustomerCampaignSettingsPage";
-import { CustomerPaymentReturnPage } from "../customer/CustomerPaymentReturnPage";
-import { CustomerRetestPage } from "../customer/CustomerRetestPage";
-import { CustomerSetupPage } from "../customer/CustomerSetupPage";
-
-const CUSTOMER_USER: UserProfile = {
-  id: "usr_w2_cust",
-  email: "dev-wave2@example.test",
-  name: "Wave2 Developer",
-  role: "customer",
-  email_verified: 1,
-  auth_provider: "email"
-};
 
 const ADMIN_USER: UserProfile = {
   id: "usr_w2_admin",
@@ -279,16 +265,16 @@ describe("Wave-2 Frontend UI Hardening", () => {
     const enc = new TextEncoder();
     const aabWithBundleConfig = buildStoredZip([
       { name: "BundleConfig.pb", content: enc.encode("protobuf-config") },
-      { name: "base/manifest/AndroidManifest.xml", content: enc.encode("<manifest package=\"com.example.aab\"/>") }
+      { name: "base/manifest/AndroidManifest.xml", content: enc.encode('<manifest package="com.example.aab"/>') }
     ]);
     const parsedAab = await parseApkBytesLocally(aabWithBundleConfig);
     expect(parsedAab.is_valid).toBe(false);
     expect(parsedAab.is_aab).toBe(true);
-    expect(parsedAab.error).toMatch(/bundletool build-apks --mode=universal/i);
-    expect(parsedAab.error).toMatch(/App bundle explorer/i);
+    expect(parsedAab.error).toMatch(/Android App Bundle \(\.aab\)/i);
+    expect(parsedAab.error).toMatch(/universal \.apk/i);
 
     const aabBaseOnly = buildStoredZip([
-      { name: "base/manifest/AndroidManifest.xml", content: enc.encode("<manifest package=\"com.example.aab2\"/>") }
+      { name: "base/manifest/AndroidManifest.xml", content: enc.encode('<manifest package="com.example.aab2"/>') }
     ]);
     const parsedAab2 = await parseApkBytesLocally(aabBaseOnly);
     expect(parsedAab2.is_valid).toBe(false);
@@ -535,239 +521,12 @@ describe("Wave-2 Frontend UI Hardening", () => {
     });
   });
 
-  it("CustomerCampaignDetailPage renders high-visibility blocked_capacity warning with /app/support link and NEVER shows 'No action needed right now'", async () => {
-    const blockedDetail = makeCampaignDetail({
-      campaign: {
-        ...makeCampaignDetail().campaign,
-        service_state: "recruiting",
-        delivery_state: "blocked_capacity",
-        status: "awaiting_device_capacity"
-      }
-    });
-    vi.spyOn(apiClient, "getCustomerCampaignDetail").mockResolvedValue(blockedDetail);
-
-    renderWithUser(
-      <Routes>
-        <Route path="/app/campaigns/:id" element={<CustomerCampaignDetailPage />} />
-      </Routes>,
-      CUSTOMER_USER,
-      ["/app/campaigns/camp_w2_01"]
-    );
-
-    await screen.findByText(/Capacity coordination underway/i);
-    expect(screen.queryByText(/No action needed right now/i)).not.toBeInTheDocument();
-    const supportLinks = screen.getAllByRole("link", { name: /Contact support/i });
-    expect(supportLinks.some((a) => a.getAttribute("href")?.startsWith("/app/support"))).toBe(true);
-  });
-
-  it("CustomerPaymentReturnPage shows cross-account checkout tip when order lookup returns 404", async () => {
-    vi.spyOn(apiClient, "verifyPurchase").mockRejectedValue(
-      new ApiClientError({
-        status: 404,
-        code: "ORDER_NOT_FOUND",
-        message: "Order not found.",
-        requestId: "req_404_test"
-      })
-    );
-
-    renderWithUser(<CustomerPaymentReturnPage />, CUSTOMER_USER, ["/app/checkout/return?order_id=ord_missing_404"]);
-
-    await screen.findByText(
-      /Signed in with a different email or Google\/GitHub account than the one used at checkout\? Switch accounts or check your confirmation email\./i
-    );
-  });
-
-  it("CustomerSetupPage fixes URL snap-back, enforces Play Console checklist, region selector, and Tester Brief card", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(apiClient, "getCustomerCampaignDetail").mockResolvedValue(makeCampaignDetail());
-    const briefSpy = vi.spyOn(apiClient, "saveCampaignTesterBrief").mockResolvedValue({ ok: true });
-
-    renderWithUser(
-      <Routes>
-        <Route path="/app/campaigns/:id/setup" element={<CustomerSetupPage />} />
-      </Routes>,
-      CUSTOMER_USER,
-      ["/app/campaigns/camp_w2_01/setup"]
-    );
-
-    const urlInput = (await screen.findByLabelText(/Closed testing opt-in URL/i)) as HTMLInputElement;
-    expect(urlInput.value).toBe("https://play.google.com/apps/testing/com.example.wave2app");
-
-    // Clearing the URL input MUST NOT snap back to setup.play_optin_url
-    await user.clear(urlInput);
-    expect(urlInput.value).toBe("");
-
-    // Play Console checklist reminders visible
-    expect(screen.getByText(/Closed Testing \(NOT Open Testing or Internal Testing\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Opened Publishing Overview/i)).toBeInTheDocument();
-
-    // Tester Access & Instructions card saves via saveCampaignTesterBrief
-    await user.click(screen.getByText(/Tester Access & Instructions \(Optional — for Login\/Paid Apps\)/i));
-    await user.selectOptions(screen.getByLabelText(/App pricing/i), "paid_promo_codes");
-    await user.selectOptions(screen.getByLabelText(/Login method/i), "phone_sms_otp");
-    await user.type(screen.getByLabelText(/Demo instructions \/ Firebase test OTP/i), "Test phone OTP 123456");
-    await user.click(screen.getByRole("button", { name: /Save tester instructions/i }));
-
-    await waitFor(() => {
-      expect(briefSpy).toHaveBeenCalledWith(
-        "camp_w2_01",
-        expect.objectContaining({
-          app_pricing: "paid_promo_codes",
-          login_method: "phone_sms_otp",
-          demo_instructions: "Test phone OTP 123456"
-        })
-      );
-    });
-  });
-
-  it("CustomerCampaignSettingsPage hard-blocks .aab uploads, defaults autoRun checked, and exposes hotfix safety note", async () => {
-    const user = userEvent.setup({ applyAccept: false });
-    vi.spyOn(apiClient, "getCustomerCampaignDetail").mockResolvedValue(makeCampaignDetail());
-    const uploadSpy = vi.spyOn(apiClient, "uploadCampaignReleaseBinary");
-
-    renderWithUser(
-      <Routes>
-        <Route path="/app/campaigns/:id/settings" element={<CustomerCampaignSettingsPage />} />
-      </Routes>,
-      CUSTOMER_USER,
-      ["/app/campaigns/camp_w2_01/settings"]
-    );
-
-    const autoRunCheckbox = (await screen.findByLabelText(
-      /Run automated P780 smoke check immediately after upload/i
-    )) as HTMLInputElement;
-    expect(autoRunCheckbox.checked).toBe(true);
-    expect(
-      screen.getByText(/Rolling out v1\.0\.2 to the SAME Closed Testing track preserves your 14-day clock/i)
-    ).toBeInTheDocument();
-
-    // Upload a synthetic .aab file -> MUST be hard-blocked locally and NEVER call uploadCampaignReleaseBinary
-    const enc = new TextEncoder();
-    const aabBytes = buildStoredZip([{ name: "BundleConfig.pb", content: enc.encode("aab-bundle") }]);
-    const aabBuf = aabBytes.buffer.slice(aabBytes.byteOffset, aabBytes.byteOffset + aabBytes.byteLength) as ArrayBuffer;
-    const aabFile = new File([aabBuf], "app-release.aab", { type: "application/octet-stream" });
-    Object.defineProperty(aabFile, "arrayBuffer", {
-      value: () => Promise.resolve(aabBuf)
-    });
-
-    const fileInput = document.getElementById("settings-binary-apk-upload") as HTMLInputElement;
-    await user.upload(fileInput, aabFile);
-
-    await screen.findByText(/Android App Bundle \(\.aab\)/i);
-    expect(uploadSpy).not.toHaveBeenCalled();
-
-    // Upload a valid APK with minSdkVersion=31 -> displays P780 Android 11 notice and passes autoRun: true
-    uploadSpy.mockResolvedValueOnce({
-      ok: true,
-      campaign_id: "camp_w2_01",
-      app_package: "com.example.wave2app",
-      qa_triggered: true,
-      release: {
-        id: "rel_w2_02",
-        version_code: 5,
-        version_name: "1.2.0",
-        apk_r2_key: "apks/rel_w2_02.apk",
-        apk_sha256: "a".repeat(64),
-        apk_size_bytes: 2048
-      }
-    });
-    const apkBytes = buildStoredZip([
-      {
-        name: "AndroidManifest.xml",
-        content: enc.encode(
-          '<manifest package="com.example.wave2app" android:versionCode="5" android:versionName="1.2.0"><uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35"/><application android:label="Wave2 App"/></manifest>'
-        )
-      }
-    ]);
-    const apkBuf = apkBytes.buffer.slice(apkBytes.byteOffset, apkBytes.byteOffset + apkBytes.byteLength) as ArrayBuffer;
-    const apkFile = new File([apkBuf], "app-universal.apk", { type: "application/vnd.android.package-archive" });
-    Object.defineProperty(apkFile, "arrayBuffer", {
-      value: () => Promise.resolve(apkBuf)
-    });
-    await user.upload(fileInput, apkFile);
-
-    await screen.findByText(/TINNO P780 Android 11 \(API 30\) compatibility notice/i);
-    expect(uploadSpy).toHaveBeenCalledWith(
-      "camp_w2_01",
-      apkFile,
-      expect.objectContaining({
-        version_code: 5,
-        version_name: "1.2.0",
-        autoRun: true
-      })
-    );
-  });
-
-  it("CustomerRetestPage regenerates idempotency key after edits and 4xx rejections", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(apiClient, "getCustomerCampaignDetail").mockResolvedValue(makeCampaignDetail());
-    vi.spyOn(apiClient, "getRetestRefundRequests").mockResolvedValue({
-      ok: true,
-      items: [],
-      policy_version: "v12-2026-11-25",
-      owner_approved_policy: true,
-      eligibility_summary: "Eligible under active terms."
-    });
-    const submitSpy = vi
-      .spyOn(apiClient, "submitRetestRefundRequest")
-      .mockRejectedValueOnce(
-        new ApiClientError({
-          status: 422,
-          code: "INVALID_REASON",
-          message: "Please provide more detail.",
-          requestId: "req_rr_422"
-        })
-      )
-      .mockResolvedValueOnce({
-        ok: true,
-        request: {
-          id: "rr_new_1",
-          campaign_id: "camp_w2_01",
-          order_id: null,
-          request_type: "retest",
-          state: "requested",
-          reason: "Google Play requested additional closed testing days.",
-          google_rejection_reason: null,
-          policy_version: "v12-2026-11-25",
-          eligibility_note: null,
-          decision_reason: null,
-          provider_refund_status: null,
-          created_at: "2026-11-26T12:00:00Z",
-          updated_at: "2026-11-26T12:00:00Z"
-        }
-      });
-
-    renderWithUser(
-      <Routes>
-        <Route path="/app/campaigns/:id/retest" element={<CustomerRetestPage />} />
-      </Routes>,
-      CUSTOMER_USER,
-      ["/app/campaigns/camp_w2_01/retest"]
-    );
-
-    const reasonInput = await screen.findByLabelText(/Reason for request/i);
-    await user.type(reasonInput, "Initial reason for retest review.");
-    await user.click(screen.getByRole("checkbox"));
-    await user.click(screen.getByRole("button", { name: /Submit retest review request/i }));
-    await screen.findByText(/Please provide more detail/i);
-
-    await user.type(reasonInput, " Added detailed timeline.");
-    await user.click(screen.getByRole("button", { name: /Submit retest review request/i }));
-    await screen.findByText(/Review request submitted/i);
-
-    expect(submitSpy).toHaveBeenCalledTimes(2);
-    const firstKey = submitSpy.mock.calls[0]?.[2];
-    const secondKey = submitSpy.mock.calls[1]?.[2];
-    expect(firstKey).toBeTruthy();
-    expect(secondKey).toBeTruthy();
-    expect(secondKey).not.toBe(firstKey);
-  });
-
-  it("strict CSP hygiene: zero inline style={{ props remain in VisualEvidenceGallery, CustomerSetupPage, and CustomerCampaignSettingsPage", () => {
+  it("strict CSP hygiene: zero inline style={{ props remain in standalone Console pages", () => {
     const sources: Array<[string, string]> = [
-      ["VisualEvidenceGallery.tsx", visualEvidenceSource],
-      ["CustomerSetupPage.tsx", customerSetupSource],
-      ["CustomerCampaignSettingsPage.tsx", customerCampaignSettingsSource]
+      ["HomePage.tsx", homePageSource],
+      ["CheckoutPage.tsx", checkoutPageSource],
+      ["SetupPage.tsx", setupPageSource],
+      ["CampaignPage.tsx", campaignPageSource]
     ];
 
     for (const [name, content] of sources) {

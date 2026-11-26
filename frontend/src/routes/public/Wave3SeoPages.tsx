@@ -30,7 +30,7 @@ import {
   getPlayConsoleErrorBySlug
 } from "../../../../src/lib/seo_wave3_data.js";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 /* ============================================================================
  * 1. BLOG TOPIC SILO PILLAR HUB (/blog/topic/:category)

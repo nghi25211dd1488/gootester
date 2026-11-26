@@ -78,6 +78,7 @@ import {
   enforceRateLimit,
   getAuthenticatedUserV12,
   getClientIp,
+  getSessionCookieName,
   isAdminRoutePath,
   isCustomerRoutePath,
   isLocalOrTestEnv,
@@ -86,6 +87,7 @@ import {
   logoutAllSessions,
   logoutCurrentSession,
   normalizeEmail,
+  parseCookieValues,
   pruneEphemeralSecurityTables,
   readValidatedJson,
   registerEmailUser,
@@ -196,8 +198,10 @@ import {
   adminDecideRefundRequestV122,
   adminReconcileOrderV122,
   bindEntitlementToAppV122,
+  cancelUnpaidPurchaseOrderV122,
   createPurchaseCheckoutV122,
   createPurchaseIntentV122,
+  getConsoleHtmlBootSingleBatch,
   getCustomerEntitlementDetailV122,
   getCustomerOverviewV122,
   getCustomerPlansV122,
@@ -452,11 +456,74 @@ async function deliverAuthTokenIfHooked(env, payload) {
   return { ok: true, provider: "hook_only", messageId: null };
 }
 
+function escapeHtmlAttr(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/'/g, "&#39;");
+}
+
+async function buildFastHtmlConsoleBoot(env, user) {
+  const [identitiesRes, overviewRes, defaultGoogleGroup] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, provider, provider_email, email_verified, created_at FROM user_identities WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at ASC"
+    )
+      .bind(user.id)
+      .all()
+      .catch(() => ({ results: [] })),
+    getCustomerOverviewV122(env, user).catch(() => null),
+    getDefaultGoogleGroup(env).catch(() => "gootester-community@googlegroups.com")
+  ]);
+
+  const identities = (identitiesRes?.results || []).map((idRow) => ({
+    id: idRow.id,
+    provider: idRow.provider,
+    provider_email: idRow.provider_email || null,
+    email_verified: Number(idRow.email_verified) === 1,
+    created_at: idRow.created_at
+  }));
+
+  const overview = overviewRes?.ok
+    ? {
+        counts: overviewRes.counts,
+        primary_action: overviewRes.primary_action,
+        actionable_items: overviewRes.actionable_items,
+        available_entitlements: overviewRes.available_entitlements,
+        ready_entitlements: overviewRes.ready_entitlements,
+        pending_orders: overviewRes.pending_orders,
+        recent_apps: overviewRes.recent_apps,
+        total_apps: overviewRes.total_apps,
+        as_of: overviewRes.as_of
+      }
+    : null;
+
+  return {
+    ok: true,
+    authenticated: true,
+    email_verified: true,
+    user: { ...user, stepup_verified: false, identities },
+    overview,
+    default_google_group: defaultGoogleGroup
+  };
+}
+
 async function serveProtectedStaticHtml(
   env,
   request,
   assetPath,
-  { noStore = true, noIndex = false, statusOverride = null, normPath = "/", hostInfo = {} } = {}
+  {
+    noStore = true,
+    noIndex = false,
+    statusOverride = null,
+    normPath = "/",
+    hostInfo = {},
+    preferAssetPath = null,
+    prefetchedAssetResp = null,
+    extraHeaders = null,
+    rootDataAttr = null
+  } = {}
 ) {
   if (!env?.ASSETS || typeof env.ASSETS.fetch !== "function") {
     return new Response("Static assets binding unavailable.", {
@@ -469,8 +536,17 @@ async function serveProtectedStaticHtml(
     });
   }
   const reqMethod = request.method === "HEAD" ? "HEAD" : "GET";
-  // Prefer built V12-B SPA shell (/v12b-app.html) when present in dist/, falling back to V12-A HTML in public/
-  let assetResp = await env.ASSETS.fetch(new Request(new URL("/v12b-app.html", request.url), { method: reqMethod }));
+  // Prefer requested shell (e.g. /console.html for /app*), then built V12-B SPA shell (/v12b-app.html), falling back to V12-A HTML in public/
+  let assetResp = prefetchedAssetResp && prefetchedAssetResp.status !== 404 ? prefetchedAssetResp : null;
+  if (!assetResp && preferAssetPath) {
+    const preferredResp = await env.ASSETS.fetch(new Request(new URL(preferAssetPath, request.url), { method: reqMethod }));
+    if (preferredResp.status !== 404) {
+      assetResp = preferredResp;
+    }
+  }
+  if (!assetResp) {
+    assetResp = await env.ASSETS.fetch(new Request(new URL("/v12b-app.html", request.url), { method: reqMethod }));
+  }
   if (assetResp.status === 404) {
     assetResp = await env.ASSETS.fetch(new Request(new URL(assetPath, request.url), { method: reqMethod }));
   }
@@ -489,6 +565,13 @@ async function serveProtectedStaticHtml(
       headers.set("Link", "</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image");
     }
   }
+  if (extraHeaders && typeof extraHeaders === "object") {
+    for (const [k, v] of Object.entries(extraHeaders)) {
+      if (v !== undefined && v !== null) {
+        headers.set(k, String(v));
+      }
+    }
+  }
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     headers.set(k, v);
   }
@@ -499,12 +582,29 @@ async function serveProtectedStaticHtml(
     });
   }
   const rawHtml = await assetResp.text();
-  const transformedHtml = injectSeoHead(rawHtml, {
+  let transformedHtml = injectSeoHead(rawHtml, {
     normPath,
     env,
     hostInfo,
     noIndex: effectiveNoIndex
   });
+  if (
+    rootDataAttr &&
+    typeof rootDataAttr.name === "string" &&
+    /^data-[a-z0-9-]+$/.test(rootDataAttr.name) &&
+    typeof rootDataAttr.value === "string" &&
+    rootDataAttr.value.length > 0 &&
+    rootDataAttr.value.length <= 128_000 &&
+    transformedHtml.includes('<div id="root"></div>')
+  ) {
+    transformedHtml = transformedHtml.replace(
+      '<div id="root"></div>',
+      `<div id="root" ${rootDataAttr.name}="${escapeHtmlAttr(rootDataAttr.value)}"></div>`
+    );
+    if (rootDataAttr.removeBootPreloadLink) {
+      headers.delete("Link");
+    }
+  }
   return new Response(transformedHtml, {
     status: statusOverride ?? assetResp.status,
     headers
@@ -961,7 +1061,9 @@ export default {
           }
           if (isCustomerRoutePath(normPath)) {
             const custPath =
-              normPath === "/dashboard" || normPath === "/console" || normPath === "/app.html" ? "/app" : url.pathname;
+              normPath === "/dashboard" || normPath === "/console" || normPath === "/console.html" || normPath === "/app.html"
+                ? "/app"
+                : url.pathname;
             return buildRedirectResponse(`${dashboardOrigin}${custPath}${url.search}`, 301);
           }
           return buildRedirectResponse(`${publicOrigin}${url.pathname}${url.search}`, 301);
@@ -1244,7 +1346,9 @@ export default {
               return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
             }
             const targetPath =
-              normPath === "/dashboard" || normPath === "/console" || normPath === "/app.html" ? "/app" : url.pathname;
+              normPath === "/dashboard" || normPath === "/console" || normPath === "/console.html" || normPath === "/app.html"
+                ? "/app"
+                : url.pathname;
             return buildRedirectResponse(`${dashboardOrigin}${targetPath}${url.search}`, 301);
           }
         } else if (hostInfo.isDashboardHost) {
@@ -1285,7 +1389,9 @@ export default {
               return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
             }
             const targetPath =
-              normPath === "/dashboard" || normPath === "/console" || normPath === "/app.html" ? "/app" : url.pathname;
+              normPath === "/dashboard" || normPath === "/console" || normPath === "/console.html" || normPath === "/app.html"
+                ? "/app"
+                : url.pathname;
             return buildRedirectResponse(`${dashboardOrigin}${targetPath}${url.search}`, 302);
           }
           if (isPublicMarketingSeoPath(normPath)) {
@@ -1344,7 +1450,37 @@ export default {
           if (method !== "GET" && method !== "HEAD") {
             return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
           }
-          const user = await getAuthenticatedUserV12(request, env);
+          const t0 = Date.now();
+          let user = null;
+          let bootPayload = null;
+          let prefetchedAssetResp = null;
+
+          const sessionCookieName = getSessionCookieName(env);
+          const candidateTokens = parseCookieValues(request, sessionCookieName)
+            .filter((tok) => tok.length >= 16 && tok.length <= 256)
+            .slice(0, 8);
+
+          if (method === "GET" && candidateTokens.length === 1) {
+            // Fast 1-RTT path: authenticate + fetch overview/identities/group in ONE single D1 .batch()
+            // IN PARALLEL with fetching /console.html from static assets!
+            const sessionHash = await sha256Hex(candidateTokens[0]);
+            const assetFetchPromise =
+              env?.ASSETS && typeof env.ASSETS.fetch === "function"
+                ? env.ASSETS.fetch(new Request(new URL("/console.html", request.url), { method: "GET" })).catch(() => null)
+                : Promise.resolve(null);
+            const [singleBoot, fetchedConsoleAsset] = await Promise.all([
+              getConsoleHtmlBootSingleBatch(env, sessionHash).catch(() => null),
+              assetFetchPromise
+            ]);
+            prefetchedAssetResp = fetchedConsoleAsset;
+            if (singleBoot) {
+              user = singleBoot.user;
+              bootPayload = singleBoot.boot;
+            }
+          } else {
+            user = await getAuthenticatedUserV12(request, env, { touchIdle: false });
+          }
+
           if (!user) {
             const rawPlan = (url.searchParams.get("plan") || "").toLowerCase();
             const loginDest = VALID_PLAN_PARAMS.has(rawPlan)
@@ -1360,11 +1496,33 @@ export default {
             if (user.email) verifyQs.set("email", user.email);
             return buildRedirectResponse(`${url.origin}/verify-email?${verifyQs.toString()}`, 302);
           }
+          if (method === "GET" && !bootPayload) {
+            try {
+              bootPayload = await buildFastHtmlConsoleBoot(env, user);
+            } catch (_) {
+              bootPayload = null;
+            }
+          }
+          const bootDurMs = Date.now() - t0;
+          const rootDataAttr = bootPayload
+            ? {
+                name: "data-gt-boot",
+                value: JSON.stringify(bootPayload),
+                removeBootPreloadLink: true
+              }
+            : null;
           return serveProtectedStaticHtml(env, request, "/app.html", {
             noStore: true,
             noIndex: true,
             normPath,
-            hostInfo
+            hostInfo,
+            preferAssetPath: "/console.html",
+            prefetchedAssetResp,
+            rootDataAttr,
+            extraHeaders: {
+              Link: "</api/app/boot>; rel=preload; as=fetch; crossorigin=use-credentials",
+              "Server-Timing": `boot;dur=${bootDurMs}`
+            }
           });
         }
 
@@ -1392,7 +1550,7 @@ export default {
           const wantsStepUp = url.searchParams.get("stepup") === "1";
           const wantsSwitch = url.searchParams.get("switch") === "1";
           const hasLinkToken = Boolean(url.searchParams.get("link_token"));
-          const user = await getAuthenticatedUserV12(request, env);
+          const user = await getAuthenticatedUserV12(request, env, { touchIdle: false });
           const allowAdminHostSwitch = hostInfo.isAdminHost && user && user.role !== "admin";
           if (user && Number(user.email_verified) === 1 && !wantsStepUp && !wantsSwitch && !hasLinkToken && !allowAdminHostSwitch) {
             const safeNext = sanitizeNextPath(url.searchParams.get("next"));
@@ -1413,11 +1571,29 @@ export default {
               : `${targetDashOrigin}/app`;
             return buildRedirectResponse(dest, 302);
           }
+          const authRootAttr =
+            method === "GET" && user
+              ? {
+                  name: "data-gt-auth",
+                  value: JSON.stringify({
+                    id: user.id,
+                    email: user.email,
+                    name: user.name,
+                    avatar_url: user.avatar_url || null,
+                    auth_provider: user.auth_provider,
+                    email_verified: user.email_verified,
+                    role: user.role,
+                    has_password: user.has_password,
+                    fresh_idp_stepup_available: user.fresh_idp_stepup_available
+                  })
+                }
+              : null;
           return serveProtectedStaticHtml(env, request, "/login.html", {
             noStore: true,
             noIndex: true,
             normPath,
-            hostInfo
+            hostInfo,
+            rootDataAttr: authRootAttr
           });
         }
 
@@ -2547,6 +2723,107 @@ export default {
       // 5. AUTHENTICATED DEVELOPER CONSOLE API (/api/app/*)
       // =====================================================================
       if (url.pathname.startsWith("/api/app/")) {
+        // Single-roundtrip Console Boot endpoint (sub-500ms zero-waterfall auth + overview + plans)
+        if (url.pathname === "/api/app/boot") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const bootHeaders = { ...corsHeaders, "Cache-Control": "no-store" };
+          const backgroundWaitUntil =
+            ctx && typeof ctx.waitUntil === "function" ? (promise) => ctx.waitUntil(promise) : null;
+          const user = await getAuthenticatedUserV12(request, env, {
+            touchIdle: false,
+            backgroundWaitUntil
+          });
+          if (!user) {
+            if (url.searchParams.get("soft") === "1") {
+              return jsonEnvelope(request, { authenticated: false, user: null }, 200, requestId, bootHeaders);
+            }
+            return errorEnvelope(request, 401, "UNAUTHENTICATED", "Authentication required.", requestId, bootHeaders);
+          }
+          if (Number(user.email_verified) !== 1) {
+            return jsonEnvelope(
+              request,
+              {
+                authenticated: true,
+                email_verified: false,
+                user,
+                overview: null,
+                default_google_group: null,
+                plans: []
+              },
+              200,
+              requestId,
+              bootHeaders
+            );
+          }
+
+          const [stepupVerified, identitiesRes, overviewRes, plansRes] = await Promise.all([
+            user.role === "admin" ? hasActiveAdminStepUp(env, user, request, fetchFn) : Promise.resolve(false),
+            env.DB.prepare(
+              "SELECT id, provider, provider_email, email_verified, created_at FROM user_identities WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at ASC"
+            )
+              .bind(user.id)
+              .all()
+              .catch(() => ({ results: [] })),
+            getCustomerOverviewV122(env, user),
+            getCustomerPlansV122(env, user, {
+              country: url.searchParams.get("country") || ""
+            }).catch(() => ({ ok: false, plans: [] }))
+          ]);
+
+          const identities = (identitiesRes?.results || []).map((idRow) => ({
+            id: idRow.id,
+            provider: idRow.provider,
+            provider_email: idRow.provider_email || null,
+            email_verified: Number(idRow.email_verified) === 1,
+            created_at: idRow.created_at
+          }));
+
+          const overview = overviewRes?.ok
+            ? {
+                counts: overviewRes.counts,
+                primary_action: overviewRes.primary_action,
+                actionable_items: overviewRes.actionable_items,
+                available_entitlements: overviewRes.available_entitlements,
+                ready_entitlements: overviewRes.ready_entitlements,
+                pending_orders: overviewRes.pending_orders,
+                recent_apps: overviewRes.recent_apps,
+                total_apps: overviewRes.total_apps,
+                as_of: overviewRes.as_of
+              }
+            : null;
+
+          const defaultGoogleGroup =
+            (typeof plansRes?.default_google_group === "string" && plansRes.default_google_group.trim()) ||
+            (await getDefaultGoogleGroup(env));
+
+          return jsonEnvelope(
+            request,
+            {
+              authenticated: true,
+              email_verified: true,
+              user: { ...user, stepup_verified: stepupVerified, identities },
+              overview,
+              default_google_group: defaultGoogleGroup,
+              plans: Array.isArray(plansRes?.plans) ? plansRes.plans : [],
+              plans_meta: plansRes?.ok
+                ? {
+                    availability_mode: plansRes.availability_mode,
+                    sales_enabled: plansRes.sales_enabled,
+                    purchase_first_enabled: plansRes.purchase_first_enabled,
+                    capacity_policy_approved: plansRes.capacity_policy_approved,
+                    environment: plansRes.environment,
+                    terms_version: plansRes.terms_version,
+                    catalog_version: plansRes.catalog_version,
+                    as_of: plansRes.as_of
+                  }
+                : null
+            },
+            200,
+            requestId,
+            bootHeaders
+          );
+        }
+
         const csrf = verifyCsrf(request, url, env);
         if (!csrf.ok) return errorEnvelope(request, csrf.status, csrf.code, csrf.message, requestId, corsHeaders);
 
@@ -2838,7 +3115,7 @@ export default {
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
 
-        const purchaseActionMatch = /^\/api\/app\/purchases\/([A-Za-z0-9_-]{4,80})\/(verify|refund-request)$/.exec(url.pathname);
+        const purchaseActionMatch = /^\/api\/app\/purchases\/([A-Za-z0-9_-]{4,80})\/(verify|refund-request|cancel)$/.exec(url.pathname);
         if (purchaseActionMatch) {
           if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
           const targetOrderId = purchaseActionMatch[1];
@@ -2862,6 +3139,26 @@ export default {
               );
             }
             return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (actionKind === "cancel") {
+            const rl = await enforceRateLimit(env, `purchase_cancel:${user.id}:${clientIp}`, 20, 300, true);
+            if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+            const res = await cancelUnpaidPurchaseOrderV122(env, user, targetOrderId, { clientIp, requestId });
+            if (!res.ok) {
+              return mapResultToResponse(request, res, requestId, corsHeaders);
+            }
+            return jsonEnvelope(
+              request,
+              {
+                order_id: res.order_id,
+                status: res.status,
+                lifecycle_state: res.lifecycle_state,
+                ...(res.already_closed ? { already_closed: true } : {})
+              },
+              res.http_status || 200,
+              requestId,
+              corsHeaders
+            );
           }
           const parsedBody = await readValidatedJson(request, 8192);
           if (!parsedBody.ok) {
@@ -3986,6 +4283,36 @@ export default {
         }
 
         if (url.pathname === "/api/app/api-keys") {
+          if (method === "GET") {
+            const rowsRes = await env.DB.prepare(
+              `SELECT id, key_prefix, label, scopes_json, campaign_id, expires_at, revoked_at, last_used_at, created_at
+               FROM api_keys
+               WHERE user_id = ?
+               ORDER BY created_at DESC
+               LIMIT 50`
+            )
+              .bind(user.id)
+              .all();
+            const items = (rowsRes?.results || []).map((row) => {
+              let scopes = [];
+              try {
+                const parsedScopes = JSON.parse(row.scopes_json || "[]");
+                if (Array.isArray(parsedScopes)) scopes = parsedScopes.map(String);
+              } catch (_) {}
+              return {
+                id: row.id,
+                key_prefix: row.key_prefix,
+                label: row.label,
+                scopes,
+                campaign_id: row.campaign_id || null,
+                expires_at: row.expires_at || null,
+                revoked_at: row.revoked_at || null,
+                last_used_at: row.last_used_at || null,
+                created_at: row.created_at
+              };
+            });
+            return jsonEnvelope(request, { items, api_keys: items }, 200, requestId, corsHeaders);
+          }
           if (method === "POST") {
             const parsedBody = await readValidatedJson(request, 8192);
             if (!parsedBody.ok) {
@@ -4012,7 +4339,7 @@ export default {
             const res = await revokeApiKeyV12(env, user, keyId, { ipAddress: clientIp, requestId });
             return mapResultToResponse(request, res, requestId, corsHeaders);
           }
-          return methodNotAllowed(request, ["POST", "DELETE"], requestId, corsHeaders);
+          return methodNotAllowed(request, ["GET", "POST", "DELETE"], requestId, corsHeaders);
         }
 
         if (url.pathname === "/api/app/api-keys/rotate") {

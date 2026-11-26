@@ -13,7 +13,7 @@ import {
 } from "../../components";
 import { apiClient } from "../../api/client";
 import { ApiClientError } from "../../api/types";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 export const ForgotPasswordPage: React.FC = () => {
   const [stage, setStage] = useState<"request" | "verify" | "done">("request");

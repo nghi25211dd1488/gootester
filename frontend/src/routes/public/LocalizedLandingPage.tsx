@@ -9,7 +9,7 @@ import {
 } from "../../../../src/lib/seo_hubs_data.js";
 import { getI18nGuidesByLang } from "../../../../src/lib/seo_wave6_i18n.js";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 const LOCALE_LINKS = [
   { path: "/", label: "English" },

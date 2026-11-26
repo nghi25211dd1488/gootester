@@ -30,7 +30,6 @@ import {
   getOpsStatusTone,
   maskEmail
 } from "../../features/ops";
-import "../../styles/wave2.css";
 
 type DetailTab = "overview" | "testers" | "qa" | "legacy" | "orders";
 

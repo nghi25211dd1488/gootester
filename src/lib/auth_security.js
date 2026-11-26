@@ -96,6 +96,14 @@ export const SESSION_COOKIE_NAME = "gootester_session";
 export const OAUTH_BIND_COOKIE_NAME = "gootester_oauth_bind";
 export const CSRF_COOKIE_NAME = "gootester_csrf";
 
+export function getSessionCookieName(env = {}) {
+  const configured = typeof env?.SESSION_COOKIE_NAME === "string" ? env.SESSION_COOKIE_NAME.trim() : "";
+  if (configured && /^[A-Za-z0-9_-]{3,64}$/.test(configured)) {
+    return configured;
+  }
+  return SESSION_COOKIE_NAME;
+}
+
 export const DEFAULT_SESSION_ABSOLUTE_SECONDS = 7 * 24 * 60 * 60; // 7 days
 export const DEFAULT_SESSION_IDLE_SECONDS = 24 * 60 * 60; // 24 hours
 export const EMAIL_VERIFY_TTL_MINUTES = 10;
@@ -353,7 +361,7 @@ export function verifyCsrf(request, url, env = {}, options = {}) {
   const origin = (request?.headers?.get("Origin") || "").trim();
   const secFetchSite = (request?.headers?.get("Sec-Fetch-Site") || "").trim().toLowerCase();
   const cookies = parseCookies(request);
-  const hasSessionCookie = cookies.has(SESSION_COOKIE_NAME);
+  const hasSessionCookie = cookies.has(getSessionCookieName(env));
   const requireOrigin = Boolean(options.requireOrigin || hasSessionCookie);
 
   // Reject cross-site fetch metadata immediately on state mutations
@@ -708,7 +716,7 @@ export function buildSessionCookieHeader(
 ) {
   const secure = shouldSetSecureCookie(env, requestOrUrl);
   const domain = resolveCookieDomain(env, requestOrUrl);
-  return buildHostOnlyCookie(SESSION_COOKIE_NAME, rawToken, {
+  return buildHostOnlyCookie(getSessionCookieName(env), rawToken, {
     maxAge,
     secure,
     httpOnly: true,
@@ -728,7 +736,7 @@ export function buildSessionCookieHeaders(
   if (!domain) {
     return [primary];
   }
-  const hostOnlyClear = buildHostOnlyCookie(SESSION_COOKIE_NAME, "", {
+  const hostOnlyClear = buildHostOnlyCookie(getSessionCookieName(env), "", {
     maxAge: 0,
     secure: shouldSetSecureCookie(env, requestOrUrl),
     httpOnly: true,
@@ -740,7 +748,7 @@ export function buildSessionCookieHeaders(
 export function buildClearSessionCookieHeader(env = {}, requestOrUrl = null) {
   const secure = shouldSetSecureCookie(env, requestOrUrl);
   const domain = resolveCookieDomain(env, requestOrUrl);
-  return buildHostOnlyCookie(SESSION_COOKIE_NAME, "", {
+  return buildHostOnlyCookie(getSessionCookieName(env), "", {
     maxAge: 0,
     secure,
     httpOnly: true,
@@ -756,7 +764,7 @@ export function buildClearSessionCookieHeaders(env = {}, requestOrUrl = null) {
   if (!domain) {
     return [primary];
   }
-  const hostOnlyClear = buildHostOnlyCookie(SESSION_COOKIE_NAME, "", {
+  const hostOnlyClear = buildHostOnlyCookie(getSessionCookieName(env), "", {
     maxAge: 0,
     secure,
     httpOnly: true,
@@ -813,7 +821,8 @@ export async function createSessionForUserV12(env, userId, request, options = {}
  * and throttles sliding `idle_expires_at` writes to once every 5 minutes (P1-4, P1-8, P2-4).
  */
 export async function getAuthenticatedUserV12(request, env, options = {}) {
-  const candidateTokens = parseCookieValues(request, SESSION_COOKIE_NAME)
+  const sessionCookieName = getSessionCookieName(env);
+  const candidateTokens = parseCookieValues(request, sessionCookieName)
     .filter((tok) => tok.length >= 16 && tok.length <= 256)
     .slice(0, 8);
   if (candidateTokens.length === 0) {
@@ -863,12 +872,27 @@ export async function getAuthenticatedUserV12(request, env, options = {}) {
     return null;
   }
 
-  if (options.touchIdle !== false && Number(matchedRow.should_touch_idle) === 1) {
-    await env.DB.prepare(`
-      UPDATE sessions
-      SET idle_expires_at = MIN(expires_at, datetime('now', ?))
-      WHERE session_hash = ? AND revoked_at IS NULL
-    `).bind(`+${idleSeconds} seconds`, matchedSessionHash).run();
+  if (Number(matchedRow.should_touch_idle) === 1) {
+    if (options.touchIdle === false) {
+      if (typeof options.backgroundWaitUntil === "function") {
+        options.backgroundWaitUntil(
+          env.DB.prepare(`
+            UPDATE sessions
+            SET idle_expires_at = MIN(expires_at, datetime('now', ?))
+            WHERE session_hash = ? AND revoked_at IS NULL
+          `)
+            .bind(`+${idleSeconds} seconds`, matchedSessionHash)
+            .run()
+            .catch(() => {})
+        );
+      }
+    } else {
+      await env.DB.prepare(`
+        UPDATE sessions
+        SET idle_expires_at = MIN(expires_at, datetime('now', ?))
+        WHERE session_hash = ? AND revoked_at IS NULL
+      `).bind(`+${idleSeconds} seconds`, matchedSessionHash).run();
+    }
   }
 
   return {
@@ -897,7 +921,7 @@ export async function revokeAllUserSessions(env, userId) {
 }
 
 export async function logoutCurrentSession(request, env, reqMeta = {}) {
-  const candidateTokens = parseCookieValues(request, SESSION_COOKIE_NAME)
+  const candidateTokens = parseCookieValues(request, getSessionCookieName(env))
     .filter((tok) => tok.length >= 16 && tok.length <= 256)
     .slice(0, 8);
   let revokedUserId = null;
@@ -2934,7 +2958,7 @@ export async function issueAdminStepUpToken(env, adminUser, proof = {}, reqMeta 
     }
     verifiedMethod = "password_reauth";
   } else if (proof.oauthFreshSession === true) {
-    const candidateSessionTokens = parseCookieValues(proof.request, SESSION_COOKIE_NAME)
+    const candidateSessionTokens = parseCookieValues(proof.request, getSessionCookieName(env))
       .filter((tok) => tok.length >= 16 && tok.length <= 256)
       .slice(0, 8);
     if (candidateSessionTokens.length === 0) {
@@ -3699,6 +3723,7 @@ export function isCustomerRoutePath(pathname) {
     normalized === "/app.html" ||
     normalized === "/dashboard" ||
     normalized === "/console" ||
+    normalized === "/console.html" ||
     normalized.startsWith("/app/") ||
     normalized.startsWith("/api/app/") ||
     normalized === "/api/app"

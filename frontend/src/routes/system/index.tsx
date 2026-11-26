@@ -6,10 +6,11 @@ import {
   Button,
   Card,
   PublicLayout,
+  SafeLink,
   StatusChip
 } from "../../components";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 function sanitizeRequestId(raw: string | null): string | null {
   if (!raw) return null;
@@ -18,9 +19,23 @@ function sanitizeRequestId(raw: string | null): string | null {
 }
 
 export const AccessDeniedPage: React.FC = () => {
-  const { isAuthenticated, isVerified } = useAuth();
+  const { user, isAuthenticated, isVerified, logout } = useAuth();
   const [searchParams] = useSearchParams();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const requestId = sanitizeRequestId(searchParams.get("request_id"));
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      await logout();
+    } catch {
+      setSignOutError("Could not sign out right now. Check your connection and try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <PublicLayout>
@@ -37,27 +52,48 @@ export const AccessDeniedPage: React.FC = () => {
             <p className="gt-muted">
               This route is restricted by server-side role and tenant ownership checks. If you believe you should have access, sign in with an authorized account or contact support.
             </p>
+            {isAuthenticated && user?.email ? (
+              <p className="gt-small gt-muted">
+                Signed in as <span className="gt-mono">{user.email}</span>.
+              </p>
+            ) : null}
             {requestId ? (
               <p className="gt-small gt-muted">
                 Reference ID: <span className="gt-mono">{requestId}</span>
               </p>
             ) : null}
+            {signOutError ? <AlertBanner tone="error" message={signOutError} /> : null}
             <div className="gt-row">
-              {isAuthenticated && isVerified ? (
-                <Link to="/app" className="gt-cta-link gt-cta-primary">
-                  Go to My Apps
-                </Link>
+              {isAuthenticated ? (
+                <>
+                  {isVerified ? (
+                    <SafeLink to="/app" className="gt-cta-link gt-cta-primary">
+                      Go to My Apps
+                    </SafeLink>
+                  ) : null}
+                  <SafeLink to="/login?switch=1" className="gt-cta-link gt-cta-secondary">
+                    Switch account
+                  </SafeLink>
+                  <Button
+                    variant="secondary"
+                    loading={signingOut}
+                    disabled={signingOut}
+                    onClick={() => void handleSignOut()}
+                  >
+                    Sign out
+                  </Button>
+                </>
               ) : (
-                <Link to="/login" className="gt-cta-link gt-cta-primary">
+                <SafeLink to="/login" className="gt-cta-link gt-cta-primary">
                   Sign in
-                </Link>
+                </SafeLink>
               )}
-              <Link to="/" className="gt-cta-link gt-cta-secondary">
+              <SafeLink to="/" className="gt-cta-link gt-cta-secondary">
                 Back to Home
-              </Link>
-              <Link to="/support" className="gt-cta-link gt-cta-secondary">
+              </SafeLink>
+              <SafeLink to="/support" className="gt-cta-link gt-cta-secondary">
                 Support
-              </Link>
+              </SafeLink>
             </div>
           </div>
         </Card>

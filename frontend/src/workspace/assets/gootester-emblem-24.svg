@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" role="img" aria-label="GOOtester assistant emblem">
-  <g id="emblem-base">
-    <rect x="1.5" y="1.5" width="21" height="21" rx="6.5" fill="var(--ws-accent, #C1FA45)" stroke="var(--ws-ink, #172114)" stroke-opacity="0.16" stroke-width="1"/>
-  </g>
-  <g id="emblem-mark">
-    <path d="M13.8 7.5A4.9 4.9 0 1 0 16.4 13.8V11.9H12.1" stroke="var(--ws-ink, #172114)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="17.2" cy="16.4" r="1.4" fill="var(--ws-ink, #172114)"/>
-  </g>
-</svg>

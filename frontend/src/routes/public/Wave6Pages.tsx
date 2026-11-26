@@ -27,7 +27,7 @@ import {
   getI18nPillarGuide
 } from "../../../../src/lib/seo_wave6_i18n.js";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 const BADGE_SNIPPET = `[![Google Play Closed Testing](https://gootester.com/badge/closed-testing.svg)](https://gootester.com)`;
 

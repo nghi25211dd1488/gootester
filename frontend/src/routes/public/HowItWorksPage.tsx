@@ -11,7 +11,7 @@ import {
 } from "../../content/copy";
 import { OFFICIAL_GOOGLE_CLOSED_TESTING_URL } from "../../design/tokens";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 export const HowItWorksPage: React.FC = () => {
   const { isAuthenticated, isVerified } = useAuth();

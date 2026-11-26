@@ -659,6 +659,45 @@
   gap: var(--gt-space-3);
 }
 
+/* Play Store ISO-2 Region Presets (AdminTestersPage) */
+.gt-region-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gt-space-2);
+  margin-top: var(--gt-space-2);
+}
+
+.gt-region-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: var(--gt-space-1) var(--gt-space-3);
+  border-radius: var(--gt-radius-pill);
+  border: 1px solid var(--gt-color-border);
+  background: var(--gt-color-surface);
+  color: var(--gt-color-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gt-region-chip:hover {
+  background: var(--gt-color-surface-muted);
+}
+
+.gt-region-chip:focus-visible {
+  outline: 3px solid var(--gt-color-focus);
+  outline-offset: 1px;
+  border-color: var(--gt-color-focus);
+}
+
+.gt-region-chip[aria-pressed="true"] {
+  background: var(--gt-color-lime);
+  border-color: var(--gt-color-ink);
+  color: var(--gt-color-ink);
+}
+
 @media (max-width: 1280px) {
   .ops-daily-queue,
   .ops-kanban-grid {

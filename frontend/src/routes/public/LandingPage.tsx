@@ -36,9 +36,9 @@ import {
   formatTimestampUtc,
   OFFICIAL_GOOGLE_CLOSED_TESTING_URL
 } from "../../design/tokens";
-import { extractPricingTiers, usePublicSummary } from "../../features/customer/hooks";
+import { extractPricingTiers, usePublicSummary } from "../../hooks/usePublicSummary";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 type AccountTypeChoice = "personal_post_2023" | "organization_duns" | "personal_legacy";
 type LaunchGoalChoice = "first_launch" | "rejection_recovery" | "vibe_multi_release";

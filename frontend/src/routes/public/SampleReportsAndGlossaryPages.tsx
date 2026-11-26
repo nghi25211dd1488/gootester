@@ -6,7 +6,7 @@ import {
   SAMPLE_REPORTS_BLUEPRINTS
 } from "../../../../src/lib/seo_hubs_data.js";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 export const SampleReportsPage: React.FC = () => {
   const { isAuthenticated, isVerified } = useAuth();

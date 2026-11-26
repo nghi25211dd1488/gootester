@@ -17,17 +17,26 @@ import { registerFormSchema } from "../../api/schemas";
 import { ApiClientError, type PlanTier } from "../../api/types";
 import { resolveSubdomainAwareHref, safeLocalNextPath } from "../../design/tokens";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 const VALID_PLANS = new Set<PlanTier>(["basic", "standard", "premium"]);
+
+function isStandaloneConsolePath(resolvedPath: string): boolean {
+  const pathOnly = resolvedPath.split("?")[0]?.split("#")[0] || "";
+  return pathOnly === "/app" || pathOnly.startsWith("/app/");
+}
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user, isLoading, isAuthenticated, isVerified } = useAuth();
+  const { user, isLoading, isAuthenticated, isVerified, isAdmin, logout } = useAuth();
 
   const currentHost = typeof window !== "undefined" ? window.location?.hostname?.toLowerCase() || "" : "";
-  const isAdminHost = currentHost === "admin.gootester.com" || currentHost === "staging-admin.gootester.com";
+  const isAdminHost =
+    currentHost.startsWith("admin.") || currentHost === "staging-admin.gootester.com";
+  const wantsSwitch = searchParams.get("switch") === "1";
+  const allowAdminHostSwitch = isAdminHost && isAuthenticated && !isAdmin;
+  const showSwitchBanner = isAuthenticated && (wantsSwitch || allowAdminHostSwitch);
   const rawPlan = (searchParams.get("plan") || "").trim().toLowerCase() as PlanTier;
   const planHint = VALID_PLANS.has(rawPlan) ? rawPlan : null;
   const defaultNext = planHint ? `/app/plans?tier=${planHint}&start=1` : "/app";
@@ -40,14 +49,34 @@ export const RegisterPage: React.FC = () => {
     return qs.toString();
   };
   const loginResumeHref = (() => {
-    const qs = buildAuthResumeParams();
-    return qs ? `/login?${qs}` : "/login";
+    const qs = new URLSearchParams(buildAuthResumeParams());
+    if (wantsSwitch) qs.set("switch", "1");
+    const serialized = qs.toString();
+    return serialized ? `/login?${serialized}` : "/login";
   })();
+
+  const navigateOrRedirect = React.useCallback(
+    (targetPath: string) => {
+      const resolved = resolveSubdomainAwareHref(targetPath);
+      const isTestEnv = Boolean(import.meta.env?.VITEST);
+      if (resolved.startsWith("https://") && typeof window !== "undefined") {
+        window.location.replace(resolved);
+        return;
+      }
+      if (!isTestEnv && typeof window !== "undefined" && isStandaloneConsolePath(resolved)) {
+        window.location.assign(resolved);
+        return;
+      }
+      navigate(resolved, { replace: true });
+    },
+    [navigate]
+  );
 
   useEffect(() => {
     if (isLoading || !isAuthenticated) return;
+    if (wantsSwitch || allowAdminHostSwitch) return;
     if (isVerified) {
-      navigate(nextPath, { replace: true });
+      navigateOrRedirect(nextPath);
       return;
     }
     const qs = new URLSearchParams({ pending: "1" });
@@ -55,7 +84,18 @@ export const RegisterPage: React.FC = () => {
     if (planHint) qs.set("plan", planHint);
     if (nextPath && nextPath !== "/app") qs.set("next", nextPath);
     navigate(`/verify-email?${qs.toString()}`, { replace: true });
-  }, [isLoading, isAuthenticated, isVerified, user?.email, navigate, nextPath, planHint]);
+  }, [
+    isLoading,
+    isAuthenticated,
+    isVerified,
+    wantsSwitch,
+    allowAdminHostSwitch,
+    user?.email,
+    navigate,
+    navigateOrRedirect,
+    nextPath,
+    planHint
+  ]);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -65,6 +105,25 @@ export const RegisterPage: React.FC = () => {
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [serverError, setServerError] = useState<{ message: string; requestId?: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleSignOutNow = async () => {
+    setSigningOut(true);
+    setServerError(null);
+    try {
+      await logout();
+    } catch (err) {
+      setServerError({
+        message:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not sign out right now. Check your connection and try again.",
+        requestId: err instanceof ApiClientError ? err.requestId : undefined
+      });
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   const buildOAuthHref = (provider: "google" | "github") => {
     const qs = new URLSearchParams();
@@ -158,6 +217,25 @@ export const RegisterPage: React.FC = () => {
       }
     >
       <div className="gt-stack-md">
+        {showSwitchBanner ? (
+          <AlertBanner
+            tone="info"
+            title="Switch account"
+            message={`You are currently signed in as ${user?.email || "your current account"}. Sign in below with a different account to switch, or sign out first.`}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={signingOut}
+                disabled={signingOut}
+                onClick={() => void handleSignOutNow()}
+              >
+                Sign out now
+              </Button>
+            }
+          />
+        ) : null}
+
         {isAdminHost ? (
           <AlertBanner
             tone="warning"

@@ -16,13 +16,18 @@ import { loginFormSchema } from "../../api/schemas";
 import { ApiClientError, type PlanTier } from "../../api/types";
 import { resolveSubdomainAwareHref, safeLocalNextPath } from "../../design/tokens";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 const VALID_PLANS = new Set<PlanTier>(["basic", "standard", "premium"]);
 
 function sanitizePlanHint(raw: string | null): PlanTier | null {
   const norm = (raw || "").trim().toLowerCase() as PlanTier;
   return VALID_PLANS.has(norm) ? norm : null;
+}
+
+function isStandaloneConsolePath(resolvedPath: string): boolean {
+  const pathOnly = resolvedPath.split("?")[0]?.split("#")[0] || "";
+  return pathOnly === "/app" || pathOnly.startsWith("/app/");
 }
 
 function mapOAuthErrorMessage(code: string, provider: string | null): string {
@@ -46,11 +51,15 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { user, isLoading, isAuthenticated, isVerified, isAdmin, refreshAuth, markStepUpVerified } = useAuth();
+  const { user, isLoading, isAuthenticated, isVerified, isAdmin, refreshAuth, logout, markStepUpVerified } = useAuth();
 
   const planHint = sanitizePlanHint(searchParams.get("plan"));
   const currentHost = typeof window !== "undefined" ? window.location?.hostname?.toLowerCase() || "" : "";
-  const isAdminHost = currentHost === "admin.gootester.com" || currentHost === "staging-admin.gootester.com";
+  const isAdminHost =
+    currentHost.startsWith("admin.") || currentHost === "staging-admin.gootester.com";
+  const wantsSwitch = searchParams.get("switch") === "1";
+  const allowAdminHostSwitch = isAdminHost && isAuthenticated && !isAdmin;
+  const showSwitchBanner = isAuthenticated && (wantsSwitch || allowAdminHostSwitch);
   const defaultNext = isAdminHost ? "/admin" : planHint ? `/app/plans?tier=${planHint}&start=1` : "/app";
   const nextPath = safeLocalNextPath(searchParams.get("next"), defaultNext);
   const reason = (searchParams.get("reason") || "").trim();
@@ -63,15 +72,22 @@ export const LoginPage: React.FC = () => {
     return qs.toString();
   };
   const registerResumeHref = (() => {
-    const qs = buildAuthResumeParams();
-    return qs ? `/register?${qs}` : "/register";
+    const qs = new URLSearchParams(buildAuthResumeParams());
+    if (wantsSwitch) qs.set("switch", "1");
+    const serialized = qs.toString();
+    return serialized ? `/register?${serialized}` : "/register";
   })();
 
   const navigateOrRedirect = React.useCallback(
     (targetPath: string) => {
       const resolved = resolveSubdomainAwareHref(targetPath);
+      const isTestEnv = Boolean(import.meta.env?.VITEST);
       if (resolved.startsWith("https://") && typeof window !== "undefined") {
         window.location.replace(resolved);
+        return;
+      }
+      if (!isTestEnv && typeof window !== "undefined" && isStandaloneConsolePath(resolved)) {
+        window.location.assign(resolved);
         return;
       }
       navigate(resolved, { replace: true });
@@ -99,13 +115,24 @@ export const LoginPage: React.FC = () => {
     }
   }, [location.pathname, searchParams]);
 
-  // Redirect already-signed-in verified users safely (unless completing step-up or link confirmation)
+  // Redirect already-signed-in verified users safely (unless switching account, on admin host as non-admin, step-up, or link confirmation)
   useEffect(() => {
     if (isLoading) return;
+    if (wantsSwitch || allowAdminHostSwitch) return;
     if (isAuthenticated && isVerified && !isStepUpMode && !linkToken) {
       navigateOrRedirect(nextPath);
     }
-  }, [isLoading, isAuthenticated, isVerified, isStepUpMode, linkToken, navigateOrRedirect, nextPath]);
+  }, [
+    isLoading,
+    wantsSwitch,
+    allowAdminHostSwitch,
+    isAuthenticated,
+    isVerified,
+    isStepUpMode,
+    linkToken,
+    navigateOrRedirect,
+    nextPath
+  ]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -113,6 +140,25 @@ export const LoginPage: React.FC = () => {
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [serverError, setServerError] = useState<{ message: string; requestId?: string; code?: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleSignOutNow = async () => {
+    setSigningOut(true);
+    setServerError(null);
+    try {
+      await logout();
+    } catch (err) {
+      setServerError({
+        message:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not sign out right now. Check your connection and try again.",
+        requestId: err instanceof ApiClientError ? err.requestId : undefined
+      });
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   const buildOAuthHref = (provider: "google" | "github") => {
     const qs = new URLSearchParams();
@@ -459,6 +505,25 @@ export const LoginPage: React.FC = () => {
       }
     >
       <div className="gt-stack-md">
+        {showSwitchBanner ? (
+          <AlertBanner
+            tone="info"
+            title="Switch account"
+            message={`You are currently signed in as ${user?.email || "your current account"}. Sign in below with a different account to switch, or sign out first.`}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={signingOut}
+                disabled={signingOut}
+                onClick={() => void handleSignOutNow()}
+              >
+                Sign out now
+              </Button>
+            }
+          />
+        ) : null}
+
         {reason === "session_expired" ? (
           <AlertBanner
             tone="warning"

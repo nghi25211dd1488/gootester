@@ -15,7 +15,6 @@ import {
   Card,
   ConfirmActionDialog,
   CopyBlock,
-  CustomerShell,
   DataTable,
   DayCalendar,
   Drawer,
@@ -26,10 +25,10 @@ import {
   InlineErrorSummary,
   Modal,
   PasswordField,
-  PlanCard,
   ProvenanceBadge,
   PublicFooter,
   PublicHeader,
+  PublicLayout,
   SafeLink,
   Skeleton,
   StatCard,
@@ -584,27 +583,7 @@ describe("CopyBlock one-time secret memory wipe & zero storage persistence", () 
   });
 });
 
-describe("PlanCard, EvidenceProgress, DayCalendar & AccessibleBarChart", () => {
-  it("disables purchase CTA when capacity is unavailable (INV-05)", () => {
-    render(
-      <PlanCard
-        tier="standard"
-        name="Standard"
-        amountMinor={2400}
-        currency="USD"
-        testersTarget={15}
-        durationDays={14}
-        bufferDays={2}
-        available={false}
-        availabilityNote="Insufficient verified human tester capacity right now."
-        onSelect={() => {}}
-      />
-    );
-    expect(screen.getByText("$24")).toBeInTheDocument();
-    expect(screen.getByText("Capacity unavailable")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Currently unavailable" })).toBeDisabled();
-  });
-
+describe("EvidenceProgress, DayCalendar & AccessibleBarChart", () => {
   it("keeps unmeasured EvidenceProgress neutral and toggles AccessibleBarChart table view", async () => {
     const user = userEvent.setup();
     render(
@@ -655,7 +634,7 @@ describe("PlanCard, EvidenceProgress, DayCalendar & AccessibleBarChart", () => {
   });
 });
 
-describe("Shells: PublicHeader, PublicFooter, AuthShell, CustomerShell & AdminShell", () => {
+describe("Shells: PublicHeader, PublicFooter, AuthShell & AdminShell", () => {
   it("renders PublicHeader with skip link, mobile drawer, and honest PublicFooter disclaimer", async () => {
     const user = userEvent.setup();
     renderWithRouter(
@@ -679,23 +658,7 @@ describe("Shells: PublicHeader, PublicFooter, AuthShell, CustomerShell & AdminSh
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("renders AuthShell, CustomerShell, and AdminShell with dark sidebar and step-up indicator", () => {
-    const { container, unmount } = renderWithRouter(
-      <CustomerShell
-        title="My Apps"
-        subtitle="Track your closed testing progress."
-        breadcrumbs={[{ label: "Home", href: "/app" }, { label: "My Apps" }]}
-      >
-        <p>Workspace body</p>
-      </CustomerShell>,
-      ["/app"]
-    );
-
-    expect(screen.getByRole("heading", { level: 1, name: "My Apps" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Billing" })).toBeInTheDocument();
-    expect(container.querySelector(".gt-customer-sidebar")).toBeInTheDocument();
-    unmount();
-
+  it("renders AuthShell and AdminShell with dark sidebar and step-up indicator", () => {
     const adminRender = renderWithRouter(
       <AdminShell title="Operations Dashboard" subtitle="Real-time operational queues.">
         <p>Admin body</p>
@@ -752,7 +715,8 @@ describe("Security: XSS inert rendering & unsafe URL neutralization", () => {
 describe("Accessibility: automated axe-core check on shared component suite", () => {
   it("has zero axe-core WCAG violations across core primitives and shells", async () => {
     const { container } = renderWithRouter(
-      <CustomerShell title="Campaign Overview" subtitle="Truthful evidence summary.">
+      <PublicLayout currentPath="/pricing">
+        <h1>Campaign Overview</h1>
         <AlertBanner tone="info" title="Setup note" message="Group configured." requestId="req_axe_1" />
         <div className="gt-grid-2">
           <StatCard label="Confirmed Opt-Ins" value={null} />
@@ -784,8 +748,8 @@ describe("Accessibility: automated axe-core check on shared component suite", ()
             { key: "outcome", header: "Outcome", render: (r) => <StatusChip status={r.outcome} /> }
           ]}
         />
-      </CustomerShell>,
-      ["/app"]
+      </PublicLayout>,
+      ["/pricing"]
     );
 
     const results = await axe.run(container, {

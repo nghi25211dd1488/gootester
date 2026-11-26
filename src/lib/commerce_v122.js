@@ -35,6 +35,7 @@ import {
 } from "./payments_dodo.js";
 import {
   commitOrBlockCapacityOnPayment,
+  computeTesterContinuityIntervals,
   createPlanSnapshot,
   getPlanAvailability,
   getSalesRecruitmentMode,
@@ -103,6 +104,13 @@ const FORBIDDEN_BIND_OVERRIDE_FIELDS = [
 function nowIso(nowMs = Date.now()) {
   const ms = Number.isFinite(nowMs) ? nowMs : Date.now();
   return new Date(ms).toISOString();
+}
+
+async function runSelectBatch(env, statements) {
+  if (env?.DB && typeof env.DB.batch === "function") {
+    return await env.DB.batch(statements);
+  }
+  return await Promise.all(statements.map((stmt) => stmt.all()));
 }
 
 function isNonProductionAppEnv(env = {}) {
@@ -233,42 +241,52 @@ export async function getCommerceGovernance(env) {
  * Counts active unbound and pending operational liabilities (distinct orders) for managed backlog & ops queue.
  */
 export async function getOperationalBacklogMetrics(env) {
-  const [unboundRow, pendingOrdersRow, grantDelayedRow, boundWaitingRow, heldRow, reviewOrdersRow] = await Promise.all([
-    env.DB.prepare(
-      `SELECT COUNT(*) AS cnt, MIN(granted_at) AS oldest_at
-       FROM service_entitlements
-       WHERE state = 'available' AND hold_state = 'none'`
-    ).first(),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS cnt, MIN(created_at) AS oldest_at
-       FROM payment_orders
-       WHERE order_flow = 'purchase_first_v1'
-         AND lifecycle_state IN ('created', 'checkout_pending', 'awaiting_payment')
-         AND julianday(created_at) >= julianday('now', '-60 minutes')`
-    ).first(),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS cnt
-       FROM order_settlement_receipts osr
-       LEFT JOIN service_entitlements se ON se.order_id = osr.order_id
-       WHERE se.id IS NULL`
-    ).first(),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS cnt
-       FROM campaigns
-       WHERE payment_status IN ('paid', 'waived_admin')
-         AND (setup_state IN ('missing', 'attested') OR delivery_state IN ('draft', 'blocked_capacity', 'recruiting'))`
-    ).first(),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS cnt
-       FROM service_entitlements
-       WHERE hold_state IN ('refund_pending', 'disputed', 'review_required')`
-    ).first(),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS cnt
-       FROM payment_orders
-       WHERE lifecycle_state = 'review_required' OR status = 'review_required'`
-    ).first()
-  ]);
+  const [unboundRes, pendingOrdersRes, grantDelayedRes, boundWaitingRes, heldRes, reviewOrdersRes] = await runSelectBatch(
+    env,
+    [
+      env.DB.prepare(
+        `SELECT COUNT(*) AS cnt, MIN(granted_at) AS oldest_at
+         FROM service_entitlements
+         WHERE state = 'available' AND hold_state = 'none'`
+      ),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS cnt, MIN(created_at) AS oldest_at
+         FROM payment_orders
+         WHERE order_flow = 'purchase_first_v1'
+           AND lifecycle_state IN ('created', 'checkout_pending', 'awaiting_payment')
+           AND julianday(created_at) >= julianday('now', '-60 minutes')`
+      ),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM order_settlement_receipts osr
+         LEFT JOIN service_entitlements se ON se.order_id = osr.order_id
+         WHERE se.id IS NULL`
+      ),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM campaigns
+         WHERE payment_status IN ('paid', 'waived_admin')
+           AND (setup_state IN ('missing', 'attested') OR delivery_state IN ('draft', 'blocked_capacity', 'recruiting'))`
+      ),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM service_entitlements
+         WHERE hold_state IN ('refund_pending', 'disputed', 'review_required')`
+      ),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM payment_orders
+         WHERE lifecycle_state = 'review_required' OR status = 'review_required'`
+      )
+    ]
+  );
+
+  const unboundRow = unboundRes?.results?.[0] || null;
+  const pendingOrdersRow = pendingOrdersRes?.results?.[0] || null;
+  const grantDelayedRow = grantDelayedRes?.results?.[0] || null;
+  const boundWaitingRow = boundWaitingRes?.results?.[0] || null;
+  const heldRow = heldRes?.results?.[0] || null;
+  const reviewOrdersRow = reviewOrdersRes?.results?.[0] || null;
 
   const unboundAvailable = Number(unboundRow?.cnt || 0);
   const pendingPurchaseFirstOrders = Number(pendingOrdersRow?.cnt || 0);
@@ -514,6 +532,9 @@ function buildOrderSummaryDto(order, { entitlement = null, legacyEntitlement = n
   if (["created", "checkout_pending", "awaiting_payment", "pending"].includes(ls)) {
     allowedActions.push("verify_status");
     if (order.checkout_url) allowedActions.push("resume_checkout");
+    if (!entitlement && !hasActiveLegacy) {
+      allowedActions.push("cancel_order");
+    }
   }
   if (ls === "paid" && entitlement && entitlement.state === "available" && hold === "none") {
     allowedActions.push("connect_app");
@@ -646,6 +667,7 @@ export async function getCustomerPlansV122(env, user, query = {}) {
     ok: true,
     status: 200,
     plans,
+    default_google_group: gov.default_google_group,
     availability_mode: availability.sales_recruitment_mode,
     sales_enabled: gov.sales_enabled,
     purchase_first_enabled: gov.purchase_first_enabled,
@@ -1621,6 +1643,208 @@ export async function verifyPurchaseV122(env, user, orderId, { fetchFn = fetch, 
     entitlement: entDto,
     next_action: nextAction,
     verify_detail_code: verifyRes?.code || null
+  };
+}
+
+// ============================================================================
+// API05B: POST /api/app/purchases/:id/cancel (Cancel Customer's Own Unpaid Checkout Order)
+// ============================================================================
+
+const CANCEL_SETTLED_STATES = new Set(["paid", "refunded", "partially_refunded", "disputed"]);
+const CANCEL_CLOSED_STATES = new Set(["canceled", "cancelled", "failed", "expired"]);
+const CANCELABLE_ORDER_STATUSES = new Set([
+  "created",
+  "pending",
+  "checkout_pending",
+  "requires_payment_method",
+  "awaiting_payment"
+]);
+const CANCELABLE_LIFECYCLE_STATES = new Set([
+  "",
+  "created",
+  "pending",
+  "checkout_pending",
+  "requires_payment_method",
+  "awaiting_payment"
+]);
+
+export async function cancelUnpaidPurchaseOrderV122(
+  env,
+  user,
+  orderId,
+  { clientIp = "0.0.0.0", requestId = null } = {}
+) {
+  const reqId = requestId || generateRequestId();
+  const verifiedCheck = requireVerifiedCustomer(user);
+  if (!verifiedCheck.ok) return verifiedCheck;
+
+  const cleanOrderId = String(orderId || "").trim();
+  if (!cleanOrderId) {
+    return { ok: false, status: 400, code: "ORDER_ID_REQUIRED", message: "order_id is required." };
+  }
+
+  const order = await env.DB.prepare("SELECT * FROM payment_orders WHERE id = ? AND user_id = ? LIMIT 1")
+    .bind(cleanOrderId, user.id)
+    .first();
+  if (!order) {
+    return { ok: false, status: 404, code: "ORDER_NOT_FOUND", message: "Order not found." };
+  }
+
+  const [ent, receipt, legacyFul, legacyEnt] = await Promise.all([
+    env.DB.prepare("SELECT id, state FROM service_entitlements WHERE order_id = ? LIMIT 1").bind(order.id).first(),
+    env.DB.prepare("SELECT id FROM order_settlement_receipts WHERE order_id = ? LIMIT 1").bind(order.id).first(),
+    env.DB.prepare("SELECT id FROM payment_fulfillments WHERE order_id = ? LIMIT 1").bind(order.id).first(),
+    env.DB.prepare("SELECT id, status FROM campaign_entitlements WHERE order_id = ? AND status = 'active' LIMIT 1")
+      .bind(order.id)
+      .first()
+  ]);
+
+  const rawStatus = String(order.status || "").trim().toLowerCase();
+  const rawLifecycle = String(order.lifecycle_state || "").trim().toLowerCase();
+
+  if (
+    ent ||
+    receipt ||
+    legacyFul ||
+    legacyEnt ||
+    order.paid_at ||
+    CANCEL_SETTLED_STATES.has(rawLifecycle) ||
+    CANCEL_SETTLED_STATES.has(rawStatus)
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "ORDER_ALREADY_PAID",
+      order_id: order.id,
+      lifecycle_state: rawLifecycle || rawStatus || "paid",
+      message: "This order has already been paid or granted and cannot be canceled directly."
+    };
+  }
+
+  if (CANCEL_CLOSED_STATES.has(rawLifecycle) || CANCEL_CLOSED_STATES.has(rawStatus)) {
+    const closedStatus = CANCEL_CLOSED_STATES.has(rawStatus) ? order.status : order.lifecycle_state || "canceled";
+    return {
+      ok: true,
+      http_status: 200,
+      order_id: order.id,
+      status: closedStatus,
+      lifecycle_state: rawLifecycle || closedStatus,
+      already_closed: true
+    };
+  }
+
+  if (!CANCELABLE_ORDER_STATUSES.has(rawStatus) || !CANCELABLE_LIFECYCLE_STATES.has(rawLifecycle)) {
+    return {
+      ok: false,
+      status: 409,
+      code: "ORDER_NOT_CANCELABLE",
+      order_id: order.id,
+      lifecycle_state: rawLifecycle || rawStatus,
+      message: `Orders in state '${rawLifecycle || rawStatus}' cannot be canceled directly. Contact support for assistance.`
+    };
+  }
+
+  // Atomic D1-safe conditional update preventing cancel-vs-webhook-settlement races
+  const cancelRes = await env.DB.prepare(
+    `UPDATE payment_orders
+     SET status = 'canceled',
+         lifecycle_state = 'canceled',
+         review_reason = 'customer_canceled_unpaid',
+         order_revision = order_revision + 1
+     WHERE id = ?
+       AND user_id = ?
+       AND (lifecycle_state IS NULL OR lifecycle_state IN ('created', 'checkout_pending', 'awaiting_payment'))
+       AND status IN ('created', 'pending', 'checkout_pending', 'requires_payment_method', 'awaiting_payment')
+       AND paid_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM service_entitlements WHERE order_id = payment_orders.id)
+       AND NOT EXISTS (SELECT 1 FROM order_settlement_receipts WHERE order_id = payment_orders.id)
+       AND NOT EXISTS (SELECT 1 FROM payment_fulfillments WHERE order_id = payment_orders.id)
+       AND NOT EXISTS (SELECT 1 FROM campaign_entitlements WHERE order_id = payment_orders.id AND status = 'active')`
+  )
+    .bind(order.id, user.id)
+    .run();
+
+  const updatedChanges = Number(cancelRes?.meta?.changes ?? cancelRes?.changes ?? 0);
+  if (updatedChanges !== 1) {
+    const [freshOrder, freshEnt] = await Promise.all([
+      env.DB.prepare("SELECT * FROM payment_orders WHERE id = ? AND user_id = ? LIMIT 1")
+        .bind(order.id, user.id)
+        .first(),
+      env.DB.prepare("SELECT id FROM service_entitlements WHERE order_id = ? LIMIT 1").bind(order.id).first()
+    ]);
+    const freshStatus = String(freshOrder?.status || "").trim().toLowerCase();
+    const freshLifecycle = String(freshOrder?.lifecycle_state || "").trim().toLowerCase();
+    if (freshEnt || freshOrder?.paid_at || CANCEL_SETTLED_STATES.has(freshLifecycle) || CANCEL_SETTLED_STATES.has(freshStatus)) {
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_ALREADY_PAID",
+        order_id: order.id,
+        lifecycle_state: freshLifecycle || freshStatus || "paid",
+        message: "This order was just paid and cannot be canceled."
+      };
+    }
+    if (CANCEL_CLOSED_STATES.has(freshLifecycle) || CANCEL_CLOSED_STATES.has(freshStatus)) {
+      const closedStatus = CANCEL_CLOSED_STATES.has(freshStatus)
+        ? freshOrder.status
+        : freshOrder?.lifecycle_state || "canceled";
+      return {
+        ok: true,
+        http_status: 200,
+        order_id: order.id,
+        status: closedStatus,
+        lifecycle_state: freshLifecycle || closedStatus,
+        already_closed: true
+      };
+    }
+    return {
+      ok: false,
+      status: 409,
+      code: "ORDER_NOT_CANCELABLE",
+      order_id: order.id,
+      lifecycle_state: freshLifecycle || freshStatus || rawLifecycle,
+      message: "Order state changed concurrently and could not be canceled."
+    };
+  }
+
+  // Cancel any linked purchase intent & release any pending capacity hold
+  await Promise.all([
+    env.DB.prepare(
+      `UPDATE purchase_intents
+       SET status = 'cancelled', updated_at = datetime('now')
+       WHERE (order_id = ? OR id = ?)
+         AND user_id = ?
+         AND status NOT IN ('cancelled', 'expired')`
+    )
+      .bind(order.id, order.purchase_intent_id || "", user.id)
+      .run()
+      .catch(() => {}),
+    releaseCapacityReservation(env, order.id, "CUSTOMER_CANCELED_UNPAID").catch(() => {})
+  ]);
+
+  await writeRedactedAuditLog(env, {
+    userId: user.id,
+    actorType: "user",
+    eventType: "commerce.order_canceled_unpaid",
+    targetId: order.id,
+    ipAddress: clientIp,
+    requestId: reqId,
+    metadata: {
+      previous_status: rawStatus,
+      previous_lifecycle_state: rawLifecycle || null,
+      purchase_intent_id: order.purchase_intent_id || null,
+      reason: "customer_canceled_unpaid"
+    },
+    outcome: "success"
+  });
+
+  return {
+    ok: true,
+    http_status: 200,
+    order_id: order.id,
+    status: "canceled",
+    lifecycle_state: "canceled",
+    already_closed: false
   };
 }
 
@@ -3035,11 +3259,8 @@ export async function redeemUnboundPromoV122(
 // API13: GET /api/app/overview (Calm Overview DTO: Real Counts, Prioritized Action, Recent Apps <= 5)
 // ============================================================================
 
-export async function getCustomerOverviewV122(env, user) {
-  const verifiedCheck = requireVerifiedCustomer(user);
-  if (!verifiedCheck.ok) return verifiedCheck;
-
-  const [
+function assembleCustomerOverviewFromBatchResults(
+  [
     campsRes,
     campEntRes,
     ordersRes,
@@ -3048,103 +3269,182 @@ export async function getCustomerOverviewV122(env, user) {
     setupRes,
     humanRes,
     decRes,
-    windowsRes
-  ] = await Promise.all([
-    env.DB.prepare("SELECT * FROM campaigns WHERE user_id = ? AND status != 'archived' ORDER BY updated_at DESC LIMIT 100")
-      .bind(user.id)
-      .all(),
-    env.DB.prepare("SELECT * FROM campaign_entitlements WHERE user_id = ?").bind(user.id).all(),
-    env.DB.prepare("SELECT * FROM payment_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 100").bind(user.id).all(),
-    env.DB.prepare("SELECT * FROM service_entitlements WHERE user_id = ? ORDER BY granted_at DESC LIMIT 100").bind(user.id).all(),
-    env.DB.prepare("SELECT * FROM entitlement_bindings WHERE user_id = ?").bind(user.id).all(),
-    env.DB.prepare(
-      `SELECT sr.* FROM campaign_setup_reviews sr
-       INNER JOIN campaigns c ON c.id = sr.campaign_id
-       WHERE c.user_id = ?`
-    )
-      .bind(user.id)
-      .all(),
-    env.DB.prepare(
-      `SELECT h.* FROM human_tester_enrollments h
-       INNER JOIN campaigns c ON c.id = h.campaign_id
-       WHERE c.user_id = ?`
-    )
-      .bind(user.id)
-      .all(),
-    env.DB.prepare(
-      `SELECT d.* FROM google_play_decisions d
-       INNER JOIN campaigns c ON c.id = d.campaign_id
-       WHERE c.user_id = ?
-       ORDER BY d.recorded_at DESC`
-    )
-      .bind(user.id)
-      .all(),
-    env.DB.prepare(
-      `SELECT sw.* FROM service_windows sw
-       INNER JOIN campaigns c ON c.id = sw.campaign_id
-       WHERE c.user_id = ?
-       ORDER BY sw.attempt_no DESC`
-    )
-      .bind(user.id)
-      .all()
-  ]);
-
-  const campEntByCamp = new Map((campEntRes.results || []).map((e) => [e.campaign_id, e]));
+    windowsRes,
+    assignmentsRes,
+    optInEventsRes
+  ],
+  nowMs = Date.now()
+) {
+  const campEntByCamp = new Map((campEntRes?.results || []).map((e) => [e.campaign_id, e]));
   const latestOrderByCamp = new Map();
-  for (const o of ordersRes.results || []) {
+  for (const o of ordersRes?.results || []) {
     if (o.campaign_id && !latestOrderByCamp.has(o.campaign_id)) latestOrderByCamp.set(o.campaign_id, o);
   }
-  const setupByCamp = new Map((setupRes.results || []).map((s) => [s.campaign_id, s]));
+  const setupByCamp = new Map((setupRes?.results || []).map((s) => [s.campaign_id, s]));
   const humanByCamp = new Map();
-  for (const h of humanRes.results || []) {
+  for (const h of humanRes?.results || []) {
     if (!humanByCamp.has(h.campaign_id)) humanByCamp.set(h.campaign_id, []);
     humanByCamp.get(h.campaign_id).push(h);
   }
   const decByCamp = new Map();
-  for (const d of decRes.results || []) {
+  for (const d of decRes?.results || []) {
     if (!decByCamp.has(d.campaign_id)) decByCamp.set(d.campaign_id, d);
   }
   const winByCamp = new Map();
-  for (const w of windowsRes.results || []) {
+  for (const w of windowsRes?.results || []) {
     if (!winByCamp.has(w.campaign_id)) winByCamp.set(w.campaign_id, w);
   }
-  const entByOrder = new Map((serviceEntRes.results || []).map((e) => [e.order_id, e]));
-  const bindByOrder = new Map((bindRes.results || []).map((b) => [b.order_id, b]));
-  const bindByEnt = new Map((bindRes.results || []).map((b) => [b.entitlement_id, b]));
-  const campById = new Map((campsRes.results || []).map((c) => [c.id, c]));
+  const assignByCamp = new Map();
+  for (const a of assignmentsRes?.results || []) {
+    if (!assignByCamp.has(a.campaign_id)) assignByCamp.set(a.campaign_id, []);
+    assignByCamp.get(a.campaign_id).push(a);
+  }
+  const eventsByCamp = new Map();
+  const eventsByAssign = new Map();
+  for (const ev of optInEventsRes?.results || []) {
+    if (!eventsByCamp.has(ev.campaign_id)) eventsByCamp.set(ev.campaign_id, []);
+    eventsByCamp.get(ev.campaign_id).push(ev);
+    if (ev.assignment_id) {
+      if (!eventsByAssign.has(ev.assignment_id)) eventsByAssign.set(ev.assignment_id, []);
+      eventsByAssign.get(ev.assignment_id).push(ev);
+    }
+  }
+  const entByOrder = new Map((serviceEntRes?.results || []).map((e) => [e.order_id, e]));
+  const bindByOrder = new Map((bindRes?.results || []).map((b) => [b.order_id, b]));
+  const bindByEnt = new Map((bindRes?.results || []).map((b) => [b.entitlement_id, b]));
+  const campById = new Map((campsRes?.results || []).map((c) => [c.id, c]));
 
   const appSummaries = [];
   const activeAppKeys = new Set();
 
-  for (const c of campsRes.results || []) {
+  for (const c of campsRes?.results || []) {
     const ce = campEntByCamp.get(c.id) || null;
     const lo = latestOrderByCamp.get(c.id) || null;
     const sr = setupByCamp.get(c.id) || null;
-    const hums = humanByCamp.get(c.id) || [];
+    const legacyHums = humanByCamp.get(c.id) || [];
     const dec = decByCamp.get(c.id) || null;
     const win = winByCamp.get(c.id) || null;
+    const campAssignments = assignByCamp.get(c.id) || [];
+    const campEvents = eventsByCamp.get(c.id) || [];
+
+    // Unified Rev 2 + legacy human projection matching getCampaignDetailInternal + computeTesterContinuityIntervals (never fabricating verified evidence!)
+    const targetAttempt =
+      win?.attempt_no || (campAssignments.length > 0 ? Number(campAssignments[0].attempt_no) : 1);
+    const rev2Projected = campAssignments
+      .filter((a) => a.tester_provenance !== "legacy_unverified")
+      .map((a) => {
+        const aEvents = eventsByAssign.get(a.id) || [];
+        const continuity = computeTesterContinuityIntervals(aEvents, nowMs);
+        let status = "assigned";
+        if (["withdrawn", "declined", "opted_out_reported", "ended"].includes(a.state)) {
+          status = "dropped";
+        } else if (
+          Number(a.attempt_no) === targetAttempt &&
+          (continuity.continuity_state === "verified_interval_observed" ||
+            continuity.continuous_verified_days !== null)
+        ) {
+          status = "opted_in_verified";
+        } else if (
+          a.state === "opt_in_reported" ||
+          a.state === "active_observed" ||
+          continuity.current_interval_started_at
+        ) {
+          status = "opted_in_reported";
+        }
+        return {
+          id: a.id,
+          campaign_id: a.campaign_id,
+          participant_ref: a.pseudonym_alias || a.tester_id,
+          consent_recorded_at: a.consented_at || a.assigned_at,
+          enrollment_status: status,
+          provenance: status === "opted_in_verified" ? "play_console_export" : "human_attested",
+          recorded_at: continuity.last_observed_at || a.updated_at || a.assigned_at
+        };
+      });
+    const seenRefs = new Set(rev2Projected.map((h) => String(h.participant_ref || "")));
+    const unifiedHums = [
+      ...rev2Projected,
+      ...legacyHums.filter((h) => !seenRefs.has(String(h.participant_ref || "")))
+    ];
+
     const dim = deriveCampaignDimensions(c, {
       entitlement: ce,
       latestOrder: lo,
       setupReview: sr,
-      humanEnrollments: hums,
-      latestDecision: dec
+      humanEnrollments: unifiedHums,
+      latestDecision: dec,
+      serviceWindow: win,
+      testerAssignments: campAssignments
     });
 
     const targetDays = Number(win?.service_days || ce?.duration_days || c.target_days || getTierMeta(c.plan_tier).duration_days);
     const bufferDays = Number(win?.buffer_days ?? ce?.buffer_days ?? c.buffer_days ?? 0);
-    const verifiedDaysSet = new Set(
-      hums
-        .filter((h) => h.provenance !== "legacy_unverified" && h.enrollment_status === "opted_in_verified")
-        .map((h) => String(h.recorded_at || "").slice(0, 10))
-        .filter(Boolean)
-    );
-    const serviceStartedAt = win?.started_at || (sr?.admin_review_state === "accepted" && hums.length > 0 ? hums[hums.length - 1]?.recorded_at : null);
-    const elapsedDays = serviceStartedAt
-      ? verifiedDaysSet.size > 0
-        ? verifiedDaysSet.size
-        : Math.max(0, Math.min(targetDays, Math.floor((Date.now() - parseUtcMs(serviceStartedAt)) / 86400_000)))
-      : null;
+
+    // Truthful observed_days matching getCampaignDetailInternal (never fabricating elapsed days without an active window or verified evidence)
+    const distinctObservedDates = new Set();
+    for (const ev of campEvents) {
+      if (ev.event_type === "opt_in" || ev.event_type === "participation" || ev.event_type === "feedback") {
+        const d = String(ev.observed_at || "").slice(0, 10);
+        if (d) distinctObservedDates.add(d);
+      }
+    }
+    const verifiedEnrollTimestamps = [];
+    for (const h of unifiedHums) {
+      if (h.provenance !== "legacy_unverified" && h.enrollment_status === "opted_in_verified") {
+        const d = String(h.recorded_at || "").slice(0, 10);
+        if (d) distinctObservedDates.add(d);
+        const ms = Date.parse(String(h.recorded_at || ""));
+        if (Number.isFinite(ms)) verifiedEnrollTimestamps.push(ms);
+      }
+    }
+
+    const activeOrEndedWin =
+      win && win.started_at && win.status !== "pending_start" && win.status !== "canceled"
+        ? win
+        : null;
+    let observedDays = null;
+    if (activeOrEndedWin) {
+      let scElapsed = null;
+      if (activeOrEndedWin.started_at && activeOrEndedWin.service_end_at) {
+        const startMs = parseUtcMs(activeOrEndedWin.started_at);
+        const endMs = parseUtcMs(activeOrEndedWin.service_end_at);
+        if (Number.isFinite(startMs) && Number.isFinite(endMs)) {
+          scElapsed = Math.max(0, (nowMs - startMs) / 86400_000);
+        }
+      }
+      const elapsedFloor =
+        scElapsed !== null && Number.isFinite(scElapsed)
+          ? Math.min(targetDays, Math.max(1, Math.floor(scElapsed)))
+          : null;
+      observedDays =
+        elapsedFloor !== null
+          ? Math.min(targetDays, Math.max(elapsedFloor, distinctObservedDates.size))
+          : distinctObservedDates.size > 0
+            ? Math.min(targetDays, distinctObservedDates.size)
+            : null;
+    } else if (distinctObservedDates.size > 0) {
+      let spanDays = distinctObservedDates.size;
+      if (verifiedEnrollTimestamps.length >= 2) {
+        const minMs = Math.min(...verifiedEnrollTimestamps);
+        const maxMs = Math.max(...verifiedEnrollTimestamps);
+        if (maxMs > minMs) {
+          spanDays = Math.max(spanDays, Math.floor((maxMs - minMs) / 86400_000) + 1);
+        }
+      }
+      observedDays = Math.min(targetDays, spanDays);
+    }
+
+    const serviceStartedAt =
+      activeOrEndedWin?.started_at ||
+      (sr?.admin_review_state === "accepted" && unifiedHums.length > 0
+        ? unifiedHums[unifiedHums.length - 1]?.recorded_at || null
+        : null);
+
+    const nonLegacyHums = unifiedHums.filter((h) => h.provenance !== "legacy_unverified");
+    const observedOptIns = nonLegacyHums.filter((h) => h.enrollment_status === "opted_in_verified").length;
+    const activeParticipation = nonLegacyHums.filter(
+      (h) => h.enrollment_status === "opted_in_verified" || h.enrollment_status === "opted_in_reported"
+    ).length;
 
     if (["setup_incomplete", "recruiting", "active_testing", "paused", "review_hold"].includes(dim.service_state) && (dim.payment_state === "paid_verified" || dim.payment_state === "waived_admin")) {
       activeAppKeys.add(c.application_id || c.app_package || c.id);
@@ -3166,8 +3466,18 @@ export async function getCustomerOverviewV122(env, user) {
       payment_state: dim.payment_state,
       setup_state: dim.setup_state,
       delivery_state: c.delivery_state || "draft",
+      observed_days: observedDays,
+      observed_opt_ins: observedOptIns,
+      assigned_testers: nonLegacyHums.length,
+      active_participation_count: activeParticipation,
       service_clock: serviceStartedAt
-        ? { elapsed_days: elapsedDays, target_days: targetDays, started_at: serviceStartedAt }
+        ? {
+            elapsed_days: observedDays,
+            target_days: targetDays,
+            started_at: serviceStartedAt,
+            service_end_at: activeOrEndedWin?.service_end_at || null,
+            buffer_end_at: activeOrEndedWin?.buffer_end_at || null
+          }
         : null,
       google_outcome: dec ? { state: dec.decision_state, consecutive_days: dec.google_reported_consecutive_days ?? null } : null,
       next_action: dim.next_action,
@@ -3287,10 +3597,231 @@ export async function getCustomerOverviewV122(env, user) {
     primary_action: primaryAction,
     actionable_items: actionableItems,
     available_entitlements: availableEntitlements,
+    ready_entitlements: availableEntitlements,
     pending_orders: pendingOrders,
     recent_apps: appSummaries.slice(0, 5),
     total_apps: appSummaries.length,
     as_of: nowIso()
+  };
+}
+
+export async function getCustomerOverviewV122(env, user) {
+  const verifiedCheck = requireVerifiedCustomer(user);
+  if (!verifiedCheck.ok) return verifiedCheck;
+
+  const nowMs = Date.now();
+  const batchResults = await runSelectBatch(env, [
+    env.DB.prepare("SELECT * FROM campaigns WHERE user_id = ? AND status != 'archived' ORDER BY updated_at DESC LIMIT 100")
+      .bind(user.id),
+    env.DB.prepare("SELECT * FROM campaign_entitlements WHERE user_id = ?").bind(user.id),
+    env.DB.prepare("SELECT * FROM payment_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 100").bind(user.id),
+    env.DB.prepare("SELECT * FROM service_entitlements WHERE user_id = ? ORDER BY granted_at DESC LIMIT 100").bind(user.id),
+    env.DB.prepare("SELECT * FROM entitlement_bindings WHERE user_id = ?").bind(user.id),
+    env.DB.prepare(
+      `SELECT sr.* FROM campaign_setup_reviews sr
+       INNER JOIN campaigns c ON c.id = sr.campaign_id
+       WHERE c.user_id = ?`
+    ).bind(user.id),
+    env.DB.prepare(
+      `SELECT h.* FROM human_tester_enrollments h
+       INNER JOIN campaigns c ON c.id = h.campaign_id
+       WHERE c.user_id = ?
+       ORDER BY h.recorded_at DESC`
+    ).bind(user.id),
+    env.DB.prepare(
+      `SELECT d.* FROM google_play_decisions d
+       INNER JOIN campaigns c ON c.id = d.campaign_id
+       WHERE c.user_id = ?
+       ORDER BY d.recorded_at DESC`
+    ).bind(user.id),
+    env.DB.prepare(
+      `SELECT sw.* FROM service_windows sw
+       INNER JOIN campaigns c ON c.id = sw.campaign_id
+       WHERE c.user_id = ?
+       ORDER BY sw.attempt_no DESC`
+    ).bind(user.id),
+    env.DB.prepare(
+      `SELECT ta.*, t.consent_state, t.consented_at, t.provenance AS tester_provenance
+       FROM tester_assignments ta
+       INNER JOIN campaigns c ON c.id = ta.campaign_id
+       LEFT JOIN testers t ON t.id = ta.tester_id
+       WHERE c.user_id = ?
+       ORDER BY ta.attempt_no DESC, ta.assigned_at DESC`
+    ).bind(user.id),
+    env.DB.prepare(
+      `SELECT toe.id, toe.campaign_id, toe.assignment_id, toe.tester_id, toe.event_type,
+              toe.observed_at, toe.received_at, toe.verification_state, toe.provenance, toe.supersedes_event_id
+       FROM tester_optin_events toe
+       INNER JOIN campaigns c ON c.id = toe.campaign_id
+       WHERE c.user_id = ?
+         AND toe.provenance != 'legacy_unverified'
+         AND toe.verification_state NOT IN ('invalidated', 'legacy_unverified')
+       ORDER BY toe.observed_at ASC`
+    ).bind(user.id)
+  ]);
+
+  return assembleCustomerOverviewFromBatchResults(batchResults, nowMs);
+}
+
+/**
+ * Single-RTT Console HTML Boot: executes session authentication + identities +
+ * default_google_group + all 11 customer overview queries in ONE single D1 .batch() RPC.
+ * Cuts cross-ocean Worker->D1 latency in half (1 RTT instead of 2 sequential RTTs).
+ */
+export async function getConsoleHtmlBootSingleBatch(env, sessionHash) {
+  if (!env?.DB || !sessionHash) {
+    return { user: null, boot: null };
+  }
+  const activeSessionUserSubquery =
+    "(SELECT s2.user_id FROM sessions s2 JOIN users u2 ON u2.id = s2.user_id WHERE s2.session_hash = ? AND s2.revoked_at IS NULL AND s2.expires_at > datetime('now') AND (s2.idle_expires_at IS NULL OR s2.idle_expires_at > datetime('now')) AND (u2.account_state IS NULL OR LOWER(TRIM(u2.account_state)) = 'active') AND u2.email_verified = 1 LIMIT 1)";
+
+  const nowMs = Date.now();
+  const [
+    sessionRes,
+    identitiesRes,
+    groupRes,
+    ...overviewBatchResults
+  ] = await runSelectBatch(env, [
+    env.DB.prepare(
+      `SELECT s.session_hash,
+              (s.step_up_at IS NOT NULL AND s.step_up_at >= datetime('now', '-300 seconds')) AS fresh_idp_stepup_int,
+              (u.password_hash IS NOT NULL AND u.password_hash != '') AS has_password_int,
+              u.id, u.email, u.name, u.avatar_url, u.auth_provider, u.email_verified, u.credits, u.role, u.account_state
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.session_hash = ?
+         AND s.revoked_at IS NULL
+         AND s.expires_at > datetime('now')
+         AND (s.idle_expires_at IS NULL OR s.idle_expires_at > datetime('now'))
+       LIMIT 1`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT id, provider, provider_email, email_verified, created_at
+       FROM user_identities
+       WHERE user_id = ${activeSessionUserSubquery} AND revoked_at IS NULL
+       ORDER BY created_at ASC`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      "SELECT value FROM system_settings WHERE key = 'default_google_group' LIMIT 1"
+    ),
+    env.DB.prepare(
+      `SELECT * FROM campaigns WHERE user_id = ${activeSessionUserSubquery} AND status != 'archived' ORDER BY updated_at DESC LIMIT 100`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT * FROM campaign_entitlements WHERE user_id = ${activeSessionUserSubquery}`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT * FROM payment_orders WHERE user_id = ${activeSessionUserSubquery} ORDER BY created_at DESC LIMIT 100`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT * FROM service_entitlements WHERE user_id = ${activeSessionUserSubquery} ORDER BY granted_at DESC LIMIT 100`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT * FROM entitlement_bindings WHERE user_id = ${activeSessionUserSubquery}`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT sr.* FROM campaign_setup_reviews sr
+       INNER JOIN campaigns c ON c.id = sr.campaign_id
+       WHERE c.user_id = ${activeSessionUserSubquery}`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT h.* FROM human_tester_enrollments h
+       INNER JOIN campaigns c ON c.id = h.campaign_id
+       WHERE c.user_id = ${activeSessionUserSubquery}
+       ORDER BY h.recorded_at DESC`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT d.* FROM google_play_decisions d
+       INNER JOIN campaigns c ON c.id = d.campaign_id
+       WHERE c.user_id = ${activeSessionUserSubquery}
+       ORDER BY d.recorded_at DESC`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT sw.* FROM service_windows sw
+       INNER JOIN campaigns c ON c.id = sw.campaign_id
+       WHERE c.user_id = ${activeSessionUserSubquery}
+       ORDER BY sw.attempt_no DESC`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT ta.*, t.consent_state, t.consented_at, t.provenance AS tester_provenance
+       FROM tester_assignments ta
+       INNER JOIN campaigns c ON c.id = ta.campaign_id
+       LEFT JOIN testers t ON t.id = ta.tester_id
+       WHERE c.user_id = ${activeSessionUserSubquery}
+       ORDER BY ta.attempt_no DESC, ta.assigned_at DESC`
+    ).bind(sessionHash),
+    env.DB.prepare(
+      `SELECT toe.id, toe.campaign_id, toe.assignment_id, toe.tester_id, toe.event_type,
+              toe.observed_at, toe.received_at, toe.verification_state, toe.provenance, toe.supersedes_event_id
+       FROM tester_optin_events toe
+       INNER JOIN campaigns c ON c.id = toe.campaign_id
+       WHERE c.user_id = ${activeSessionUserSubquery}
+         AND toe.provenance != 'legacy_unverified'
+         AND toe.verification_state NOT IN ('invalidated', 'legacy_unverified')
+       ORDER BY toe.observed_at ASC`
+    ).bind(sessionHash)
+  ]);
+
+  const row = sessionRes?.results?.[0] || null;
+  if (!row) {
+    return { user: null, boot: null };
+  }
+  const acctState = typeof row.account_state === "string" ? row.account_state.trim().toLowerCase() : "";
+  if (acctState && acctState !== "active") {
+    return { user: null, boot: null };
+  }
+
+  const user = {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    avatar_url: row.avatar_url || null,
+    auth_provider: row.auth_provider,
+    email_verified: Number(row.email_verified || 0),
+    credits: Number(row.credits || 0),
+    role: row.role,
+    account_state: row.account_state || "active",
+    has_password: Boolean(Number(row.has_password_int || 0)),
+    fresh_idp_stepup_available: Boolean(Number(row.fresh_idp_stepup_int || 0)),
+    session_hash_prefix: sessionHash.slice(0, 12)
+  };
+
+  if (Number(user.email_verified) !== 1) {
+    return { user, boot: null };
+  }
+
+  const identities = (identitiesRes?.results || []).map((idRow) => ({
+    id: idRow.id,
+    provider: idRow.provider,
+    provider_email: idRow.provider_email || null,
+    email_verified: Number(idRow.email_verified) === 1,
+    created_at: idRow.created_at
+  }));
+
+  const rawGroup = String(groupRes?.results?.[0]?.value || "").trim();
+  const defaultGoogleGroup = rawGroup || "gootester-community@googlegroups.com";
+  const overviewRes = assembleCustomerOverviewFromBatchResults(overviewBatchResults, nowMs);
+
+  return {
+    user,
+    boot: {
+      ok: true,
+      authenticated: true,
+      email_verified: true,
+      user: { ...user, stepup_verified: false, identities },
+      overview: {
+        counts: overviewRes.counts,
+        primary_action: overviewRes.primary_action,
+        actionable_items: overviewRes.actionable_items,
+        available_entitlements: overviewRes.available_entitlements,
+        ready_entitlements: overviewRes.ready_entitlements,
+        pending_orders: overviewRes.pending_orders,
+        recent_apps: overviewRes.recent_apps,
+        total_apps: overviewRes.total_apps,
+        as_of: overviewRes.as_of
+      },
+      default_google_group: defaultGoogleGroup
+    }
   };
 }
 

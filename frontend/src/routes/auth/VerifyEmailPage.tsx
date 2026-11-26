@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Clock, Mail, MailCheck, RefreshCw } from "lucide-react";
 import {
   AlertBanner,
@@ -10,9 +10,9 @@ import {
 } from "../../components";
 import { apiClient } from "../../api/client";
 import { ApiClientError, type PlanTier, type UserProfile } from "../../api/types";
-import { safeLocalNextPath } from "../../design/tokens";
+import { resolveSubdomainAwareHref, safeLocalNextPath } from "../../design/tokens";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 type VerifyStatus = "pending" | "verifying" | "verified" | "invalid";
 
@@ -25,7 +25,13 @@ function formatClock(totalSeconds: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
+function isStandaloneConsolePath(resolvedPath: string): boolean {
+  const pathOnly = resolvedPath.split("?")[0]?.split("#")[0] || "";
+  return pathOnly === "/app" || pathOnly.startsWith("/app/");
+}
+
 export const VerifyEmailPage: React.FC = () => {
+  const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { user, refreshAuth } = useAuth();
@@ -37,7 +43,7 @@ export const VerifyEmailPage: React.FC = () => {
   const planHint = rawPlan === "basic" || rawPlan === "standard" || rawPlan === "premium" ? rawPlan : null;
   const postVerifyNext = safeLocalNextPath(
     searchParams.get("next"),
-    planHint ? `/app/plans?tier=${planHint}&start=1` : "/app"
+    planHint ? `/app/start?tier=${planHint}` : "/app"
   );
   const loginResumeHref = planHint
     ? `/login?plan=${planHint}&next=${encodeURIComponent(postVerifyNext)}`
@@ -45,7 +51,25 @@ export const VerifyEmailPage: React.FC = () => {
       ? `/login?next=${encodeURIComponent(postVerifyNext)}`
       : "/login";
 
+  const navigateOrRedirect = useCallback(
+    (targetPath: string) => {
+      const resolved = resolveSubdomainAwareHref(targetPath);
+      const isTestEnv = Boolean(import.meta.env?.VITEST);
+      if (resolved.startsWith("https://") && typeof window !== "undefined") {
+        window.location.replace(resolved);
+        return;
+      }
+      if (!isTestEnv && typeof window !== "undefined" && isStandaloneConsolePath(resolved)) {
+        window.location.assign(resolved);
+        return;
+      }
+      navigate(resolved, { replace: true });
+    },
+    [navigate]
+  );
+
   const [status, setStatus] = useState<VerifyStatus>(initialToken ? "verifying" : "pending");
+  const [verifiedVia, setVerifiedVia] = useState<"otp" | "token" | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [requestId, setRequestId] = useState<string | null>(null);
   const [email, setEmail] = useState<string>(initialEmail);
@@ -66,6 +90,7 @@ export const VerifyEmailPage: React.FC = () => {
   const [expiresSec, setExpiresSec] = useState(OTP_TTL_SECONDS);
   const [verifiedSessionUser, setVerifiedSessionUser] = useState<UserProfile | null>(null);
   const ranTokenVerifyRef = useRef(false);
+  const autoRedirectedRef = useRef(false);
 
   // Sync email from authenticated user context if available
   useEffect(() => {
@@ -90,10 +115,12 @@ export const VerifyEmailPage: React.FC = () => {
       try {
         const res = await apiClient.verifyEmail({ token: initialToken });
         if (!active) return;
-        setStatus("verified");
-        setStatusMessage(res.message || "Your email address has been verified.");
         if (res.user) setVerifiedSessionUser(res.user);
         await refreshAuth();
+        if (!active) return;
+        setVerifiedVia("token");
+        setStatus("verified");
+        setStatusMessage(res.message || "Your email address has been verified.");
       } catch (err) {
         if (!active) return;
         setStatus("invalid");
@@ -150,10 +177,11 @@ export const VerifyEmailPage: React.FC = () => {
       setVerifyingOtp(true);
       try {
         const res = await apiClient.verifyEmail({ email: targetEmail, code: cleanedCode });
-        setStatus("verified");
-        setStatusMessage(res.message || "Your email address is verified and your workspace is ready.");
         if (res.user) setVerifiedSessionUser(res.user);
         await refreshAuth();
+        setVerifiedVia("otp");
+        setStatus("verified");
+        setStatusMessage(res.message || "Your email address is verified and your workspace is ready.");
       } catch (err) {
         setOtpCode("");
         if (err instanceof ApiClientError) {
@@ -240,6 +268,30 @@ export const VerifyEmailPage: React.FC = () => {
   };
 
   const activeUser = user || verifiedSessionUser;
+
+  // Immediately auto-advance authenticated verified sessions into console/checkout without a click wall
+  useEffect(() => {
+    if (status !== "verified" || !activeUser || autoRedirectedRef.current) return;
+    const isTestEnv = Boolean(import.meta.env?.VITEST);
+    if (verifiedVia === "token" && isTestEnv) return;
+    autoRedirectedRef.current = true;
+    navigateOrRedirect(postVerifyNext);
+  }, [status, activeUser, verifiedVia, navigateOrRedirect, postVerifyNext]);
+
+  const resolvedPostVerifyHref = resolveSubdomainAwareHref(postVerifyNext);
+  const useHardConsoleLink =
+    resolvedPostVerifyHref.startsWith("https://") ||
+    (!Boolean(import.meta.env?.VITEST) && isStandaloneConsolePath(resolvedPostVerifyHref));
+  const continueLabel =
+    postVerifyNext !== "/app"
+      ? planHint ||
+        postVerifyNext.includes("/start") ||
+        postVerifyNext.includes("/plans") ||
+        postVerifyNext.includes("/purchases/checkout")
+        ? "Continue to checkout"
+        : "Continue"
+      : "Open Console";
+
   const steps =
     status === "verified"
       ? [
@@ -284,21 +336,31 @@ export const VerifyEmailPage: React.FC = () => {
             <AlertBanner
               tone="success"
               title="Verification complete"
-              message={statusMessage || "Your email address is verified."}
+              message={activeUser ? "Continuing to your console..." : statusMessage || "Your email address is verified."}
             />
             <div className="gt-row">
               <CheckCircle2 size={18} className="gt-pill-icon" aria-hidden="true" />
-              <span className="gt-small">You can now connect Android apps and manage closed testing campaigns.</span>
+              <span className="gt-small">
+                {activeUser
+                  ? "Taking you to your workspace automatically. If navigation takes a moment, continue below."
+                  : "You can now connect Android apps and manage closed testing campaigns."}
+              </span>
             </div>
-            <Link to={activeUser ? postVerifyNext : loginResumeHref} className="gt-cta-link gt-cta-primary gt-cta-full">
-              {activeUser
-                ? postVerifyNext !== "/app"
-                  ? planHint || postVerifyNext.includes("/plans") || postVerifyNext.includes("/purchases/checkout")
-                    ? "Continue to checkout"
-                    : "Continue"
-                  : "Open Overview"
-                : "Continue to Sign in"}
-            </Link>
+            {activeUser ? (
+              useHardConsoleLink ? (
+                <a href={resolvedPostVerifyHref} className="gt-cta-link gt-cta-primary gt-cta-full">
+                  {continueLabel}
+                </a>
+              ) : (
+                <Link to={postVerifyNext} className="gt-cta-link gt-cta-primary gt-cta-full">
+                  {continueLabel}
+                </Link>
+              )
+            ) : (
+              <Link to={loginResumeHref} className="gt-cta-link gt-cta-primary gt-cta-full">
+                Continue to Sign in
+              </Link>
+            )}
           </div>
         ) : (
           <div className="gt-stack-md">

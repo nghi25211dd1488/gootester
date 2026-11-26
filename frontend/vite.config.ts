@@ -18,16 +18,20 @@ export default defineConfig({
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       input: {
-        main: path.resolve(__dirname, "index.html")
+        main: path.resolve(__dirname, "index.html"),
+        console: path.resolve(__dirname, "console.html")
       },
       output: {
         manualChunks(id) {
           if (id.includes("node_modules")) {
-            if (id.includes("react-dom") || id.includes("react-router") || id.includes("/react/")) {
+            if (id.includes("react-dom") || id.includes("react-router") || id.includes("/react/") || id.includes("scheduler")) {
               return "vendor-react";
             }
-            if (id.includes("@tanstack/react-query") || id.includes("zod")) {
-              return "vendor-data";
+            if (id.includes("@tanstack/react-query") || id.includes("@tanstack/query-core")) {
+              return "vendor-query";
+            }
+            if (id.includes("/zod/")) {
+              return "vendor-zod";
             }
             if (id.includes("lucide-react")) {
               return "vendor-icons";
@@ -69,11 +73,13 @@ export default defineConfig({
           if (id.includes("/routes/admin/") || id.includes("/features/ops/")) {
             return "chunk-admin";
           }
-          if (id.includes("/src/workspace/")) {
-            return "chunk-workspace";
-          }
-          if (id.includes("/routes/customer/")) {
-            return "chunk-customer-routes";
+          if (
+            id.includes("/src/components/") ||
+            id.includes("/src/hooks/") ||
+            id.includes("/src/api/") ||
+            id.includes("/src/design/")
+          ) {
+            return "site-shared";
           }
           return undefined;
         }

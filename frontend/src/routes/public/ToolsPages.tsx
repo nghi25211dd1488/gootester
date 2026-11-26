@@ -19,7 +19,7 @@ import {
   getToolBySlug
 } from "../../../../src/lib/seo_hubs_data.js";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 function addDaysIso(baseIso: string, days: number): string {
   const d = new Date(`${baseIso}T00:00:00Z`);

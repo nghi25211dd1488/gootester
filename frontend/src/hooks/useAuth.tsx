@@ -2,7 +2,19 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, clearAdminStepUpToken, getAdminStepUpToken } from "../api/client";
 import { ApiClientError, UserProfile } from "../api/types";
-import { purgeAllWorkspaceSessionState } from "../workspace/security";
+
+const AUTH_CHANNEL_NAME = "gootester_auth";
+
+function broadcastAuthEvent(type: "logout" | "switch_account" | "auth_changed"): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  try {
+    const ch = new BroadcastChannel(AUTH_CHANNEL_NAME);
+    ch.postMessage({ type, at: Date.now() });
+    ch.close();
+  } catch {
+    // ignore in restricted environments
+  }
+}
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -19,13 +31,34 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function readEmbeddedHtmlAuthUser(): UserProfile | undefined {
+  if (typeof document === "undefined") return undefined;
+  const rootEl = document.getElementById("root");
+  if (!rootEl) return undefined;
+  const raw = rootEl.getAttribute("data-gt-auth");
+  if (!raw) return undefined;
+  rootEl.removeAttribute("data-gt-auth");
+  try {
+    const parsed = JSON.parse(raw) as UserProfile | null;
+    if (parsed && typeof parsed === "object" && typeof parsed.id === "string") {
+      return parsed;
+    }
+  } catch {
+    // ignore malformed attribute
+  }
+  return undefined;
+}
+
+const initialEmbeddedAuthUser: UserProfile | undefined = readEmbeddedHtmlAuthUser();
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
-  const prevUserIdRef = useRef<string | null>(null);
+  const prevUserIdRef = useRef<string | null>(initialEmbeddedAuthUser?.id ?? null);
   const [localStepUp, setLocalStepUp] = useState<boolean>(Boolean(getAdminStepUpToken()));
 
   const meQuery = useQuery({
     queryKey: ["auth", "me"],
+    initialData: initialEmbeddedAuthUser,
     queryFn: async ({ signal }) => {
       try {
         const res = await apiClient.getMe(signal);
@@ -39,16 +72,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     retry: false,
     staleTime: 30_000,
-    refetchOnWindowFocus: false
+    refetchOnWindowFocus: true
   });
 
   const user = meQuery.data ?? null;
 
-  // B15 + I11: Strictly clear TanStack Query cache & ALL V13 workspace memory/uploads/ObjectURLs on tenant change or logout
+  // Strictly clear TanStack Query cache & step-up state on tenant change or logout
   useEffect(() => {
     const nextId = user?.id ?? null;
     if (prevUserIdRef.current !== null && prevUserIdRef.current !== nextId) {
-      purgeAllWorkspaceSessionState();
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
       clearAdminStepUpToken();
       setLocalStepUp(false);
@@ -56,34 +88,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     prevUserIdRef.current = nextId;
   }, [user?.id, queryClient]);
 
+  // Listen for cross-tab auth events on BroadcastChannel("gootester_auth")
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    let ch: BroadcastChannel | null = null;
+    try {
+      ch = new BroadcastChannel(AUTH_CHANNEL_NAME);
+      ch.onmessage = (ev) => {
+        const msg = ev.data as { type?: string } | null;
+        if (msg?.type === "logout" || msg?.type === "switch_account") {
+          clearAdminStepUpToken();
+          setLocalStepUp(false);
+          queryClient.clear();
+          queryClient.setQueryData(["auth", "me"], null);
+          void queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+        } else if (msg?.type === "auth_changed") {
+          void queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+        }
+      };
+    } catch {
+      ch = null;
+    }
+    return () => {
+      if (ch) {
+        try {
+          ch.close();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [queryClient]);
+
   const refreshAuth = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
   }, [queryClient]);
 
   const logout = useCallback(async () => {
-    purgeAllWorkspaceSessionState();
-    try {
-      await apiClient.logout();
-    } finally {
-      purgeAllWorkspaceSessionState();
-      clearAdminStepUpToken();
-      setLocalStepUp(false);
-      queryClient.clear();
-      queryClient.setQueryData(["auth", "me"], null);
-    }
+    // Never swallow server failure: only clear local session & broadcast once logout succeeds
+    await apiClient.logout();
+    clearAdminStepUpToken();
+    setLocalStepUp(false);
+    queryClient.clear();
+    queryClient.setQueryData(["auth", "me"], null);
+    broadcastAuthEvent("logout");
   }, [queryClient]);
 
   const logoutAll = useCallback(async () => {
-    purgeAllWorkspaceSessionState();
-    try {
-      await apiClient.logoutAll();
-    } finally {
-      purgeAllWorkspaceSessionState();
-      clearAdminStepUpToken();
-      setLocalStepUp(false);
-      queryClient.clear();
-      queryClient.setQueryData(["auth", "me"], null);
-    }
+    // Never swallow server failure: only clear local session & broadcast once logoutAll succeeds
+    await apiClient.logoutAll();
+    clearAdminStepUpToken();
+    setLocalStepUp(false);
+    queryClient.clear();
+    queryClient.setQueryData(["auth", "me"], null);
+    broadcastAuthEvent("logout");
   }, [queryClient]);
 
   const markStepUpVerified = useCallback(() => {

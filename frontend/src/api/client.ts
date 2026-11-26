@@ -1,18 +1,4 @@
 import { extractSafeApiError } from "./schemas";
-import type {
-  WorkspaceActionExecuteResponse,
-  WorkspaceActionPreviewResponse,
-  WorkspaceActionReceipt,
-  WorkspaceBootstrapResponse,
-  WorkspaceDraft,
-  WorkspaceEventsResponse,
-  WorkspacePostMessageResponse,
-  WorkspacePreferences,
-  WorkspaceSearchResponse,
-  WorkspaceThreadMessagesResponse,
-  WorkspaceThreadsListResponse
-} from "../workspace/types";
-import { trackWorkspaceAbortController } from "../workspace/security";
 import {
   AdminAnalyticsResponse,
   AdminOrdersBacklogSummary,
@@ -1465,163 +1451,6 @@ export const apiClient = {
     }>(`/api/admin/hardware-v12d/hot-cache${q ? `?${q}` : ""}`, { signal });
   },
 
-  // ---------------- V13 CONVERSATIONAL OPERATING WORKSPACE (W01..W14) ----------------
-  getWorkspaceBootstrap(signal?: AbortSignal) {
-    return apiFetch<WorkspaceBootstrapResponse>("/api/app/workspace/bootstrap", { signal });
-  },
-
-  listWorkspaceThreads(params?: { cursor?: string | null; limit?: number }, signal?: AbortSignal) {
-    const qs = new URLSearchParams();
-    if (params?.cursor) qs.set("cursor", params.cursor);
-    if (params?.limit) qs.set("limit", String(params.limit));
-    const q = qs.toString();
-    return apiFetch<WorkspaceThreadsListResponse>(`/api/app/workspace/threads${q ? `?${q}` : ""}`, { signal });
-  },
-
-  getWorkspaceThreadMessages(
-    threadId: string,
-    params?: { before?: number | null; after?: number | null; limit?: number },
-    signal?: AbortSignal
-  ) {
-    const qs = new URLSearchParams();
-    if (params?.before !== undefined && params.before !== null) qs.set("before", String(params.before));
-    if (params?.after !== undefined && params.after !== null) qs.set("after", String(params.after));
-    if (params?.limit) qs.set("limit", String(params.limit));
-    const q = qs.toString();
-    return apiFetch<WorkspaceThreadMessagesResponse>(
-      `/api/app/workspace/threads/${encodeURIComponent(threadId)}/messages${q ? `?${q}` : ""}`,
-      { signal }
-    );
-  },
-
-  postWorkspaceThreadMessage(
-    threadId: string,
-    payload: { text: string; client_message_id: string },
-    idempotencyKey?: string
-  ) {
-    return apiFetch<WorkspacePostMessageResponse>(
-      `/api/app/workspace/threads/${encodeURIComponent(threadId)}/messages`,
-      {
-        method: "POST",
-        body: payload,
-        idempotencyKey
-      }
-    );
-  },
-
-  getWorkspaceEvents(
-    params: { after: number; limit?: number; thread_id?: string | null },
-    signal?: AbortSignal
-  ) {
-    const qs = new URLSearchParams();
-    qs.set("after", String(params.after));
-    if (params.limit) qs.set("limit", String(params.limit));
-    if (params.thread_id) qs.set("thread_id", params.thread_id);
-    return apiFetch<WorkspaceEventsResponse>(`/api/app/workspace/events?${qs.toString()}`, { signal });
-  },
-
-  previewWorkspaceAction(payload: {
-    action_id?: string;
-    action_type?: string;
-    entity_kind?: string;
-    entity_id?: string | null;
-    thread_id?: string | null;
-    payload?: Record<string, unknown>;
-  }) {
-    return apiFetch<WorkspaceActionPreviewResponse>("/api/app/workspace/actions/preview", {
-      method: "POST",
-      body: payload
-    });
-  },
-
-  executeWorkspaceAction(
-    payload: {
-      action_id?: string;
-      action_type?: string;
-      entity_kind?: string;
-      entity_id?: string | null;
-      thread_id?: string | null;
-      expected_revision?: number;
-      confirmed?: boolean;
-      confirmation_nonce?: string | null;
-      request_key?: string;
-      payload?: Record<string, unknown>;
-    },
-    idempotencyKey?: string
-  ) {
-    return apiFetch<WorkspaceActionExecuteResponse>("/api/app/workspace/actions/execute", {
-      method: "POST",
-      body: payload,
-      idempotencyKey: idempotencyKey || payload.request_key
-    });
-  },
-
-  getWorkspaceActionReceipt(receiptId: string, signal?: AbortSignal) {
-    return apiFetch<{ ok: true; receipt: WorkspaceActionReceipt }>(
-      `/api/app/workspace/actions/${encodeURIComponent(receiptId)}`,
-      { signal }
-    );
-  },
-
-  markWorkspaceThreadRead(threadId: string, payload: { last_read_seq?: number; muted?: boolean }) {
-    return apiFetch<{
-      ok: true;
-      read_state: { thread_id: string; last_read_seq: number; muted: boolean; revision: number; updated_at: string };
-    }>(`/api/app/workspace/threads/${encodeURIComponent(threadId)}/read`, {
-      method: "POST",
-      body: payload
-    });
-  },
-
-  putWorkspaceDraft(
-    draftId: string,
-    payload: {
-      draft_type: WorkspaceDraft["draft_type"];
-      thread_id?: string | null;
-      safe_fields: Record<string, unknown>;
-      expected_revision?: number;
-    }
-  ) {
-    return apiFetch<{ ok: true; draft: WorkspaceDraft }>(
-      `/api/app/workspace/drafts/${encodeURIComponent(draftId)}`,
-      { method: "PUT", body: payload }
-    );
-  },
-
-  getWorkspaceDraft(draftId: string, signal?: AbortSignal) {
-    return apiFetch<{ ok: true; draft: WorkspaceDraft }>(
-      `/api/app/workspace/drafts/${encodeURIComponent(draftId)}`,
-      { signal }
-    );
-  },
-
-  deleteWorkspaceDraft(draftId: string) {
-    return apiFetch<{ ok: true; deleted: boolean; id: string }>(
-      `/api/app/workspace/drafts/${encodeURIComponent(draftId)}`,
-      { method: "DELETE" }
-    );
-  },
-
-  patchWorkspacePreferences(payload: {
-    theme?: WorkspacePreferences["theme"];
-    reduced_motion?: boolean;
-    inspector_open?: boolean;
-    sidebar_pins?: string[];
-    ai_opt_in?: boolean;
-    expected_revision?: number;
-  }) {
-    return apiFetch<{ ok: true; preferences: WorkspacePreferences }>("/api/app/workspace/preferences", {
-      method: "PATCH",
-      body: payload
-    });
-  },
-
-  searchWorkspace(params: { q: string; limit?: number }, signal?: AbortSignal) {
-    const qs = new URLSearchParams({ q: params.q });
-    if (params.limit) qs.set("limit", String(params.limit));
-    return apiFetch<WorkspaceSearchResponse>(`/api/app/workspace/search?${qs.toString()}`, { signal });
-  },
-
   async fetchArtifactBlob(artifactId: string, signal?: AbortSignal): Promise<Blob> {
     const resp = await fetch(`/api/app/artifacts/${encodeURIComponent(artifactId)}/raw`, {
       method: "GET",
@@ -1692,8 +1521,6 @@ export const apiClient = {
 
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      const internalAbort = new AbortController();
-      const untrack = trackWorkspaceAbortController(internalAbort);
 
       const abortUpload = () => {
         try {
@@ -1703,10 +1530,8 @@ export const apiClient = {
         }
       };
 
-      internalAbort.signal.addEventListener("abort", abortUpload, { once: true });
       if (opts?.signal) {
         if (opts.signal.aborted) {
-          untrack();
           reject(
             new ApiClientError({
               status: 0,
@@ -1721,7 +1546,6 @@ export const apiClient = {
       }
 
       const cleanup = () => {
-        untrack();
         if (opts?.signal) {
           opts.signal.removeEventListener("abort", abortUpload);
         }

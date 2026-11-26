@@ -17,20 +17,30 @@ if (!fs.existsSync(indexPath)) {
   process.exit(1);
 }
 
-const html = fs.readFileSync(indexPath, "utf8");
-const scriptTags = html.match(/<script\b[^>]*>/gi) || [];
-for (const tag of scriptTags) {
-  if (!/\bsrc\s*=/i.test(tag)) {
-    console.error("CSP ERROR: Inline <script> detected in dist/index.html");
+function assertStrictHtmlCsp(filePath, label) {
+  const html = fs.readFileSync(filePath, "utf8");
+  const scriptTags = html.match(/<script\b[^>]*>/gi) || [];
+  for (const tag of scriptTags) {
+    if (!/\bsrc\s*=/i.test(tag)) {
+      console.error(`CSP ERROR: Inline <script> detected in ${label}`);
+      process.exit(1);
+    }
+  }
+  if (/<style\b/i.test(html) || /\son[a-z]+\s*=/i.test(html) || /\sstyle\s*=/i.test(html)) {
+    console.error(`CSP ERROR: Inline style or event handler detected in ${label}`);
     process.exit(1);
   }
 }
-if (/<style\b/i.test(html) || /\son[a-z]+\s*=/i.test(html) || /\sstyle\s*=/i.test(html)) {
-  console.error("CSP ERROR: Inline style or event handler detected in dist/index.html");
-  process.exit(1);
-}
+
+assertStrictHtmlCsp(indexPath, "dist/index.html");
 
 fs.copyFileSync(indexPath, path.join(DIST, "v12b-app.html"));
+
+const consolePath = path.join(DIST, "console.html");
+const consoleChecked = fs.existsSync(consolePath);
+if (consoleChecked) {
+  assertStrictHtmlCsp(consolePath, "dist/console.html");
+}
 
 const editorialSrc = path.join(ROOT, "public", "styles", "editorial.css");
 if (fs.existsSync(editorialSrc)) {
@@ -38,4 +48,11 @@ if (fs.existsSync(editorialSrc)) {
   fs.copyFileSync(editorialSrc, path.join(DIST, "styles", "editorial.css"));
 }
 
-console.log(JSON.stringify({ ok: true, spa_shell: "dist/v12b-app.html", csp_checked: true }));
+console.log(
+  JSON.stringify({
+    ok: true,
+    spa_shell: "dist/v12b-app.html",
+    console_shell: consoleChecked ? "dist/console.html" : null,
+    csp_checked: true
+  })
+);

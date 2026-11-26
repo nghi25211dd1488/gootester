@@ -9,8 +9,8 @@ import {
   StatusChip
 } from "../../components";
 import { LEGAL_DOCUMENTS } from "../../content/copy";
-import { usePublicSummary } from "../../features/customer/hooks";
-import "../../features/customer/customer.css";
+import { usePublicSummary } from "../../hooks/usePublicSummary";
+import "../../styles/site.css";
 
 function normalizeLegalSlug(raw: string | undefined): "terms" | "privacy" | "refunds" | null {
   const norm = (raw || "").trim().toLowerCase();

@@ -3,7 +3,7 @@ import { Menu } from "lucide-react";
 import type { PublicHeaderProps } from "../design/component-contracts";
 import { OFFICIAL_GOOGLE_CLOSED_TESTING_URL } from "../design/tokens";
 import { BrandMark } from "./BrandMark";
-import { IconButton } from "./Button";
+import { Button, IconButton } from "./Button";
 import { Drawer } from "./Drawer";
 import { SafeLink, cx, useOptionalAuth, useOptionalPathname } from "./utils";
 
@@ -22,10 +22,27 @@ const PUBLIC_NAV_ITEMS = [
  */
 export const PublicHeader: React.FC<PublicHeaderProps> = ({ user, currentPath }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const auth = useOptionalAuth();
   const pathname = useOptionalPathname(currentPath ?? "/");
   const activePath = currentPath ?? pathname;
   const activeUser = user !== undefined ? user : auth?.user ?? null;
+  const isSignedInVerified = Boolean(
+    activeUser && (user !== undefined ? Number(activeUser.email_verified ?? 1) === 1 : auth?.isVerified)
+  );
+
+  const handleSignOut = async () => {
+    if (!auth) return;
+    setSigningOut(true);
+    try {
+      await auth.logout();
+      setMenuOpen(false);
+    } catch {
+      // Server logout failed; keep user signed in rather than faking logout
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <>
@@ -66,6 +83,23 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ user, currentPath })
                 <SafeLink to="/app" className="gt-btn gt-btn--primary gt-btn--sm">
                   Open Console
                 </SafeLink>
+                {isSignedInVerified ? (
+                  <SafeLink to="/login?switch=1" className="gt-btn gt-btn--ghost gt-btn--sm">
+                    Switch account
+                  </SafeLink>
+                ) : null}
+                {auth ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={signingOut}
+                    disabled={signingOut}
+                    title={activeUser.email ? `Signed in as ${activeUser.email}` : undefined}
+                    onClick={() => void handleSignOut()}
+                  >
+                    Sign out
+                  </Button>
+                ) : null}
               </>
             ) : (
               <>
@@ -118,13 +152,50 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ user, currentPath })
           ))}
           <hr className="gt-customer-nav__divider" />
           {activeUser ? (
-            <SafeLink
-              to="/app"
-              className="gt-btn gt-btn--primary gt-btn--full"
-              onClick={() => setMenuOpen(false)}
-            >
-              Open Console
-            </SafeLink>
+            <div className="gt-stack-xs">
+              {activeUser.email ? (
+                <div className="gt-public-account-pill" title={activeUser.email}>
+                  <span className="gt-public-account-pill__label">Signed in as</span>
+                  <span className="gt-public-account-pill__email">{activeUser.email}</span>
+                </div>
+              ) : null}
+              {activeUser.role === "admin" ? (
+                <SafeLink
+                  to="/admin"
+                  className="gt-btn gt-btn--secondary gt-btn--full"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Admin Ops
+                </SafeLink>
+              ) : null}
+              <SafeLink
+                to="/app"
+                className="gt-btn gt-btn--primary gt-btn--full"
+                onClick={() => setMenuOpen(false)}
+              >
+                Open Console
+              </SafeLink>
+              {isSignedInVerified ? (
+                <SafeLink
+                  to="/login?switch=1"
+                  className="gt-btn gt-btn--secondary gt-btn--full"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Switch account
+                </SafeLink>
+              ) : null}
+              {auth ? (
+                <Button
+                  variant="ghost"
+                  fullWidth
+                  loading={signingOut}
+                  disabled={signingOut}
+                  onClick={() => void handleSignOut()}
+                >
+                  Sign out
+                </Button>
+              ) : null}
+            </div>
           ) : (
             <div className="gt-stack-xs">
               <SafeLink

@@ -1343,10 +1343,36 @@ html {
   display: flex;
   align-items: center;
   gap: var(--gt-space-2);
+  flex-shrink: 0;
 }
 
 .gt-public-header__menu-btn {
   display: none;
+}
+
+.gt-public-account-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--gt-space-2) var(--gt-space-3);
+  border-radius: var(--gt-radius-md);
+  background-color: var(--gt-color-surface-muted);
+  border: 1px solid var(--gt-color-border);
+}
+
+.gt-public-account-pill__label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--gt-color-muted);
+}
+
+.gt-public-account-pill__email {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gt-color-ink);
+  word-break: break-all;
 }
 
 .gt-public-footer {
@@ -1391,6 +1417,16 @@ html {
   gap: var(--gt-space-3);
   font-size: 12.5px;
   color: var(--gt-color-muted);
+}
+
+@media (max-width: 1120px) {
+  .gt-public-header__inner {
+    gap: var(--gt-space-2);
+  }
+  .gt-public-nav__link {
+    padding: 0 var(--gt-space-2);
+    font-size: 13.5px;
+  }
 }
 
 @media (max-width: 920px) {
@@ -1458,7 +1494,7 @@ html {
   background-color: var(--gt-color-surface);
   border: 1px solid var(--gt-color-border);
   border-radius: 20px;
-  padding: var(--gt-space-8) var(--gt-space-7);
+  padding: var(--gt-space-8) var(--gt-space-6);
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.04),
     0 18px 40px -18px rgba(15, 23, 42, 0.12);

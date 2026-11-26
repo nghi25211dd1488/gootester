@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
 import { Button, Card, EmptyState, PublicLayout } from "../../components";
 import { FAQ_ITEMS, type FaqItem } from "../../content/copy";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 const CATEGORIES: Array<{ id: "all" | FaqItem["category"]; label: string }> = [
   { id: "all", label: "All topics" },

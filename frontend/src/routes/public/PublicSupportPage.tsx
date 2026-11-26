@@ -8,9 +8,9 @@ import {
   PublicLayout,
   Skeleton
 } from "../../components";
-import { usePublicSummary } from "../../features/customer/hooks";
+import { usePublicSummary } from "../../hooks/usePublicSummary";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 const SUPPORT_TOPICS = [
   {

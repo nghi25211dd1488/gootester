@@ -9,7 +9,7 @@ import {
   type BlogCategoryId
 } from "../../../../src/lib/blog_articles.js";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 export const BlogIndexPage: React.FC = () => {
   const { isAuthenticated, isVerified } = useAuth();

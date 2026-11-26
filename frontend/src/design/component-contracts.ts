@@ -183,14 +183,6 @@ export interface AuthShellProps {
   footer?: React.ReactNode;
 }
 
-export interface CustomerShellProps {
-  title: string;
-  subtitle?: string;
-  actions?: React.ReactNode;
-  breadcrumbs?: Array<{ label: string; href?: string }>;
-  children: React.ReactNode;
-}
-
 export interface AdminShellProps {
   title: string;
   subtitle?: string;

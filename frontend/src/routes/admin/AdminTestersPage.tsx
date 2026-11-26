@@ -23,7 +23,6 @@ import {
   formatStatusLabel,
   getOpsStatusTone
 } from "../../features/ops";
-import "../../styles/wave2.css";
 
 const REGION_PRESETS = ["US", "VN", "JP", "GB", "DE", "CA", "AU", "IN", "BR", "KR"] as const;
 const ISO2_RE = /^[A-Z]{2}$/;

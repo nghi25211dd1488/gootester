@@ -15,9 +15,9 @@ import {
   formatTimestampUtc,
   OFFICIAL_GOOGLE_CLOSED_TESTING_URL
 } from "../../design/tokens";
-import { extractPricingTiers, usePublicSummary } from "../../features/customer/hooks";
+import { extractPricingTiers, usePublicSummary } from "../../hooks/usePublicSummary";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 export const PricingPage: React.FC = () => {
   const { isAuthenticated, isVerified } = useAuth();

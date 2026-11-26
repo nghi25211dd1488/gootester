@@ -25,7 +25,7 @@ import {
   type BlogArticle
 } from "../../../../src/lib/blog_articles.js";
 import { useAuth } from "../../hooks/useAuth";
-import "../../features/customer/customer.css";
+import "../../styles/site.css";
 
 export const BlogPostPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();

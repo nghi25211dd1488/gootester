@@ -135,7 +135,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             className="gt-admin-logout-btn"
             onClick={() => {
               onNavigate?.();
-              void auth.logout();
+              void auth.logout().catch(() => {});
             }}
           >
             <LogOut size={15} aria-hidden="true" />
