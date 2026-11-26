@@ -12,8 +12,9 @@
 - **Gate G3+G4 Frontend Studio Chat Shell, Motion & Unit/A11y:** `b111133fb2c1e90f8c5800c47df7ae9e54fb62f9` (`docs/v13/CHECKPOINT-G3-G4-b111133.md`)
 - **Gate G5 + G7-Round-1-Fixes Verified Code SHA:** `d6f71b65a78f37e439af771a12b52be4541b1f49` (`d6f71b6`)
 - **Gate G7 Round 2 Signed-Off SHA (`#156`):** `0c60e04` (`737e5d3`)
-- **Gate G6 Staging & Production Canary Code SHA:** `d3356f2103d5d90f148a1a3538dc263d7ee57355` (`d3356f2`)
-- **Branches:** `feat/v13-conversational-workspace` and `main` synced 1:1 with deployed Cloudflare Workers.
+- **Gate G6 Staging & Production Canary Code SHA:** `d3356f2103d5d90f148a1a3538dc263d7ee57355` (`d3356f2`, docs `07327db`)
+- **V13.2 Comprehensive UX & Operational Retention Code SHA (Local Verified, Pre-Rollout):** `7796b09cefff0c4de97f3562be655e4efdb688c9` (`7796b09`, commits `c2e3252`..`7796b09` on `feat/v13-conversational-workspace`; `0` backend/schema regressions, `74.21 kB` gzip workspace bundle `<= 200 KiB`, `353/353` automated tests, `95` manifest PNGs, `13/13` axe-core WCAG 2.1 AA = `0` violations, `13/13` V13.2 mobile/desktop viewport hard gates = `PASS`: mobile idle composer `~210px -> 56px`, scroll-hidden canvas `81.9%` on `390x844` & `80.9%` on `360x800`, desktop `50px` idle + `420px` 5-tab App Operations Hub + Focus Mode).
+- **Branches:** `feat/v13-conversational-workspace` carries verified V13.2 changes awaiting `@v132-ux-verifier` sign-off; `main` and deployed Cloudflare Workers remain on Gate G6 `d3356f2` (`10%` canary) until approved rollout.
 - **Deployed Environments:**
   - **Staging (`gootester-staging`):** `https://staging.gootester.com`, `https://staging-dashboard.gootester.com`, `https://staging-admin.gootester.com` (`gootester-db-staging` `bffbeae2-9793-4d74-8e8b-a630d7ab7460`, `gootester-evidence-staging`; `v13_workspace_enabled = 'canary'`, `10%`, `<60s` rollback measured at **`1,795.96 ms`**).
   - **Production (`gootester`):** `https://gootester.com`, `https://dashboard.gootester.com`, `https://admin.gootester.com`, `https://totentung.tech` (`301`) (`gootester-db` `383a8b8c-09d5-4e50-8f3b-592055a9dcb0`, `gootester-evidence`; `v13_workspace_enabled = 'canary'`, `10%`, `v13_ai_adapter_enabled = 'false'`).
@@ -71,7 +72,7 @@
   - Positive flow: **`32 / 32 PASS`** (including verified `S17` `report_ready` card with primary `View final report` CTA & `0` unknown-format fallback on `S17`/`S32`)
   - Injected HTTP `500`/network error recovery (zero false `"no plan"`, zero false success): **`32 / 32 PASS`**
   - Responsive (`320, 390, 768, 1024, 1440, 1920`) + Dark/Light themes (`0px` overflow, `0` clipped primary CTAs): **`32 / 32 PASS`**
-- **Screenshot Manifest (`docs/v13/handoff/SCREENSHOT_MANIFEST.json`):** **`86` real settled PNGs** in `docs/v13/screenshots/` (`82` Chromium/WebKit desktop & mobile + `4` physical Android 11 `TINNO P780` Chrome `720x1520` captures) with SHA-256, dimensions, theme, and `overflow_px = 0` recorded per capture.
+- **Screenshot Manifest (`docs/v13/handoff/SCREENSHOT_MANIFEST.json`):** **`95` real settled PNGs** in `docs/v13/screenshots/` (`82` Chromium/WebKit desktop & mobile pinned to `7796b09` + `9` dedicated V13.2 `v13_2_*.png` captures + `4` physical Android 11 `TINNO P780` Chrome `720x1520` captures) with SHA-256, dimensions, theme, and `overflow_px = 0` recorded per capture.
 - **Visual Deviation Audit (`docs/v13/handoff/VISUAL_DEVIATIONS.csv`):** All `21` reference comparisons documented against `design/screenshots/*`:
   - Core shell geometry (`rail 64px`, `sidebar 264px`, `header 72px/60px`, `composer`) matches reference within `0px..+1px` desktop (`<= ±4px` budget) and `+0px..+4px` mobile (`<= ±6px` budget).
   - Chrome-masked pixel diffs on key screens: `S01` dark `1.57%` / light `1.60%`; `S06` dark `2.05%` / light `1.61%`; `S13` dark `2.60%` / light `2.17%`; `S14` dropped to `12.90%` after 2-column inspector metrics polish.
@@ -89,7 +90,7 @@
 |---|---:|---:|---:|---:|---:|---|
 | **V13 Acceptance Matrix (`V13-001..222`)** | **`218`** | **`0`** | **`2`** (`V13-215`, `V13-216`) | **`2`** (`V13-213`, `V13-218`) | **`222`** | `docs/v13/handoff/TEST_RESULTS.csv` & `TRACEABILITY.csv` |
 | **V12.2 Regression Mapping (`V13-203`)** | **`122`** | **`0`** | **`0`** | **`3`** (`PAY-028..029`, `REF-009` Dodo sandbox API key) | **`125`** | `docs/v13/V122_REGRESSION_MAP.csv` |
-| **Automated Unit / API / UI / Python Suite** | **`349`** | **`0`** | **`0`** | **`0`** | **`349`** | `npm run test:all` (225) + `test:v12b:api` (3) + `test:v12b:ui` (121) |
+| **Automated Unit / API / UI / Python Suite** | **`353`** | **`0`** | **`0`** | **`0`** | **`353`** | `npm run test:all` (225) + `test:v12b:api` (3) + `test:v12b:ui` (125) |
 
 **Exact Verification Commands (All `0` exit code at `d6f71b6`):**
 ```bash
@@ -107,10 +108,10 @@ node scripts/soak_v13_workspace.mjs --duration-sec=180
 
 ## 7. Performance, Device/Network, Soak & Memory/DOM Telemetry
 - **Performance & Motion (`docs/v13/PERFORMANCE_AND_MOTION_REPORT.md`):**
-  - Apple M1 Pro (`darwin arm64`, Chromium `158.0.8127.18`, 1x desktop lab): rAF `p50 = 16.7ms`, **`p95 = 16.7ms`** (`<= 33ms`), `max = 16.8ms`, **`0` Long Tasks `> 100ms`**.
-  - Lab Web Vitals: **LCP = `656ms`** (`<= 2500ms`), **CLS = `0.0114`** (`<= 0.1`), **max INP = `102ms`** (`<= 200ms`).
-  - 10,000-message live thread: `60` mounted rows, **`1,038` DOM nodes** (`< 1,500`), `0` inline styles, `0` remount re-animations.
-  - Bundle delta: `56.18 kB` gzip JS + `5.33 kB` gzip CSS = **`61.51 kB` gzip total** (`<= 200 KiB` budget).
+  - Apple M1 Pro (`darwin arm64`, Chromium `158.0.8127.18`, 1x desktop lab, `7796b09`): rAF `p50 = 16.7ms`, **`p95 = 16.8ms`** (`<= 33ms`), `max = 16.8ms`, **`0` Long Tasks `> 100ms`**.
+  - Lab Web Vitals (`7796b09`): **LCP = `460ms`** (`<= 2500ms`), **CLS = `0.0114`** (`<= 0.1`), **max INP = `89.1ms`** (`<= 200ms`).
+  - 10,000-message live thread (`7796b09`): `60` mounted rows, **`1,094` DOM nodes** (`< 1,500`), `0` inline styles, `0` remount re-animations.
+  - Bundle delta (`7796b09`): `67.24 kB` gzip JS + `6.97 kB` gzip CSS = **`74.21 kB` gzip total** (`<= 200 KiB` budget).
   - Multi-browser (`V13-217`): Chromium `158.0.8127.18` **PASS**, WebKit `27.2` **PASS** (`0px` overflow, `0` errors), Firefox `UNAVAILABLE_LOCAL_BINARY_MISMATCH` (cached `firefox-1543` vs `playwright-core 1.65.1` expecting `firefox-1572`; offline policy prohibits download).
 - **Burn-In Soak (`docs/v13/SOAK_REPORT.md`, `docs/v13/SOAK_METRICS.json`):**
   - Real wall-clock burn-in (measured on `bde1860`; sync/polling/virtualization architecture unchanged in `d6f71b6`): **`181.04s`** (`2026-11-26T00:23:32.353Z` -> `2026-11-26T00:26:33.392Z`, `37` cycles).
@@ -133,7 +134,7 @@ node scripts/soak_v13_workspace.mjs --duration-sec=180
 ## 9. Actual Measured Cost, Resource Usage, Capacity & Release Blockers
 - **Cost & Resource Projections (`docs/v13/COST_MODEL.md`, `V13-219` `PASS`):**
   - Measured local burn-in `W05` poll rate: **`4.31 polls/min`** while active/visible, **`0 polls/min`** while hidden/offline (aligns directly with `COST_MODEL.md` 12–18s jittered incremental cursor query assumptions).
-  - Measured `chunk-workspace` transfer size: **`61.51 kB` gzip** (`<= 200 KiB`).
+  - Measured `chunk-workspace` transfer size (`7796b09`): **`74.21 kB` gzip** (`<= 200 KiB`).
   - Default infrastructure uses existing Cloudflare Workers + D1 + R2 (**DO = OFF**, **AI = OFF** -> `$0` incremental AI/DO spend at launch).
 - **Remaining Honest External Blockers / Monitoring Items (Non-Blocking for `10%` Canary Rollout per `O05` & `O07`):**
   1. `V13-213`: External `test.dodopayments.com` API key (`DODO_PAYMENTS_TEST_API_KEY`) for hosted sandbox redirect checkout (signed Standard Webhooks HMAC + `$0` `FREE100` verified live on staging).
@@ -163,5 +164,5 @@ node scripts/soak_v13_workspace.mjs --duration-sec=180
 - **Residual Risks:**
   1. Local Firefox Playwright binary mismatch (`firefox-1543` vs `playwright-core 1.65.1`) — execute full Firefox check on CI/staging runner with synced Playwright browsers.
   2. Real elapsed 24h/72h wall-clock soak (`V13-215`/`V13-216`) and physical iOS/Android virtual keyboard testing (`V13-218`) remain to be executed on authorized Gate G6 infrastructure (`O05` & `O07` approved `2026-11-26`).
-- **Immediate Next Action:** **Gate G7 Round 2 Independent Auditor Review (`@v13-auditor-r2`)** against the pinned commit SHA.
-- **Independent Reviewer Verdict:** `PENDING_G7_ROUND2_SIGN_OFF` (awaiting `@v13-auditor-r2` Round 2 verdict). **No premature deployment permitted.**
+- **Immediate Next Action:** **Independent V13.2 UX, A11y, CSP & Viewport Verification (`@v132-ux-verifier`)** against pinned Code SHA `7796b09` (and this docs/screenshots checkpoint).
+- **Independent Reviewer Verdict:** `PENDING_V132_UX_VERIFICATION` (Gate G7 Round 2 `ACCEPT_FOR_G6_AND_CANARY_ROLLOUT` signed off at `0c60e04`; awaiting `@v132-ux-verifier` sign-off on V13.2 before any staging/canary promotion). **No premature deployment permitted.**

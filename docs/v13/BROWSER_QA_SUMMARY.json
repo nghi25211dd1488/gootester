@@ -1,19 +1,20 @@
 {
   "ok": true,
-  "started_at_utc": "2026-11-26T00:50:07.580Z",
-  "finished_at_utc": "2026-11-26T00:52:30.511Z",
-  "commit_sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
+  "started_at_utc": "2026-11-26T14:01:14.562Z",
+  "finished_at_utc": "2026-11-26T14:03:50.376Z",
+  "commit_sha": "7796b09cefff0c4de97f3562be655e4efdb688c9",
   "environment": "local-isolated Chromium 158.0.8127.18 + WebKit 27.2 (http://127.0.0.1:4211)",
   "counts": {
     "screens_covered": 32,
     "positive_pass": 32,
     "recovery_pass": 32,
     "responsive_pass": 32,
-    "screenshots_captured": 82,
+    "screenshots_captured": 91,
+    "manifest_screenshots_total": 95,
     "videos_recorded": 3,
     "routes_verified": 29,
     "routes_pass": 29,
-    "axe_audits_run": 9,
+    "axe_audits_run": 13,
     "axe_violations": 0,
     "overflow_failures": 0,
     "inline_style_violations": 0,
@@ -26,6 +27,7 @@
     "responsive": [],
     "motion_a11y": [],
     "routes": [],
+    "v132_metrics": [],
     "console_errors": [],
     "page_errors": []
   },
@@ -45,8 +47,66 @@
     "firefox": {
       "status": "UNAVAILABLE_LOCAL_BINARY_MISMATCH",
       "note": "Cached firefox-1543 binary incompatible with playwright-core 1.65.1 (expects firefox-1572); offline policy prohibits downloading new binaries. Documented honestly per V13-217.",
-      "error": "Error: browser.newContext: Protocol error (Browser.setDownloadOptions): ERROR: failed to call method 'Browser.setDownloadOptions' with parameters {\n  \"browserContextId\": \"16ee09d7-"
+      "error": "Error: browser.newContext: Protocol error (Browser.setDownloadOptions): ERROR: failed to call method 'Browser.setDownloadOptions' with parameters {\n  \"browserContextId\": \"b5391cc8-"
     }
+  },
+  "v132_viewport_metrics": {
+    "mobile_s01_idle": {
+      "composerWrapHeightPx": 56,
+      "hudHeightPx": 68,
+      "scrollCanvasHeightPx": 608,
+      "firstPlanCtaAboveFold": true,
+      "firstPlanCtaBottomPx": 587
+    },
+    "mobile_s13_idle": {
+      "composerWrapHeightPx": 56,
+      "scrollCanvasHeightPx": 578,
+      "canvasSharePct": 68.4
+    },
+    "mobile_s13_scroll_hidden": {
+      "composerHiddenHeightPx": 0,
+      "hudCompactHeightPx": 41,
+      "scrollCanvasHeightPx": 691,
+      "canvasSharePct": 81.9,
+      "askFabVisible": true,
+      "scrollUpRestoredBar": true
+    },
+    "mobile_360x800_s13": {
+      "idle": {
+        "overflowPx": 0,
+        "composerWrapHeightPx": 56,
+        "scrollCanvasHeightPx": 591
+      },
+      "scroll_hidden": {
+        "overflowPx": 0,
+        "composerHiddenHeightPx": 0,
+        "scrollCanvasHeightPx": 647,
+        "canvasSharePct": 80.9,
+        "askFabVisible": true
+      }
+    },
+    "desktop_s13_hub": {
+      "desktopIdleComposerHeightPx": 50,
+      "inspectorWidthPx": 420,
+      "appHubTabCount": 5,
+      "focusModeHiddenPx": 0,
+      "focusModeRestored": true
+    }
+  },
+  "v132_metric_checks": {
+    "mobile_390_s01_idle_le_56": true,
+    "mobile_390_s01_cta_above_fold": true,
+    "mobile_390_s13_idle_le_56": true,
+    "mobile_390_s13_hidden_canvas_ge_80": true,
+    "mobile_390_s13_fab_visible": true,
+    "mobile_390_s13_scroll_up_restored": true,
+    "mobile_360_s13_idle_le_56": true,
+    "mobile_360_s13_overflow_0": true,
+    "mobile_360_s13_hidden_canvas_ge_80": true,
+    "mobile_360_s13_fab_visible": true,
+    "desktop_1440_idle_le_56": true,
+    "desktop_1440_hub_5_tabs": true,
+    "desktop_1440_focus_mode_toggle": true
   },
   "motion_a11y": {
     "V13-192": {
@@ -54,7 +114,7 @@
       "zoom_720x450_overflow": 0,
       "zoom_640x360": {
         "ov": 0,
-        "scrollH": 100,
+        "scrollH": 163,
         "sendVisible": true
       }
     },
@@ -102,11 +162,11 @@
     },
     "V13-196": {
       "status": "PASS",
-      "sampleCount": 129,
+      "sampleCount": 130,
       "p50FrameMs": 16.7,
-      "p95FrameMs": 16.7,
+      "p95FrameMs": 16.8,
       "maxFrameMs": 16.8,
-      "lcpMs": 656,
+      "lcpMs": 460,
       "cls": 0.0114,
       "longTasksOver100Ms": [],
       "device": "darwin arm64 Apple M1 Pro",
@@ -119,15 +179,15 @@
     },
     "V13-198": {
       "status": "PASS",
-      "lab_lcp_ms": 656,
-      "lab_inp_max_ms": 102,
+      "lab_lcp_ms": 460,
+      "lab_inp_max_ms": 89.1,
       "lab_inp_samples_ms": [
-        102,
-        59.9,
-        65.4,
-        68,
-        62.8,
-        27.7
+        89.1,
+        75.2,
+        66,
+        84.5,
+        60.8,
+        27.8
       ]
     },
     "V13-180": {
@@ -169,20 +229,20 @@
     "V13-200": {
       "status": "PASS",
       "before_10k": {
-        "totalDomNodes": 1038,
+        "totalDomNodes": 1094,
         "mountedRows": 60,
         "inlineStyles": 0
       },
       "after_load_earlier": {
         "mountedRows": 60,
-        "totalDomNodes": 1040,
+        "totalDomNodes": 1096,
         "hasShowNewerBtn": true
       },
       "remount_running_animations": 0
     },
     "V13-193": {
       "status": "PASS",
-      "axe_audits_run": 9,
+      "axe_audits_run": 13,
       "axe_total_violations": 0,
       "min_computed_contrast_dark": 5.99,
       "min_computed_contrast_light": 5.53,
@@ -212,7 +272,7 @@
           "name": "primary_btn",
           "fg": "rgb(23, 33, 20)",
           "bg": "rgb(193, 250, 69)",
-          "fontSize": "14px",
+          "fontSize": "12px",
           "contrast": 13.47
         },
         {
@@ -263,7 +323,7 @@
           "name": "primary_btn",
           "fg": "rgb(23, 33, 20)",
           "bg": "rgb(182, 242, 62)",
-          "fontSize": "14px",
+          "fontSize": "12px",
           "contrast": 12.47
         },
         {
@@ -297,23 +357,33 @@
       "violations": []
     },
     {
+      "label": "V13.2-S01-mobile-dark",
+      "passes": 21,
+      "violations": []
+    },
+    {
+      "label": "V13.2-S01-mobile-light",
+      "passes": 21,
+      "violations": []
+    },
+    {
       "label": "S01-light-1440",
       "passes": 24,
       "violations": []
     },
     {
       "label": "S11-autosync-dark",
-      "passes": 23,
+      "passes": 25,
       "violations": []
     },
     {
       "label": "S14-results-dark",
-      "passes": 23,
+      "passes": 25,
       "violations": []
     },
     {
       "label": "S19-billing-dark",
-      "passes": 21,
+      "passes": 23,
       "violations": []
     },
     {
@@ -323,17 +393,27 @@
     },
     {
       "label": "S23-tools-dark",
-      "passes": 21,
-      "violations": []
-    },
-    {
-      "label": "S24-settings-dark",
       "passes": 23,
       "violations": []
     },
     {
+      "label": "S24-settings-dark",
+      "passes": 25,
+      "violations": []
+    },
+    {
       "label": "S24-settings-light",
-      "passes": 22,
+      "passes": 24,
+      "violations": []
+    },
+    {
+      "label": "V13.2-S13-desktop-hub-dark",
+      "passes": 25,
+      "violations": []
+    },
+    {
+      "label": "V13.2-S13-desktop-hub-light",
+      "passes": 25,
       "violations": []
     }
   ],
@@ -462,7 +542,7 @@
   "route_parity": [
     {
       "route": "/app/entitlements/:id/connect",
-      "final_url": "/app/entitlements/sent_p_mwwu5tkq_1f36c55fa2fc/connect",
+      "final_url": "/app/entitlements/sent_p_mwxmf92k_ee6f419f32b7/connect",
       "http_status": 200,
       "overflow_px": 0,
       "inline_styles": 0,
@@ -477,8 +557,8 @@
       "status": "PASS"
     },
     {
-      "route": "/app/workspace/wth_mwwu5xh6_dbd5e27e8c068298bf16",
-      "final_url": "/app/workspace/wth_mwwu5xh6_dbd5e27e8c068298bf16",
+      "route": "/app/workspace/wth_mwxmfd1d_560b579bd42c4e54f5f8",
+      "final_url": "/app/workspace/wth_mwxmfd1d_560b579bd42c4e54f5f8",
       "http_status": 200,
       "overflow_px": 0,
       "inline_styles": 0,
@@ -1328,8 +1408,8 @@
       "positive": {
         "status": "PASS",
         "checks": [
-          "Bottom sheet tools picker rendered cleanly on mobile 390x844",
-          "Safe-area bottom tabs & composer unobstructed"
+          "Smart Contextual Quick Actions Popover rendered cleanly on mobile 390x844",
+          "Safe-area bottom tabs & compact composer unobstructed"
         ]
       },
       "recovery": {
@@ -1468,20 +1548,20 @@
   "videos": [
     {
       "file": "docs/v13/videos/m01_m03_m06_onboarding_promo_connect.webm",
-      "bytes": 1642867,
-      "sha256": "33bf6c5710e7f71304e6f2fe9ea6951b2ffe4c44233837c842ec7afb336e986d",
+      "bytes": 1590771,
+      "sha256": "d7fca7f086563444edacb7de55b6f5fe5612126e5dd3fba31011d64f62dfb64e",
       "reduced_motion": "no-preference"
     },
     {
       "file": "docs/v13/videos/m04_m05_m10_m15_tools_inspector_theme_palette.webm",
-      "bytes": 1739410,
-      "sha256": "8b2d36268457f2e1d3596e662368e7d142ee3f7410b17ffc86408058fc53919e",
+      "bytes": 1617068,
+      "sha256": "ee101a0d19e03f67542dc2a24be5733832616e5bb3552e35a471c2ba59e3d7d4",
       "reduced_motion": "no-preference"
     },
     {
       "file": "docs/v13/videos/reduced_motion_instant.webm",
-      "bytes": 750301,
-      "sha256": "82ca027bea1088bfbbbd84283faf5118591501cdf9d910c656f7d4571c4191e2",
+      "bytes": 1014209,
+      "sha256": "c0e6c0a139163f45f44ae792d8c8f1a81808195d1cb06c12d6abf3d6a0ef8bce",
       "reduced_motion": "reduce"
     }
   ]
