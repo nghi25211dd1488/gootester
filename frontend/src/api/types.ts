@@ -244,6 +244,8 @@ export interface CampaignSummary {
   service_days?: number;
   target_testers?: number;
   service_state: ServiceState;
+  delivery_state?: string | null;
+  status?: string | null;
   payment_state: PaymentState;
   setup_state: SetupState;
   human_testing_state: HumanTestingState;
@@ -282,6 +284,7 @@ export interface HumanTestingSummary {
   confidence: "observed" | "reported" | "insufficient" | "unknown";
   continuity_policy_note?: string;
   service_clock?: {
+    service_window_id?: string | null;
     started_at: string | null;
     service_end_at: string | null;
     buffer_end_at: string | null;
@@ -561,6 +564,7 @@ export interface CampaignDetailResponse {
     play_optin_url: string | null;
     group_saved_attested: boolean;
     countries_saved_attested: boolean;
+    target_countries?: string[];
     preflight_http_status: number | null;
     preflight_checked_at: string | null;
     preflight_note: string | null;
@@ -646,6 +650,7 @@ export interface TesterRegistryProfile {
   max_concurrent_assignments: number;
   android_version_observed: string | null;
   device_class_label: string | null;
+  regions?: string[];
   created_at: string;
 }
 
@@ -757,6 +762,8 @@ export interface AdminOverviewResponse {
     default_google_group?: string;
     sales_capacity_enabled?: string;
     sales_recruitment_mode?: string;
+    capacity_policy_approved?: string | boolean;
+    managed_backlog_max?: string | number;
     policy_terms_version?: string;
     policy_privacy_version?: string;
     policy_refund_version?: string;

@@ -1044,7 +1044,21 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
     typeof input.test_suite_version === "string" && input.test_suite_version.trim()
       ? input.test_suite_version.trim().slice(0, 64)
       : V12C_DEFAULT_TEST_SUITE_VERSION;
-  const allowAnonymousSmoke = input.allow_anonymous_smoke === true ? 1 : 0;
+  const campaignPoolRows = await loadCampaignAccountPoolInventory(env, camp.id);
+  const activePoolCount = campaignPoolRows.filter((r) =>
+    ["available", "leased", "cooldown"].includes(r.status)
+  ).length;
+  const isSmokeOpType =
+    opType === "launch_smoke_tour" || opType === "smoke_qa" || opType === "daily_patrol";
+  const hasNoExplicitIdentities =
+    !Array.isArray(input.requested_identities) && !input.identity_id && !input.legacy_scope;
+  const shouldDefaultAnonymousSmoke =
+    isSmokeOpType &&
+    hasNoExplicitIdentities &&
+    activePoolCount === 0 &&
+    input.allow_anonymous_smoke !== false;
+  const allowAnonymousSmoke =
+    input.allow_anonymous_smoke === true || shouldDefaultAnonymousSmoke ? 1 : 0;
 
   // V12-D: Flexible 1/3/5/20 rotation profile, 3-lane queue_lane, lifecycle_policy, login_recipe_mode & APK R2 metadata
   let queueLane = "L1_standard";
@@ -1074,8 +1088,12 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
 
   const rawLifecycle = typeof input.lifecycle_policy === "string" ? input.lifecycle_policy.trim() : "patrol_hot_cache";
   const lifecyclePolicy = V12D_LIFECYCLE_POLICIES.includes(rawLifecycle) ? rawLifecycle : "patrol_hot_cache";
-  const rawRecipe = typeof input.login_recipe_mode === "string" ? input.login_recipe_mode.trim() : "intent_qa_fixture";
-  const loginRecipeMode = V12D_LOGIN_RECIPE_MODES.includes(rawRecipe) ? rawRecipe : "intent_qa_fixture";
+  const explicitRecipeInput =
+    typeof input.login_recipe_mode === "string" && V12D_LOGIN_RECIPE_MODES.includes(input.login_recipe_mode.trim())
+      ? input.login_recipe_mode.trim()
+      : null;
+  const loginRecipeMode =
+    explicitRecipeInput || (shouldDefaultAnonymousSmoke ? "anonymous_guest_flow" : "intent_qa_fixture");
   const defaultPriority = queueLane === "L0_express" ? 300.0 : queueLane === "L2_deep" ? 50.0 : 100.0;
   const priorityScore = Number.isFinite(Number(input.priority_score)) ? Number(input.priority_score) : defaultPriority;
   // P0-12: Strictly derive apk_r2_key & apk_sha256 from verified campaign-owned app_releases row (NEVER trust caller-supplied R2 keys!)
@@ -1125,8 +1143,7 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
     !input.identity_id &&
     !input.legacy_scope
   ) {
-    const poolRows = await loadCampaignAccountPoolInventory(env, camp.id);
-    const availablePool = poolRows.filter((r) => r.status === "available");
+    const availablePool = campaignPoolRows.filter((r) => r.status === "available");
     if (availablePool.length > 0) {
       const cap = Math.max(1, Math.min(cfg.qa_max_identities_limit, Number(rotationCount || cfg.qa_max_identities_limit)));
       const chosen = availablePool.slice(0, cap);
@@ -1156,6 +1173,85 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
   if (!scope.ok) return scope;
 
   const jobId = randomId("job_", 10);
+
+  // Wave 2: For launch_smoke_tour / smoke_qa / daily_patrol with 0 pool rows & anonymous smoke enabled,
+  // queue a clean anonymous guest smoke job (requested_identities_json = NULL, allow_anonymous_smoke = 1)
+  // instead of blocking with EMPTY_IDENTITY_INVENTORY! (C-004 still blocks sequential_identity_qa.)
+  if (scope.blocked && shouldDefaultAnonymousSmoke) {
+    const counts = emptyIdentityCounts(0, 0, 0);
+    const maxAttempts = Number.isInteger(Number(input.max_attempts))
+      ? Math.max(1, Math.min(5, Number(input.max_attempts)))
+      : 3;
+
+    await env.DB.prepare(
+      `INSERT INTO qa_jobs (
+         id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+         status, assigned_device_id, attempt_no, max_attempts,
+         selection_mode, requested_identities_json, max_identities_limit, test_suite_version,
+         deadline_at, fencing_token, aggregate_outcome, allow_anonymous_smoke,
+         identity_counts_json, excluded_identities_count,
+         queue_lane, priority_score, rotation_count, lifecycle_policy,
+         apk_r2_key, apk_sha256, login_recipe_mode, ram_budget_json,
+         created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, 0, ?, NULL, NULL, ?, ?, ?, 0, NULL, 1, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        jobId,
+        camp.id,
+        release.id,
+        camp.app_package,
+        opType,
+        idemKey,
+        pinnedDeviceId,
+        maxAttempts,
+        scope.effective_limit,
+        testSuiteVersion,
+        deadlineAt,
+        JSON.stringify(counts),
+        queueLane,
+        priorityScore,
+        rotationCount,
+        lifecyclePolicy,
+        apkR2Key,
+        apkSha256,
+        effectiveLoginRecipeMode,
+        ramBudgetJson,
+        nowIso,
+        nowIso
+      )
+      .run();
+
+    const createdRow = await env.DB.prepare("SELECT * FROM qa_jobs WHERE id = ? LIMIT 1").bind(jobId).first();
+    await writeV12cAudit(env, {
+      userId: actorUser.id,
+      actorType: actorUser.role === "admin" ? "admin" : "user",
+      eventType: "v12c.qa_job_queued_anonymous_smoke",
+      targetId: jobId,
+      ipAddress: ctx.clientIp,
+      requestId: ctx.requestId,
+      outcome: "success",
+      metadata: {
+        campaign_id: camp.id,
+        release_id: release.id,
+        operation_type: opType,
+        allow_anonymous_smoke: true,
+        login_recipe_mode: effectiveLoginRecipeMode,
+      },
+    });
+
+    return {
+      ok: true,
+      status: 201,
+      blocked: false,
+      anonymous_guest_flow: true,
+      job: formatV12cJobSummary(createdRow),
+      selection_mode: null,
+      selected_identities: [],
+      excluded_count: 0,
+      legacy_compat_applied: false,
+      counts,
+    };
+  }
 
   // C-004: Empty inventory -> blocked job with 0 completed (NEVER a successful job!)
   if (scope.blocked) {

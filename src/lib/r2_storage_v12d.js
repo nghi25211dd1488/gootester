@@ -16,16 +16,34 @@ import { isValidOpaqueId, redactV12cText } from "./hardware_v12c.js";
 export const R2_EVIDENCE_BUCKET_URI_PREFIX = "r2://gootester-evidence/";
 export const MAX_R2_ARTIFACT_BYTES = 15 * 1024 * 1024; // 15 MiB per uploaded artifact
 export const MAX_BINARY_APK_BYTES = 150 * 1024 * 1024; // 150 MiB max streaming binary APK upload
+export const R2_MULTIPART_PART_BYTES = 5 * 1024 * 1024; // 5 MiB part buffer (peak RAM <= 6 MiB)
+const APK_INSPECT_WINDOW_BYTES = 64 * 1024; // 64 KiB head + 64 KiB rolling tail ring buffer
 const HEX64_RE = /^[0-9a-f]{64}$/;
+const TE = new TextEncoder();
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
 
 const fallbackBucketsByEnv = new WeakMap();
 
 /**
  * Create a deterministic in-memory R2-compatible bucket for local/CI tests.
+ * Pass `{ multipart: true }` to enable simulated Cloudflare R2 multipart uploads.
  */
-export function createInMemoryR2Bucket() {
+export function createInMemoryR2Bucket({ multipart = false } = {}) {
   const store = new Map();
-  return {
+  const activeMultiparts = new Map();
+  const abortedMultiparts = [];
+  let uploadCounter = 0;
+
+  const bucket = {
     __isInMemoryFallback: true,
     async put(key, value, options = {}) {
       let bytes;
@@ -49,16 +67,31 @@ export function createInMemoryR2Bucket() {
       store.set(String(key), entry);
       return { key: entry.key, size: entry.size };
     },
-    async get(key) {
+    async get(key, options = {}) {
       const entry = store.get(String(key));
       if (!entry) return null;
+      let slice = entry.bytes;
+      const range = options?.range;
+      if (range && typeof range === "object") {
+        if (typeof range.suffix === "number" && range.suffix >= 0) {
+          const start = Math.max(0, entry.bytes.byteLength - Math.floor(range.suffix));
+          slice = entry.bytes.subarray(start);
+        } else if (typeof range.offset === "number" || typeof range.length === "number") {
+          const start = Math.max(0, Math.floor(Number(range.offset || 0)));
+          const end =
+            typeof range.length === "number"
+              ? Math.min(entry.bytes.byteLength, start + Math.max(0, Math.floor(range.length)))
+              : entry.bytes.byteLength;
+          slice = entry.bytes.subarray(start, end);
+        }
+      }
       return {
         key: entry.key,
         size: entry.size,
         httpMetadata: { ...entry.httpMetadata },
         customMetadata: { ...entry.customMetadata },
         get body() {
-          const copy = new Uint8Array(entry.bytes);
+          const copy = new Uint8Array(slice);
           return new ReadableStream({
             start(controller) {
               controller.enqueue(copy);
@@ -67,13 +100,10 @@ export function createInMemoryR2Bucket() {
           });
         },
         async arrayBuffer() {
-          return entry.bytes.buffer.slice(
-            entry.bytes.byteOffset,
-            entry.bytes.byteOffset + entry.bytes.byteLength
-          );
+          return slice.buffer.slice(slice.byteOffset, slice.byteOffset + slice.byteLength);
         },
         async text() {
-          return new TextDecoder().decode(entry.bytes);
+          return new TextDecoder().decode(slice);
         },
       };
     },
@@ -88,12 +118,113 @@ export function createInMemoryR2Bucket() {
       };
     },
     async delete(key) {
+      if (Array.isArray(key)) {
+        for (const k of key) store.delete(String(k));
+        return;
+      }
       store.delete(String(key));
     },
     _size() {
       return store.size;
     },
+    _keys() {
+      return Array.from(store.keys());
+    },
+    _multipartStats() {
+      return {
+        active_count: activeMultiparts.size,
+        aborted_count: abortedMultiparts.length,
+        aborted_keys: [...abortedMultiparts],
+      };
+    },
   };
+
+  if (multipart) {
+    bucket.createMultipartUpload = async (key, options = {}) => {
+      const uploadId = `mp_${++uploadCounter}`;
+      const record = {
+        key: String(key),
+        uploadId,
+        httpMetadata: options?.httpMetadata ? { ...options.httpMetadata } : {},
+        customMetadata: options?.customMetadata ? { ...options.customMetadata } : {},
+        parts: new Map(),
+        aborted: false,
+        completed: false,
+      };
+      activeMultiparts.set(uploadId, record);
+
+      return {
+        key: record.key,
+        uploadId,
+        async uploadPart(partNumber, value) {
+          if (record.aborted || record.completed) {
+            throw new Error("Multipart upload is no longer active.");
+          }
+          const num = Number(partNumber);
+          if (!Number.isInteger(num) || num < 1 || num > 10000) {
+            throw new RangeError("Invalid multipart partNumber.");
+          }
+          let bytes;
+          if (value instanceof Uint8Array) {
+            bytes = new Uint8Array(value);
+          } else if (value instanceof ArrayBuffer) {
+            bytes = new Uint8Array(value);
+          } else if (typeof value === "string") {
+            bytes = TE.encode(value);
+          } else {
+            throw new TypeError("uploadPart expects Uint8Array, ArrayBuffer, or string.");
+          }
+          const etag = `etag_${uploadId}_p${num}_${bytes.byteLength}`;
+          record.parts.set(num, { partNumber: num, etag, bytes });
+          return { partNumber: num, etag };
+        },
+        async complete(uploadedParts) {
+          if (record.aborted || record.completed) {
+            throw new Error("Multipart upload is no longer active.");
+          }
+          if (!Array.isArray(uploadedParts) || uploadedParts.length === 0) {
+            throw new Error("At least one uploaded part is required to complete multipart upload.");
+          }
+          const ordered = [];
+          let total = 0;
+          for (const item of uploadedParts) {
+            const p = record.parts.get(Number(item.partNumber));
+            if (!p || p.etag !== item.etag) {
+              throw new Error(`Missing or mismatched part ${item.partNumber}.`);
+            }
+            ordered.push(p.bytes);
+            total += p.bytes.byteLength;
+          }
+          const merged = new Uint8Array(total);
+          let offset = 0;
+          for (const partBytes of ordered) {
+            merged.set(partBytes, offset);
+            offset += partBytes.byteLength;
+          }
+          record.completed = true;
+          activeMultiparts.delete(uploadId);
+          store.set(record.key, {
+            key: record.key,
+            bytes: merged,
+            size: merged.byteLength,
+            httpMetadata: { ...record.httpMetadata },
+            customMetadata: { ...record.customMetadata },
+            uploaded: new Date().toISOString(),
+          });
+          return { key: record.key, size: merged.byteLength, etag: `mp_complete_${uploadId}` };
+        },
+        async abort() {
+          if (record.aborted || record.completed) return;
+          record.aborted = true;
+          record.parts.clear();
+          activeMultiparts.delete(uploadId);
+          abortedMultiparts.push(record.key);
+        },
+      };
+    };
+  }
+
+  return bucket;
 }
 
 /**
@@ -148,11 +279,270 @@ function decodeBase64ToBytes(b64) {
   return out;
 }
 
+function bytesToHex(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
 export async function sha256BytesHex(bytes) {
   const buf = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  return bytesToHex(new Uint8Array(buf));
+}
+
+function createPureJsSha256() {
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+  const block = new Uint8Array(64);
+  const W = new Uint32Array(64);
+  let blockLen = 0;
+  let totalBytes = 0;
+
+  function compress(buf, off) {
+    for (let i = 0; i < 16; i++) {
+      const j = off + (i << 2);
+      W[i] = ((buf[j] << 24) | (buf[j + 1] << 16) | (buf[j + 2] << 8) | buf[j + 3]) >>> 0;
+    }
+    for (let i = 16; i < 64; i++) {
+      const w15 = W[i - 15];
+      const w2 = W[i - 2];
+      const s0 = ((w15 >>> 7) | (w15 << 25)) ^ ((w15 >>> 18) | (w15 << 14)) ^ (w15 >>> 3);
+      const s1 = ((w2 >>> 17) | (w2 << 15)) ^ ((w2 >>> 19) | (w2 << 13)) ^ (w2 >>> 10);
+      W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
+    }
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + W[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + t1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
+  }
+
+  return {
+    async update(chunk) {
+      let offset = 0;
+      const len = chunk.byteLength;
+      if (len === 0) return;
+      totalBytes += len;
+      if (blockLen > 0) {
+        const need = 64 - blockLen;
+        if (len < need) {
+          block.set(chunk, blockLen);
+          blockLen += len;
+          return;
+        }
+        block.set(chunk.subarray(0, need), blockLen);
+        compress(block, 0);
+        blockLen = 0;
+        offset = need;
+      }
+      while (offset + 64 <= len) {
+        compress(chunk, offset);
+        offset += 64;
+      }
+      if (offset < len) {
+        block.set(chunk.subarray(offset), 0);
+        blockLen = len - offset;
+      }
+    },
+    async digestHex() {
+      block[blockLen++] = 0x80;
+      if (blockLen > 56) {
+        block.fill(0, blockLen, 64);
+        compress(block, 0);
+        blockLen = 0;
+      }
+      block.fill(0, blockLen, 56);
+      const totalBits = totalBytes * 8;
+      const hi = Math.floor(totalBits / 0x100000000) >>> 0;
+      const lo = totalBits >>> 0;
+      block[56] = (hi >>> 24) & 0xff;
+      block[57] = (hi >>> 16) & 0xff;
+      block[58] = (hi >>> 8) & 0xff;
+      block[59] = hi & 0xff;
+      block[60] = (lo >>> 24) & 0xff;
+      block[61] = (lo >>> 16) & 0xff;
+      block[62] = (lo >>> 8) & 0xff;
+      block[63] = lo & 0xff;
+      compress(block, 0);
+      return [h0, h1, h2, h3, h4, h5, h6, h7]
+        .map((v) => (v >>> 0).toString(16).padStart(8, "0"))
+        .join("");
+    },
+    async abort() {
+      // No external resources to release in pure-JS incremental state
+    },
+  };
+}
+
+/**
+ * Incremental O(1)-RAM SHA-256 hasher: prefers Cloudflare Workers native `crypto.DigestStream("SHA-256")`
+ * when present, falling back cleanly to pure-JS FIPS 180-4 incremental hashing in Node/test runtimes.
+ */
+export function createStreamingSha256() {
+  if (typeof crypto?.DigestStream === "function") {
+    const digestStream = new crypto.DigestStream("SHA-256");
+    const writer = digestStream.getWriter();
+    let closed = false;
+    return {
+      async update(chunk) {
+        if (chunk.byteLength > 0) {
+          await writer.write(chunk);
+        }
+      },
+      async digestHex() {
+        if (!closed) {
+          closed = true;
+          await writer.close();
+        }
+        const buf = await digestStream.digest;
+        return bytesToHex(new Uint8Array(buf));
+      },
+      async abort() {
+        if (!closed) {
+          closed = true;
+          try {
+            await writer.abort();
+          } catch {
+            // ignore abort cleanup errors
+          }
+        }
+      },
+    };
+  }
+  return createPureJsSha256();
+}
+
+export function isZipMagicHeader(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 4) return false;
+  return (
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    ((bytes[2] === 0x03 && bytes[3] === 0x04) ||
+      (bytes[2] === 0x05 && bytes[3] === 0x06) ||
+      (bytes[2] === 0x07 && bytes[3] === 0x08))
+  );
+}
+
+/**
+ * Validate APK binary using ONLY bounded 64 KiB head + 64 KiB tail slices (128 KiB peak RAM).
+ * Detects invalid/non-ZIP uploads (`INVALID_APK_BINARY`) and Android App Bundles (`AAB_REQUIRES_UNIVERSAL_APK`).
+ */
+export function validateApkHeadTail(headBytes, tailBytes = null, totalBytes = null) {
+  const effectiveBytes =
+    typeof totalBytes === "number" && Number.isFinite(totalBytes)
+      ? totalBytes
+      : headBytes instanceof Uint8Array
+        ? headBytes.byteLength
+        : 0;
+  if (!(headBytes instanceof Uint8Array) || headBytes.byteLength < 4 || effectiveBytes < 4) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_BINARY",
+      error: "Uploaded file is empty or too small to be a valid Android APK.",
+    };
+  }
+  if (!isZipMagicHeader(headBytes)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_BINARY",
+      error: "Uploaded binary is not a valid Android APK (ZIP archive header PK\\x03\\x04 missing).",
+    };
+  }
+  const decoder = new TextDecoder("latin1");
+  const headText = decoder.decode(
+    headBytes.byteLength > APK_INSPECT_WINDOW_BYTES
+      ? headBytes.subarray(0, APK_INSPECT_WINDOW_BYTES)
+      : headBytes
+  );
+  const tailText =
+    tailBytes instanceof Uint8Array && tailBytes.byteLength > 0
+      ? decoder.decode(
+          tailBytes.byteLength > APK_INSPECT_WINDOW_BYTES
+            ? tailBytes.subarray(tailBytes.byteLength - APK_INSPECT_WINDOW_BYTES)
+            : tailBytes
+        )
+      : "";
+  const isAab =
+    headText.includes("BundleConfig.pb") ||
+    tailText.includes("BundleConfig.pb") ||
+    headText.includes("base/manifest/AndroidManifest.xml") ||
+    tailText.includes("base/manifest/AndroidManifest.xml");
+  if (isAab) {
+    return {
+      ok: false,
+      status: 422,
+      code: "AAB_REQUIRES_UNIVERSAL_APK",
+      error:
+        "Android App Bundles (.aab) cannot be installed directly on physical QA devices. Upload a universal .apk instead (convert via `bundletool build-apks --bundle=app.aab --output=app.apks --mode=universal` or download the Play-signed universal APK from Play Console -> App bundle explorer -> Downloads).",
+    };
+  }
+  return { ok: true };
+}
+
+function concatUint8Chunks(chunks, totalBytes) {
+  if (chunks.length === 0) return new Uint8Array(0);
+  if (chunks.length === 1 && chunks[0].byteLength === totalBytes) {
+    return chunks[0];
+  }
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return merged;
+}
+
+/**
+ * Best-effort cleanup of a staged R2 object after downstream validation/DB failure.
+ */
+export async function deleteR2ObjectQuietly(env, objectKey) {
+  if (!objectKey || typeof objectKey !== "string") return;
+  try {
+    const r2 = resolveR2Bucket(env);
+    if (r2.ok && typeof r2.bucket?.delete === "function") {
+      await r2.bucket.delete(objectKey);
+    }
+  } catch {
+    // Ignore cleanup errors so primary failure response is preserved
+  }
 }
 
 /**
@@ -212,13 +602,10 @@ export async function readBoundedBinaryBody(request, maxBytes = MAX_BINARY_APK_B
     if (totalBytes === 0) {
       return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "APK binary payload cannot be empty." };
     }
-    const merged = new Uint8Array(totalBytes);
-    let offset = 0;
-    for (const c of chunks) {
-      merged.set(c, offset);
-      offset += c.byteLength;
+    if (chunks.length === 1) {
+      return { ok: true, bytes: chunks[0] };
     }
-    return { ok: true, bytes: merged };
+    return { ok: true, bytes: concatUint8Chunks(chunks, totalBytes) };
   }
 
   const ab = await request.arrayBuffer();
@@ -242,6 +629,563 @@ function sanitizeKeySegment(raw, fallback = "item") {
     .replace(/[^A-Za-z0-9._-]/g, "_")
     .slice(0, 96);
   return cleaned || fallback;
+}
+
+function buildSafeStagingObjectKey(stagingKeyPrefix) {
+  const raw = typeof stagingKeyPrefix === "string" ? stagingKeyPrefix.trim().replace(/^\/+/, "") : "";
+  const suffix = `${randomId("apk_", 8)}.apk`;
+  if (!raw || raw.includes("..") || raw.includes("\\")) {
+    return `apks/_staging/${suffix}`;
+  }
+  const hasTrailingSlash = raw.endsWith("/");
+  const segments = raw
+    .split("/")
+    .filter(Boolean)
+    .map((seg) => sanitizeKeySegment(seg, "seg"));
+  if (segments.length === 0) {
+    return `apks/_staging/${suffix}`;
+  }
+  const joined = segments.join("/");
+  return hasTrailingSlash ? `${joined}/${suffix}` : `${joined}${suffix}`;
+}
+
+/**
+ * Zero-OOM bounded-RAM streaming APK uploader to Cloudflare R2 (Wave 2 Hardening).
+ * - Uses 5 MiB R2 multipart parts when `bucket.createMultipartUpload` is available (peak RAM <= ~6 MiB even on 150 MiB APKs).
+ * - Maintains ONLY 64 KiB head + 64 KiB rolling tail ring buffer (128 KiB total) for ZIP & `.aab` detection.
+ * - Computes incremental SHA-256 (`crypto.DigestStream("SHA-256")` on Workers, pure-JS FIPS 180-4 fallback in Node).
+ * - Immediately aborts multipart upload and cleans up on size limit (413), non-ZIP/.aab (422), or SHA-256 mismatch (422).
+ */
+export async function streamUploadApkToR2(
+  env,
+  request,
+  {
+    maxBytes = MAX_BINARY_APK_BYTES,
+    declaredSha = null,
+    stagingKeyPrefix = "apks/_staging/",
+    contentType = "application/vnd.android.package-archive",
+    customMetadata = {},
+    partSizeBytes = R2_MULTIPART_PART_BYTES,
+  } = {}
+) {
+  const cleanDeclaredSha =
+    typeof declaredSha === "string" && declaredSha.trim() ? declaredSha.trim().toLowerCase() : null;
+  if (cleanDeclaredSha && !HEX64_RE.test(cleanDeclaredSha)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_SHA256",
+      error: "X-Apk-Sha256 must be a valid 64-character hex SHA-256 digest.",
+    };
+  }
+
+  const clHeader = request?.headers?.get("Content-Length");
+  if (clHeader !== null && clHeader !== undefined && String(clHeader).trim() !== "") {
+    const declaredLen = Number(clHeader);
+    if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        code: "APK_TOO_LARGE",
+        error: `Binary APK payload exceeds limit of ${maxBytes} bytes.`,
+      };
+    }
+  }
+
+  if (!request?.body) {
+    return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "Non-empty binary APK body is required." };
+  }
+
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  const { bucket, mode } = r2;
+
+  const objectKey = buildSafeStagingObjectKey(stagingKeyPrefix);
+  const supportsMultipart = typeof bucket.createMultipartUpload === "function";
+  const effectivePartSize = Math.max(
+    64 * 1024,
+    Math.min(50 * 1024 * 1024, Number(partSizeBytes) || R2_MULTIPART_PART_BYTES)
+  );
+
+  // Non-stream body fallback (synthetic tests passing non-ReadableStream bodies)
+  if (typeof request.body.getReader !== "function") {
+    const ab = await request.arrayBuffer();
+    if (ab.byteLength === 0) {
+      return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "APK binary payload cannot be empty." };
+    }
+    if (ab.byteLength > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        code: "APK_TOO_LARGE",
+        error: `Binary APK payload exceeds limit of ${maxBytes} bytes.`,
+      };
+    }
+    const bytes = new Uint8Array(ab);
+    const headSlice = bytes.subarray(0, Math.min(bytes.byteLength, APK_INSPECT_WINDOW_BYTES));
+    const tailSlice =
+      bytes.byteLength > APK_INSPECT_WINDOW_BYTES
+        ? bytes.subarray(bytes.byteLength - APK_INSPECT_WINDOW_BYTES)
+        : null;
+    const apkCheck = validateApkHeadTail(headSlice, tailSlice, bytes.byteLength);
+    if (!apkCheck.ok) return apkCheck;
+
+    const observedSha = await sha256BytesHex(bytes);
+    if (cleanDeclaredSha && cleanDeclaredSha !== observedSha) {
+      return {
+        ok: false,
+        status: 422,
+        code: "APK_SHA256_MISMATCH",
+        error: `APK SHA-256 mismatch: expected ${cleanDeclaredSha}, computed ${observedSha}.`,
+        expected_sha256: cleanDeclaredSha,
+        observed_sha256: observedSha,
+      };
+    }
+
+    await bucket.put(objectKey, bytes, {
+      httpMetadata: { contentType },
+      customMetadata: { ...customMetadata, sha256: observedSha },
+    });
+    return {
+      ok: true,
+      status: 201,
+      r2_object_key: objectKey,
+      staging_key: objectKey,
+      sha256: observedSha,
+      byte_size: bytes.byteLength,
+      content_type: contentType,
+      storage_ref: `${R2_EVIDENCE_BUCKET_URI_PREFIX}${objectKey}`,
+      upload_mode: "r2_single_put",
+      parts_count: 1,
+      bucket_mode: mode,
+    };
+  }
+
+  const reader = request.body.getReader();
+  const headBuf = new Uint8Array(APK_INSPECT_WINDOW_BYTES);
+  let headLen = 0;
+  let headerChecked = false;
+
+  const tailRing = new Uint8Array(APK_INSPECT_WINDOW_BYTES);
+  let tailWritePos = 0;
+  let tailFilled = 0;
+
+  let totalBytes = 0;
+  let partChunks = [];
+  let partBytes = 0;
+  let multipart = null;
+  let partNumber = 1;
+  const uploadedParts = [];
+
+  const useStreamingHasher = supportsMultipart || typeof crypto?.DigestStream === "function";
+  const hasher = useStreamingHasher ? createStreamingSha256() : null;
+
+  const abortMultipartQuietly = async () => {
+    if (!multipart) return;
+    const mp = multipart;
+    multipart = null;
+    try {
+      await mp.abort();
+    } catch {
+      // Ignore abort errors during failure cleanup
+    }
+  };
+
+  const flushPartToR2 = async (partData) => {
+    if (!multipart) {
+      const mpMeta = { ...customMetadata };
+      if (cleanDeclaredSha) mpMeta.sha256 = cleanDeclaredSha;
+      multipart = await bucket.createMultipartUpload(objectKey, {
+        httpMetadata: { contentType },
+        customMetadata: mpMeta,
+      });
+    }
+    const uploaded = await multipart.uploadPart(partNumber, partData);
+    uploadedParts.push({
+      partNumber,
+      etag: uploaded?.etag || `part-${partNumber}`,
+    });
+    partNumber += 1;
+  };
+
+  const enqueueChunkToParts = async (chunk) => {
+    if (!supportsMultipart) {
+      partChunks.push(chunk);
+      partBytes += chunk.byteLength;
+      return;
+    }
+    let pos = 0;
+    while (pos < chunk.byteLength) {
+      const remaining = chunk.byteLength - pos;
+      if (partBytes === 0 && remaining >= effectivePartSize) {
+        const directSlice = chunk.subarray(pos, pos + effectivePartSize);
+        await flushPartToR2(directSlice);
+        pos += effectivePartSize;
+      } else if (partBytes + remaining >= effectivePartSize) {
+        const needed = effectivePartSize - partBytes;
+        const partBuf = new Uint8Array(effectivePartSize);
+        let writeOff = 0;
+        for (const c of partChunks) {
+          partBuf.set(c, writeOff);
+          writeOff += c.byteLength;
+        }
+        partBuf.set(chunk.subarray(pos, pos + needed), writeOff);
+        partChunks = [];
+        partBytes = 0;
+        await flushPartToR2(partBuf);
+        pos += needed;
+      } else {
+        partChunks.push(pos === 0 ? chunk : chunk.subarray(pos));
+        partBytes += remaining;
+        pos = chunk.byteLength;
+      }
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      if (chunk.byteLength === 0) continue;
+
+      totalBytes += chunk.byteLength;
+      if (totalBytes > maxBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          // ignore
+        }
+        await abortMultipartQuietly();
+        if (hasher) await hasher.abort();
+        return {
+          ok: false,
+          status: 413,
+          code: "APK_TOO_LARGE",
+          error: `Binary APK payload exceeds limit of ${maxBytes} bytes.`,
+        };
+      }
+
+      // Maintain 64 KiB head window & fail fast once ZIP magic bytes arrive
+      if (headLen < APK_INSPECT_WINDOW_BYTES) {
+        const take = Math.min(chunk.byteLength, APK_INSPECT_WINDOW_BYTES - headLen);
+        headBuf.set(chunk.subarray(0, take), headLen);
+        headLen += take;
+        if (!headerChecked && headLen >= 4) {
+          headerChecked = true;
+          if (!isZipMagicHeader(headBuf)) {
+            try {
+              await reader.cancel();
+            } catch {
+              // ignore
+            }
+            await abortMultipartQuietly();
+            if (hasher) await hasher.abort();
+            return {
+              ok: false,
+              status: 422,
+              code: "INVALID_APK_BINARY",
+              error: "Uploaded binary is not a valid Android APK (ZIP archive header PK\\x03\\x04 missing).",
+            };
+          }
+        }
+      }
+
+      // Maintain rolling 64 KiB tail ring buffer (zero full-file retention)
+      if (chunk.byteLength >= APK_INSPECT_WINDOW_BYTES) {
+        tailRing.set(chunk.subarray(chunk.byteLength - APK_INSPECT_WINDOW_BYTES), 0);
+        tailWritePos = 0;
+        tailFilled = APK_INSPECT_WINDOW_BYTES;
+      } else {
+        const firstSpace = APK_INSPECT_WINDOW_BYTES - tailWritePos;
+        if (chunk.byteLength <= firstSpace) {
+          tailRing.set(chunk, tailWritePos);
+          tailWritePos = (tailWritePos + chunk.byteLength) % APK_INSPECT_WINDOW_BYTES;
+        } else {
+          tailRing.set(chunk.subarray(0, firstSpace), tailWritePos);
+          tailRing.set(chunk.subarray(firstSpace), 0);
+          tailWritePos = chunk.byteLength - firstSpace;
+        }
+        tailFilled = Math.min(APK_INSPECT_WINDOW_BYTES, tailFilled + chunk.byteLength);
+      }
+
+      if (hasher) {
+        await hasher.update(chunk);
+      }
+      await enqueueChunkToParts(chunk);
+    }
+  } catch (err) {
+    await abortMultipartQuietly();
+    if (hasher) await hasher.abort();
+    throw err;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
+
+  if (totalBytes === 0) {
+    await abortMultipartQuietly();
+    if (hasher) await hasher.abort();
+    return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "APK binary payload cannot be empty." };
+  }
+
+  // Reconstruct contiguous 64 KiB tail slice from ring buffer
+  let tailSlice = null;
+  if (totalBytes > APK_INSPECT_WINDOW_BYTES && tailFilled > 0) {
+    if (tailFilled < APK_INSPECT_WINDOW_BYTES) {
+      tailSlice = tailRing.subarray(0, tailFilled);
+    } else if (tailWritePos === 0) {
+      tailSlice = tailRing;
+    } else {
+      tailSlice = new Uint8Array(APK_INSPECT_WINDOW_BYTES);
+      const firstLen = APK_INSPECT_WINDOW_BYTES - tailWritePos;
+      tailSlice.set(tailRing.subarray(tailWritePos), 0);
+      tailSlice.set(tailRing.subarray(0, tailWritePos), firstLen);
+    }
+  }
+
+  const apkCheck = validateApkHeadTail(headBuf.subarray(0, headLen), tailSlice, totalBytes);
+  if (!apkCheck.ok) {
+    await abortMultipartQuietly();
+    if (hasher) await hasher.abort();
+    return apkCheck;
+  }
+
+  let singleBytes = null;
+  let observedSha;
+  if (hasher) {
+    observedSha = await hasher.digestHex();
+  } else {
+    singleBytes = concatUint8Chunks(partChunks, totalBytes);
+    observedSha = await sha256BytesHex(singleBytes);
+  }
+
+  if (cleanDeclaredSha && cleanDeclaredSha !== observedSha) {
+    await abortMultipartQuietly();
+    return {
+      ok: false,
+      status: 422,
+      code: "APK_SHA256_MISMATCH",
+      error: `APK SHA-256 mismatch: expected ${cleanDeclaredSha}, computed ${observedSha}.`,
+      expected_sha256: cleanDeclaredSha,
+      observed_sha256: observedSha,
+    };
+  }
+
+  try {
+    if (multipart) {
+      if (partBytes > 0) {
+        const finalPart = concatUint8Chunks(partChunks, partBytes);
+        partChunks = [];
+        partBytes = 0;
+        const uploaded = await multipart.uploadPart(partNumber, finalPart);
+        uploadedParts.push({
+          partNumber,
+          etag: uploaded?.etag || `part-${partNumber}`,
+        });
+      }
+      await multipart.complete(uploadedParts);
+      multipart = null;
+      return {
+        ok: true,
+        status: 201,
+        r2_object_key: objectKey,
+        staging_key: objectKey,
+        sha256: observedSha,
+        byte_size: totalBytes,
+        content_type: contentType,
+        storage_ref: `${R2_EVIDENCE_BUCKET_URI_PREFIX}${objectKey}`,
+        upload_mode: "r2_multipart_stream",
+        parts_count: uploadedParts.length,
+        bucket_mode: mode,
+      };
+    }
+
+    const finalBytes = singleBytes || concatUint8Chunks(partChunks, totalBytes);
+    partChunks = [];
+    partBytes = 0;
+    await bucket.put(objectKey, finalBytes, {
+      httpMetadata: { contentType },
+      customMetadata: { ...customMetadata, sha256: observedSha },
+    });
+    return {
+      ok: true,
+      status: 201,
+      r2_object_key: objectKey,
+      staging_key: objectKey,
+      sha256: observedSha,
+      byte_size: totalBytes,
+      content_type: contentType,
+      storage_ref: `${R2_EVIDENCE_BUCKET_URI_PREFIX}${objectKey}`,
+      upload_mode: "r2_single_put",
+      parts_count: 1,
+      bucket_mode: mode,
+    };
+  } catch (err) {
+    await abortMultipartQuietly();
+    throw err;
+  }
+}
+
+function rfc3986Encode(str) {
+  return encodeURIComponent(String(str)).replace(/[!'()*]/g, (c) =>
+    `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+async function hmacSha256Raw(keyBytes, message) {
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", cryptoKey, TE.encode(message));
+  return new Uint8Array(sig);
+}
+
+/**
+ * Pure-WebCrypto AWS SigV4 Presigned PUT URL generator for direct-to-Cloudflare-R2 uploads.
+ * Returns HTTP 503 `R2_PRESIGNED_UNCONFIGURED` cleanly when S3 credentials or account ID are absent.
+ */
+export async function generateR2PresignedPutUrl(
+  env,
+  {
+    objectKey,
+    contentType = "application/vnd.android.package-archive",
+    expiresInSec = 900,
+    bucketName = null,
+    nowMs = Date.now(),
+  } = {}
+) {
+  const accessKeyId = String(env?.R2_S3_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = String(env?.R2_S3_SECRET_ACCESS_KEY || "").trim();
+  const accountId = String(env?.R2_ACCOUNT_ID || "").trim();
+
+  if (!accessKeyId || !secretAccessKey || !accountId) {
+    return {
+      ok: false,
+      status: 503,
+      code: "R2_PRESIGNED_UNCONFIGURED",
+      error: "Direct R2 presigned uploads require R2_ACCOUNT_ID, R2_S3_ACCESS_KEY_ID, and R2_S3_SECRET_ACCESS_KEY.",
+    };
+  }
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(accountId)) {
+    return {
+      ok: false,
+      status: 500,
+      code: "INVALID_R2_ACCOUNT_ID",
+      error: "Configured R2_ACCOUNT_ID contains invalid characters.",
+    };
+  }
+
+  const cleanKey = typeof objectKey === "string" ? objectKey.trim().replace(/^\/+/, "") : "";
+  if (
+    !cleanKey ||
+    cleanKey.includes("..") ||
+    cleanKey.includes("\\") ||
+    !/^[A-Za-z0-9/._-]{1,256}$/.test(cleanKey)
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_OBJECT_KEY",
+      error: "A valid R2 objectKey without path traversal is required.",
+    };
+  }
+
+  const defaultBucket =
+    String(env?.R2_BUCKET_NAME || "").trim() ||
+    (String(env?.APP_ENV || "").trim().toLowerCase() === "staging"
+      ? "gootester-evidence-staging"
+      : "gootester-evidence");
+  const cleanBucket = String(bucketName || defaultBucket).trim();
+  if (!/^[a-z0-9][a-z0-9.-]{1,62}$/.test(cleanBucket)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_BUCKET_NAME",
+      error: "Invalid R2 bucket name.",
+    };
+  }
+
+  const ttlSec = Math.max(60, Math.min(3600, Math.floor(Number(expiresInSec) || 900)));
+  const cleanContentType = typeof contentType === "string" ? contentType.trim().slice(0, 128) : "";
+
+  const now = new Date(typeof nowMs === "number" && Number.isFinite(nowMs) ? nowMs : Date.now());
+  const isoBasic = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const amzDate = isoBasic; // YYYYMMDDTHHMMSSZ
+  const dateStamp = isoBasic.slice(0, 8); // YYYYMMDD
+  const region = "auto";
+  const service = "s3";
+  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+  const host = `${accountId}.r2.cloudflarestorage.com`;
+
+  const encodedKey = cleanKey
+    .split("/")
+    .map((seg) => rfc3986Encode(seg))
+    .join("/");
+  const canonicalUri = `/${rfc3986Encode(cleanBucket)}/${encodedKey}`;
+
+  const signedHeaders = cleanContentType ? "content-type;host" : "host";
+  const canonicalHeaders = cleanContentType
+    ? `content-type:${cleanContentType}\nhost:${host}\n`
+    : `host:${host}\n`;
+
+  const queryEntries = [
+    ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+    ["X-Amz-Credential", `${accessKeyId}/${credentialScope}`],
+    ["X-Amz-Date", amzDate],
+    ["X-Amz-Expires", String(ttlSec)],
+    ["X-Amz-SignedHeaders", signedHeaders],
+  ];
+  const canonicalQueryString = queryEntries
+    .map(([k, v]) => `${rfc3986Encode(k)}=${rfc3986Encode(v)}`)
+    .join("&");
+
+  const canonicalRequest = [
+    "PUT",
+    canonicalUri,
+    canonicalQueryString,
+    canonicalHeaders,
+    signedHeaders,
+    "UNSIGNED-PAYLOAD",
+  ].join("\n");
+
+  const canonicalRequestHash = await sha256Hex(canonicalRequest);
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    credentialScope,
+    canonicalRequestHash,
+  ].join("\n");
+
+  const kDate = await hmacSha256Raw(TE.encode(`AWS4${secretAccessKey}`), dateStamp);
+  const kRegion = await hmacSha256Raw(kDate, region);
+  const kService = await hmacSha256Raw(kRegion, service);
+  const kSigning = await hmacSha256Raw(kService, "aws4_request");
+  const signatureBytes = await hmacSha256Raw(kSigning, stringToSign);
+  const signatureHex = bytesToHex(signatureBytes);
+
+  const url = `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signatureHex}`;
+
+  return {
+    ok: true,
+    status: 200,
+    method: "PUT",
+    url,
+    object_key: cleanKey,
+    bucket_name: cleanBucket,
+    content_type: cleanContentType || null,
+    expires_in: ttlSec,
+    expires_at: new Date(now.getTime() + ttlSec * 1000).toISOString(),
+    signed_headers: signedHeaders.split(";"),
+    required_headers: cleanContentType ? { "Content-Type": cleanContentType } : {},
+  };
 }
 
 /**

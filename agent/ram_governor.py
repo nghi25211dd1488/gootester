@@ -29,7 +29,9 @@ from agent.adb_core import (
     MEMINFO_TOTAL_RE,
     RunnerFn,
     SleepFn,
+    disable_device_doze,
     ensure_device_awake_low_brightness,
+    is_keyguard_locked,
     is_protected_resident_package,
     is_valid_android_package,
     safe_adb_exec,
@@ -578,6 +580,9 @@ def run_inter_app_hygiene(
     )
     actions_executed.append(f"am_kill_all:rc={rc_kill}")
 
+    doze_ok = disable_device_doze(serial, runner_fn=runner_fn)
+    actions_executed.append(f"disable_device_doze:ok={doze_ok}")
+
     # Safe non-recursive cleanup of temporary `/sdcard/gt_*` artifacts (never `rm -rf`!)
     rc_clean, _, _ = safe_adb_exec(
         serial,
@@ -701,6 +706,9 @@ def run_deep_anti_leak_maintenance(
         serial, "shell", "am", "kill-all", timeout=8, runner_fn=runner_fn
     )
     actions_executed.append(f"am_kill_all:rc={rc_kill}")
+
+    doze_ok = disable_device_doze(serial, runner_fn=runner_fn)
+    actions_executed.append(f"disable_device_doze:ok={doze_ok}")
 
     snapshot = collect_device_memory_snapshot(
         serial, include_dumpsys_summary=True, runner_fn=runner_fn
@@ -918,11 +926,23 @@ class P780RamGovernor:
         configure_display: bool = True,
         runner_fn: Optional[RunnerFn] = None,
     ) -> dict[str, Any]:
-        return ensure_device_awake_low_brightness(
+        """Wake screen, dismiss & verify keyguard (fail-fast `DEVICE_LOCKSCREEN_ACTIVE`), and disable Doze."""
+        wake_res = ensure_device_awake_low_brightness(
             serial,
             runner_fn=runner_fn,
             configure_display=configure_display,
         )
+        if wake_res.get("ok") and not configure_display and not wake_res.get("doze_disabled"):
+            wake_res["doze_disabled"] = disable_device_doze(serial, runner_fn=runner_fn)
+        return wake_res
+
+    def is_lockscreen_active(
+        self,
+        serial: str,
+        *,
+        runner_fn: Optional[RunnerFn] = None,
+    ) -> Optional[bool]:
+        return is_keyguard_locked(serial, runner_fn=runner_fn)
 
     def evaluate_duty_cycle(
         self,

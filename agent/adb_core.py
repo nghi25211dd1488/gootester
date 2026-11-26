@@ -28,6 +28,8 @@ MEMINFO_PSS_RE = re.compile(r"TOTAL\s+PSS:\s*(\d+)")
 MEMINFO_TOTAL_RE = re.compile(r"^\s*TOTAL\s+(\d+)\b", re.MULTILINE)
 GFXINFO_JANK_RE = re.compile(r"Janky frames:\s*(\d+)\s*\(([\d.]+)%\)")
 GFXINFO_TOTAL_FRAMES_RE = re.compile(r"Total frames rendered:\s*(\d+)")
+KEYGUARD_STATUS_BAR_RE = re.compile(r"\bisStatusBarKeyguard\s*=\s*(true|false)\b", re.IGNORECASE)
+KEYGUARD_LOCKSCREEN_RE = re.compile(r"\bmShowingLockscreen\s*=\s*(true|false)\b", re.IGNORECASE)
 
 REDACT_PATTERNS = (
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[REDACTED_EMAIL]"),
@@ -119,12 +121,182 @@ def is_device_online(serial: str, *, runner_fn: Optional[RunnerFn] = None) -> tu
     return False, "device_not_found"
 
 
+def _run_global_adb(
+    args: Sequence[str],
+    *,
+    timeout: int = 15,
+    runner_fn: Optional[RunnerFn] = None,
+    serials: Optional[Iterable[str]] = None,
+) -> tuple[int, str, str]:
+    """Execute a non-serial-scoped ADB argv command (strictly argv list, never shell=True)."""
+    cmd = ["adb", *[str(a) for a in args]]
+    exec_fn = runner_fn or _default_subprocess_runner
+    try:
+        rc, out, err = exec_fn(cmd, int(timeout))
+        return int(rc), (out or "").strip(), (err or "").strip()
+    except subprocess.TimeoutExpired:
+        return 124, "", f"ADB timeout after {timeout}s"
+    except FileNotFoundError:
+        return 127, "", "adb binary not found"
+    except Exception as exc:
+        return 1, "", redact_log_text(str(exc), serials=serials)
+
+
+def attempt_adb_usb_recovery(
+    serial: str,
+    runner_fn: Optional[RunnerFn] = None,
+) -> dict[str, Any]:
+    """
+    Bounded ADB USB auto-recovery (strictly argv lists, never shell=True):
+    1. Runs `adb reconnect offline` (timeout 10s) and checks `adb -s <serial> get-state`.
+    2. If still not `device` (and adb binary is present), runs `adb kill-server` (timeout 15s)
+       followed by `adb start-server` (timeout 15s) and re-checks `get-state`.
+    """
+    if not serial or not isinstance(serial, str):
+        return {
+            "ok": False,
+            "recovered": False,
+            "method": "invalid_serial",
+            "adb_state": "missing_serial",
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "steps": [],
+        }
+
+    steps: list[dict[str, Any]] = []
+    rc_rec, out_rec, err_rec = _run_global_adb(
+        ["reconnect", "offline"],
+        timeout=10,
+        runner_fn=runner_fn,
+        serials=[serial],
+    )
+    steps.append(
+        {
+            "cmd": "adb reconnect offline",
+            "rc": rc_rec,
+            "detail": redact_log_text(f"{out_rec} {err_rec}".strip(), serials=[serial])[:120],
+        }
+    )
+
+    online, state_after_reconnect = is_device_online(serial, runner_fn=runner_fn)
+    steps.append({"cmd": "adb get-state", "rc": 0 if online else 1, "state": state_after_reconnect})
+    if online and state_after_reconnect == "device":
+        return {
+            "ok": True,
+            "recovered": True,
+            "method": "reconnect_offline",
+            "adb_state": "device",
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "steps": steps,
+        }
+
+    if rc_rec == 127 or state_after_reconnect == "adb_missing":
+        return {
+            "ok": False,
+            "recovered": False,
+            "method": "adb_missing",
+            "adb_state": "adb_missing",
+            "serial_redacted": "[REDACTED_SERIAL]",
+            "steps": steps,
+        }
+
+    rc_kill, out_kill, err_kill = _run_global_adb(
+        ["kill-server"],
+        timeout=15,
+        runner_fn=runner_fn,
+        serials=[serial],
+    )
+    steps.append(
+        {
+            "cmd": "adb kill-server",
+            "rc": rc_kill,
+            "detail": redact_log_text(f"{out_kill} {err_kill}".strip(), serials=[serial])[:120],
+        }
+    )
+
+    rc_start, out_start, err_start = _run_global_adb(
+        ["start-server"],
+        timeout=15,
+        runner_fn=runner_fn,
+        serials=[serial],
+    )
+    steps.append(
+        {
+            "cmd": "adb start-server",
+            "rc": rc_start,
+            "detail": redact_log_text(f"{out_start} {err_start}".strip(), serials=[serial])[:120],
+        }
+    )
+
+    online_after_restart, state_after_restart = is_device_online(serial, runner_fn=runner_fn)
+    steps.append(
+        {
+            "cmd": "adb get-state",
+            "rc": 0 if online_after_restart else 1,
+            "state": state_after_restart,
+        }
+    )
+    recovered = bool(online_after_restart and state_after_restart == "device")
+    return {
+        "ok": recovered,
+        "recovered": recovered,
+        "method": "kill_start_server" if recovered else "recovery_failed",
+        "adb_state": state_after_restart,
+        "serial_redacted": "[REDACTED_SERIAL]",
+        "steps": steps,
+    }
+
+
+def is_keyguard_locked(
+    serial: str,
+    runner_fn: Optional[RunnerFn] = None,
+) -> Optional[bool]:
+    """
+    Inspect `adb -s <serial> shell dumpsys window policy` for active lockscreen/keyguard:
+    - Returns `True` if `isStatusBarKeyguard=true` or `mShowingLockscreen=true`.
+    - Returns `False` if either field is explicitly `false` and neither is `true`.
+    - Returns `None` if output is unreadable, empty, or does not report keyguard fields.
+    """
+    rc, out, _ = safe_adb_exec(
+        serial, "shell", "dumpsys", "window", "policy", timeout=8, runner_fn=runner_fn
+    )
+    if rc != 0 or not out:
+        return None
+
+    observed_values: list[bool] = []
+    for pattern in (KEYGUARD_STATUS_BAR_RE, KEYGUARD_LOCKSCREEN_RE):
+        for match in pattern.finditer(out):
+            val = match.group(1).strip().lower() == "true"
+            observed_values.append(val)
+
+    if not observed_values:
+        return None
+    if any(observed_values):
+        return True
+    return False
+
+
+def disable_device_doze(
+    serial: str,
+    runner_fn: Optional[RunnerFn] = None,
+) -> bool:
+    """Best-effort disable Android Doze / DeviceIdle via `adb -s <serial> shell dumpsys deviceidle disable`."""
+    rc, out, err = safe_adb_exec(
+        serial, "shell", "dumpsys", "deviceidle", "disable", timeout=8, runner_fn=runner_fn
+    )
+    if rc != 0:
+        return False
+    combined = f"{out} {err}".lower()
+    if "unknown command" in combined or "securityexception" in combined:
+        return False
+    return True
+
+
 def ensure_device_awake_and_portrait(
     serial: str,
     *,
     runner_fn: Optional[RunnerFn] = None,
 ) -> tuple[bool, str]:
-    """Check device online state, wake screen, dismiss keyguard, and set portrait lock."""
+    """Check device online state, wake screen, dismiss & verify keyguard, disable Doze, and set portrait lock."""
     online, reason = is_device_online(serial, runner_fn=runner_fn)
     if not online:
         return False, reason
@@ -132,6 +304,20 @@ def ensure_device_awake_and_portrait(
     for step_args in (
         ("shell", "input", "keyevent", "224"),
         ("shell", "wm", "dismiss-keyguard"),
+    ):
+        rc, _, _ = adb_exec(serial, *step_args, timeout=5, runner_fn=runner_fn)
+        if rc == 124:
+            return False, "adb_timeout"
+        if rc == 127:
+            return False, "adb_missing"
+
+    if is_keyguard_locked(serial, runner_fn=runner_fn) is True:
+        return False, "DEVICE_LOCKSCREEN_ACTIVE"
+
+    # Best-effort Doze disable (non-fatal if unsupported or mock returns empty)
+    disable_device_doze(serial, runner_fn=runner_fn)
+
+    for step_args in (
         ("shell", "settings", "put", "system", "accelerometer_rotation", "0"),
         ("shell", "settings", "put", "system", "user_rotation", "0"),
     ):
@@ -152,11 +338,12 @@ def ensure_device_awake_low_brightness(
 ) -> dict[str, Any]:
     """
     V12-D 24/7 Display & Animation Guard:
-    - Verifies device online, wakes screen (`input keyevent 224`), and dismisses keyguard (`wm dismiss-keyguard`)
-      before every `am start -W` to eliminate >35s sleep-hang delays on TINNO P780.
-    - When `configure_display=True`, applies low-heat 24/7 settings: `svc power stayon usb`,
-      `screen_brightness 1`, portrait lock (`accelerometer_rotation 0`, `user_rotation 0`), and
-      zero window/transition/animator animation scales.
+    - Verifies device online, wakes screen (`input keyevent 224`), dismisses keyguard (`wm dismiss-keyguard`),
+      and verifies `is_keyguard_locked(...)` so active PIN/pattern locks fail fast with
+      `DEVICE_LOCKSCREEN_ACTIVE` instead of blindly clicking the lockscreen.
+    - When `configure_display=True`, disables Doze best-effort (`dumpsys deviceidle disable`) and applies
+      low-heat 24/7 settings: `svc power stayon usb`, `screen_brightness 1`, portrait lock
+      (`accelerometer_rotation 0`, `user_rotation 0`), and zero window/transition/animator animation scales.
     """
     online, reason = is_device_online(serial, runner_fn=runner_fn)
     if not online:
@@ -164,8 +351,10 @@ def ensure_device_awake_low_brightness(
             "ok": False,
             "reason": reason,
             "awake_verified": False,
+            "keyguard_locked": None,
             "display_configured": False,
             "animations_disabled": False,
+            "doze_disabled": False,
         }
 
     wake_steps: list[tuple[str, ...]] = [
@@ -179,21 +368,41 @@ def ensure_device_awake_low_brightness(
                 "ok": False,
                 "reason": "adb_timeout",
                 "awake_verified": False,
+                "keyguard_locked": None,
                 "display_configured": False,
                 "animations_disabled": False,
+                "doze_disabled": False,
             }
         if rc == 127:
             return {
                 "ok": False,
                 "reason": "adb_missing",
                 "awake_verified": False,
+                "keyguard_locked": None,
                 "display_configured": False,
                 "animations_disabled": False,
+                "doze_disabled": False,
             }
+
+    keyguard_locked = is_keyguard_locked(serial, runner_fn=runner_fn)
+    if keyguard_locked is True:
+        return {
+            "ok": False,
+            "reason": "DEVICE_LOCKSCREEN_ACTIVE",
+            "awake_verified": False,
+            "keyguard_locked": True,
+            "display_configured": False,
+            "animations_disabled": False,
+            "doze_disabled": False,
+        }
 
     display_configured = False
     animations_disabled = False
+    doze_disabled = False
     if configure_display:
+        # Best-effort Doze disable during wake/display configuration (non-fatal if empty/unsupported)
+        doze_disabled = disable_device_doze(serial, runner_fn=runner_fn)
+
         display_steps: tuple[tuple[str, ...], ...] = (
             ("shell", "svc", "power", "stayon", "usb"),
             ("shell", "settings", "put", "system", "screen_brightness", "1"),
@@ -213,16 +422,20 @@ def ensure_device_awake_low_brightness(
                     "ok": False,
                     "reason": "adb_timeout",
                     "awake_verified": True,
+                    "keyguard_locked": keyguard_locked,
                     "display_configured": False,
                     "animations_disabled": False,
+                    "doze_disabled": doze_disabled,
                 }
             if rc == 127:
                 return {
                     "ok": False,
                     "reason": "adb_missing",
                     "awake_verified": True,
+                    "keyguard_locked": keyguard_locked,
                     "display_configured": False,
                     "animations_disabled": False,
+                    "doze_disabled": doze_disabled,
                 }
             if rc != 0:
                 all_display_ok = False
@@ -236,16 +449,20 @@ def ensure_device_awake_low_brightness(
                     "ok": False,
                     "reason": "adb_timeout",
                     "awake_verified": True,
+                    "keyguard_locked": keyguard_locked,
                     "display_configured": display_configured,
                     "animations_disabled": False,
+                    "doze_disabled": doze_disabled,
                 }
             if rc == 127:
                 return {
                     "ok": False,
                     "reason": "adb_missing",
                     "awake_verified": True,
+                    "keyguard_locked": keyguard_locked,
                     "display_configured": display_configured,
                     "animations_disabled": False,
+                    "doze_disabled": doze_disabled,
                 }
             if rc != 0:
                 all_anim_ok = False
@@ -255,8 +472,10 @@ def ensure_device_awake_low_brightness(
         "ok": True,
         "reason": "ok",
         "awake_verified": True,
+        "keyguard_locked": keyguard_locked,
         "display_configured": display_configured,
         "animations_disabled": animations_disabled,
+        "doze_disabled": doze_disabled,
     }
 
 
@@ -1327,6 +1546,7 @@ def collect_device_preflight(
     rc_batt, batt_out, _ = safe_adb_exec(serial, "shell", "dumpsys", "battery", timeout=8, runner_fn=runner_fn)
     rc_df, df_out, _ = safe_adb_exec(serial, "shell", "df", "-k", "/data", timeout=8, runner_fn=runner_fn)
     rc_conn, conn_out, _ = safe_adb_exec(serial, "shell", "dumpsys", "connectivity", timeout=8, runner_fn=runner_fn)
+    doze_disabled = disable_device_doze(serial, runner_fn=runner_fn)
 
     model = model_out if (rc_model == 0 and model_out) else None
     os_version = f"Android {ver_out}" if (rc_ver == 0 and ver_out) else None
@@ -1470,6 +1690,7 @@ def collect_device_preflight(
         "thermal_c": thermal_c,
         "free_storage_mb": free_storage_mb,
         "connectivity": connectivity,
+        "doze_disabled": doze_disabled,
         "observed_at": obs_iso,
         "health": {
             "connection_state": "ready",

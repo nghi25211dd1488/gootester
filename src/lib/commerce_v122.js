@@ -38,6 +38,7 @@ import {
   createPlanSnapshot,
   getPlanAvailability,
   getSalesRecruitmentMode,
+  normalizeCountryList,
   releaseCapacityReservation,
   reserveCapacityForOrder
 } from "./human_testers_v12a.js";
@@ -54,6 +55,14 @@ const VALID_TIERS = ["basic", "standard", "premium"];
 const VALID_TIER_SET = new Set(VALID_TIERS);
 const ANDROID_PACKAGE_RE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
 const DEFAULT_INTENT_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+function withFetchTimeout(init = {}, ms = 10_000) {
+  const base = init && typeof init === "object" ? init : {};
+  if (base.signal || typeof AbortSignal === "undefined" || typeof AbortSignal.timeout !== "function") {
+    return base;
+  }
+  return { ...base, signal: AbortSignal.timeout(ms) };
+}
 
 const FORBIDDEN_CHECKOUT_OVERRIDE_FIELDS = [
   "amount",
@@ -670,9 +679,20 @@ export async function createPurchaseIntentV122(env, user, input = {}, { clientIp
     };
   }
 
+  const countryNorm = normalizeCountryList(input.target_countries ?? input.countries ?? []);
+  if (!countryNorm.ok) {
+    return {
+      ok: false,
+      status: 422,
+      code: countryNorm.code,
+      message: countryNorm.error
+    };
+  }
+  const targetCountries = countryNorm.countries;
+
   const [gov, availability, backlog] = await Promise.all([
     getCommerceGovernance(env),
-    getPlanAvailability(env, { nowMs }),
+    getPlanAvailability(env, { target_countries: targetCountries, nowMs }),
     getOperationalBacklogMetrics(env)
   ]);
 
@@ -741,7 +761,7 @@ export async function createPurchaseIntentV122(env, user, input = {}, { clientIp
     targetId: intentId,
     ipAddress: clientIp,
     requestId: reqId,
-    metadata: { plan_tier: quote.tier, amount_cents: quote.amount_cents, terms_version: gov.terms_version },
+    metadata: { plan_tier: quote.tier, amount_cents: quote.amount_cents, terms_version: gov.terms_version, target_countries: targetCountries },
     outcome: "success"
   });
 
@@ -755,6 +775,7 @@ export async function createPurchaseIntentV122(env, user, input = {}, { clientIp
       revision: 1,
       expires_at: expiresAt,
       stale: false,
+      target_countries: targetCountries,
       quote,
       allowed_actions: ["checkout", "apply_promo", "change_plan"]
     }
@@ -976,9 +997,20 @@ export async function createPurchaseCheckoutV122(
   }
 
   // 2. Governance, Terms Version, Quote Expiry & Capacity Gate
+  const countryNorm = normalizeCountryList(input.target_countries ?? input.countries ?? []);
+  if (!countryNorm.ok) {
+    return {
+      ok: false,
+      status: 422,
+      code: countryNorm.code,
+      message: countryNorm.error
+    };
+  }
+  const targetCountries = countryNorm.countries;
+
   const [gov, availability, backlog] = await Promise.all([
     getCommerceGovernance(env),
-    getPlanAvailability(env, { nowMs }),
+    getPlanAvailability(env, { target_countries: targetCountries, nowMs }),
     getOperationalBacklogMetrics(env)
   ]);
 
@@ -1221,7 +1253,7 @@ export async function createPurchaseCheckoutV122(
       order_id: orderId,
       campaign_id: null,
       plan_tier: intent.plan_tier,
-      target_countries: [],
+      target_countries: targetCountries,
       nowMs
     },
     { actorId: user.id, requestId: reqId, nowMs }
@@ -1329,7 +1361,7 @@ async function initializeDodoSessionForOrder(
 
   let dodoResp;
   try {
-    dodoResp = await fetchFn(`${apiBase}/checkouts`, {
+    dodoResp = await fetchFn(`${apiBase}/checkouts`, withFetchTimeout({
       method: "POST",
       headers: {
         Authorization: `Bearer ${dodoApiKey}`,
@@ -1356,7 +1388,7 @@ async function initializeDodoSessionForOrder(
           environment
         }
       })
-    });
+    }));
   } catch {
     // Release single-flight lease back to 'created' so an explicit subsequent retry can safely recover with the same order & provider key (PAY-006).
     await env.DB.prepare(
@@ -2523,9 +2555,20 @@ export async function previewUnboundPromoV122(env, user, input = {}, { nowMs = D
     return { ok: false, status: 404, code: "INTENT_NOT_FOUND", message: "Purchase intent not found." };
   }
 
+  const countryNorm = normalizeCountryList(input.target_countries ?? input.countries ?? []);
+  if (!countryNorm.ok) {
+    return {
+      ok: false,
+      status: 422,
+      code: countryNorm.code,
+      message: countryNorm.error
+    };
+  }
+  const targetCountries = countryNorm.countries;
+
   const [gov, availability, backlog] = await Promise.all([
     getCommerceGovernance(env),
-    getPlanAvailability(env, { nowMs }),
+    getPlanAvailability(env, { target_countries: targetCountries, nowMs }),
     getOperationalBacklogMetrics(env)
   ]);
   const gate = checkNewPurchaseSalesAllowed(gov, backlog, availability, intent.plan_tier);
@@ -2660,9 +2703,20 @@ export async function redeemUnboundPromoV122(
   }
 
   // 2. Governance, Terms, Quote & Promo Eligibility Checks
+  const countryNorm = normalizeCountryList(input.target_countries ?? input.countries ?? []);
+  if (!countryNorm.ok) {
+    return {
+      ok: false,
+      status: 422,
+      code: countryNorm.code,
+      message: countryNorm.error
+    };
+  }
+  const targetCountries = countryNorm.countries;
+
   const [gov, availability, backlog] = await Promise.all([
     getCommerceGovernance(env),
-    getPlanAvailability(env, { nowMs }),
+    getPlanAvailability(env, { target_countries: targetCountries, nowMs }),
     getOperationalBacklogMetrics(env)
   ]);
 

@@ -21,6 +21,14 @@ import {
 
 const TEXT_ENCODER = new TextEncoder();
 
+function withFetchTimeout(init = {}, ms = 10_000) {
+  const base = init && typeof init === "object" ? init : {};
+  if (base.signal || typeof AbortSignal === "undefined" || typeof AbortSignal.timeout !== "function") {
+    return base;
+  }
+  return { ...base, signal: AbortSignal.timeout(ms) };
+}
+
 const DUMMY_PBKDF2_V2_HASH =
   "pbkdf2_sha256$v2$100000$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
@@ -2055,7 +2063,7 @@ export async function completeOAuthCallback(
   let displayName = "";
 
   if (provider === "google") {
-    const tokenResp = await fetchFn("https://oauth2.googleapis.com/token", {
+    const tokenResp = await fetchFn("https://oauth2.googleapis.com/token", withFetchTimeout({
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -2066,7 +2074,7 @@ export async function completeOAuthCallback(
         grant_type: "authorization_code",
         code_verifier: consumedState.code_verifier
       }).toString()
-    });
+    }));
     const tokenData = await tokenResp.json().catch(() => ({}));
     if (!tokenResp.ok || !tokenData.access_token) {
       return {
@@ -2077,9 +2085,9 @@ export async function completeOAuthCallback(
       };
     }
 
-    const userResp = await fetchFn("https://www.googleapis.com/oauth2/v3/userinfo", {
+    const userResp = await fetchFn("https://www.googleapis.com/oauth2/v3/userinfo", withFetchTimeout({
       headers: { Authorization: `Bearer ${tokenData.access_token}` }
-    });
+    }));
     const profile = await userResp.json().catch(() => ({}));
     if (!userResp.ok || !profile || typeof profile.sub !== "string" || !profile.sub.trim()) {
       return {
@@ -2134,7 +2142,7 @@ export async function completeOAuthCallback(
     displayName = String(profile.name || normEmail.split("@")[0] || "Developer").trim().slice(0, 100);
   } else {
     // GitHub OAuth
-    const tokenResp = await fetchFn("https://github.com/login/oauth/access_token", {
+    const tokenResp = await fetchFn("https://github.com/login/oauth/access_token", withFetchTimeout({
       method: "POST",
       headers: {
         Accept: "application/json",
@@ -2148,7 +2156,7 @@ export async function completeOAuthCallback(
         redirect_uri: redirectUri,
         code_verifier: consumedState.code_verifier
       })
-    });
+    }));
     const tokenData = await tokenResp.json().catch(() => ({}));
     if (!tokenResp.ok || !tokenData.access_token) {
       return {
@@ -2165,8 +2173,8 @@ export async function completeOAuthCallback(
       "User-Agent": "GOOtester-V12-Worker"
     };
     const [userResp, emailsResp] = await Promise.all([
-      fetchFn("https://api.github.com/user", { headers: ghHeaders }),
-      fetchFn("https://api.github.com/user/emails", { headers: ghHeaders })
+      fetchFn("https://api.github.com/user", withFetchTimeout({ headers: ghHeaders })),
+      fetchFn("https://api.github.com/user/emails", withFetchTimeout({ headers: ghHeaders }))
     ]);
     const ghUser = await userResp.json().catch(() => ({}));
     const ghEmails = await emailsResp.json().catch(() => []);
@@ -2817,7 +2825,7 @@ async function verifyCloudflareAccessJwt(jwtStr, adminUser, env, fetchFn = fetch
   } else if (typeof env?.CF_ACCESS_TEAM_DOMAIN === "string" && env.CF_ACCESS_TEAM_DOMAIN.trim()) {
     try {
       const domain = env.CF_ACCESS_TEAM_DOMAIN.trim().replace(/\/+$/, "");
-      const resp = await fetchFn(`${domain}/cdn-cgi/access/certs`);
+      const resp = await fetchFn(`${domain}/cdn-cgi/access/certs`, withFetchTimeout());
       if (!resp.ok) throw new Error("Failed fetching CF Access certs");
       const jwks = await resp.json();
       keys = Array.isArray(jwks?.keys) ? jwks.keys : [];

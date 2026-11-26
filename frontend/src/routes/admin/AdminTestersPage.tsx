@@ -23,6 +23,31 @@ import {
   formatStatusLabel,
   getOpsStatusTone
 } from "../../features/ops";
+import "../../styles/wave2.css";
+
+const REGION_PRESETS = ["US", "VN", "JP", "GB", "DE", "CA", "AU", "IN", "BR", "KR"] as const;
+const ISO2_RE = /^[A-Z]{2}$/;
+
+function parseIso2Regions(raw: string): { regions: string[]; invalid: string[] } {
+  const parts = raw
+    .split(/[,\s;]+/)
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+  const regions: string[] = [];
+  const invalid: string[] = [];
+  const seen = new Set<string>();
+  for (const token of parts) {
+    if (!ISO2_RE.test(token)) {
+      invalid.push(token);
+      continue;
+    }
+    if (!seen.has(token)) {
+      seen.add(token);
+      regions.push(token);
+    }
+  }
+  return { regions, invalid };
+}
 
 export const AdminTestersPage: React.FC = () => {
   const { user } = useAuth();
@@ -38,9 +63,17 @@ export const AdminTestersPage: React.FC = () => {
   const [newAlias, setNewAlias] = useState("");
   const [newRef, setNewRef] = useState("");
   const [newMaxConcurrent, setNewMaxConcurrent] = useState("3");
+  const [newRegionsInput, setNewRegionsInput] = useState("");
   const [newDeviceClass, setNewDeviceClass] = useState("");
   const [newAndroidVer, setNewAndroidVer] = useState("");
   const [newConsentChecked, setNewConsentChecked] = useState(false);
+
+  const toggleRegionPreset = (code: string) => {
+    const { regions } = parseIso2Regions(newRegionsInput);
+    const exists = regions.includes(code);
+    const next = exists ? regions.filter((r) => r !== code) : [...regions, code];
+    setNewRegionsInput(next.join(", "));
+  };
 
   // Assign / Withdraw modal target
   const [assignTarget, setAssignTarget] = useState<TesterRegistryProfile | null>(null);
@@ -227,12 +260,17 @@ export const AdminTestersPage: React.FC = () => {
                 key: "device",
                 header: "Observed Environment",
                 render: (t) => (
-                  <span>
-                    {t.device_class_label || "—"}
-                    {t.android_version_observed
-                      ? ` (${/^android/i.test(t.android_version_observed) ? t.android_version_observed : `Android ${t.android_version_observed}`})`
-                      : ""}
-                  </span>
+                  <div className="gt-stack-xs">
+                    <span>
+                      {t.device_class_label || "—"}
+                      {t.android_version_observed
+                        ? ` (${/^android/i.test(t.android_version_observed) ? t.android_version_observed : `Android ${t.android_version_observed}`})`
+                        : ""}
+                    </span>
+                    {Array.isArray(t.regions) && t.regions.length > 0 ? (
+                      <span className="gt-mono gt-small gt-muted">Regions: {t.regions.join(", ")}</span>
+                    ) : null}
+                  </div>
                 )
               },
               {
@@ -276,6 +314,7 @@ export const AdminTestersPage: React.FC = () => {
             setCreateOpen(false);
             setNewAlias("");
             setNewRef("");
+            setNewRegionsInput("");
             setNewDeviceClass("");
             setNewAndroidVer("");
             setNewConsentChecked(false);
@@ -303,6 +342,38 @@ export const AdminTestersPage: React.FC = () => {
                   placeholder="pt_human_018"
                   required
                 />
+              </FormField>
+              <FormField
+                id="tester-new-regions"
+                label="Play Store Country / Regions (ISO-2)"
+                hint="Required comma-separated 2-letter Play Store country codes (e.g. US, VN, JP, GB, DE). Never defaults silently."
+                required
+              >
+                <input
+                  id="tester-new-regions"
+                  type="text"
+                  className="ops-input gt-mono"
+                  value={newRegionsInput}
+                  onChange={(e) => setNewRegionsInput(e.target.value)}
+                  placeholder="US, VN, JP, GB, DE"
+                  required
+                />
+                <div className="gt-region-preset-row" role="group" aria-label="Quick Play Store country presets">
+                  {REGION_PRESETS.map((code) => {
+                    const active = parseIso2Regions(newRegionsInput).regions.includes(code);
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        className="gt-region-chip"
+                        aria-pressed={active}
+                        onClick={() => toggleRegionPreset(code)}
+                      >
+                        {code}
+                      </button>
+                    );
+                  })}
+                </div>
               </FormField>
               <div className="gt-grid-2">
                 <FormField id="tester-new-max" label="Max concurrent campaigns" required>
@@ -353,17 +424,30 @@ export const AdminTestersPage: React.FC = () => {
             if (!newConsentChecked) {
               throw new Error("Consent confirmation is required.");
             }
+            const parsedRegions = parseIso2Regions(newRegionsInput);
+            if (parsedRegions.invalid.length > 0) {
+              throw new Error(
+                `Invalid ISO-2 country code(s): ${parsedRegions.invalid.join(", ")}. Use 2-letter codes like US, VN, JP, GB, DE.`
+              );
+            }
+            if (parsedRegions.regions.length === 0) {
+              throw new Error("Enter at least one Play Store ISO-2 country/region code (e.g. US, VN, JP).");
+            }
             await apiClient.adminTesterAction({
               action: "register",
               display_alias: newAlias.trim(),
               participant_ref: newRef.trim(),
+              regions: parsedRegions.regions,
               max_concurrent_assignments: Number(newMaxConcurrent) || 3,
               device_class_label: newDeviceClass.trim() || undefined,
               android_version_observed: newAndroidVer.trim() || undefined,
               consent_status: "consented",
               reason
             });
-            setBanner({ tone: "success", message: `Consented tester profile '${newAlias.trim()}' registered.` });
+            setBanner({
+              tone: "success",
+              message: `Consented tester profile '${newAlias.trim()}' registered (${parsedRegions.regions.join(", ")}).`
+            });
             void queryClient.invalidateQueries({ queryKey: ["admin", user?.id, "testers"] });
           }}
         />

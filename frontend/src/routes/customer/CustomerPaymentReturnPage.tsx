@@ -41,7 +41,7 @@ export const CustomerPaymentReturnPage: React.FC = () => {
   const [legacyCampaignId, setLegacyCampaignId] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [pollAttempt, setPollAttempt] = useState(0);
-  const [error, setError] = useState<{ message: string; requestId?: string } | null>(null);
+  const [error, setError] = useState<{ message: string; requestId?: string; status?: number; code?: string } | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const lastAnnouncedStateRef = useRef<string>("");
   const timerRef = useRef<number | null>(null);
@@ -100,7 +100,10 @@ export const CustomerPaymentReturnPage: React.FC = () => {
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setError({ message: err.message, requestId: err.requestId });
+        setError({ message: err.message, requestId: err.requestId, status: err.status, code: err.code });
+        if (err.status === 404 || err.code === "ORDER_NOT_FOUND" || err.code === "HTTP_404") {
+          setDisplayState("not_found");
+        }
       } else {
         setError({ message: "We couldn't confirm payment status right now. Check status again in a moment." });
       }
@@ -135,6 +138,13 @@ export const CustomerPaymentReturnPage: React.FC = () => {
   const isPending = PENDING_STATES.has(displayState);
   const isFailed = FAILED_STATES.has(displayState);
   const isReview = REVIEW_STATES.has(displayState);
+  const isOrderNotFound = Boolean(
+    error &&
+      (error.status === 404 ||
+        error.code === "ORDER_NOT_FOUND" ||
+        error.code === "HTTP_404" ||
+        /not found/i.test(error.message))
+  );
 
   return (
     <CommerceShell backHref="/app/billing" backLabel="Billing" width="narrow">
@@ -143,7 +153,21 @@ export const CustomerPaymentReturnPage: React.FC = () => {
       </div>
 
       {error ? (
-        <AlertBanner tone="error" message={error.message} requestId={error.requestId} />
+        <div className="gt-stack-sm">
+          <AlertBanner tone="error" message={error.message} requestId={error.requestId} />
+          {isOrderNotFound ? (
+            <AlertBanner
+              tone="info"
+              title="Order not found on this account?"
+              message="Signed in with a different email or Google/GitHub account than the one used at checkout? Switch accounts or check your confirmation email."
+              action={
+                <Link to="/login" className="gt-cta-link gt-cta-secondary">
+                  Switch account
+                </Link>
+              }
+            />
+          ) : null}
+        </div>
       ) : null}
 
       {isReadyToConnect && entitlementDto ? (

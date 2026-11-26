@@ -109,6 +109,7 @@ import { sendAuthOtpEmail, sendOpsAlertEmail, sendTransactionalEmail } from "./l
 
 import {
   PRICING_PLANS_V12,
+  adminApproveSettledDiscrepancy,
   createDodoCheckoutOrder,
   getDodoApiBase,
   getDodoSettings,
@@ -229,11 +230,13 @@ import {
 } from "./lib/account_pool_v12d.js";
 
 import {
+  adminCorrectCampaignPackage,
   deriveCampaignDimensions,
   getAdminAnalyticsV12B,
   getAdminOrdersV12B,
   getAdminPipelineV12B,
   getCampaignDetailInternal,
+  getCampaignTesterBrief,
   handleAdminActivity,
   handleAdminAlerts,
   handleAdminCosts,
@@ -246,7 +249,8 @@ import {
   handleCustomerProductionStatus,
   handleCustomerRetestRefund,
   handleCustomerSupport,
-  recordSetupPreflightState
+  recordSetupPreflightState,
+  upsertCampaignTesterBrief
 } from "./lib/v12b_routes.js";
 
 import {
@@ -268,12 +272,14 @@ import {
   agentWhoAmI,
   approveAgentDevicePairing,
   customerUploadReleaseBinary,
+  finalizeUploadedReleaseApk,
   pollAgentDevicePairing,
   startAgentDevicePairing
 } from "./lib/agent_api_v12e.js";
 
 import {
   fetchArtifactRawForTenant,
+  generateR2PresignedPutUrl,
   listCampaignArtifacts,
   pruneExpiredR2Artifacts
 } from "./lib/r2_storage_v12d.js";
@@ -897,7 +903,7 @@ export default {
       );
       if (!isFrequentWatchdogOnly) {
         await runStep("evaluate_service_windows", () =>
-          evaluateAllActiveServiceWindows(env)
+          evaluateAllActiveServiceWindows(env, { ctx, fetchFn })
         );
         await runStep("prune_ephemeral_security", () =>
           pruneEphemeralSecurityTables(env)
@@ -2246,6 +2252,57 @@ export default {
           return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
         }
 
+        if (url.pathname === "/api/v1/agent/releases/upload-url") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScopes: ["agent:release:write"] });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const parsed = await readValidatedJson(request, 8192);
+          if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+          const campaignId = String(parsed.data?.campaign_id || authRes.apiKey.campaign_id || "").trim();
+          if (!campaignId) {
+            return errorEnvelope(request, 400, "CAMPAIGN_ID_REQUIRED", "campaign_id is required.", requestId, corsHeaders);
+          }
+          const camp = await env.DB.prepare("SELECT id, user_id FROM campaigns WHERE id = ? LIMIT 1").bind(campaignId).first();
+          if (!camp || camp.user_id !== authRes.apiKey.user_id || (authRes.apiKey.campaign_id && authRes.apiKey.campaign_id !== camp.id)) {
+            return errorEnvelope(request, 403, "FORBIDDEN", "Not authorized for this campaign.", requestId, corsHeaders);
+          }
+          const uploadId = randomOpaqueToken("upl_", 10);
+          const objectKey = `apks/${camp.id}/${uploadId}.apk`;
+          const presigned = await generateR2PresignedPutUrl(env, {
+            objectKey,
+            contentType: "application/vnd.android.package-archive",
+            expiresInSec: 900
+          });
+          return mapAgentEnvelopeResponse(request, presigned, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/v1/agent/releases/finalize-upload") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const authRes = await authenticateApiKeyV12(request, env, { requiredScopes: ["agent:release:write"] });
+          if (!authRes.ok) {
+            return errorEnvelope(request, authRes.status, authRes.code, authRes.message, requestId, corsHeaders);
+          }
+          const parsed = await readValidatedJson(request, 8192);
+          if (!parsed.ok) return errorEnvelope(request, parsed.status, parsed.code, parsed.message, requestId, corsHeaders);
+          const campaignId = String(parsed.data?.campaign_id || authRes.apiKey.campaign_id || "").trim();
+          if (!campaignId) {
+            return errorEnvelope(request, 400, "CAMPAIGN_ID_REQUIRED", "campaign_id is required.", requestId, corsHeaders);
+          }
+          if (authRes.apiKey.campaign_id && authRes.apiKey.campaign_id !== campaignId) {
+            return errorEnvelope(request, 403, "CAMPAIGN_SCOPE_MISMATCH", "API key is not authorized for this campaign.", requestId, corsHeaders);
+          }
+          const res = await finalizeUploadedReleaseApk(
+            env,
+            { id: authRes.apiKey.user_id, role: "customer" },
+            campaignId,
+            parsed.data,
+            { clientIp, requestId }
+          );
+          return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
+        }
+
         if (url.pathname === "/api/v1/agent/releases/upload-binary") {
           if (method !== "PUT") return methodNotAllowed(request, ["PUT"], requestId, corsHeaders);
           const runQaParam = (url.searchParams.get("run_qa") || "").trim().toLowerCase();
@@ -2309,7 +2366,8 @@ export default {
           const res = await agentReportPlayTrackSynced(env, authRes.apiKey, agentPlaySyncedMatch[1], parsed.data, {
             clientIp,
             requestId,
-            fetchFn
+            fetchFn,
+            ctx
           });
           return mapAgentEnvelopeResponse(request, res, requestId, corsHeaders);
         }
@@ -3738,7 +3796,8 @@ export default {
           const res = await ephemeralWebPlayAutoSync(env, user, campaignId, parsedBody.data, {
             fetchFn,
             clientIp,
-            requestId
+            requestId,
+            ctx
           });
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }
@@ -3776,6 +3835,63 @@ export default {
               "X-Request-Id": requestId
             }
           });
+        }
+
+        // Wave-2 Direct-to-R2 Presigned APK Upload & Finalize (`POST /api/app/campaigns/:id/releases/{upload-url,finalize-upload}`)
+        const custPresignedUploadMatch = /^\/api\/app\/campaigns\/([^/]+)\/releases\/(upload-url|finalize-upload)$/.exec(
+          url.pathname
+        );
+        if (custPresignedUploadMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const campaignId = decodeURIComponent(custPresignedUploadMatch[1]);
+          const subAction = custPresignedUploadMatch[2];
+          if (subAction === "upload-url") {
+            const camp = await env.DB.prepare("SELECT id, user_id FROM campaigns WHERE id = ? LIMIT 1")
+              .bind(campaignId)
+              .first();
+            if (!camp) {
+              return errorEnvelope(request, 404, "CAMPAIGN_NOT_FOUND", "Campaign not found.", requestId, corsHeaders);
+            }
+            if (user.role !== "admin" && camp.user_id !== user.id) {
+              return errorEnvelope(request, 403, "FORBIDDEN", "You do not own this campaign.", requestId, corsHeaders);
+            }
+            const uploadId = randomOpaqueToken("upl_", 10);
+            const objectKey = `apks/${camp.id}/${uploadId}.apk`;
+            const presigned = await generateR2PresignedPutUrl(env, {
+              objectKey,
+              contentType: "application/vnd.android.package-archive",
+              expiresInSec: 900
+            });
+            return mapResultToResponse(request, presigned, requestId, corsHeaders);
+          }
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await finalizeUploadedReleaseApk(env, user, campaignId, parsedBody.data, { clientIp, requestId });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // Wave-2 Customer Tester Access Brief & Release Notes (`GET/POST /api/app/campaigns/:id/tester-brief`)
+        const custTesterBriefMatch = /^\/api\/app\/campaigns\/([^/]+)\/tester-brief$/.exec(url.pathname);
+        if (custTesterBriefMatch) {
+          const campaignId = decodeURIComponent(custTesterBriefMatch[1]);
+          if (method === "GET") {
+            const res = await getCampaignTesterBrief(env, user, campaignId);
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 32768);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await upsertCampaignTesterBrief(env, user, campaignId, parsedBody.data, {
+              clientIp,
+              requestId
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
         }
 
         // V12-F / V13 E19 Streaming Binary APK Upload for Customer Web Console (`PUT` or `POST /api/app/campaigns/:id/releases/upload-binary`)
@@ -4645,10 +4761,12 @@ export default {
             );
           }
 
+          const dodoTimeoutSignal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(10_000) : undefined;
           const apiBase = getDodoApiBase(dodoEnv);
           const listResp = await fetchFn(`${apiBase}/products?page_size=100`, {
             method: "GET",
-            headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }
+            headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+            ...(dodoTimeoutSignal ? { signal: dodoTimeoutSignal } : {})
           });
           if (!listResp.ok) {
             return errorEnvelope(
@@ -4720,9 +4838,11 @@ export default {
                 found?.price?.tax_inclusive === true || found?.price_detail?.tax_inclusive === true;
               if (!isAlreadyTaxInclusive) {
                 try {
+                  const patchSignal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(10_000) : undefined;
                   const patchResp = await fetchFn(`${apiBase}/products/${encodeURIComponent(existingId)}`, {
                     method: "PATCH",
                     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+                    ...(patchSignal ? { signal: patchSignal } : {}),
                     body: JSON.stringify({
                       price: {
                         type: "one_time_price",
@@ -4744,9 +4864,11 @@ export default {
               continue;
             }
 
+            const createSignal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(10_000) : undefined;
             const createResp = await fetchFn(`${apiBase}/products`, {
               method: "POST",
               headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+              ...(createSignal ? { signal: createSignal } : {}),
               body: JSON.stringify({
                 name: spec.name,
                 description: spec.description,
@@ -4815,7 +4937,9 @@ export default {
               environment: dodoEnv,
               products_found: items.length,
               created_count: createdProducts.length,
-              created_tiers: createdProducts.map((c) => c.tier)
+              updated_count: updatedProducts.length,
+              created_tiers: createdProducts.map((c) => c.tier),
+              updated_tiers: updatedProducts.map((u) => u.tier)
             },
             outcome: "success"
           });
@@ -4896,6 +5020,38 @@ export default {
             q: url.searchParams.get("q") || "",
             limit: url.searchParams.get("limit") || 25,
             offset: url.searchParams.get("offset") || 0
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const adminCorrectPkgMatch = /^\/api\/admin\/campaigns\/([^/]+)\/correct-package$/.exec(url.pathname);
+        if (adminCorrectPkgMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const campaignId = decodeURIComponent(adminCorrectPkgMatch[1]);
+          const res = await adminCorrectCampaignPackage(env, user, request, campaignId, parsedBody.data, {
+            fetchFn,
+            clientIp,
+            requestId
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const adminApproveDiscrepancyMatch = /^\/api\/admin\/orders\/([^/]+)\/approve-discrepancy$/.exec(url.pathname);
+        if (adminApproveDiscrepancyMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const orderId = decodeURIComponent(adminApproveDiscrepancyMatch[1]);
+          const res = await adminApproveSettledDiscrepancy(env, user, request, orderId, parsedBody.data, {
+            fetchFn,
+            clientIp,
+            requestId
           });
           return mapResultToResponse(request, res, requestId, corsHeaders);
         }

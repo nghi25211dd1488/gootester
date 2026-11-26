@@ -12,7 +12,7 @@ import {
   StatCard,
   StatusChip
 } from "../../components";
-import { apiClient } from "../../api/client";
+import { apiClient, getAdminStepUpToken } from "../../api/client";
 import type { Order } from "../../api/types";
 import { formatMoneyMinor, formatTimestampUtc } from "../../design/tokens";
 import { useAuth } from "../../hooks/useAuth";
@@ -41,6 +41,7 @@ export const AdminOrdersPage: React.FC = () => {
   const [searchInput, setSearchInput] = useState(queryText);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [reconcileModal, setReconcileModal] = useState<{ order: Order; mode: "provider_recheck" | "reconcile" } | null>(null);
+  const [approveDiscrepancyOrder, setApproveDiscrepancyOrder] = useState<Order | null>(null);
   const [refundDecisionModal, setRefundDecisionModal] = useState<{
     order: Order;
     refundRequestId: string;
@@ -477,6 +478,17 @@ export const AdminOrdersPage: React.FC = () => {
                     <span>Repair Grant (Step-Up)</span>
                   </Button>
                 ) : null}
+                {selectedOrder.reconciliation_state === "review_required" ||
+                selectedOrder.provider_state === "review_required" ||
+                selectedOrder.hold_state === "review_required" ? (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => setApproveDiscrepancyOrder(selectedOrder)}
+                  >
+                    Approve Settled Discrepancy &amp; Grant Entitlement
+                  </Button>
+                ) : null}
                 {selectedOrder.refund_request_id &&
                 ["requested", "reviewing"].includes(String(selectedOrder.refund_request_status || "").toLowerCase()) ? (
                   <>
@@ -594,6 +606,48 @@ export const AdminOrdersPage: React.FC = () => {
                   : `Refund request ${res.refund_request.id} denied. Entitlement hold has been released.`
             });
             setRefundDecisionModal(null);
+            setSelectedOrder(null);
+            await queryClient.invalidateQueries({ queryKey: ["admin", user?.id, "orders"] });
+            await queryClient.invalidateQueries({ queryKey: ["admin", user?.id, "overview"] });
+          }}
+        />
+
+        <StepUpActionModal
+          open={Boolean(approveDiscrepancyOrder)}
+          title="Approve Settled Discrepancy & Grant Entitlement"
+          description={
+            approveDiscrepancyOrder
+              ? `Resolves review_required discrepancy for order ${approveDiscrepancyOrder.id} and grants the verified testing entitlement. Only use after confirming Dodo receipt is settled.`
+              : ""
+          }
+          confirmLabel="Approve Settled Discrepancy & Grant Entitlement"
+          destructive
+          requireReason
+          requireStepUp
+          reasonLabel="Settlement verification & audit reason"
+          reasonPlaceholder="Reference the settled Dodo receipt / payment ID verified in the Dodo dashboard..."
+          onClose={() => setApproveDiscrepancyOrder(null)}
+          extraFields={
+            <AlertBanner
+              tone="warning"
+              title="Strict Settlement Audit Warning"
+              message="Only use after confirming Dodo receipt is settled. Never approve unpaid, pending, refunded, or disputed orders."
+            />
+          }
+          onConfirm={async ({ reason }) => {
+            if (!approveDiscrepancyOrder) return;
+            const res = await apiClient.adminApproveSettledDiscrepancy(
+              approveDiscrepancyOrder.id,
+              { reason },
+              getAdminStepUpToken() || undefined
+            );
+            setBanner({
+              tone: "success",
+              message: `Approved settled discrepancy for order ${res.order_id || approveDiscrepancyOrder.id}${
+                res.entitlement_id ? ` and granted entitlement ${res.entitlement_id}` : ""
+              }.`
+            });
+            setApproveDiscrepancyOrder(null);
             setSelectedOrder(null);
             await queryClient.invalidateQueries({ queryKey: ["admin", user?.id, "orders"] });
             await queryClient.invalidateQueries({ queryKey: ["admin", user?.id, "overview"] });

@@ -753,6 +753,39 @@ export async function dispatchWebhookEvent(
 }
 
 /**
+ * Non-blocking webhook dispatch helper:
+ * Runs `dispatchWebhookEvent` inside `ctx.waitUntil(...)` (or an explicit `waitUntil` callback) when
+ * available so latency-sensitive HTTP / cron handlers never stall on slow customer endpoints,
+ * falling back to `await` (try/catch safe) when no `waitUntil` hook is provided (e.g. unit tests).
+ */
+export async function scheduleWebhookDispatch(env, webhookParams, { ctx = null, waitUntil = null } = {}) {
+  const waitUntilFn =
+    typeof waitUntil === "function"
+      ? waitUntil
+      : typeof ctx?.waitUntil === "function"
+        ? (promise) => ctx.waitUntil(promise)
+        : null;
+
+  const task = (async () => {
+    try {
+      return await dispatchWebhookEvent(env, webhookParams);
+    } catch {
+      return { ok: false, dispatched: 0, deliveries: [] };
+    }
+  })();
+
+  if (waitUntilFn) {
+    try {
+      waitUntilFn(task);
+      return { ok: true, scheduled_async: true };
+    } catch {
+      return await task;
+    }
+  }
+  return await task;
+}
+
+/**
  * Agent wrappers enforcing API key scopes + campaign isolation.
  */
 export async function agentListWebhooks(env, apiKeyCtx, { campaignId = null } = {}) {

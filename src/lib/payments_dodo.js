@@ -28,6 +28,28 @@ import {
 
 export const TERMS_VERSION_V12 = TERMS_VERSION_CURRENT;
 
+function withFetchTimeout(init = {}, ms = 10_000) {
+  const base = init && typeof init === "object" ? init : {};
+  if (base.signal || typeof AbortSignal === "undefined" || typeof AbortSignal.timeout !== "function") {
+    return base;
+  }
+  return { ...base, signal: AbortSignal.timeout(ms) };
+}
+
+const OVERRIDABLE_DISCREPANCY_CODES = new Set([
+  "AMOUNT_MISMATCH",
+  "EXPECTED_AMOUNT_META_MISMATCH",
+  "CURRENCY_MISMATCH",
+  "PRODUCT_ID_MISMATCH",
+  "QUANTITY_MISMATCH",
+  "PLAN_TIER_MISMATCH",
+  "PRODUCT_CART_LENGTH_MISMATCH",
+  "MISSING_PRODUCT_ID",
+  "INVALID_QUANTITY",
+  "MISSING_PRODUCT_CART",
+  "MULTIPLE_PRODUCTS_NOT_SUPPORTED"
+]);
+
 export const PRICING_PLANS_V12 = Object.freeze({
   basic: Object.freeze({
     tier: "basic",
@@ -600,7 +622,7 @@ export async function createDodoCheckoutOrder(
 
   let dodoResp;
   try {
-    dodoResp = await fetchFn(`${apiBase}/checkouts`, {
+    dodoResp = await fetchFn(`${apiBase}/checkouts`, withFetchTimeout({
       method: "POST",
       headers: {
         Authorization: `Bearer ${dodoApiKey}`,
@@ -626,7 +648,7 @@ export async function createDodoCheckoutOrder(
           environment
         }
       })
-    });
+    }));
   } catch (_) {
     // Ambiguous network timeout (P07): keep durable order in `checkout_pending` for safe reconciliation!
     await writeRedactedAuditLog(env, {
@@ -784,10 +806,10 @@ async function fetchAuthoritativeDodoPayment(env, environment, { sessionId = "",
   if (sessionId) {
     let sessResp;
     try {
-      sessResp = await fetchFn(`${apiBase}/checkouts/${encodeURIComponent(sessionId)}`, {
+      sessResp = await fetchFn(`${apiBase}/checkouts/${encodeURIComponent(sessionId)}`, withFetchTimeout({
         method: "GET",
         headers: { Authorization: `Bearer ${apiKey}` }
-      });
+      }));
     } catch (_) {
       return { ok: false, retryable: true, code: "PROVIDER_SESSION_LOOKUP_TIMEOUT" };
     }
@@ -819,10 +841,10 @@ async function fetchAuthoritativeDodoPayment(env, environment, { sessionId = "",
 
   let payResp;
   try {
-    payResp = await fetchFn(`${apiBase}/payments/${encodeURIComponent(resolvedPaymentId)}`, {
+    payResp = await fetchFn(`${apiBase}/payments/${encodeURIComponent(resolvedPaymentId)}`, withFetchTimeout({
       method: "GET",
       headers: { Authorization: `Bearer ${apiKey}` }
-    });
+    }));
   } catch (_) {
     return { ok: false, retryable: true, code: "PROVIDER_PAYMENT_LOOKUP_TIMEOUT" };
   }
@@ -1669,8 +1691,14 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
     mismatches.push("ENVIRONMENT_MISMATCH");
   }
 
-  if (mismatches.length > 0) {
-    const reasonStr = mismatches.join(",");
+  const isApprovedDiscrepancyOverride = input?.approvedDiscrepancyOverride === true;
+  const effectiveMismatches = isApprovedDiscrepancyOverride
+    ? mismatches.filter((m) => !OVERRIDABLE_DISCREPANCY_CODES.has(m))
+    : mismatches;
+  const grantedReviewReason = isApprovedDiscrepancyOverride ? "APPROVED_DISCREPANCY_OVERRIDE" : null;
+
+  if (effectiveMismatches.length > 0) {
+    const reasonStr = effectiveMismatches.join(",");
     await markOrderReviewRequired(env, order.id, reasonStr, {
       clientIp,
       requestId,
@@ -1678,7 +1706,7 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
       userId: order.user_id,
       dodoPaymentId,
       details: {
-        mismatches,
+        mismatches: effectiveMismatches,
         order_flow: storedOrderFlow,
         order_env: orderEnv,
         event_env: eventEnv,
@@ -1694,7 +1722,7 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
       order_id: order.id,
       campaign_id: order.campaign_id,
       lifecycle_state: "review_required",
-      reasons: mismatches,
+      reasons: effectiveMismatches,
       message: "Payment parameters did not match the immutable order snapshot; routed to manual review."
     };
   }
@@ -1894,13 +1922,13 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
           SET status = 'paid',
               lifecycle_state = 'paid',
               fulfillment_state = 'fulfilled',
-              review_reason = NULL,
+              review_reason = ?,
               dodo_payment_id = ?,
               webhook_id = COALESCE(webhook_id, ?),
               paid_at = COALESCE(paid_at, datetime('now')),
               order_revision = COALESCE(order_revision, 1) + 1
           WHERE id = ? AND status NOT IN ('refunded', 'partially_refunded', 'disputed')
-        `).bind(dodoPaymentId, eventId, order.id)
+        `).bind(grantedReviewReason, dodoPaymentId, eventId, order.id)
       ]);
     } catch (err) {
       const winnerEnt = await env.DB.prepare(
@@ -2237,12 +2265,12 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
         SET status = 'paid',
             lifecycle_state = 'paid',
             fulfillment_state = 'fulfilled',
-            review_reason = NULL,
+            review_reason = ?,
             dodo_payment_id = ?,
             webhook_id = COALESCE(webhook_id, ?),
             paid_at = COALESCE(paid_at, datetime('now'))
         WHERE id = ? AND status NOT IN ('paid', 'refunded', 'partially_refunded', 'disputed')
-      `).bind(dodoPaymentId, eventId, order.id),
+      `).bind(grantedReviewReason, dodoPaymentId, eventId, order.id),
       env.DB.prepare(`
         UPDATE campaigns
         SET payment_status = 'paid',
@@ -3367,5 +3395,332 @@ export async function getPaymentDiscrepancyReport(env) {
       oldest_age_seconds: pendingSummaryRow?.oldest_age_seconds ?? null
     },
     has_discrepancies: hasDiscrepancies
+  };
+}
+
+// ============================================================================
+// Audited Admin Discrepancy Override for Verified Settled Dodo Orders (Wave 2)
+// ============================================================================
+
+/**
+ * Allows a step-up verified administrator to approve and fulfill an order stuck in
+ * `lifecycle_state = 'review_required'` (e.g. `AMOUNT_MISMATCH`, `CURRENCY_MISMATCH`,
+ * `PRODUCT_ID_MISMATCH`) ONLY after authoritatively verifying that Dodo actually settled
+ * the payment (`status = 'succeeded'`). NEVER grants an unpaid, pending, or failed order!
+ */
+export async function adminApproveSettledDiscrepancy(
+  env,
+  adminUser,
+  request,
+  orderId,
+  body = {},
+  { fetchFn = fetch, clientIp = "0.0.0.0", requestId = null } = {}
+) {
+  const reqId = requestId || generateRequestId();
+  if (!adminUser || adminUser.role !== "admin" || Number(adminUser.email_verified) !== 1) {
+    return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "Verified administrator privileges required." };
+  }
+
+  const stepUpCheck = await verifyAdminStepUp(env, adminUser, request, { consume: true, fetchFn });
+  if (!stepUpCheck.ok) {
+    return stepUpCheck;
+  }
+
+  const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+  if (reason.length < 5) {
+    return {
+      ok: false,
+      status: 400,
+      code: "DISCREPANCY_REASON_REQUIRED",
+      message: "A documented audit reason (min 5 characters) is required to approve a settled discrepancy."
+    };
+  }
+
+  const cleanOrderId =
+    (typeof orderId === "string" && orderId.trim()) ||
+    (typeof body?.order_id === "string" && body.order_id.trim()) ||
+    "";
+  if (!cleanOrderId) {
+    return { ok: false, status: 400, code: "ORDER_ID_REQUIRED", message: "order_id is required." };
+  }
+
+  const order = await env.DB.prepare("SELECT * FROM payment_orders WHERE id = ? LIMIT 1")
+    .bind(cleanOrderId)
+    .first();
+  if (!order) {
+    return { ok: false, status: 404, code: "ORDER_NOT_FOUND", message: "Payment order not found." };
+  }
+
+  if (order.lifecycle_state !== "review_required" && order.status !== "review_required") {
+    return {
+      ok: false,
+      status: 409,
+      code: "ORDER_NOT_IN_REVIEW",
+      order_id: order.id,
+      lifecycle_state: order.lifecycle_state || order.status,
+      message: "Only orders in 'review_required' state can be approved via settled discrepancy override."
+    };
+  }
+
+  const settings = await getDodoSettings(env);
+  const runtimeEnv = resolveDodoEnvironment(env, settings);
+  const orderEnv = String(order.environment || "live").toLowerCase();
+  if (orderEnv !== runtimeEnv) {
+    return {
+      ok: false,
+      status: 409,
+      code: "ENVIRONMENT_MISMATCH",
+      order_id: order.id,
+      message: `Order environment '${orderEnv}' does not match active runtime environment '${runtimeEnv}'.`
+    };
+  }
+
+  const candidateSessionId = typeof order.dodo_session_id === "string" ? order.dodo_session_id.trim() : "";
+  const candidatePaymentId =
+    (typeof order.dodo_payment_id === "string" && order.dodo_payment_id.trim()) ||
+    (typeof body?.dodo_payment_id === "string" && body.dodo_payment_id.trim()) ||
+    "";
+
+  let authoritativePayment = null;
+  let proofSource = null;
+  let authoritativeLookupAttempted = false;
+  let authoritativeLookupRetryable = false;
+
+  if ((candidateSessionId || candidatePaymentId) && getDodoApiKey(env, orderEnv)) {
+    authoritativeLookupAttempted = true;
+    const lookup = await fetchAuthoritativeDodoPayment(
+      env,
+      orderEnv,
+      { sessionId: candidateSessionId, paymentId: candidatePaymentId },
+      fetchFn
+    );
+    if (lookup.ok) {
+      if (!lookup.settled || !lookup.payment || lookup.payment.status !== "succeeded") {
+        await writeRedactedAuditLog(env, {
+          userId: adminUser.id,
+          actorType: "admin",
+          eventType: "admin.settled_discrepancy_denied",
+          targetId: order.id,
+          ipAddress: clientIp,
+          requestId: reqId,
+          metadata: {
+            code: "PAYMENT_NOT_SETTLED",
+            payment_status: lookup.payment?.status || "unpaid",
+            reason,
+            stepup_method: stepUpCheck.method
+          },
+          outcome: "denied"
+        });
+        return {
+          ok: false,
+          status: 409,
+          code: "PAYMENT_NOT_SETTLED",
+          order_id: order.id,
+          payment_status: lookup.payment?.status || "unpaid",
+          message: "Authoritative Dodo lookup confirms this payment is NOT settled (status !== 'succeeded'). Unpaid or failed orders cannot be granted."
+        };
+      }
+      authoritativePayment = lookup.payment;
+      proofSource = "dodo_api";
+    } else if (lookup.retryable) {
+      authoritativeLookupRetryable = true;
+    }
+  }
+
+  // Fallback ONLY to existing durable local settlement proofs (`order_settlement_receipts` or verified `payment_events`)
+  // when live Dodo lookup was not configured/available (never overrides an authoritative unpaid response above!).
+  if (!authoritativePayment) {
+    const existingReceipt = await env.DB.prepare(
+      "SELECT * FROM order_settlement_receipts WHERE order_id = ? LIMIT 1"
+    )
+      .bind(order.id)
+      .first()
+      .catch(() => null);
+
+    if (existingReceipt && existingReceipt.source_type === "dodo_paid" && existingReceipt.provider_payment_id) {
+      authoritativePayment = {
+        payment_id: existingReceipt.provider_payment_id,
+        status: "succeeded",
+        total_amount: Number(existingReceipt.amount_cents || order.amount_cents || 0),
+        currency: existingReceipt.currency || order.currency || "USD",
+        product_cart: [{ product_id: order.dodo_product_id || "override_verified", quantity: Number(order.quantity || 1) }],
+        metadata: {
+          order_id: order.id,
+          user_id: order.user_id,
+          ...(order.campaign_id ? { campaign_id: order.campaign_id } : {}),
+          order_flow: order.order_flow === "purchase_first_v1" ? "purchase_first_v1" : "legacy_campaign",
+          environment: orderEnv
+        }
+      };
+      proofSource = "order_settlement_receipt";
+    }
+  }
+
+  if (!authoritativePayment) {
+    const settledEvent = await env.DB.prepare(
+      `SELECT * FROM payment_events
+       WHERE order_id = ? AND provider = 'dodopayments' AND environment = ? AND event_type = 'payment.succeeded'
+       ORDER BY created_at DESC LIMIT 1`
+    )
+      .bind(order.id, orderEnv)
+      .first()
+      .catch(() => null);
+
+    if (settledEvent) {
+      let parsedEv = {};
+      try {
+        parsedEv = JSON.parse(settledEvent.payload_redacted_json || "{}");
+      } catch {
+        parsedEv = {};
+      }
+      const evData = parsedEv?.data && typeof parsedEv.data === "object" ? parsedEv.data : parsedEv;
+      const evPayId =
+        (typeof settledEvent.dodo_payment_id === "string" && settledEvent.dodo_payment_id.trim()) ||
+        (typeof evData?.payment_id === "string" && evData.payment_id.trim()) ||
+        candidatePaymentId;
+      if (evData?.status === "succeeded" && evPayId) {
+        const existingMeta = evData?.metadata && typeof evData.metadata === "object" ? evData.metadata : {};
+        authoritativePayment = {
+          ...evData,
+          payment_id: evPayId,
+          status: "succeeded",
+          metadata: {
+            order_id: existingMeta.order_id || order.id,
+            user_id: existingMeta.user_id || order.user_id,
+            ...(order.campaign_id ? { campaign_id: existingMeta.campaign_id || order.campaign_id } : {}),
+            order_flow:
+              existingMeta.order_flow || (order.order_flow === "purchase_first_v1" ? "purchase_first_v1" : "legacy_campaign"),
+            environment: existingMeta.environment || orderEnv
+          }
+        };
+        proofSource = "payment_events";
+      }
+    }
+  }
+
+  if (!authoritativePayment || authoritativePayment.status !== "succeeded") {
+    await writeRedactedAuditLog(env, {
+      userId: adminUser.id,
+      actorType: "admin",
+      eventType: "admin.settled_discrepancy_denied",
+      targetId: order.id,
+      ipAddress: clientIp,
+      requestId: reqId,
+      metadata: {
+        code: authoritativeLookupRetryable ? "PROVIDER_LOOKUP_UNAVAILABLE" : "PAYMENT_NOT_SETTLED",
+        lookup_attempted: authoritativeLookupAttempted,
+        reason,
+        stepup_method: stepUpCheck.method
+      },
+      outcome: "denied"
+    });
+    if (authoritativeLookupRetryable) {
+      return {
+        ok: false,
+        status: 503,
+        retryable: true,
+        code: "PROVIDER_LOOKUP_UNAVAILABLE",
+        order_id: order.id,
+        message: "Payment provider lookup temporarily unavailable and no durable settlement receipt exists; retry shortly."
+      };
+    }
+    return {
+      ok: false,
+      status: 409,
+      code: "PAYMENT_NOT_SETTLED",
+      order_id: order.id,
+      message: "Cannot approve discrepancy override without verified Dodo settlement proof (status = 'succeeded')."
+    };
+  }
+
+  const verifiedPaymentId =
+    (typeof authoritativePayment.payment_id === "string" && authoritativePayment.payment_id.trim()) ||
+    (typeof authoritativePayment.id === "string" && authoritativePayment.id.trim()) ||
+    candidatePaymentId;
+
+  const recRes = await reconcileDodoPayment(
+    env,
+    {
+      source: "admin_discrepancy_override",
+      environment: orderEnv,
+      runtimeEnvironment: runtimeEnv,
+      eventId: null,
+      eventType: "verify_lookup",
+      expectedOrderId: order.id,
+      paymentPayload: authoritativePayment,
+      approvedDiscrepancyOverride: true,
+      clientIp,
+      requestId: reqId
+    },
+    fetchFn
+  );
+
+  if (!recRes.ok) {
+    await writeRedactedAuditLog(env, {
+      userId: adminUser.id,
+      actorType: "admin",
+      eventType: "admin.settled_discrepancy_failed",
+      targetId: order.id,
+      ipAddress: clientIp,
+      requestId: reqId,
+      metadata: {
+        code: recRes.code || "RECONCILE_FAILED",
+        reasons: recRes.reasons || null,
+        proof_source: proofSource,
+        reason,
+        stepup_method: stepUpCheck.method
+      },
+      outcome: "denied"
+    });
+    return recRes;
+  }
+
+  // Persist explicit audited marker on payment_orders even if reconcileDodoPayment hit an idempotent replay path
+  await env.DB.prepare(
+    `UPDATE payment_orders
+     SET review_reason = 'APPROVED_DISCREPANCY_OVERRIDE',
+         status = 'paid',
+         lifecycle_state = 'paid',
+         fulfillment_state = CASE WHEN fulfillment_state = 'blocked_shortfall' THEN 'blocked_shortfall' ELSE 'fulfilled' END
+     WHERE id = ? AND lifecycle_state NOT IN ('refunded', 'partially_refunded', 'disputed')`
+  )
+    .bind(order.id)
+    .run();
+
+  await writeRedactedAuditLog(env, {
+    userId: adminUser.id,
+    actorType: "admin",
+    eventType: "admin.settled_discrepancy_approved",
+    targetId: order.id,
+    ipAddress: clientIp,
+    requestId: reqId,
+    metadata: {
+      original_review_reason: order.review_reason || null,
+      new_review_reason: "APPROVED_DISCREPANCY_OVERRIDE",
+      dodo_payment_id: verifiedPaymentId,
+      proof_source: proofSource,
+      entitlement_id: recRes.entitlement_id || null,
+      campaign_id: order.campaign_id || null,
+      reason,
+      stepup_method: stepUpCheck.method
+    },
+    outcome: "success"
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    approved_override: true,
+    order_id: order.id,
+    campaign_id: order.campaign_id || null,
+    entitlement_id: recRes.entitlement_id || null,
+    dodo_payment_id: verifiedPaymentId,
+    lifecycle_state: "paid",
+    fulfillment_state: recRes.fulfillment_state || "fulfilled",
+    review_reason: "APPROVED_DISCREPANCY_OVERRIDE",
+    original_review_reason: order.review_reason || null,
+    proof_source: proofSource,
+    approved_by: adminUser.id,
+    reason
   };
 }

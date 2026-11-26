@@ -17,7 +17,10 @@ import argparse
 import base64
 import hashlib
 import hmac
+import io
 import json
+import logging
+import logging.handlers
 import os
 import re
 import secrets
@@ -32,7 +35,7 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 try:
     import fcntl
@@ -44,13 +47,14 @@ from agent.account_rotation import AccountLeaseCredential, AccountRotationManage
 from agent.adb_core import (
     RunnerFn,
     SleepFn,
+    attempt_adb_usb_recovery,
     collect_device_preflight,
     get_device_telemetry,
     is_protected_resident_package,
     is_valid_android_package,
     redact_log_text,
 )
-from agent.apk_lifecycle import DeviceHotCacheManager, HostApkCache
+from agent.apk_lifecycle import DeviceHotCacheManager, HostApkCache, STREAM_CHUNK_BYTES
 from agent.app_runner import ALLOWED_OPERATION_TYPES, run_app_qa_session
 from agent.ram_governor import P780RamGovernor, classify_thermal_battery_duty_cycle
 from agent.runner_v12c import (
@@ -73,6 +77,141 @@ LIVE_PROTECTED_HOSTS = (
 
 # Signature: (method, url, headers, body_bytes, timeout_sec) -> (status_code, response_body_text)
 HttpFn = Callable[[str, str, dict[str, str], bytes, int], tuple[int, str]]
+
+ADB_RECOVERY_OFFLINE_THRESHOLD = 3
+ADB_RECOVERY_MIN_INTERVAL_SEC = 300.0
+LOG_FILE_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB
+LOG_FILE_BACKUP_COUNT = 5
+DAEMON_LOGGER_NAME = "gootester.cloud_daemon"
+
+
+def close_daemon_logger_handlers(logger: Optional[logging.Logger] = None) -> None:
+    """Close and detach any rotating file handlers attached to the daemon logger."""
+    target = logger or logging.getLogger(DAEMON_LOGGER_NAME)
+    for handler in list(target.handlers):
+        target.removeHandler(handler)
+        try:
+            handler.close()
+        except Exception:
+            pass
+
+
+def configure_daemon_logger(
+    log_file: Optional[Union[str, Path]] = None,
+    *,
+    max_bytes: int = LOG_FILE_MAX_BYTES,
+    backup_count: int = LOG_FILE_BACKUP_COUNT,
+) -> logging.Logger:
+    """
+    Configure the daemon logger with an optional `logging.handlers.RotatingFileHandler`
+    (default 10 MiB maxBytes, 5 backups) so LaunchAgent logs auto-rotate without filling disk.
+    """
+    logger = logging.getLogger(DAEMON_LOGGER_NAME)
+    logger.propagate = False
+    logger.setLevel(logging.INFO)
+    close_daemon_logger_handlers(logger)
+    if log_file:
+        path = Path(log_file)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handler = logging.handlers.RotatingFileHandler(
+            str(path),
+            maxBytes=int(max_bytes),
+            backupCount=int(backup_count),
+            encoding="utf-8",
+        )
+        formatter = logging.Formatter("%(asctime)sZ %(levelname)s %(message)s")
+        formatter.converter = time.gmtime
+        handler.setFormatter(formatter)
+        logger.addHandler(handler)
+    return logger
+
+
+def _daemon_log(
+    level: str,
+    message: str,
+    *,
+    serials: Optional[Iterable[str]] = None,
+    extra_secrets: Optional[Iterable[str]] = None,
+    emit_console: bool = False,
+    to_stderr: bool = False,
+) -> str:
+    """Redact message and emit to rotating file logger (if configured) and optionally console."""
+    safe_msg = redact_log_text(message, extra_secrets=extra_secrets, serials=serials)
+    logger = logging.getLogger(DAEMON_LOGGER_NAME)
+    if logger.handlers:
+        log_fn = getattr(logger, level.lower(), logger.info)
+        log_fn("%s", safe_msg)
+    if emit_console:
+        stream = sys.stderr if to_stderr else sys.stdout
+        print(safe_msg, file=stream, flush=True)
+    return safe_msg
+
+
+class AdbRecoveryTracker:
+    """
+    Bounded ADB USB auto-recovery tracker:
+    - Counts consecutive offline/disconnected preflight cycles.
+    - After `offline_threshold` (default 3) consecutive offline probes, and rate-limited to at most
+      once every `min_interval_sec` (default 300s) via monotonic clock, invokes
+      `attempt_adb_usb_recovery(serial, runner_fn=runner_fn)` and returns the redacted outcome.
+    """
+
+    def __init__(
+        self,
+        *,
+        offline_threshold: int = ADB_RECOVERY_OFFLINE_THRESHOLD,
+        min_interval_sec: float = ADB_RECOVERY_MIN_INTERVAL_SEC,
+        monotonic_fn: Optional[Callable[[], float]] = None,
+        recovery_fn: Optional[Callable[..., dict[str, Any]]] = None,
+    ) -> None:
+        self.offline_threshold = max(1, int(offline_threshold))
+        self.min_interval_sec = max(0.0, float(min_interval_sec))
+        self._monotonic_fn = monotonic_fn or time.monotonic
+        self._recovery_fn = recovery_fn or attempt_adb_usb_recovery
+        self.consecutive_offline: int = 0
+        self.last_recovery_monotonic: Optional[float] = None
+        self.recovery_attempts: int = 0
+
+    def record_online(self) -> None:
+        self.consecutive_offline = 0
+
+    def record_offline_and_maybe_recover(
+        self,
+        serial: str,
+        *,
+        runner_fn: Optional[RunnerFn] = None,
+    ) -> Optional[dict[str, Any]]:
+        self.consecutive_offline += 1
+        if self.consecutive_offline < self.offline_threshold:
+            return None
+
+        now_mono = float(self._monotonic_fn())
+        if (
+            self.last_recovery_monotonic is not None
+            and (now_mono - self.last_recovery_monotonic) < self.min_interval_sec
+        ):
+            retry_after = round(self.min_interval_sec - (now_mono - self.last_recovery_monotonic), 1)
+            return {
+                "ok": False,
+                "attempted": False,
+                "recovered": False,
+                "rate_limited": True,
+                "consecutive_offline": self.consecutive_offline,
+                "retry_after_sec": retry_after,
+                "serial_redacted": "[REDACTED_SERIAL]",
+            }
+
+        self.last_recovery_monotonic = now_mono
+        self.recovery_attempts += 1
+        raw_res = self._recovery_fn(serial, runner_fn=runner_fn)
+        outcome = dict(raw_res) if isinstance(raw_res, Mapping) else {"ok": False, "recovered": False}
+        outcome["attempted"] = True
+        outcome["rate_limited"] = False
+        outcome["consecutive_offline"] = self.consecutive_offline
+        outcome["recovery_attempt_no"] = self.recovery_attempts
+        if outcome.get("recovered"):
+            self.consecutive_offline = 0
+        return outcome
 
 
 class DaemonConfigError(ValueError):
@@ -1258,6 +1397,7 @@ def fetch_verified_apk_v2(
     release_id: Optional[str] = None,
     expected_apk_sha256: Optional[str] = None,
     version_code: Optional[int] = None,
+    max_bytes: Optional[int] = None,
     http_fn: Optional[HttpFn] = None,
     sleep_fn: Optional[SleepFn] = None,
     clock_sec_fn: Optional[Callable[[], int]] = None,
@@ -1265,7 +1405,9 @@ def fetch_verified_apk_v2(
 ) -> dict[str, Any]:
     """
     V12-D: Fetch APK metadata via signed `/api/worker/v2/apk/fetch-meta` and populate/verify
-    local `HostApkCache` using signed `GET /api/worker/v2/apk/download` (fail-closed SHA-256).
+    local `HostApkCache` using signed `GET /api/worker/v2/apk/download` with 1 MiB chunked
+    streaming into a `.part` file, incremental SHA-256 verification, size cap enforcement,
+    atomic `os.replace`, and automatic `.part` cleanup on error or hash mismatch.
     """
     meta_payload: dict[str, Any] = {}
     if job_id:
@@ -1298,7 +1440,7 @@ def fetch_verified_apk_v2(
     if not sha or not download_path:
         return {"ok": False, "reason_code": "APK_META_INCOMPLETE", "meta": meta}
 
-    def _download_bytes() -> bytes:
+    def _open_download_stream() -> Any:
         ts_sec = clock_sec_fn() if clock_sec_fn else int(time.time())
         nc = nonce_fn() if nonce_fn else f"nc_{secrets.token_hex(12)}"
         signed = sign_worker_v2_request(
@@ -1315,18 +1457,25 @@ def fetch_verified_apk_v2(
             status_code, resp_text = http_fn("GET", url, signed["headers"], b"", 60)
             if status_code != 200:
                 raise DaemonHttpError(status_code, resp_text)
-            return resp_text.encode("latin1") if isinstance(resp_text, str) else bytes(resp_text)
+            raw_bytes = resp_text.encode("latin1") if isinstance(resp_text, str) else bytes(resp_text)
+            return io.BytesIO(raw_bytes)
         req = urllib.request.Request(url, headers=signed["headers"], method="GET")
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            if int(resp.status) != 200:
-                raise DaemonHttpError(int(resp.status), "apk download failed")
-            return resp.read()
+        resp = urllib.request.urlopen(req, timeout=60)
+        if int(resp.status) != 200:
+            try:
+                resp.close()
+            except Exception:
+                pass
+            raise DaemonHttpError(int(resp.status), "apk download failed")
+        return resp
 
-    return apk_cache.acquire_apk(
+    return apk_cache.acquire_apk_stream(
         sha,
         package_name=package_name,
         version_code=version_code or meta.get("version_code"),
-        fetch_fn=_download_bytes,
+        open_stream_fn=_open_download_stream,
+        chunk_size=STREAM_CHUNK_BYTES,
+        max_bytes=max_bytes,
     )
 
 
@@ -1477,6 +1626,7 @@ def run_v12c_daemon_cycle(
     capture_bytes_fn: Optional[Callable[[str], Optional[bytes]]] = None,
     use_compound_vitals: bool = True,
     lease_keepalive_interval_sec: float = 60.0,
+    adb_recovery_tracker: Optional[AdbRecoveryTracker] = None,
 ) -> dict[str, Any]:
     """
     Execute one V12-C hardware daemon cycle aligned with `/api/worker/v2/*`:
@@ -1518,6 +1668,26 @@ def run_v12c_daemon_cycle(
         }
 
     preflight = collect_device_preflight(config.adb_serial, runner_fn=runner_fn)
+    adb_recovery_res: Optional[dict[str, Any]] = None
+    if adb_recovery_tracker is not None:
+        if preflight["ready"]:
+            adb_recovery_tracker.record_online()
+        elif preflight["connection_state"] in ("offline", "disconnected"):
+            adb_recovery_res = adb_recovery_tracker.record_offline_and_maybe_recover(
+                config.adb_serial,
+                runner_fn=runner_fn,
+            )
+            if adb_recovery_res is not None and adb_recovery_res.get("attempted"):
+                _daemon_log(
+                    "warning",
+                    f"[agent-v12c] ADB USB recovery attempted consecutive_offline={adb_recovery_res.get('consecutive_offline')} "
+                    f"recovered={adb_recovery_res.get('recovered')} method={adb_recovery_res.get('method')} "
+                    f"adb_state={adb_recovery_res.get('adb_state')}",
+                    serials=[config.adb_serial],
+                    extra_secrets=extra_secrets_to_redact,
+                    emit_console=True,
+                    to_stderr=True,
+                )
     hb_payload: dict[str, Any] = {
         "device_id": config.device_id,
         "model": preflight["model"],
@@ -1529,6 +1699,7 @@ def run_v12c_daemon_cycle(
             "thermal_c": preflight["thermal_c"],
             "free_storage_mb": preflight["free_storage_mb"],
             "connectivity": preflight["connectivity"],
+            "doze_disabled": preflight.get("doze_disabled"),
             "v12c_capable": True,
         },
         "health": preflight["health"],
@@ -1550,7 +1721,7 @@ def run_v12c_daemon_cycle(
         nonce_fn=nonce_fn,
     )
     if not hb_res["ok"]:
-        return {
+        hb_err_out: dict[str, Any] = {
             "ok": False,
             "stage": "heartbeat",
             "http_status": hb_res["status_code"],
@@ -1560,9 +1731,12 @@ def run_v12c_daemon_cycle(
             "error": hb_res["data"] or hb_res["error"],
             "flush": flush_summary,
         }
+        if adb_recovery_res is not None:
+            hb_err_out["adb_recovery"] = adb_recovery_res
+        return hb_err_out
 
     if not preflight["ready"] or not preflight["safe_to_run"]:
-        return {
+        offline_out: dict[str, Any] = {
             "ok": False,
             "stage": "device_not_safe_or_offline",
             "connection_state": preflight["connection_state"],
@@ -1571,6 +1745,9 @@ def run_v12c_daemon_cycle(
             "flush": flush_summary,
             "job_executed": None,
         }
+        if adb_recovery_res is not None:
+            offline_out["adb_recovery"] = adb_recovery_res
+        return offline_out
 
     poll_payload: dict[str, Any] = {
         "device_id": config.device_id,
@@ -1729,6 +1906,13 @@ def run_v12c_daemon_cycle(
     already_done = job.get("already_completed_identities") or []
     allow_anon = bool(job.get("allow_anonymous_smoke", False))
 
+    synthesized_anonymous_smoke = False
+    if allow_anon and not effective_inventory:
+        effective_inventory = [ApprovedIdentity(id="qa_smoke_01", enabled=True)]
+        synthesized_anonymous_smoke = True
+        if selection_mode in ("explicit_list", "single_identity"):
+            selection_mode = "all_approved"
+
     # Merge server-signed `job["app_package"]` into effective authorized_packages so newly uploaded
     # customer packages are permitted while PROTECTED_RESIDENT_PACKAGES remains strictly inviolable
     # against destructive pm clear / uninstall inside adb_core, ram_governor, apk_lifecycle, account_rotation.
@@ -1822,8 +2006,13 @@ def run_v12c_daemon_cycle(
         return _renew_lease(180, force=False)
 
     effective_identity_switch_fn = identity_switch_fn
-    if effective_identity_switch_fn is None and (
-        qa_intent_switch or str(job.get("login_recipe_mode") or "").strip() == "intent_qa_fixture"
+    if (
+        effective_identity_switch_fn is None
+        and not synthesized_anonymous_smoke
+        and (
+            qa_intent_switch
+            or str(job.get("login_recipe_mode") or "").strip() == "intent_qa_fixture"
+        )
     ):
         effective_identity_switch_fn = default_qa_intent_identity_switcher
 
@@ -2092,17 +2281,27 @@ def run_v12c_daemon_cycle(
                         "http_status": up_status,
                         "error": safe_up_err,
                     }
-                    print(
+                    _daemon_log(
+                        "error",
                         f"[agent-v12c] R2 artifact upload failed job={job_id} attempt={attempt_no} "
                         f"artifact_id={clean_art.get('artifact_id')} kind={clean_art.get('kind')} "
                         f"http_status={up_status} error={safe_up_err}",
-                        file=sys.stderr,
-                        flush=True,
+                        serials=[config.adb_serial],
+                        extra_secrets=effective_extra_secrets,
+                        emit_console=True,
+                        to_stderr=True,
                     )
             sanitized_artifacts.append(clean_art)
     finally:
         keepalive.stop()
 
+    is_anonymous_smoke_run = bool(
+        synthesized_anonymous_smoke
+        or (
+            int((run_res.get("counts") or {}).get("anonymous_smoke_count") or 0) > 0
+            and int((run_res.get("counts") or {}).get("completed_count") or 0) == 0
+        )
+    )
     completion_without_token = {
         "job_id": job_id,
         "device_id": config.device_id,
@@ -2124,6 +2323,7 @@ def run_v12c_daemon_cycle(
         "artifacts": sanitized_artifacts,
         "device_health": (run_res.get("device_preflight") or {}).get("health"),
         "updates_human_tester_count": False,
+        "anonymous_smoke": is_anonymous_smoke_run,
         "manifest_sha256": run_res["manifest_sha256"],
         "started_at": run_res["started_at"],
         "completed_at": run_res["completed_at"],
@@ -2161,6 +2361,8 @@ def run_v12c_daemon_cycle(
             "aggregate_outcome": run_res["aggregate_outcome"],
             "outcome": run_res["outcome"],
             "reason_code": run_res["reason_code"],
+            "updates_human_tester_count": False,
+            "anonymous_smoke": is_anonymous_smoke_run,
             "counts": run_res["counts"],
             "manifest_sha256": run_res["manifest_sha256"],
             "complete": comp_res["data"],
@@ -2202,6 +2404,48 @@ def run_v12c_daemon_cycle(
     }
 
 
+def _startup_reconcile_hot_cache(
+    config: DaemonConfig,
+    apk_lifecycle_manager: DeviceHotCacheManager,
+    *,
+    runner_fn: Optional[RunnerFn] = None,
+    emit_console: bool = False,
+) -> Optional[dict[str, Any]]:
+    """Best-effort startup reconciliation of third-party on-device packages into hot-cache index."""
+    try:
+        res = apk_lifecycle_manager.reconcile_on_device_packages(
+            config.adb_serial,
+            runner_fn=runner_fn,
+        )
+        if res.get("ok"):
+            _daemon_log(
+                "info",
+                f"[agent-v12c] Startup hot-cache reconciliation added={len(res.get('added_packages') or [])} "
+                f"skipped_protected={len(res.get('skipped_protected') or [])} "
+                f"total_tracked={res.get('total_tracked', 0)}",
+                serials=[config.adb_serial],
+                emit_console=emit_console,
+            )
+        else:
+            _daemon_log(
+                "warning",
+                f"[agent-v12c] Startup hot-cache reconciliation skipped reason={res.get('reason')}",
+                serials=[config.adb_serial],
+                emit_console=emit_console,
+                to_stderr=True,
+            )
+        return res
+    except Exception as exc:
+        _daemon_log(
+            "warning",
+            f"[agent-v12c] Startup hot-cache reconciliation error (non-fatal): {exc}",
+            serials=[config.adb_serial],
+            emit_console=emit_console,
+            to_stderr=True,
+        )
+        return None
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="GOOtester V12 Hardware Cloud Daemon (Protocol v2)")
     parser.add_argument("--once", action="store_true", help="Run one heartbeat + poll cycle and exit")
@@ -2222,93 +2466,161 @@ def main(argv: Optional[list[str]] = None) -> int:
         action="store_true",
         help="Enable non-destructive QA fixture intent identity switcher (also enabled via GOOTESTER_QA_INTENT_SWITCH=1)",
     )
+    parser.add_argument(
+        "--log-file",
+        type=str,
+        default=None,
+        help="Optional rotating log file path (10 MiB max, 5 backups; also configurable via GOOTESTER_LOG_FILE)",
+    )
     args = parser.parse_args(argv)
 
-    try:
-        config = resolve_daemon_config(os.environ)
-    except DaemonConfigError as exc:
-        print(f"CONFIG ERROR: {exc}", file=sys.stderr)
-        return 2
-
-    env_v12c = (os.environ.get("GOOTESTER_V12C_ENGINE") or "").strip()
-    if args.legacy_v12 or env_v12c == "0":
-        use_v12c = False
-    else:
-        use_v12c = bool(args.v12c) or env_v12c == "1"
-    use_qa_intent_switch = (
-        bool(args.qa_intent_switch) or (os.environ.get("GOOTESTER_QA_INTENT_SWITCH") or "").strip() == "1"
-    )
-    if use_v12c:
-        ram_governor, apk_lifecycle_manager, apk_cache = build_default_v12d_controllers(config)
-        cycle_fn = lambda cfg: run_v12c_daemon_cycle(
-            cfg,
-            qa_intent_switch=use_qa_intent_switch,
-            ram_governor=ram_governor,
-            apk_lifecycle_manager=apk_lifecycle_manager,
-            apk_cache=apk_cache,
-            enable_v12d_defaults=True,
-        )
-    else:
-        cycle_fn = run_single_cycle
+    log_file_path = args.log_file or (os.environ.get("GOOTESTER_LOG_FILE") or "").strip() or None
+    daemon_logger = configure_daemon_logger(log_file_path)
 
     try:
-        serial_lock = SingleInstanceSerialLock(
-            config.state_dir,
-            config.adb_serial,
-            device_id=config.device_id,
+        try:
+            config = resolve_daemon_config(os.environ)
+        except DaemonConfigError as exc:
+            _daemon_log("error", f"CONFIG ERROR: {exc}", emit_console=True, to_stderr=True)
+            return 2
+
+        env_v12c = (os.environ.get("GOOTESTER_V12C_ENGINE") or "").strip()
+        if args.legacy_v12 or env_v12c == "0":
+            use_v12c = False
+        else:
+            use_v12c = bool(args.v12c) or env_v12c == "1"
+        use_qa_intent_switch = (
+            bool(args.qa_intent_switch) or (os.environ.get("GOOTESTER_QA_INTENT_SWITCH") or "").strip() == "1"
         )
-        serial_lock.acquire()
-    except SingleInstanceLockError as exc:
-        print(
-            f"LOCK ERROR: {redact_log_text(str(exc), serials=[config.adb_serial])}",
-            file=sys.stderr,
-            flush=True,
-        )
-        return 2
+        adb_recovery_tracker = AdbRecoveryTracker()
+        apk_lifecycle_manager: Optional[DeviceHotCacheManager] = None
+        if use_v12c:
+            ram_governor, apk_lifecycle_manager, apk_cache = build_default_v12d_controllers(config)
+            cycle_fn = lambda cfg: run_v12c_daemon_cycle(
+                cfg,
+                qa_intent_switch=use_qa_intent_switch,
+                ram_governor=ram_governor,
+                apk_lifecycle_manager=apk_lifecycle_manager,
+                apk_cache=apk_cache,
+                enable_v12d_defaults=True,
+                adb_recovery_tracker=adb_recovery_tracker,
+            )
+        else:
+            cycle_fn = run_single_cycle
 
-    try:
-        if args.once:
-            res = cycle_fn(config)
-            print(json.dumps(res, indent=2))
-            return 0 if res.get("ok") else 1
+        try:
+            serial_lock = SingleInstanceSerialLock(
+                config.state_dir,
+                config.adb_serial,
+                device_id=config.device_id,
+            )
+            serial_lock.acquire()
+        except SingleInstanceLockError as exc:
+            _daemon_log(
+                "error",
+                f"LOCK ERROR: {exc}",
+                serials=[config.adb_serial],
+                emit_console=True,
+                to_stderr=True,
+            )
+            return 2
 
-        stop_requested = False
+        try:
+            if use_v12c and apk_lifecycle_manager is not None:
+                _startup_reconcile_hot_cache(
+                    config,
+                    apk_lifecycle_manager,
+                    emit_console=not args.once,
+                )
 
-        def _handle_stop(_signum: int, _frame: Any) -> None:
-            nonlocal stop_requested
-            stop_requested = True
-
-        signal.signal(signal.SIGTERM, _handle_stop)
-        signal.signal(signal.SIGINT, _handle_stop)
-
-        engine_tag = "v12c" if use_v12c else "v12"
-        print(
-            f"[agent-{engine_tag}] Started device={config.device_id} target={config.cloud_url} protocol=v2",
-            flush=True,
-        )
-        interval = max(10, int(args.interval))
-        while not stop_requested:
-            executed_job = False
-            try:
+            if args.once:
                 res = cycle_fn(config)
-                if res.get("job_executed"):
-                    executed_job = True
-                    print(
-                        f"[agent-{engine_tag}] Job {res['job_executed']} attempt={res.get('attempt_no')} outcome={res.get('outcome')}",
-                        flush=True,
-                    )
-            except Exception as exc:
-                print(f"[agent-{engine_tag}] Cycle error: {redact_log_text(str(exc))}", file=sys.stderr, flush=True)
-            sleep_sec = 2 if executed_job else interval
-            for _ in range(sleep_sec):
-                if stop_requested:
-                    break
-                time.sleep(1)
+                _daemon_log(
+                    "info",
+                    f"[agent-{'v12c' if use_v12c else 'v12'}] --once finished ok={res.get('ok')} stage={res.get('stage')}",
+                    serials=[config.adb_serial],
+                    emit_console=False,
+                )
+                print(json.dumps(res, indent=2))
+                return 0 if res.get("ok") else 1
 
-        print(f"[agent-{engine_tag}] Graceful shutdown complete.", flush=True)
-        return 0
+            stop_requested = False
+
+            def _handle_stop(_signum: int, _frame: Any) -> None:
+                nonlocal stop_requested
+                stop_requested = True
+
+            signal.signal(signal.SIGTERM, _handle_stop)
+            signal.signal(signal.SIGINT, _handle_stop)
+
+            engine_tag = "v12c" if use_v12c else "v12"
+            _daemon_log(
+                "info",
+                f"[agent-{engine_tag}] Started device={config.device_id} target={config.cloud_url} protocol=v2",
+                serials=[config.adb_serial],
+                emit_console=True,
+            )
+            interval = max(10, int(args.interval))
+            while not stop_requested:
+                executed_job = False
+                recovered_now = False
+                try:
+                    res = cycle_fn(config)
+                    if not use_v12c:
+                        if res.get("stage") == "device_offline" and res.get("adb_state") in (
+                            "device_offline",
+                            "device_not_found",
+                            "adb_timeout",
+                        ):
+                            rec_res = adb_recovery_tracker.record_offline_and_maybe_recover(config.adb_serial)
+                            if rec_res and rec_res.get("attempted"):
+                                _daemon_log(
+                                    "warning",
+                                    f"[agent-{engine_tag}] ADB USB recovery attempted recovered={rec_res.get('recovered')} "
+                                    f"method={rec_res.get('method')} adb_state={rec_res.get('adb_state')}",
+                                    serials=[config.adb_serial],
+                                    emit_console=True,
+                                    to_stderr=True,
+                                )
+                                recovered_now = bool(rec_res.get("recovered"))
+                        elif res.get("ok"):
+                            adb_recovery_tracker.record_online()
+                    elif isinstance(res.get("adb_recovery"), Mapping) and res["adb_recovery"].get("recovered"):
+                        recovered_now = True
+
+                    if res.get("job_executed"):
+                        executed_job = True
+                        _daemon_log(
+                            "info",
+                            f"[agent-{engine_tag}] Job {res['job_executed']} attempt={res.get('attempt_no')} outcome={res.get('outcome')}",
+                            serials=[config.adb_serial],
+                            emit_console=True,
+                        )
+                except Exception as exc:
+                    _daemon_log(
+                        "error",
+                        f"[agent-{engine_tag}] Cycle error: {exc}",
+                        serials=[config.adb_serial],
+                        emit_console=True,
+                        to_stderr=True,
+                    )
+                sleep_sec = 2 if (executed_job or recovered_now) else interval
+                for _ in range(sleep_sec):
+                    if stop_requested:
+                        break
+                    time.sleep(1)
+
+            _daemon_log(
+                "info",
+                f"[agent-{engine_tag}] Graceful shutdown complete.",
+                serials=[config.adb_serial],
+                emit_console=True,
+            )
+            return 0
+        finally:
+            serial_lock.release()
     finally:
-        serial_lock.release()
+        close_daemon_logger_handlers(daemon_logger)
 
 
 if __name__ == "__main__":

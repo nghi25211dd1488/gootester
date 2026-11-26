@@ -265,12 +265,16 @@ for (const file of scanTargets) {
   }
 }
 
-// 8. Verify wrangler.toml enforces run_worker_first = true and [env.staging]
+// 8. Verify wrangler.toml enforces run_worker_first (full or all-except-hashed-assets) and [env.staging]
 const wranglerPath = path.join(ROOT, "wrangler.toml");
 if (fs.existsSync(wranglerPath)) {
   const wContent = fs.readFileSync(wranglerPath, "utf8");
-  if (!/run_worker_first\s*=\s*true/.test(wContent)) {
-    errors.push("wrangler.toml must set run_worker_first = true so static assets cannot bypass auth/CSP");
+  const hasFullWorkerFirst = /run_worker_first\s*=\s*true/.test(wContent);
+  const hasSafeAssetsOnlyBypass = /run_worker_first\s*=\s*\[\s*"\/\*",\s*"!\/assets\/\*"\s*\]/.test(wContent);
+  if (!hasFullWorkerFirst && !hasSafeAssetsOnlyBypass) {
+    errors.push(
+      'wrangler.toml must set run_worker_first = true or run_worker_first = ["/*", "!/assets/*"] so HTML/API routes cannot bypass auth/CSP'
+    );
   }
   if (!/\[env\.staging\]/.test(wContent)) {
     errors.push("wrangler.toml must define an isolated [env.staging] environment");

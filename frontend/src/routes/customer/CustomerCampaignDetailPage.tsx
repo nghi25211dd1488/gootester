@@ -69,6 +69,9 @@ export const CustomerCampaignDetailPage: React.FC = () => {
           const googleDecision = detail.latest_google_decision;
           const latestEvent = detail.evidence_rows?.[0] ?? null;
 
+          const isBlockedCapacity =
+            campaign.delivery_state === "blocked_capacity" ||
+            campaign.status === "awaiting_device_capacity";
           const isReviewHold =
             campaign.service_state === "review_hold" ||
             campaign.payment_state === "disputed" ||
@@ -90,6 +93,14 @@ export const CustomerCampaignDetailPage: React.FC = () => {
             nextTitle = "Billing or setup review in progress";
             nextBody = "Your campaign is currently held pending billing, refund, or setup review. Check Billing or contact support.";
             nextCta = { label: "Contact support", href: `/app/support?campaign_id=${encodeURIComponent(campaign.id)}&category=billing` };
+          } else if (isBlockedCapacity) {
+            nextTitle = "Capacity coordination in progress";
+            nextBody =
+              "Our operations team is coordinating tester and hardware capacity for your campaign before starting your service window. Contact support if you have timeline or region questions.";
+            nextCta = {
+              label: "Contact support",
+              href: `/app/support?campaign_id=${encodeURIComponent(campaign.id)}&category=testing`
+            };
           } else if (needsPayment) {
             nextTitle = "Plan activation needed";
             nextBody = "Purchase a testing plan or connect an existing plan to activate this draft app.";
@@ -120,6 +131,22 @@ export const CustomerCampaignDetailPage: React.FC = () => {
                   tone="warning"
                   title="Action held pending review"
                   message="Testing progression is paused while billing, refund, or setup review is open. Existing records remain preserved."
+                />
+              ) : null}
+
+              {isBlockedCapacity ? (
+                <AlertBanner
+                  tone="warning"
+                  title="Capacity coordination underway"
+                  message="Your plan is active, and our operations team is actively coordinating additional tester/device capacity for your campaign. Your service window clock has not started yet."
+                  action={
+                    <Link
+                      to={`/app/support?campaign_id=${encodeURIComponent(campaign.id)}&category=testing`}
+                      className="gt-cta-link gt-cta-secondary"
+                    >
+                      Contact support
+                    </Link>
+                  }
                 />
               ) : null}
 

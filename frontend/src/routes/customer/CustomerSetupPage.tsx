@@ -12,12 +12,41 @@ import {
   Skeleton,
   StatusChip
 } from "../../components";
-import { apiClient } from "../../api/client";
+import { apiClient, type CampaignTesterBrief } from "../../api/client";
 import { playOptInUrlSchema } from "../../api/schemas";
 import { ApiClientError } from "../../api/types";
 import { OFFICIAL_GOOGLE_CLOSED_TESTING_URL } from "../../design/tokens";
 import { isPaymentVerified, useCampaignDetail } from "../../features/customer/hooks";
 import "../../features/customer/customer.css";
+import "../../styles/wave2.css";
+
+const ISO2_COUNTRY_RE = /^[A-Z]{2}$/;
+const SETUP_COUNTRY_PRESETS = ["US", "VN", "JP", "GB", "DE", "CA", "AU", "IN"] as const;
+
+function makeLaunchIdempotencyKey(campaignId?: string): string {
+  return `launch_${campaignId || "c"}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function parseTargetCountries(raw: string): { countries: string[]; invalid: string[] } {
+  const tokens = raw
+    .split(/[,\s;]+/)
+    .map((t) => t.trim().toUpperCase())
+    .filter(Boolean);
+  const countries: string[] = [];
+  const invalid: string[] = [];
+  const seen = new Set<string>();
+  for (const tok of tokens) {
+    if (!ISO2_COUNTRY_RE.test(tok)) {
+      invalid.push(tok);
+      continue;
+    }
+    if (!seen.has(tok)) {
+      seen.add(tok);
+      countries.push(tok);
+    }
+  }
+  return { countries, invalid };
+}
 
 interface PreflightResult {
   play_store_http_status: number | null;
@@ -48,8 +77,21 @@ export const CustomerSetupPage: React.FC = () => {
 
   const [optInUrl, setOptInUrl] = useState("");
   const [groupAttested, setGroupAttested] = useState(false);
-  const [countriesAttested, setCountriesAttested] = useState(false);
+  const [regionMode, setRegionMode] = useState<"global" | "specific">("global");
+  const [specificCountriesInput, setSpecificCountriesInput] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [regionError, setRegionError] = useState<string | null>(null);
+
+  // Collapsible Tester Access & Instructions brief state (optional — for Login/Paid Apps)
+  const [briefAppPricing, setBriefAppPricing] = useState<NonNullable<CampaignTesterBrief["app_pricing"]>>("free");
+  const [briefLoginMethod, setBriefLoginMethod] = useState<NonNullable<CampaignTesterBrief["login_method"]>>("none");
+  const [briefDemoInstructions, setBriefDemoInstructions] = useState("");
+  const [briefPromoCodes, setBriefPromoCodes] = useState("");
+  const [briefReleaseNotes, setBriefReleaseNotes] = useState("");
+  const [briefSaving, setBriefSaving] = useState(false);
+  const [briefError, setBriefError] = useState<{ message: string; requestId?: string } | null>(null);
+  const [briefSuccess, setBriefSuccess] = useState<string | null>(null);
+  const briefHydratedRef = useRef(false);
 
   const [checkingPreflight, setCheckingPreflight] = useState(false);
   const [preflightResult, setPreflightResult] = useState<PreflightResult | null>(null);
@@ -76,14 +118,108 @@ export const CustomerSetupPage: React.FC = () => {
     launched: boolean;
   } | null>(null);
 
-  const idempotencyKeyRef = useRef<string>(`launch_${campaignId || "c"}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  const hydratedRef = useRef<string | null>(null);
+  const idempotencyKeyRef = useRef<string>(makeLaunchIdempotencyKey(campaignId));
+
+  const rotateIdempotencyKey = () => {
+    idempotencyKeyRef.current = makeLaunchIdempotencyKey(campaignId);
+  };
 
   useEffect(() => {
     if (!setup) return;
-    if (setup.play_optin_url && !optInUrl) setOptInUrl(setup.play_optin_url);
+    const key = campaign?.id || campaignId || "hydrated";
+    if (hydratedRef.current === key) return;
+    hydratedRef.current = key;
+    if (setup.play_optin_url) setOptInUrl(setup.play_optin_url);
     if (setup.group_saved_attested) setGroupAttested(true);
-    if (setup.countries_saved_attested) setCountriesAttested(true);
-  }, [setup, optInUrl]);
+    const existingCountries = Array.isArray(setup.target_countries) ? setup.target_countries : [];
+    if (existingCountries.length > 0) {
+      setRegionMode("specific");
+      setSpecificCountriesInput(existingCountries.join(", "));
+    } else {
+      setRegionMode("global");
+    }
+  }, [setup, campaign?.id, campaignId]);
+
+  const hydrateTesterBriefOnce = async () => {
+    if (!campaign?.id || briefHydratedRef.current) return;
+    briefHydratedRef.current = true;
+    try {
+      const res = await apiClient.getCampaignTesterBrief(campaign.id);
+      const brief = res.tester_brief ?? res.brief;
+      if (!brief) return;
+      const pricing =
+        brief.app_pricing ??
+        (brief.app_pricing_type === "paid" ? "paid_promo_codes" : brief.app_pricing_type);
+      if (pricing) setBriefAppPricing(pricing);
+      const login =
+        brief.login_method ??
+        (brief.login_type === "phone_otp"
+          ? "phone_sms_otp"
+          : brief.login_type && brief.login_type !== "other"
+            ? brief.login_type
+            : undefined);
+      if (login) setBriefLoginMethod(login);
+      const demoText =
+        typeof brief.demo_instructions === "string"
+          ? brief.demo_instructions
+          : typeof brief.access_notes === "string"
+            ? brief.access_notes
+            : "";
+      if (demoText) setBriefDemoInstructions(demoText);
+      const promoText =
+        typeof brief.promo_codes_text === "string"
+          ? brief.promo_codes_text
+          : Array.isArray(brief.promo_codes)
+            ? brief.promo_codes.join("\n")
+            : typeof brief.promo_codes === "string"
+              ? brief.promo_codes
+              : "";
+      if (promoText) setBriefPromoCodes(promoText);
+      const notesText =
+        typeof brief.release_notes === "string"
+          ? brief.release_notes
+          : typeof brief.release_notes_for_testers === "string"
+            ? brief.release_notes_for_testers
+            : "";
+      if (notesText) setBriefReleaseNotes(notesText);
+    } catch {
+      // Optional brief may not exist yet; keep clean form defaults
+    }
+  };
+
+  const handleSaveTesterBrief = async () => {
+    if (!campaign || briefSaving) return;
+    setBriefError(null);
+    setBriefSuccess(null);
+    setBriefSaving(true);
+    try {
+      await apiClient.saveCampaignTesterBrief(campaign.id, {
+        app_pricing: briefAppPricing,
+        login_method: briefLoginMethod,
+        demo_instructions: briefDemoInstructions.trim() || undefined,
+        promo_codes: briefPromoCodes.trim() || undefined,
+        release_notes: briefReleaseNotes.trim() || undefined
+      });
+      setBriefSuccess("Saved tester access instructions for your closed-testing cohort.");
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setBriefError({ message: err.message, requestId: err.requestId });
+      } else {
+        setBriefError({ message: "Could not save tester instructions right now. Please retry." });
+      }
+    } finally {
+      setBriefSaving(false);
+    }
+  };
+
+  const toggleCountryPreset = (code: string) => {
+    const { countries } = parseTargetCountries(specificCountriesInput);
+    const next = countries.includes(code) ? countries.filter((c) => c !== code) : [...countries, code];
+    setSpecificCountriesInput(next.join(", "));
+    setRegionError(null);
+    rotateIdempotencyKey();
+  };
 
   const normalizeAndExtractOptInPackage = (raw: string): { canonicalUrl: string; detectedPkg: string } => {
     try {
@@ -192,7 +328,7 @@ export const CustomerSetupPage: React.FC = () => {
       setPlaySyncResult(res);
       if (res.play_optin_url) setOptInUrl(res.play_optin_url);
       setGroupAttested(true);
-      setCountriesAttested(true);
+      rotateIdempotencyKey();
       if (res.launched) {
         setLaunchSuccess(
           `Synced track '${res.track}' via Google Play Developer API v3, merged ${res.google_group}, and submitted your setup for ops review.`
@@ -215,6 +351,7 @@ export const CustomerSetupPage: React.FC = () => {
     if (!campaign || !paid || launching) return;
     setLaunchError(null);
     setLaunchSuccess(null);
+    setRegionError(null);
 
     const errMsg = validateOptInForPackage(optInUrl.trim());
     setUrlError(errMsg);
@@ -231,6 +368,22 @@ export const CustomerSetupPage: React.FC = () => {
       return;
     }
 
+    let targetCountries: string[] = [];
+    if (regionMode === "specific") {
+      const parsedRegions = parseTargetCountries(specificCountriesInput);
+      if (parsedRegions.invalid.length > 0) {
+        setRegionError(
+          `Invalid ISO-2 country code(s): ${parsedRegions.invalid.join(", ")}. Enter 2-letter codes like US, JP, VN.`
+        );
+        return;
+      }
+      if (parsedRegions.countries.length === 0) {
+        setRegionError("Enter at least one 2-letter ISO-2 country code (e.g. US, JP, VN) or select All countries & regions (Global).");
+        return;
+      }
+      targetCountries = parsedRegions.countries;
+    }
+
     setLaunching(true);
     try {
       await apiClient.launchCampaign(
@@ -238,16 +391,21 @@ export const CustomerSetupPage: React.FC = () => {
           campaign_id: campaign.id,
           play_optin_url: canonicalUrl,
           group_saved_attested: groupAttested,
-          countries_saved_attested: countriesAttested
+          countries_saved_attested: true,
+          target_countries: targetCountries
         },
         idempotencyKeyRef.current
       );
+      rotateIdempotencyKey();
       setLaunchSuccess(
         "Submitted — we'll review access before starting your service window. Submitting setup does not automatically start Day 1 or claim Google Play eligibility."
       );
       await queryClient.invalidateQueries({ queryKey: ["customer"] });
     } catch (err) {
       if (err instanceof ApiClientError) {
+        if (err.status >= 400 && err.status < 500) {
+          rotateIdempotencyKey();
+        }
         setLaunchError({ message: err.message, requestId: err.requestId });
       } else {
         setLaunchError({ message: "Unable to confirm setup submission right now. Check status and retry." });
@@ -333,7 +491,7 @@ export const CustomerSetupPage: React.FC = () => {
               />
 
               <div className="gt-row">
-                <label htmlFor="play-sa-file-input" className="gt-cta-link gt-cta-secondary" style={{ cursor: "pointer" }}>
+                <label htmlFor="play-sa-file-input" className="gt-cta-link gt-cta-secondary gt-cursor-pointer">
                   <Upload size={15} aria-hidden="true" />
                   <span>Load Service Account .json file</span>
                 </label>
@@ -345,7 +503,7 @@ export const CustomerSetupPage: React.FC = () => {
                   onChange={(e) => void handleSaFileUpload(e.target.files?.[0])}
                 />
                 <span className="gt-small gt-muted">
-                  <KeyRound size={14} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: 4 }} />
+                  <KeyRound size={14} aria-hidden="true" className="gt-icon-inline-sm" />
                   Requires Release Manager access for <span className="gt-mono">{campaign.app_package}</span>
                 </span>
               </div>
@@ -487,6 +645,7 @@ export const CustomerSetupPage: React.FC = () => {
                     onChange={(e) => {
                       setOptInUrl(e.target.value);
                       if (urlError) setUrlError(null);
+                      rotateIdempotencyKey();
                     }}
                     required
                   />
@@ -498,25 +657,110 @@ export const CustomerSetupPage: React.FC = () => {
                     type="checkbox"
                     className="gt-checkbox-input"
                     checked={groupAttested}
-                    onChange={(e) => setGroupAttested(e.target.checked)}
+                    onChange={(e) => {
+                      setGroupAttested(e.target.checked);
+                      rotateIdempotencyKey();
+                    }}
                   />
                   <span className="gt-small">
                     I have added the testing group to my closed testing track and saved changes in Play Console.
                   </span>
                 </label>
 
-                <label htmlFor="setup-countries-attested" className="gt-checkbox-row">
-                  <input
-                    id="setup-countries-attested"
-                    type="checkbox"
-                    className="gt-checkbox-input"
-                    checked={countriesAttested}
-                    onChange={(e) => setCountriesAttested(e.target.checked)}
-                  />
-                  <span className="gt-small">
-                    (Optional) Target regions/countries are saved on my closed track — you do not need to enable &quot;All countries&quot;.
-                  </span>
-                </label>
+                <fieldset className="gt-subtle-box gt-stack-xs">
+                  <legend className="gt-small gt-label-block">Target Countries &amp; Regions on Your Closed Track (Required)</legend>
+                  <p className="gt-small gt-muted gt-m-0">
+                    Match the countries saved in Play Console — you do not need to enable &quot;All countries&quot; if your app targets specific regions.
+                  </p>
+                  <div className="gt-radio-group">
+                    <label htmlFor="setup-region-global" className="gt-radio-row">
+                      <input
+                        id="setup-region-global"
+                        type="radio"
+                        name="setup-region-mode"
+                        className="gt-radio-input"
+                        checked={regionMode === "global"}
+                        onChange={() => {
+                          setRegionMode("global");
+                          setRegionError(null);
+                          rotateIdempotencyKey();
+                        }}
+                      />
+                      <span className="gt-small">
+                        <strong>All countries &amp; regions (Global)</strong> — available across all Play Store regions
+                      </span>
+                    </label>
+                    <label htmlFor="setup-region-specific" className="gt-radio-row">
+                      <input
+                        id="setup-region-specific"
+                        type="radio"
+                        name="setup-region-mode"
+                        className="gt-radio-input"
+                        checked={regionMode === "specific"}
+                        onChange={() => {
+                          setRegionMode("specific");
+                          setRegionError(null);
+                          rotateIdempotencyKey();
+                        }}
+                      />
+                      <span className="gt-small">
+                        <strong>Specific ISO-2 countries</strong> (e.g. US, JP, VN) — only match testers in selected countries
+                      </span>
+                    </label>
+                  </div>
+
+                  {regionMode === "specific" ? (
+                    <FormField
+                      id="setup-target-countries"
+                      label="Allowed ISO-2 country codes"
+                      hint="Comma-separated 2-letter Play Store country codes matching your Closed Testing track."
+                      required
+                      error={regionError || undefined}
+                    >
+                      <input
+                        id="setup-target-countries"
+                        type="text"
+                        className={`gt-input gt-mono ${regionError ? "gt-input-error" : ""}`}
+                        placeholder="US, JP, VN"
+                        value={specificCountriesInput}
+                        onChange={(e) => {
+                          setSpecificCountriesInput(e.target.value);
+                          if (regionError) setRegionError(null);
+                          rotateIdempotencyKey();
+                        }}
+                        required
+                      />
+                      <div className="gt-region-preset-row" role="group" aria-label="Quick country code presets">
+                        {SETUP_COUNTRY_PRESETS.map((code) => {
+                          const active = parseTargetCountries(specificCountriesInput).countries.includes(code);
+                          return (
+                            <button
+                              key={code}
+                              type="button"
+                              className="gt-region-chip"
+                              aria-pressed={active}
+                              onClick={() => toggleCountryPreset(code)}
+                            >
+                              {code}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </FormField>
+                  ) : null}
+                </fieldset>
+
+                <div className="gt-subtle-box gt-stack-xs" role="note" aria-label="Play Console submission checklist">
+                  <strong className="gt-small">Before you submit, verify in Google Play Console:</strong>
+                  <ul className="gt-checklist-list gt-small gt-muted">
+                    <li>
+                      <strong>Closed Testing (NOT Open Testing or Internal Testing)</strong> — only Closed Testing tracks satisfy Google Play&apos;s 14-day consecutive opt-in requirement.
+                    </li>
+                    <li>
+                      <strong>Opened Publishing Overview → clicked &apos;Send changes for review&apos; (Google initial track review may take 1–7 days)</strong> — testers cannot install until Google approves the track changes.
+                    </li>
+                  </ul>
+                </div>
 
                 <p className="gt-small gt-muted gt-m-0">
                   We review access before starting the service. We never need your Play Console password, 2FA codes, or signing keystores.{" "}
@@ -584,6 +828,126 @@ export const CustomerSetupPage: React.FC = () => {
             </div>
           </Card>
           </form>
+
+          {/* Collapsible Tester Access & Instructions Card (for Login/Paid Apps) */}
+          <Card>
+            <details
+              className="gt-disclosure"
+              onToggle={(e) => {
+                if ((e.currentTarget as HTMLDetailsElement).open) {
+                  void hydrateTesterBriefOnce();
+                }
+              }}
+            >
+              <summary className="gt-disclosure__summary">
+                Tester Access &amp; Instructions (Optional — for Login/Paid Apps)
+              </summary>
+              <div className="gt-disclosure__body gt-stack-md">
+                <p className="gt-small gt-muted gt-m-0">
+                  Help human testers reach core screens quickly. Never share personal passwords, Play Console credentials, or live payment cards — only demo credentials, Firebase test OTP numbers, or Google Play promo codes.
+                </p>
+
+                {briefError ? (
+                  <AlertBanner tone="error" message={briefError.message} requestId={briefError.requestId} />
+                ) : null}
+                {briefSuccess ? (
+                  <AlertBanner tone="success" message={briefSuccess} />
+                ) : null}
+
+                <div className="gt-grid-2">
+                  <FormField id="brief-app-pricing" label="App pricing">
+                    <select
+                      id="brief-app-pricing"
+                      className="gt-select"
+                      value={briefAppPricing}
+                      onChange={(e) =>
+                        setBriefAppPricing(e.target.value as NonNullable<CampaignTesterBrief["app_pricing"]>)
+                      }
+                    >
+                      <option value="free">Free</option>
+                      <option value="paid_promo_codes">Paid with Play Promo Codes</option>
+                      <option value="freemium_paywall">Freemium Paywall</option>
+                    </select>
+                  </FormField>
+
+                  <FormField id="brief-login-method" label="Login method">
+                    <select
+                      id="brief-login-method"
+                      className="gt-select"
+                      value={briefLoginMethod}
+                      onChange={(e) =>
+                        setBriefLoginMethod(e.target.value as NonNullable<CampaignTesterBrief["login_method"]>)
+                      }
+                    >
+                      <option value="none">None</option>
+                      <option value="email_password">Email+Password</option>
+                      <option value="google_signin">Google Sign-In</option>
+                      <option value="phone_sms_otp">Phone SMS OTP</option>
+                      <option value="magic_link">Magic Link</option>
+                      <option value="invite_code">Invite Code</option>
+                    </select>
+                  </FormField>
+                </div>
+
+                <FormField
+                  id="brief-demo-instructions"
+                  label="Demo instructions / Firebase test OTP"
+                  hint="Include demo login steps, invite code, or Firebase whitelisted test phone number & OTP code."
+                >
+                  <textarea
+                    id="brief-demo-instructions"
+                    className="gt-textarea"
+                    rows={3}
+                    placeholder="e.g. Sign in with demo account demo@example.test or Firebase test phone +1 650-555-0100 (OTP 123456)..."
+                    value={briefDemoInstructions}
+                    onChange={(e) => setBriefDemoInstructions(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  id="brief-promo-codes"
+                  label="Google Play promo codes (if paid or paywalled)"
+                  hint="One promo code per line for paid apps or in-app subscription unlock."
+                >
+                  <textarea
+                    id="brief-promo-codes"
+                    className="gt-textarea gt-mono"
+                    rows={2}
+                    placeholder="Optional Play Store promo codes (one per line)..."
+                    value={briefPromoCodes}
+                    onChange={(e) => setBriefPromoCodes(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  id="brief-release-notes"
+                  label="Release notes for testers"
+                  hint="Highlight key user journeys or recent fixes you want human testers to check."
+                >
+                  <textarea
+                    id="brief-release-notes"
+                    className="gt-textarea"
+                    rows={3}
+                    placeholder="e.g. Please test onboarding, creating a new item, and dark mode contrast..."
+                    value={briefReleaseNotes}
+                    onChange={(e) => setBriefReleaseNotes(e.target.value)}
+                  />
+                </FormField>
+
+                <div className="gt-row">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    loading={briefSaving}
+                    disabled={briefSaving}
+                    onClick={() => void handleSaveTesterBrief()}
+                  >
+                    Save tester instructions
+                  </Button>
+                </div>
+              </div>
+            </details>
+          </Card>
         </div>
       )}
     </CommerceShell>

@@ -73,6 +73,12 @@ export const MIGRATION_FILES = [
     filename: '0011_v13_conversational_workspace.sql',
     filePath: path.join(MIGRATIONS_DIR, '0011_v13_conversational_workspace.sql'),
   },
+  {
+    version: '0012_v12_wave2_hardening',
+    filename: '0012_v12_wave2_hardening.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0012_v12_wave2_hardening.sql'),
+    afterBackfill: true,
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -160,6 +166,7 @@ export const V12_TABLES = [
   'workspace_read_states',
   'workspace_drafts',
   'workspace_preferences',
+  'campaign_tester_briefs',
 ];
 
 const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({
@@ -1014,10 +1021,14 @@ export function applyMigrationsAndBackfill(db, options = {}) {
   });
   migrationResults.push(r5);
 
-  // 6. Apply any future additive migrations beyond 0005
-  for (const extraMeta of MIGRATION_FILES.slice(5)) {
+  // 6. Apply pre-backfill additive migrations beyond 0005 (scan all extra migrations upfront)
+  const extraMigrations = MIGRATION_FILES.slice(5);
+  for (const extraMeta of extraMigrations) {
     const extraSql = fs.readFileSync(extraMeta.filePath, 'utf8');
     scanSqlForDestructiveDdl(extraSql, extraMeta.filename);
+  }
+  for (const extraMeta of extraMigrations.filter((m) => !m.afterBackfill)) {
+    const extraSql = fs.readFileSync(extraMeta.filePath, 'utf8');
     const rExtra = applyMigrationFile(rawDb, extraMeta.version, extraSql, { recordInLedger: true });
     migrationResults.push(rExtra);
   }
@@ -1829,6 +1840,13 @@ export function applyMigrationsAndBackfill(db, options = {}) {
       // ignore rollback error if transaction already aborted
     }
     throw err;
+  }
+
+  // 7. Apply post-backfill hardening migrations (e.g., 0012 duplicate-payment unique index after legacy quarantine)
+  for (const postMeta of extraMigrations.filter((m) => m.afterBackfill)) {
+    const postSql = fs.readFileSync(postMeta.filePath, 'utf8');
+    const rPost = applyMigrationFile(rawDb, postMeta.version, postSql, { recordInLedger: true });
+    migrationResults.push(rPost);
   }
 
   // Enforce FK checks and verify V12 referential integrity & INV-05 non-inflation

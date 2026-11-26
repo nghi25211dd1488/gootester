@@ -55,12 +55,16 @@ import {
 } from "./account_pool_v12d.js";
 import {
   MAX_BINARY_APK_BYTES,
+  R2_EVIDENCE_BUCKET_URI_PREFIX,
+  createStreamingSha256,
+  deleteR2ObjectQuietly,
   fetchArtifactRawForTenant,
   listCampaignArtifacts,
-  readBoundedBinaryBody,
   resolveR2Bucket,
   sha256BytesHex,
-  storeReleaseApkInR2
+  storeReleaseApkInR2,
+  streamUploadApkToR2,
+  validateApkHeadTail
 } from "./r2_storage_v12d.js";
 import {
   computeHumanSummaryDTO,
@@ -1725,52 +1729,22 @@ async function pickDefaultIdentitiesForCampaign(env, campaignId, rotationCount) 
  * Zero Base64 / JSON wrapping; verifies optional `X-Apk-Sha256`, stores directly into Cloudflare R2,
  * registers/updates `app_releases`, and optionally triggers V12-D P780 QA when `?run_qa=1`.
  */
-function validateUploadedApkBinary(apkBytes) {
-  if (!(apkBytes instanceof Uint8Array) || apkBytes.byteLength < 4) {
-    return {
-      ok: false,
-      status: 422,
-      code: "INVALID_APK_BINARY",
-      error: "Uploaded file is empty or too small to be a valid Android APK."
-    };
+function sanitizeR2CampaignSegment(campaignId) {
+  return String(campaignId || "camp")
+    .trim()
+    .replace(/[^A-Za-z0-9._-]/g, "_")
+    .slice(0, 96) || "camp";
+}
+
+function arrayBufferToHex(buf) {
+  if (!buf) return null;
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  if (bytes.byteLength === 0) return null;
+  let hex = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    hex += bytes[i].toString(16).padStart(2, "0");
   }
-  const isZip =
-    apkBytes[0] === 0x50 &&
-    apkBytes[1] === 0x4b &&
-    ((apkBytes[2] === 0x03 && apkBytes[3] === 0x04) ||
-      (apkBytes[2] === 0x05 && apkBytes[3] === 0x06) ||
-      (apkBytes[2] === 0x07 && apkBytes[3] === 0x08));
-  if (!isZip) {
-    return {
-      ok: false,
-      status: 422,
-      code: "INVALID_APK_BINARY",
-      error: "Uploaded binary is not a valid Android APK (ZIP archive header PK\\x03\\x04 missing)."
-    };
-  }
-  // Inspect head and tail (ZIP local headers + Central Directory) for Android App Bundle (.aab) markers
-  const windowBytes = 65536;
-  const headSlice = apkBytes.subarray(0, Math.min(apkBytes.byteLength, windowBytes));
-  const tailSlice =
-    apkBytes.byteLength > windowBytes ? apkBytes.subarray(apkBytes.byteLength - windowBytes) : new Uint8Array(0);
-  const decoder = new TextDecoder("latin1");
-  const headText = decoder.decode(headSlice);
-  const tailText = tailSlice.byteLength > 0 ? decoder.decode(tailSlice) : "";
-  const isAab =
-    headText.includes("BundleConfig.pb") ||
-    tailText.includes("BundleConfig.pb") ||
-    headText.includes("base/manifest/AndroidManifest.xml") ||
-    tailText.includes("base/manifest/AndroidManifest.xml");
-  if (isAab) {
-    return {
-      ok: false,
-      status: 422,
-      code: "AAB_REQUIRES_UNIVERSAL_APK",
-      error:
-        "Android App Bundles (.aab) cannot be installed directly on physical QA devices. Upload a universal .apk instead (convert via `bundletool build-apks --bundle=app.aab --output=app.apks --mode=universal` or download the Play-signed universal APK from Play Console -> App bundle explorer -> Downloads)."
-    };
-  }
-  return { ok: true };
+  return hex;
 }
 
 export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}) {
@@ -1902,32 +1876,7 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
     };
   }
 
-  const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
-  const bodyRes = await readBoundedBinaryBody(request, maxBytes);
-  if (!bodyRes.ok) return bodyRes;
-  const apkBytes = bodyRes.bytes;
-
-  const apkFormatCheck = validateUploadedApkBinary(apkBytes);
-  if (!apkFormatCheck.ok) return apkFormatCheck;
-
-  const observedSha = await sha256BytesHex(apkBytes);
-  if (declaredSha && declaredSha !== observedSha) {
-    return {
-      ok: false,
-      status: 422,
-      code: "APK_SHA256_MISMATCH",
-      error: `APK SHA-256 mismatch: expected ${declaredSha}, computed ${observedSha}.`,
-      expected_sha256: declaredSha,
-      observed_sha256: observedSha
-    };
-  }
-  declaredSha = observedSha;
-
-  const nowMs = typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now();
-  const nowIso = new Date(nowMs).toISOString();
-  const headerIdem = (request.headers.get("Idempotency-Key") || url.searchParams.get("idempotency_key") || "").trim().slice(0, 128);
-
-  // Register or reuse immutable `app_releases` row BEFORE consuming quota
+  // Fast-path immutability check before streaming when X-Apk-Sha256 is declared
   let release = await env.DB.prepare(
     `SELECT * FROM app_releases
      WHERE campaign_id = ? AND version_code = ? AND version_name = ?
@@ -1952,6 +1901,56 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
     };
   }
 
+  // Zero-OOM bounded-RAM stream upload directly into campaign-scoped R2 key
+  const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
+  const safeCampSeg = sanitizeR2CampaignSegment(camp.id);
+  const streamRes = await streamUploadApkToR2(env, request, {
+    maxBytes,
+    declaredSha: declaredSha || null,
+    stagingKeyPrefix: `apks/${safeCampSeg}/v${vCode}_`,
+    contentType: "application/vnd.android.package-archive",
+    customMetadata: {
+      campaign_id: camp.id,
+      app_package: appPackage,
+      version_code: String(vCode)
+    }
+  });
+  if (!streamRes.ok) return streamRes;
+
+  const stagedKey = streamRes.r2_object_key;
+  const observedSha = streamRes.sha256;
+  const byteSize = streamRes.byte_size;
+  declaredSha = observedSha;
+
+  const nowMs = typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const headerIdem = (request.headers.get("Idempotency-Key") || url.searchParams.get("idempotency_key") || "").trim().slice(0, 128);
+
+  // Re-check release immutability against computed SHA-256; delete staged R2 object on any rejection
+  release = await env.DB.prepare(
+    `SELECT * FROM app_releases
+     WHERE campaign_id = ? AND version_code = ? AND version_name = ?
+     LIMIT 1`
+  )
+    .bind(camp.id, vCode, vName)
+    .first();
+
+  if (
+    release &&
+    release.apk_sha256 &&
+    String(release.apk_sha256).trim().toLowerCase() !== declaredSha.toLowerCase()
+  ) {
+    await deleteR2ObjectQuietly(env, stagedKey);
+    return {
+      ok: false,
+      status: 409,
+      code: "RELEASE_BINARY_IMMUTABLE",
+      error: `Release (${vCode} / ${vName}) already has immutable APK digest ${release.apk_sha256}; bump version_code to upload a different binary.`,
+      existing_sha256: release.apk_sha256,
+      incoming_sha256: declaredSha
+    };
+  }
+
   let isKnownIdempotentReplay = false;
   if (shouldRunQa && headerIdem) {
     const existingJob = await env.DB.prepare("SELECT id, campaign_id, release_id FROM qa_jobs WHERE idempotency_key = ? LIMIT 1")
@@ -1959,6 +1958,7 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
       .first();
     if (existingJob) {
       if (existingJob.campaign_id !== camp.id || (release && existingJob.release_id !== release.id)) {
+        await deleteR2ObjectQuietly(env, stagedKey);
         return {
           ok: false,
           status: 409,
@@ -1979,56 +1979,99 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
       quotaState = await getCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
     } else {
       const quotaRes = await consumeCampaignDailyTriggerQuota(env, camp.id, effectiveTier, nowMs);
-      if (!quotaRes.ok) return quotaRes;
+      if (!quotaRes.ok) {
+        await deleteR2ObjectQuietly(env, stagedKey);
+        return quotaRes;
+      }
       quotaConsumed = true;
       quotaState = quotaRes.quota;
     }
   }
 
-  if (!release) {
-    const releaseId = randomId("rel_", 10);
-    await env.DB.prepare(
-      `INSERT INTO app_releases (
-         id, campaign_id, app_package, version_name, version_code,
-         source_origin, idempotency_key, payload_sha256, created_by,
-         apk_r2_key, apk_sha256, apk_size_bytes, created_at
-       ) VALUES (?, ?, ?, ?, ?, 'agent_binary_upload_v12f', ?, ?, ?, NULL, ?, ?, ?)`
-    )
-      .bind(
-        releaseId,
-        camp.id,
-        appPackage,
-        vName,
-        vCode,
-        headerIdem || null,
-        declaredSha,
-        apiKeyCtx.user_id,
-        declaredSha,
-        apkBytes.byteLength,
-        nowIso
-      )
-      .run();
-
-    release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(releaseId).first();
-    if (vCode > Number(camp.version_code || 0)) {
+  let finalR2Key = stagedKey;
+  try {
+    if (!release) {
+      const releaseId = randomId("rel_", 10);
       await env.DB.prepare(
-        "UPDATE campaigns SET version_code = ?, version_name = ?, updated_at = ? WHERE id = ?"
+        `INSERT INTO app_releases (
+           id, campaign_id, app_package, version_name, version_code,
+           source_origin, idempotency_key, payload_sha256, created_by,
+           apk_r2_key, apk_sha256, apk_size_bytes, created_at
+         ) VALUES (?, ?, ?, ?, ?, 'agent_binary_upload_v12f', ?, ?, ?, ?, ?, ?, ?)`
       )
-        .bind(vCode, vName, nowIso, camp.id)
+        .bind(
+          releaseId,
+          camp.id,
+          appPackage,
+          vName,
+          vCode,
+          headerIdem || null,
+          declaredSha,
+          apiKeyCtx.user_id,
+          stagedKey,
+          declaredSha,
+          byteSize,
+          nowIso
+        )
         .run();
+
+      release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(releaseId).first();
+      if (vCode > Number(camp.version_code || 0)) {
+        await env.DB.prepare(
+          "UPDATE campaigns SET version_code = ?, version_name = ?, updated_at = ? WHERE id = ?"
+        )
+          .bind(vCode, vName, nowIso, camp.id)
+          .run();
+      }
+    } else {
+      let reuseExistingKey = false;
+      if (
+        release.apk_r2_key &&
+        release.apk_sha256 &&
+        String(release.apk_sha256).trim().toLowerCase() === declaredSha.toLowerCase()
+      ) {
+        const r2Check = resolveR2Bucket(env);
+        if (r2Check.ok && typeof r2Check.bucket?.head === "function") {
+          const existingHead = await r2Check.bucket.head(release.apk_r2_key).catch(() => null);
+          if (existingHead) {
+            reuseExistingKey = true;
+          }
+        }
+      }
+      if (reuseExistingKey) {
+        finalR2Key = release.apk_r2_key;
+        if (stagedKey !== finalR2Key) {
+          await deleteR2ObjectQuietly(env, stagedKey);
+        }
+      } else {
+        await env.DB.prepare(
+          `UPDATE app_releases
+           SET apk_r2_key = ?, apk_sha256 = ?, apk_size_bytes = ?
+           WHERE id = ?`
+        )
+          .bind(stagedKey, declaredSha, byteSize, release.id)
+          .run();
+        release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(release.id).first();
+      }
     }
+  } catch (err) {
+    await deleteR2ObjectQuietly(env, stagedKey);
+    if (quotaConsumed) await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
+    throw err;
   }
 
-  const r2Res = await storeReleaseApkInR2(env, {
-    releaseId: release.id,
-    bytes: apkBytes,
-    contentType: "application/vnd.android.package-archive"
-  });
-  if (!r2Res.ok) {
-    if (quotaConsumed) await refundCampaignDailyTriggerQuota(env, camp.id, nowMs);
-    return r2Res;
-  }
-  release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(release.id).first();
+  const r2Res = {
+    ok: true,
+    status: 201,
+    release_id: release.id,
+    apk_r2_key: finalR2Key,
+    apk_sha256: declaredSha,
+    apk_size_bytes: byteSize,
+    storage_ref: `${R2_EVIDENCE_BUCKET_URI_PREFIX}${finalR2Key}`,
+    bucket_mode: streamRes.bucket_mode,
+    upload_mode: streamRes.upload_mode,
+    parts_count: streamRes.parts_count
+  };
 
   if (!shouldRunQa) {
     return {
@@ -2226,29 +2269,7 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
     if (!rotCheck.ok) return rotCheck;
   }
 
-  const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
-  const bodyRes = await readBoundedBinaryBody(request, maxBytes);
-  if (!bodyRes.ok) return bodyRes;
-  const apkBytes = bodyRes.bytes;
-
-  const apkFormatCheck = validateUploadedApkBinary(apkBytes);
-  if (!apkFormatCheck.ok) return apkFormatCheck;
-
-  const observedSha = await sha256BytesHex(apkBytes);
-  if (declaredSha && declaredSha !== observedSha) {
-    return {
-      ok: false,
-      status: 422,
-      code: "APK_SHA256_MISMATCH",
-      error: `APK SHA-256 mismatch: expected ${declaredSha}, computed ${observedSha}.`,
-      expected_sha256: declaredSha,
-      observed_sha256: observedSha
-    };
-  }
-  declaredSha = observedSha;
-
-  const nowMs = typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now();
-  const nowIso = new Date(nowMs).toISOString();
+  // Fast-path immutability check before streaming when X-Apk-Sha256 is declared
   let release = await env.DB.prepare(
     `SELECT * FROM app_releases
      WHERE campaign_id = ? AND version_code = ? AND version_name = ?
@@ -2260,6 +2281,7 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
   if (
     release &&
     release.apk_sha256 &&
+    declaredSha &&
     String(release.apk_sha256).trim().toLowerCase() !== declaredSha.toLowerCase()
   ) {
     return {
@@ -2272,34 +2294,121 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
     };
   }
 
-  if (!release) {
-    const releaseId = randomId("rel_", 10);
-    await env.DB.prepare(
-      `INSERT INTO app_releases (
-         id, campaign_id, app_package, version_name, version_code,
-         source_origin, payload_sha256, created_by,
-         apk_r2_key, apk_sha256, apk_size_bytes, created_at
-       ) VALUES (?, ?, ?, ?, ?, 'customer_web_binary_v12f', ?, ?, NULL, ?, ?, ?)`
-    )
-      .bind(releaseId, camp.id, camp.app_package, vName, vCode, declaredSha, user.id, declaredSha, apkBytes.byteLength, nowIso)
-      .run();
-    release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(releaseId).first();
-    if (vCode > Number(camp.version_code || 0)) {
-      await env.DB.prepare(
-        "UPDATE campaigns SET version_code = ?, version_name = ?, updated_at = ? WHERE id = ?"
-      )
-        .bind(vCode, vName, nowIso, camp.id)
-        .run();
+  const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
+  const safeCampSeg = sanitizeR2CampaignSegment(camp.id);
+  const streamRes = await streamUploadApkToR2(env, request, {
+    maxBytes,
+    declaredSha: declaredSha || null,
+    stagingKeyPrefix: `apks/${safeCampSeg}/v${vCode}_`,
+    contentType: "application/vnd.android.package-archive",
+    customMetadata: {
+      campaign_id: camp.id,
+      app_package: camp.app_package,
+      version_code: String(vCode)
     }
+  });
+  if (!streamRes.ok) return streamRes;
+
+  const stagedKey = streamRes.r2_object_key;
+  const observedSha = streamRes.sha256;
+  const byteSize = streamRes.byte_size;
+  declaredSha = observedSha;
+
+  const nowMs = typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  release = await env.DB.prepare(
+    `SELECT * FROM app_releases
+     WHERE campaign_id = ? AND version_code = ? AND version_name = ?
+     LIMIT 1`
+  )
+    .bind(camp.id, vCode, vName)
+    .first();
+
+  if (
+    release &&
+    release.apk_sha256 &&
+    String(release.apk_sha256).trim().toLowerCase() !== declaredSha.toLowerCase()
+  ) {
+    await deleteR2ObjectQuietly(env, stagedKey);
+    return {
+      ok: false,
+      status: 409,
+      code: "RELEASE_BINARY_IMMUTABLE",
+      error: `Release (${vCode} / ${vName}) already has immutable APK digest ${release.apk_sha256}; bump version_code to upload a different binary.`,
+      existing_sha256: release.apk_sha256,
+      incoming_sha256: declaredSha
+    };
   }
 
-  const r2Res = await storeReleaseApkInR2(env, {
-    releaseId: release.id,
-    bytes: apkBytes,
-    contentType: "application/vnd.android.package-archive"
-  });
-  if (!r2Res.ok) return r2Res;
-  release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(release.id).first();
+  let finalR2Key = stagedKey;
+  try {
+    if (!release) {
+      const releaseId = randomId("rel_", 10);
+      await env.DB.prepare(
+        `INSERT INTO app_releases (
+           id, campaign_id, app_package, version_name, version_code,
+           source_origin, payload_sha256, created_by,
+           apk_r2_key, apk_sha256, apk_size_bytes, created_at
+         ) VALUES (?, ?, ?, ?, ?, 'customer_web_binary_v12f', ?, ?, ?, ?, ?, ?)`
+      )
+        .bind(releaseId, camp.id, camp.app_package, vName, vCode, declaredSha, user.id, stagedKey, declaredSha, byteSize, nowIso)
+        .run();
+      release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(releaseId).first();
+      if (vCode > Number(camp.version_code || 0)) {
+        await env.DB.prepare(
+          "UPDATE campaigns SET version_code = ?, version_name = ?, updated_at = ? WHERE id = ?"
+        )
+          .bind(vCode, vName, nowIso, camp.id)
+          .run();
+      }
+    } else {
+      let reuseExistingKey = false;
+      if (
+        release.apk_r2_key &&
+        release.apk_sha256 &&
+        String(release.apk_sha256).trim().toLowerCase() === declaredSha.toLowerCase()
+      ) {
+        const r2Check = resolveR2Bucket(env);
+        if (r2Check.ok && typeof r2Check.bucket?.head === "function") {
+          const existingHead = await r2Check.bucket.head(release.apk_r2_key).catch(() => null);
+          if (existingHead) {
+            reuseExistingKey = true;
+          }
+        }
+      }
+      if (reuseExistingKey) {
+        finalR2Key = release.apk_r2_key;
+        if (stagedKey !== finalR2Key) {
+          await deleteR2ObjectQuietly(env, stagedKey);
+        }
+      } else {
+        await env.DB.prepare(
+          `UPDATE app_releases
+           SET apk_r2_key = ?, apk_sha256 = ?, apk_size_bytes = ?
+           WHERE id = ?`
+        )
+          .bind(stagedKey, declaredSha, byteSize, release.id)
+          .run();
+        release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(release.id).first();
+      }
+    }
+  } catch (err) {
+    await deleteR2ObjectQuietly(env, stagedKey);
+    throw err;
+  }
+
+  const r2Res = {
+    ok: true,
+    status: 201,
+    release_id: release.id,
+    apk_r2_key: finalR2Key,
+    apk_sha256: declaredSha,
+    apk_size_bytes: byteSize,
+    storage_ref: `${R2_EVIDENCE_BUCKET_URI_PREFIX}${finalR2Key}`,
+    bucket_mode: streamRes.bucket_mode,
+    upload_mode: streamRes.upload_mode,
+    parts_count: streamRes.parts_count
+  };
 
   if (!shouldAutoRun) {
     return {
@@ -2365,6 +2474,288 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
     qa_category: "automated_device_qa",
     counts_toward_human_testers: false,
     counts_toward_google_play_eligibility: false
+  };
+}
+
+/**
+ * Wave 2 Hardening: Finalize a direct-to-R2 presigned PUT release APK upload via `bucket.head(key)`.
+ * Enforces campaign-prefix scoping (P0-12), bounded 64 KiB head/tail ZIP & `.aab` verification,
+ * O(1)-RAM SHA-256 verification, release immutability, and deletes invalid staged objects fail-closed.
+ */
+export async function finalizeUploadedReleaseApk(env, user, campaignId, payload = {}, ctx = {}) {
+  if (!user || !user.id) {
+    return { ok: false, status: 401, code: "AUTHENTICATION_REQUIRED", error: "Authentication required." };
+  }
+  const camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? LIMIT 1").bind(campaignId).first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+  }
+  if (user.role !== "admin" && camp.user_id !== user.id) {
+    return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
+  }
+
+  const vCode =
+    payload.version_code !== undefined && payload.version_code !== null && String(payload.version_code).trim() !== ""
+      ? Number(payload.version_code)
+      : Number(camp.version_code || 1);
+  const vName =
+    typeof payload.version_name === "string" && payload.version_name.trim()
+      ? payload.version_name.trim()
+      : String(camp.version_name || "1.0.0");
+
+  if (!isValidVersionCode(vCode)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_VERSION_CODE",
+      error: `version_code must be a positive integer <= ${MAX_VERSION_CODE}.`
+    };
+  }
+  if (!isValidVersionName(vName)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_VERSION_NAME",
+      error: `version_name must be a non-empty string up to ${MAX_VERSION_NAME_LEN} chars.`
+    };
+  }
+
+  const rawKey = String(payload.object_key || payload.r2_object_key || payload.apk_r2_key || "").trim();
+  if (!rawKey) {
+    return { ok: false, status: 400, code: "OBJECT_KEY_REQUIRED", error: "object_key is required." };
+  }
+  const cleanKey = rawKey.replace(/^\/+/, "");
+  const expectedPrefix = `apks/${sanitizeR2CampaignSegment(camp.id)}/`;
+  if (
+    !cleanKey.startsWith(expectedPrefix) ||
+    !cleanKey.endsWith(".apk") ||
+    cleanKey.includes("..") ||
+    cleanKey.includes("\\") ||
+    !/^[A-Za-z0-9/._-]{1,256}$/.test(cleanKey)
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN_OBJECT_KEY",
+      error: "Uploaded object_key must be scoped strictly under this campaign's R2 APK prefix."
+    };
+  }
+
+  const declaredSha = String(payload.apk_sha256 || payload.sha256 || "").trim().toLowerCase();
+  if (declaredSha && !HEX64_RE.test(declaredSha)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_SHA256",
+      error: "apk_sha256 must be a valid 64-character hex SHA-256 digest."
+    };
+  }
+
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  const { bucket, mode } = r2;
+
+  const head = typeof bucket.head === "function" ? await bucket.head(cleanKey) : await bucket.get(cleanKey);
+  if (!head) {
+    return {
+      ok: false,
+      status: 404,
+      code: "APK_OBJECT_MISSING_IN_R2",
+      error: "Uploaded APK object was not found in R2 storage."
+    };
+  }
+
+  const byteSize = Number(head.size ?? 0);
+  if (!Number.isFinite(byteSize) || byteSize <= 0) {
+    await deleteR2ObjectQuietly(env, cleanKey);
+    return { ok: false, status: 400, code: "EMPTY_APK_BYTES", error: "Uploaded APK object cannot be empty." };
+  }
+  const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
+  if (byteSize > maxBytes) {
+    await deleteR2ObjectQuietly(env, cleanKey);
+    return {
+      ok: false,
+      status: 413,
+      code: "APK_TOO_LARGE",
+      error: `Uploaded APK exceeds limit of ${maxBytes} bytes.`
+    };
+  }
+
+  // Bounded 64 KiB head + 64 KiB tail ZIP & `.aab` verification when bucket.get is available
+  if (typeof bucket.get === "function") {
+    const headObj = await bucket.get(cleanKey, { range: { offset: 0, length: Math.min(byteSize, 65536) } });
+    if (headObj) {
+      const headBytes = new Uint8Array(await headObj.arrayBuffer());
+      let tailBytes = null;
+      if (byteSize > 65536) {
+        if (headBytes.byteLength === byteSize) {
+          tailBytes = headBytes.subarray(byteSize - 65536);
+        } else {
+          const tailObj = await bucket.get(cleanKey, { range: { suffix: 65536 } });
+          if (tailObj) {
+            tailBytes = new Uint8Array(await tailObj.arrayBuffer());
+          }
+        }
+      }
+      const apkCheck = validateApkHeadTail(headBytes, tailBytes, byteSize);
+      if (!apkCheck.ok) {
+        await deleteR2ObjectQuietly(env, cleanKey);
+        return apkCheck;
+      }
+    }
+  }
+
+  let r2Sha = null;
+  if (head.checksums?.sha256) {
+    const csHex = arrayBufferToHex(head.checksums.sha256);
+    if (csHex && HEX64_RE.test(csHex)) r2Sha = csHex.toLowerCase();
+  }
+  if (!r2Sha && typeof head.customMetadata?.sha256 === "string" && HEX64_RE.test(head.customMetadata.sha256.trim())) {
+    r2Sha = head.customMetadata.sha256.trim().toLowerCase();
+  }
+
+  if (r2Sha && declaredSha && r2Sha !== declaredSha) {
+    await deleteR2ObjectQuietly(env, cleanKey);
+    return {
+      ok: false,
+      status: 422,
+      code: "APK_SHA256_MISMATCH",
+      error: `APK SHA-256 mismatch: expected ${declaredSha}, observed ${r2Sha}.`,
+      expected_sha256: declaredSha,
+      observed_sha256: r2Sha
+    };
+  }
+
+  let resolvedSha = r2Sha || null;
+  if (!resolvedSha && typeof bucket.get === "function") {
+    const fullObj = await bucket.get(cleanKey);
+    if (fullObj) {
+      if (fullObj.body && typeof fullObj.body.getReader === "function") {
+        const hasher = createStreamingSha256();
+        const reader = fullObj.body.getReader();
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+            await hasher.update(chunk);
+          }
+          resolvedSha = await hasher.digestHex();
+        } catch (err) {
+          await hasher.abort();
+          throw err;
+        } finally {
+          try {
+            reader.releaseLock();
+          } catch {
+            // ignore
+          }
+        }
+      } else {
+        resolvedSha = await sha256BytesHex(new Uint8Array(await fullObj.arrayBuffer()));
+      }
+    }
+  }
+
+  if (!resolvedSha && declaredSha) {
+    resolvedSha = declaredSha;
+  }
+  if (declaredSha && resolvedSha && declaredSha !== resolvedSha) {
+    await deleteR2ObjectQuietly(env, cleanKey);
+    return {
+      ok: false,
+      status: 422,
+      code: "APK_SHA256_MISMATCH",
+      error: `APK SHA-256 mismatch: expected ${declaredSha}, computed ${resolvedSha}.`,
+      expected_sha256: declaredSha,
+      observed_sha256: resolvedSha
+    };
+  }
+
+  const nowMs = typeof ctx.nowMs === "number" ? ctx.nowMs : Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  let release = await env.DB.prepare(
+    `SELECT * FROM app_releases
+     WHERE campaign_id = ? AND version_code = ? AND version_name = ?
+     LIMIT 1`
+  )
+    .bind(camp.id, vCode, vName)
+    .first();
+
+  if (
+    release &&
+    release.apk_sha256 &&
+    resolvedSha &&
+    String(release.apk_sha256).trim().toLowerCase() !== resolvedSha.toLowerCase()
+  ) {
+    if (cleanKey !== release.apk_r2_key) {
+      await deleteR2ObjectQuietly(env, cleanKey);
+    }
+    return {
+      ok: false,
+      status: 409,
+      code: "RELEASE_BINARY_IMMUTABLE",
+      error: `Release (${vCode} / ${vName}) already has immutable APK digest ${release.apk_sha256}; bump version_code to upload a different binary.`,
+      existing_sha256: release.apk_sha256,
+      incoming_sha256: resolvedSha
+    };
+  }
+
+  if (!release) {
+    const releaseId = randomId("rel_", 10);
+    await env.DB.prepare(
+      `INSERT INTO app_releases (
+         id, campaign_id, app_package, version_name, version_code,
+         source_origin, payload_sha256, created_by,
+         apk_r2_key, apk_sha256, apk_size_bytes, created_at
+       ) VALUES (?, ?, ?, ?, ?, 'direct_r2_presigned_v12w2', ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(releaseId, camp.id, camp.app_package, vName, vCode, resolvedSha, user.id, cleanKey, resolvedSha, byteSize, nowIso)
+      .run();
+    release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(releaseId).first();
+    if (vCode > Number(camp.version_code || 0)) {
+      await env.DB.prepare(
+        "UPDATE campaigns SET version_code = ?, version_name = ?, updated_at = ? WHERE id = ?"
+      )
+        .bind(vCode, vName, nowIso, camp.id)
+        .run();
+    }
+  } else {
+    await env.DB.prepare(
+      `UPDATE app_releases
+       SET apk_r2_key = ?, apk_sha256 = COALESCE(?, apk_sha256), apk_size_bytes = ?
+       WHERE id = ?`
+    )
+      .bind(cleanKey, resolvedSha, byteSize, release.id)
+      .run();
+    release = await env.DB.prepare("SELECT * FROM app_releases WHERE id = ? LIMIT 1").bind(release.id).first();
+  }
+
+  return {
+    ok: true,
+    status: 201,
+    campaign_id: camp.id,
+    app_package: camp.app_package,
+    release: {
+      id: release.id,
+      version_code: release.version_code,
+      version_name: release.version_name,
+      apk_r2_key: release.apk_r2_key || null,
+      apk_sha256: release.apk_sha256 || null,
+      apk_size_bytes: release.apk_size_bytes ?? null
+    },
+    r2_storage: {
+      ok: true,
+      status: 201,
+      release_id: release.id,
+      apk_r2_key: cleanKey,
+      apk_sha256: release.apk_sha256 || resolvedSha,
+      apk_size_bytes: byteSize,
+      storage_ref: `${R2_EVIDENCE_BUCKET_URI_PREFIX}${cleanKey}`,
+      bucket_mode: mode,
+      upload_mode: "r2_presigned_direct"
+    }
   };
 }
 

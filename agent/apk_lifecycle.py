@@ -50,8 +50,17 @@ from agent.ram_governor import (
 )
 
 DEFAULT_HOST_CACHE_MAX_BYTES = 10 * 1024 * 1024 * 1024  # 10 GiB
+STREAM_CHUNK_BYTES = 1024 * 1024  # 1 MiB chunked streaming download buffer
 MAX_HOT_CACHE_APPS = 15
 MIN_FREE_DATA_STORAGE_MB = 2048
+
+RECONCILE_EXCLUDED_TOOLING_PREFIXES: tuple[str, ...] = (
+    "com.android.",
+    "com.google.",
+    "androidx.test.",
+    "io.appium.",
+    "com.github.uiautomator",
+)
 
 VALID_LIFECYCLE_POLICIES = frozenset(
     {
@@ -81,6 +90,17 @@ class ApkHashMismatchError(ValueError):
         )
         self.expected_sha256 = expected_sha256
         self.observed_sha256 = observed_sha256
+
+
+class ApkSizeExceededError(ValueError):
+    """Raised fail-closed when a streamed APK download exceeds the permitted `max_bytes` cap."""
+
+    reason_code = "APK_SIZE_EXCEEDED"
+
+    def __init__(self, observed_bytes: int, max_bytes: int):
+        super().__init__(f"APK_SIZE_EXCEEDED: observed={observed_bytes} bytes > max_bytes={max_bytes}")
+        self.observed_bytes = observed_bytes
+        self.max_bytes = max_bytes
 
 
 def _now_iso(clock_fn: Optional[Callable[[], datetime]] = None) -> str:
@@ -278,6 +298,220 @@ class HostApkCache:
                 "byte_size": byte_size,
                 "evicted": evicted,
                 "total_cached_bytes": self._total_bytes(index),
+            }
+
+    def put_stream(
+        self,
+        stream_reader: Any,
+        *,
+        expected_sha256: str,
+        package_name: str,
+        version_code: Optional[int] = None,
+        chunk_size: int = STREAM_CHUNK_BYTES,
+        max_bytes: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """
+        Stream APK chunks (default 1 MiB) directly to a temporary `.part` file inside `self.cache_dir`
+        while updating `hashlib.sha256()` incrementally, enforcing `total_bytes <= effective_max_bytes`,
+        verifying `observed_sha256 == expected_sha256` fail-closed, and atomically moving (`os.replace`)
+        into the final cached APK path. Always deletes `.part` on any error or hash mismatch.
+        """
+        exp = (expected_sha256 or "").strip().lower()
+        effective_max = (
+            self.max_bytes if max_bytes is None else min(self.max_bytes, max(1, int(max_bytes)))
+        )
+        read_size = max(1024, int(chunk_size))
+
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        part_prefix = exp[:12] if len(exp) >= 12 else "invalid"
+        part_path = self.cache_dir / f".apk_{part_prefix}_{os.getpid()}_{secrets.token_hex(4)}.part"
+
+        hasher = hashlib.sha256()
+        total_bytes = 0
+        fd: Optional[int] = None
+        try:
+            fd = os.open(str(part_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            fh_obj = os.fdopen(fd, "wb")
+            fd = None  # owned by fh_obj now
+            with fh_obj as fh:
+                while True:
+                    chunk = stream_reader.read(read_size)
+                    if not chunk:
+                        break
+                    if isinstance(chunk, str):
+                        chunk = chunk.encode("latin1")
+                    total_bytes += len(chunk)
+                    if total_bytes > effective_max:
+                        raise ApkSizeExceededError(total_bytes, effective_max)
+                    fh.write(chunk)
+                    hasher.update(chunk)
+                fh.flush()
+                os.fsync(fh.fileno())
+
+            observed = hasher.hexdigest().lower()
+            if len(exp) != 64 or observed != exp:
+                raise ApkHashMismatchError(exp, observed)
+
+            with self._lock:
+                index = self._read_index()
+                evicted: list[str] = []
+                existing_size = int((index.get(exp) or {}).get("byte_size") or 0)
+                while (self._total_bytes(index) - existing_size + total_bytes) > self.max_bytes:
+                    candidates = [
+                        (sha, meta) for sha, meta in index.items() if sha != exp
+                    ]
+                    if not candidates:
+                        break
+                    candidates.sort(key=lambda item: str(item[1].get("last_used_at") or ""))
+                    evict_sha, evict_meta = candidates[0]
+                    evict_file = self.cache_dir / str(evict_meta.get("filename") or f"{evict_sha}.apk")
+                    try:
+                        evict_file.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    del index[evict_sha]
+                    evicted.append(evict_sha)
+
+                filename = f"{exp}.apk"
+                target_path = self.cache_dir / filename
+                os.replace(str(part_path), str(target_path))
+
+                now_iso = _now_iso(self._clock_fn)
+                prev = index.get(exp) or {}
+                index[exp] = {
+                    "sha256": exp,
+                    "filename": filename,
+                    "package_name": package_name,
+                    "version_code": version_code,
+                    "byte_size": total_bytes,
+                    "cached_at": prev.get("cached_at") or now_iso,
+                    "last_used_at": now_iso,
+                    "hit_count": int(prev.get("hit_count") or 0),
+                }
+                self._write_index(index)
+                return {
+                    "ok": True,
+                    "apk_path": target_path,
+                    "sha256": exp,
+                    "byte_size": total_bytes,
+                    "evicted": evicted,
+                    "total_cached_bytes": self._total_bytes(index),
+                }
+        except Exception:
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            try:
+                part_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+
+    def acquire_apk_stream(
+        self,
+        expected_sha256: str,
+        *,
+        package_name: str,
+        version_code: Optional[int] = None,
+        open_stream_fn: Optional[Callable[[], Any]] = None,
+        chunk_size: int = STREAM_CHUNK_BYTES,
+        max_bytes: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Acquire verified APK from local LRU cache or stream chunks via `open_stream_fn` with fail-closed SHA-256."""
+        exp = (expected_sha256 or "").strip().lower()
+        cached_path = self.get_verified(exp)
+        if cached_path is not None:
+            return {
+                "ok": True,
+                "reason_code": "OK",
+                "cache_hit": True,
+                "apk_path": cached_path,
+                "sha256": exp,
+                "byte_size": cached_path.stat().st_size,
+                "evicted": [],
+            }
+
+        if open_stream_fn is None:
+            return {
+                "ok": False,
+                "reason_code": "APK_CACHE_MISS_NO_FETCHER",
+                "cache_hit": False,
+                "apk_path": None,
+                "sha256": None,
+                "byte_size": 0,
+                "evicted": [],
+            }
+
+        try:
+            stream_ctx = open_stream_fn()
+            if hasattr(stream_ctx, "__enter__") and hasattr(stream_ctx, "__exit__"):
+                with stream_ctx as stream_obj:
+                    put_res = self.put_stream(
+                        stream_obj,
+                        expected_sha256=exp,
+                        package_name=package_name,
+                        version_code=version_code,
+                        chunk_size=chunk_size,
+                        max_bytes=max_bytes,
+                    )
+            else:
+                try:
+                    put_res = self.put_stream(
+                        stream_ctx,
+                        expected_sha256=exp,
+                        package_name=package_name,
+                        version_code=version_code,
+                        chunk_size=chunk_size,
+                        max_bytes=max_bytes,
+                    )
+                finally:
+                    if hasattr(stream_ctx, "close"):
+                        stream_ctx.close()
+            return {
+                "ok": True,
+                "reason_code": "OK",
+                "cache_hit": False,
+                "apk_path": put_res["apk_path"],
+                "sha256": put_res["sha256"],
+                "byte_size": put_res["byte_size"],
+                "evicted": put_res["evicted"],
+            }
+        except ApkHashMismatchError as mismatch:
+            return {
+                "ok": False,
+                "reason_code": "APK_HASH_MISMATCH",
+                "error_message": str(mismatch),
+                "expected_sha256": mismatch.expected_sha256,
+                "observed_sha256": mismatch.observed_sha256,
+                "cache_hit": False,
+                "apk_path": None,
+                "sha256": None,
+                "byte_size": 0,
+                "evicted": [],
+            }
+        except ApkSizeExceededError as oversized:
+            return {
+                "ok": False,
+                "reason_code": "APK_SIZE_EXCEEDED",
+                "error_message": str(oversized),
+                "cache_hit": False,
+                "apk_path": None,
+                "sha256": None,
+                "byte_size": 0,
+                "evicted": [],
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "reason_code": "APK_FETCH_FAILED",
+                "error_message": redact_log_text(str(exc))[:180],
+                "cache_hit": False,
+                "apk_path": None,
+                "sha256": None,
+                "byte_size": 0,
+                "evicted": [],
             }
 
     def acquire_apk(
@@ -828,6 +1062,7 @@ class DeviceHotCacheManager:
             is_installed
             and existing_entry is not None
             and existing_entry.get("installed_by_daemon")
+            and not existing_entry.get("recovered_on_startup")
             and version_matches
             and sha_matches
         )
@@ -1122,6 +1357,92 @@ class DeviceHotCacheManager:
             "uninstall_verified": False,
             "binary_retained_in_hot_cache": True,
             "active_hot_cache_count": active_count,
+        }
+
+    def reconcile_on_device_packages(
+        self,
+        serial: str,
+        runner_fn: Optional[RunnerFn] = None,
+    ) -> dict[str, Any]:
+        """
+        Startup Hot-Cache Reconciliation:
+        - Runs `adb -s <serial> shell pm list packages -3` to list third-party packages on device.
+        - Filters out `PROTECTED_RESIDENT_PACKAGES` and system/test tooling packages
+          (`com.android.*`, `com.google.*`, `androidx.test.*`, `io.appium.*`, `com.github.uiautomator*`).
+        - Adds any untracked third-party packages into the hot-cache index JSON with
+          `recovered_on_startup=True` so LRU eviction can reclaim `/data` storage even after
+          a local state reset.
+        - Best-effort and fail-safe: never raises if the device is temporarily offline.
+        """
+        rc, out, _ = safe_adb_exec(
+            serial, "shell", "pm", "list", "packages", "-3", timeout=15, runner_fn=runner_fn
+        )
+        if rc != 0:
+            with self._lock:
+                tracked = len(self._load_index())
+            reason = "adb_timeout" if rc == 124 else ("adb_missing" if rc == 127 else f"adb_error:rc={rc}")
+            return {
+                "ok": False,
+                "reason": reason,
+                "discovered_count": 0,
+                "added_packages": [],
+                "skipped_protected": [],
+                "total_tracked": tracked,
+            }
+
+        discovered: list[str] = []
+        skipped_protected: list[str] = []
+        seen: set[str] = set()
+        for raw_line in (out or "").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            pkg = line[len("package:"):].strip() if line.startswith("package:") else line
+            if not pkg or pkg in seen or not is_valid_android_package(pkg):
+                continue
+            seen.add(pkg)
+            if is_protected_resident_package(pkg) or any(
+                pkg.startswith(prefix) for prefix in RECONCILE_EXCLUDED_TOOLING_PREFIXES
+            ):
+                skipped_protected.append(pkg)
+                continue
+            discovered.append(pkg)
+
+        now_iso = _now_iso(self._clock_fn)
+        added_packages: list[str] = []
+        with self._lock:
+            index = self._load_index()
+            already_tracked = 0
+            for pkg in discovered:
+                if pkg in index:
+                    already_tracked += 1
+                    continue
+                index[pkg] = {
+                    "package_name": pkg,
+                    "version_code": None,
+                    "version_name": None,
+                    "apk_sha256": None,
+                    "installed_by_daemon": True,
+                    "recovered_on_startup": True,
+                    "recovered_at": now_iso,
+                    "installed_at": now_iso,
+                    "last_used_at": "1970-01-01T00:00:00Z",
+                    "hit_count": 0,
+                    "lifecycle_policy": "patrol_hot_cache",
+                }
+                added_packages.append(pkg)
+            if added_packages:
+                self._save_index(index)
+            total_tracked = len(index)
+
+        return {
+            "ok": True,
+            "reason": "ok",
+            "discovered_count": len(discovered),
+            "added_packages": added_packages,
+            "skipped_protected": skipped_protected,
+            "already_tracked_count": already_tracked,
+            "total_tracked": total_tracked,
         }
 
     def get_hot_cache_summary(self) -> dict[str, Any]:

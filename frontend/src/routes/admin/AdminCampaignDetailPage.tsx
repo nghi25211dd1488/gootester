@@ -17,7 +17,8 @@ import {
   StepTracker,
   Tabs
 } from "../../components";
-import { apiClient } from "../../api/client";
+import { apiClient, getAdminStepUpToken } from "../../api/client";
+import { androidPackageSchema } from "../../api/schemas";
 import { formatMeasuredMetric, formatMoneyMinor, formatTimestampUtc } from "../../design/tokens";
 import { useAuth } from "../../hooks/useAuth";
 import {
@@ -29,6 +30,7 @@ import {
   getOpsStatusTone,
   maskEmail
 } from "../../features/ops";
+import "../../styles/wave2.css";
 
 type DetailTab = "overview" | "testers" | "qa" | "legacy" | "orders";
 
@@ -42,6 +44,14 @@ export const AdminCampaignDetailPage: React.FC = () => {
   const [waiverModalOpen, setWaiverModalOpen] = useState(false);
   const [enrollModalOpen, setEnrollModalOpen] = useState(false);
   const [dispatchModalOpen, setDispatchModalOpen] = useState(false);
+  const [startWindowModalOpen, setStartWindowModalOpen] = useState(false);
+  const [extendWindowModalOpen, setExtendWindowModalOpen] = useState(false);
+  const [correctPackageModalOpen, setCorrectPackageModalOpen] = useState(false);
+
+  // Service window & package correction form fields
+  const [allowZeroAssigned, setAllowZeroAssigned] = useState(false);
+  const [extraDays, setExtraDays] = useState("2");
+  const [newPackageId, setNewPackageId] = useState("");
 
   // Human enrollment form fields
   const [participantRef, setParticipantRef] = useState("");
@@ -51,9 +61,9 @@ export const AdminCampaignDetailPage: React.FC = () => {
   const [evidenceRef, setEvidenceRef] = useState("");
   const [consentConfirmed, setConsentConfirmed] = useState(false);
 
-  // Automated QA dispatch form fields
+  // Automated QA dispatch form fields (canonical operation_type values)
   const [selectedReleaseId, setSelectedReleaseId] = useState("");
-  const [operationType, setOperationType] = useState("launch_smoke");
+  const [operationType, setOperationType] = useState("launch_smoke_tour");
 
   const [banner, setBanner] = useState<{ tone: "success" | "info" | "warning" | "error"; message: string } | null>(
     null
@@ -97,6 +107,13 @@ export const AdminCampaignDetailPage: React.FC = () => {
   const data = detailQuery.data;
   const { campaign, human_testing: human, qa_summary: qa, entitlement, setup } = data;
   const canGrantWaiver = !entitlement || entitlement.status !== "active";
+  const serviceClock = human.service_clock;
+  const isServiceWindowStarted = Boolean(serviceClock?.started_at);
+  const verifiedOptInCount = Math.max(
+    Number(human.confirmed_opt_in_count || 0),
+    data.human_enrollments.filter((h) => h.enrollment_status === "opted_in_verified").length
+  );
+  const canCorrectPackage = !isServiceWindowStarted && verifiedOptInCount === 0;
 
   const milestones = [
     {
@@ -331,6 +348,42 @@ export const AdminCampaignDetailPage: React.FC = () => {
               </Card>
 
               <Card
+                title="14-Day Service Window Control"
+                subtitle="Audited step-up controls for contractual service window activation and buffer extensions (separate from Google Play Console)"
+              >
+                <div className="gt-stack-sm">
+                  <div className="gt-row-between">
+                    <div className="gt-stack-xs">
+                      <div className="gt-row">
+                        <strong>Window status</strong>
+                        <StatusChip
+                          status={isServiceWindowStarted ? "active" : "pending"}
+                          label={isServiceWindowStarted ? "Active window" : "Not started"}
+                          tone={isServiceWindowStarted ? "success" : "info"}
+                        />
+                      </div>
+                      <span className="gt-small gt-muted">
+                        {isServiceWindowStarted
+                          ? `Started ${formatTimestampUtc(serviceClock?.started_at)} · Service end ${formatTimestampUtc(
+                              serviceClock?.service_end_at
+                            )} · Buffer end ${formatTimestampUtc(serviceClock?.buffer_end_at)}`
+                          : "Starts only after Play Console setup is reviewed and recruitment begins (never automatically at checkout)."}
+                      </span>
+                    </div>
+                    {!isServiceWindowStarted ? (
+                      <Button variant="primary" size="sm" onClick={() => setStartWindowModalOpen(true)}>
+                        Start 14-Day Service Window
+                      </Button>
+                    ) : (
+                      <Button variant="secondary" size="sm" onClick={() => setExtendWindowModalOpen(true)}>
+                        Extend Window (+Buffer Days)
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Card>
+
+              <Card
                 title="Audited Operational Actions"
                 subtitle="All privilege-sensitive changes require step-up auth, explicit reason, and append-only audit logging"
               >
@@ -366,6 +419,30 @@ export const AdminCampaignDetailPage: React.FC = () => {
                       {canGrantWaiver ? "Grant Admin Waiver" : "Entitlement Active"}
                     </Button>
                   </div>
+
+                  {canCorrectPackage ? (
+                    <>
+                      <hr />
+                      <div className="gt-row-between">
+                        <div className="gt-stack-xs">
+                          <strong>Correct Package ID</strong>
+                          <span className="gt-small gt-muted">
+                            Available only before the service window starts and while 0 verified opted-in testers exist.
+                          </span>
+                        </div>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setNewPackageId(campaign.app_package);
+                            setCorrectPackageModalOpen(true);
+                          }}
+                        >
+                          Correct Package ID
+                        </Button>
+                      </div>
+                    </>
+                  ) : null}
 
                   <p className="gt-small gt-muted">
                     Integrity guard: Synthetic day advancement and hardcoded single-device dispatch are permanently disabled in V12.
@@ -726,9 +803,9 @@ export const AdminCampaignDetailPage: React.FC = () => {
                   value={operationType}
                   onChange={(e) => setOperationType(e.target.value)}
                 >
-                  <option value="launch_smoke">Launch & stability smoke</option>
-                  <option value="install_verify">Install & package verification</option>
-                  <option value="daily_qa">Daily automated QA run</option>
+                  <option value="launch_smoke_tour">Launch &amp; stability smoke tour (launch_smoke_tour)</option>
+                  <option value="smoke_qa">Install &amp; smoke QA verification (smoke_qa)</option>
+                  <option value="daily_patrol">Daily automated patrol run (daily_patrol)</option>
                 </select>
               </FormField>
               {data.releases.length > 0 ? (
@@ -761,6 +838,177 @@ export const AdminCampaignDetailPage: React.FC = () => {
             setBanner({
               tone: "success",
               message: "Device-agnostic QA job enqueued for owner-approved registered devices."
+            });
+            invalidateCampaign();
+          }}
+        />
+
+        {/* Start 14-Day Service Window Modal */}
+        <StepUpActionModal
+          open={startWindowModalOpen}
+          title="Start 14-Day Service Window"
+          description="Activates the contractual service window after Play Console setup review and tester recruitment verification. Never advances days synthetically."
+          confirmLabel="Start 14-Day Service Window"
+          reasonLabel="Window activation note"
+          reasonPlaceholder="e.g. Play Console closed track verified and consented human testers assigned..."
+          onClose={() => {
+            setStartWindowModalOpen(false);
+            setAllowZeroAssigned(false);
+          }}
+          extraFields={
+            <label className="ops-checkbox-row">
+              <input
+                type="checkbox"
+                checked={allowZeroAssigned}
+                onChange={(e) => setAllowZeroAssigned(e.target.checked)}
+              />
+              <span className="gt-small">
+                Allow start before initial assignment sync completes (managed on-demand override)
+              </span>
+            </label>
+          }
+          onConfirm={async ({ reason }) => {
+            const nowIso = new Date().toISOString();
+            await apiClient.adminAssignmentsAction(
+              {
+                action: "start_service_window",
+                campaign_id: campaign.id,
+                recruitment_started_at: nowIso,
+                started_at: nowIso,
+                allow_zero_assigned: allowZeroAssigned || undefined,
+                reason
+              },
+              getAdminStepUpToken() || undefined
+            );
+            setBanner({
+              tone: "success",
+              message: "Contractual service window started and recorded in the audit log."
+            });
+            invalidateCampaign();
+          }}
+        />
+
+        {/* Extend Service Window (+Buffer Days) Modal */}
+        <StepUpActionModal
+          open={extendWindowModalOpen}
+          title="Extend Window (+Buffer Days)"
+          description="Adds audited buffer days to the active contractual service window to preserve tester continuity without fabricating check-in evidence."
+          confirmLabel="Extend Service Window"
+          reasonLabel="Extension justification"
+          reasonPlaceholder="e.g. Adding buffer days after mid-window tester replacement..."
+          onClose={() => {
+            setExtendWindowModalOpen(false);
+            setExtraDays("2");
+          }}
+          extraFields={
+            <FormField
+              id="extend-extra-days"
+              label="Extra buffer days (1–7)"
+              hint="Extends service_end_at and buffer_end_at with an append-only audit entry."
+              required
+            >
+              <select
+                id="extend-extra-days"
+                className="ops-select"
+                value={extraDays}
+                onChange={(e) => setExtraDays(e.target.value)}
+              >
+                <option value="1">1 day</option>
+                <option value="2">2 days</option>
+                <option value="3">3 days</option>
+                <option value="4">4 days</option>
+                <option value="5">5 days</option>
+                <option value="6">6 days</option>
+                <option value="7">7 days</option>
+              </select>
+            </FormField>
+          }
+          onConfirm={async ({ reason }) => {
+            const parsedDays = Math.max(1, Math.min(7, Number.parseInt(extraDays, 10) || 1));
+            let serviceWindowId = serviceClock?.service_window_id || "";
+            if (!serviceWindowId) {
+              try {
+                const assignRes = await apiClient.getAdminAssignments(campaign.id);
+                const firstWithWindow = (assignRes.assignments || []).find(
+                  (a) => typeof a.service_window_id === "string" && a.service_window_id.trim()
+                );
+                if (firstWithWindow && typeof firstWithWindow.service_window_id === "string") {
+                  serviceWindowId = firstWithWindow.service_window_id;
+                }
+              } catch {
+                // Backend may resolve active window from campaign_id directly
+              }
+            }
+            await apiClient.adminAssignmentsAction(
+              {
+                action: "extend_service_window",
+                campaign_id: campaign.id,
+                service_window_id: serviceWindowId || undefined,
+                extra_days: parsedDays,
+                added_days: parsedDays,
+                reason
+              },
+              getAdminStepUpToken() || undefined
+            );
+            setBanner({
+              tone: "success",
+              message: `Extended service window by ${parsedDays} buffer day${parsedDays === 1 ? "" : "s"}.`
+            });
+            invalidateCampaign();
+          }}
+        />
+
+        {/* Audited Correct Package ID Modal */}
+        <StepUpActionModal
+          open={correctPackageModalOpen}
+          title="Correct Package ID"
+          description={`Updates the bound Android package ID from '${campaign.app_package}' before testing begins (0 verified opted-in testers, unstarted service clock).`}
+          confirmLabel="Save Corrected Package ID"
+          destructive
+          reasonLabel="Correction reason"
+          reasonPlaceholder="e.g. Developer entered typo in applicationId before Play setup review..."
+          onClose={() => {
+            setCorrectPackageModalOpen(false);
+            setNewPackageId("");
+          }}
+          extraFields={
+            <FormField
+              id="correct-package-id"
+              label="Corrected Android Package ID"
+              hint="Must be a valid Android applicationId (e.g. com.company.myapp)."
+              required
+            >
+              <input
+                id="correct-package-id"
+                type="text"
+                className="ops-input gt-mono"
+                value={newPackageId}
+                onChange={(e) => setNewPackageId(e.target.value)}
+                placeholder="com.company.myapp"
+                required
+              />
+            </FormField>
+          }
+          onConfirm={async ({ reason }) => {
+            const parsedPkg = androidPackageSchema.safeParse(newPackageId);
+            if (!parsedPkg.success) {
+              throw new Error(parsedPkg.error.issues[0]?.message || "Enter a valid Android package ID.");
+            }
+            if (parsedPkg.data === campaign.app_package) {
+              throw new Error("Enter a different package ID than the current one.");
+            }
+            await apiClient.adminCorrectCampaignPackage(
+              campaign.id,
+              {
+                new_app_package: parsedPkg.data,
+                app_package: parsedPkg.data,
+                reason
+              },
+              getAdminStepUpToken() || undefined
+            );
+            setBanner({
+              tone: "success",
+              message: `Package ID corrected to ${parsedPkg.data}.`
             });
             invalidateCampaign();
           }}

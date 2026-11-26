@@ -1,0 +1,100 @@
+/* GOOtester Wave-2 CSP-Safe Utility & Control Styles
+ * Replaces all inline style={{...}} attributes so strict CSP `style-src 'self'`
+ * never blocks lightbox, icons, upload labels, or form layouts.
+ */
+
+.gt-icon-inline-sm {
+  vertical-align: text-bottom;
+  margin-right: 4px;
+}
+
+.gt-icon-inline-md {
+  vertical-align: text-bottom;
+  margin-right: 6px;
+}
+
+.gt-py-12 {
+  padding: 12px 0;
+}
+
+.gt-mt-6 {
+  margin-top: 6px;
+}
+
+.gt-lightbox-img {
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.gt-cursor-pointer {
+  cursor: pointer;
+}
+
+.gt-cursor-wait {
+  cursor: wait;
+}
+
+.gt-region-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.gt-region-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--gt-radius-pill, 999px);
+  border: 1px solid var(--gt-color-border, #d0d5cd);
+  background: var(--gt-color-surface, #ffffff);
+  color: var(--gt-color-ink, #151a16);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gt-region-chip:hover {
+  background: var(--gt-color-surface-muted, #f3f4ef);
+}
+
+.gt-region-chip[aria-pressed="true"] {
+  background: var(--gt-color-lime, #d9f99d);
+  border-color: var(--gt-color-ink, #151a16);
+}
+
+.gt-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gt-radio-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.gt-radio-input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--gt-color-ink, #151a16);
+  cursor: pointer;
+}
+
+.gt-checklist-list {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

@@ -24,6 +24,10 @@ import "../../features/customer/customer.css";
 
 const OPEN_STATES = new Set(["requested", "reviewing", "scheduled", "processing"]);
 
+function makeRetestIdempotencyKey(campaignId?: string): string {
+  return `rr_${campaignId || "c"}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export const CustomerRetestPage: React.FC = () => {
   const { id: campaignId } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -49,7 +53,11 @@ export const CustomerRetestPage: React.FC = () => {
   const [submitError, setSubmitError] = useState<{ message: string; requestId?: string } | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const idempotencyKeyRef = useRef<string>(`rr_${campaignId || "c"}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  const idempotencyKeyRef = useRef<string>(makeRetestIdempotencyKey(campaignId));
+
+  const rotateIdempotencyKey = () => {
+    idempotencyKeyRef.current = makeRetestIdempotencyKey(campaignId);
+  };
 
   const detail = detailQuery.data;
   const requests = requestsQuery.data?.items ?? detail?.retest_requests ?? [];
@@ -96,9 +104,13 @@ export const CustomerRetestPage: React.FC = () => {
       setRejectionReason("");
       setPolicyAck(false);
       setSubmitSuccess(true);
+      rotateIdempotencyKey();
       await queryClient.invalidateQueries({ queryKey: ["customer"] });
     } catch (err) {
       if (err instanceof ApiClientError) {
+        if (err.status >= 400 && err.status < 500) {
+          rotateIdempotencyKey();
+        }
         setSubmitError({ message: err.message, requestId: err.requestId });
       } else {
         setSubmitError({ message: "Could not submit your request right now. Check status before retrying." });
@@ -174,7 +186,10 @@ export const CustomerRetestPage: React.FC = () => {
                 <Button
                   variant={requestType === "retest" ? "primary" : "secondary"}
                   aria-pressed={requestType === "retest"}
-                  onClick={() => setRequestType("retest")}
+                  onClick={() => {
+                    setRequestType("retest");
+                    rotateIdempotencyKey();
+                  }}
                 >
                   <RefreshCw size={15} aria-hidden="true" />
                   <span>{requestType === "retest" ? "Selected: Retest review" : "Select Retest review"}</span>
@@ -190,7 +205,10 @@ export const CustomerRetestPage: React.FC = () => {
                 <Button
                   variant={requestType === "refund" ? "primary" : "secondary"}
                   aria-pressed={requestType === "refund"}
-                  onClick={() => setRequestType("refund")}
+                  onClick={() => {
+                    setRequestType("refund");
+                    rotateIdempotencyKey();
+                  }}
                 >
                   <ShieldCheck size={15} aria-hidden="true" />
                   <span>{requestType === "refund" ? "Selected: Refund review" : "Select Refund review"}</span>
@@ -232,7 +250,10 @@ export const CustomerRetestPage: React.FC = () => {
                     className="gt-textarea"
                     placeholder="Provide clear context and any relevant details..."
                     value={reason}
-                    onChange={(e) => setReason(e.target.value)}
+                    onChange={(e) => {
+                      setReason(e.target.value);
+                      rotateIdempotencyKey();
+                    }}
                     required
                   />
                 </FormField>
@@ -247,7 +268,10 @@ export const CustomerRetestPage: React.FC = () => {
                     className="gt-textarea"
                     placeholder="Optional summary of Google Play's response..."
                     value={rejectionReason}
-                    onChange={(e) => setRejectionReason(e.target.value)}
+                    onChange={(e) => {
+                      setRejectionReason(e.target.value);
+                      rotateIdempotencyKey();
+                    }}
                   />
                 </FormField>
 
@@ -257,7 +281,10 @@ export const CustomerRetestPage: React.FC = () => {
                     type="checkbox"
                     className="gt-checkbox-input"
                     checked={policyAck}
-                    onChange={(e) => setPolicyAck(e.target.checked)}
+                    onChange={(e) => {
+                      setPolicyAck(e.target.checked);
+                      rotateIdempotencyKey();
+                    }}
                   />
                   <span className="gt-small">
                     I understand eligibility depends on verified service terms, requires manual review, and does not guarantee Google Play approval.

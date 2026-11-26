@@ -11,6 +11,72 @@
  * - Disables synthetic admin `advance_day` verification (`403 UNSUPPORTED_SYNTHETIC_EVIDENCE`).
  */
 
+import { decryptCredentialPayload, encryptCredentialPayload } from "./account_pool_v12d.js";
+import { redactString } from "./crypto_utils.js";
+
+function withFetchTimeout(init = {}, ms = 10_000) {
+  const base = init && typeof init === "object" ? init : {};
+  if (base.signal || typeof AbortSignal === "undefined" || typeof AbortSignal.timeout !== "function") {
+    return base;
+  }
+  return { ...base, signal: AbortSignal.timeout(ms) };
+}
+
+const LAUNCH_ISO_COUNTRY_RE = /^[A-Z]{2}$/;
+
+function normalizeLaunchTargetCountries(rawInput) {
+  if (rawInput === undefined || rawInput === null) {
+    return { ok: true, provided: false, countries: null };
+  }
+  let rawList = null;
+  if (Array.isArray(rawInput)) {
+    rawList = rawInput;
+  } else if (typeof rawInput === "string") {
+    const trimmed = rawInput.trim();
+    if (!trimmed) return { ok: true, provided: false, countries: null };
+    try {
+      const parsed = JSON.parse(trimmed);
+      rawList = Array.isArray(parsed) ? parsed : trimmed.split(",");
+    } catch {
+      rawList = trimmed.split(",");
+    }
+  } else {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_COUNTRY_LIST",
+      error: "target_countries must be an array of ISO-2 country codes or ['ALL']."
+    };
+  }
+
+  const out = new Set();
+  for (const item of rawList) {
+    const code = String(item || "").trim().toUpperCase();
+    if (!code) continue;
+    if (code === "ALL" || code === "GLOBAL" || LAUNCH_ISO_COUNTRY_RE.test(code)) {
+      out.add(code);
+    } else {
+      return {
+        ok: false,
+        status: 422,
+        code: "INVALID_COUNTRY_CODE",
+        error: `Invalid country code '${String(item).slice(0, 24)}'. Expected 2-letter ISO code (e.g. US, GB, KR) or ALL.`
+      };
+    }
+  }
+
+  if (out.size === 0) {
+    return { ok: true, provided: false, countries: null };
+  }
+  if (out.has("ALL")) {
+    return { ok: true, provided: true, countries: ["ALL"] };
+  }
+  if (out.has("GLOBAL")) {
+    return { ok: true, provided: true, countries: ["GLOBAL"] };
+  }
+  return { ok: true, provided: true, countries: Array.from(out).sort() };
+}
+
 export const MAX_VERSION_CODE = 2100000000;
 export const MAX_VERSION_NAME_LEN = 64;
 export const MAX_APP_NAME_LEN = 120;
@@ -769,10 +835,10 @@ async function _runPreflightCheck(env, user, input = {}, fetchFn = globalThis.fe
   let probeError = null;
 
   try {
-    const resp = await fetchFn(playStoreUrl, {
+    const resp = await fetchFn(playStoreUrl, withFetchTimeout({
       method: "GET",
       headers: { "User-Agent": "GOOtester-Preflight/12.0" },
-    });
+    }));
     httpCode = Number(resp?.status || 0);
     if (httpCode === 200) {
       publicReachability = "publicly_listed";
@@ -880,9 +946,25 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
   }
 
   // Require explicit Google Group setup confirmation (accept both legacy group_confirmed & V12-B group_saved_attested).
-  // Countries attestation is optional when omitted or submitted via countries_saved_attested; explicit countries_confirmed === false still returns 400.
+  // Countries attestation is optional when omitted or submitted via countries_saved_attested or target_countries;
+  // explicit countries_confirmed === false still returns 400.
+  const targetCountriesNorm = normalizeLaunchTargetCountries(input.target_countries);
+  if (!targetCountriesNorm.ok) {
+    return {
+      ok: false,
+      status: targetCountriesNorm.status || 422,
+      code: targetCountriesNorm.code,
+      error: targetCountriesNorm.error,
+    };
+  }
+  const targetCountries = targetCountriesNorm.countries;
+  const targetCountriesJson = targetCountriesNorm.provided ? JSON.stringify(targetCountries) : null;
+
   const groupConfirmed = input.group_confirmed === true || input.group_saved_attested === true;
-  const countriesConfirmed = input.countries_confirmed === true || input.countries_saved_attested === true;
+  const countriesConfirmed =
+    input.countries_confirmed === true ||
+    input.countries_saved_attested === true ||
+    targetCountriesNorm.provided;
   if (!groupConfirmed || input.countries_confirmed === false) {
     return {
       ok: false,
@@ -892,6 +974,9 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     };
   }
 
+  const playChangesSentForReview =
+    typeof input.play_changes_sent_for_review === "boolean" ? input.play_changes_sent_for_review : null;
+
   const optinUrlInput =
     typeof input.play_optin_url === "string" && input.play_optin_url.trim()
       ? input.play_optin_url.trim()
@@ -899,6 +984,27 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
   const optinCheck = validatePlayOptInUrl(optinUrlInput, camp.app_package);
   if (!optinCheck.ok) {
     return { ok: false, status: 400, code: optinCheck.code, error: optinCheck.error };
+  }
+
+  // Optional inline tester_brief upsert on launch (validated before mutating campaign state!)
+  let savedTesterBrief = null;
+  if (input.tester_brief !== undefined && input.tester_brief !== null) {
+    if (typeof input.tester_brief !== "object" || Array.isArray(input.tester_brief)) {
+      return {
+        ok: false,
+        status: 422,
+        code: "INVALID_TESTER_BRIEF",
+        error: "tester_brief must be a JSON object.",
+      };
+    }
+    const briefRes = await upsertCampaignTesterBrief(env, user, camp.id, input.tester_brief, {
+      clientIp: ctx.clientIp,
+      requestId: ctx.requestId,
+    });
+    if (!briefRes.ok) {
+      return briefRes;
+    }
+    savedTesterBrief = briefRes.tester_brief || briefRes.brief || null;
   }
 
   const ts = nowIso();
@@ -972,15 +1078,72 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     const jobIdCandidate = randomId("job_", 10);
     const launchJobIdemKey = `launch:${camp.id}:${release.id}`;
 
-    const insertRes = await env.DB.prepare(
-      `INSERT INTO qa_jobs (
-         id, campaign_id, release_id, app_package, operation_type, idempotency_key,
-         status, assigned_device_id, attempt_no, max_attempts, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, 'launch_smoke_tour', ?, 'queued', NULL, 0, 3, ?, ?)
-       ON CONFLICT(idempotency_key) DO NOTHING`
-    )
-      .bind(jobIdCandidate, camp.id, release.id, camp.app_package, launchJobIdemKey, ts, ts)
-      .run();
+    // Wave 2: If campaign has 0 active rows in qa_account_pool, enable clean P780 anonymous guest smoke
+    // (allow_anonymous_smoke = 1, login_recipe_mode = 'anonymous_guest_flow', requested_identities_json = NULL)
+    // so cold-start/crash/RAM/jank/screenshot checks never stall on EMPTY_IDENTITY_INVENTORY (NEVER counts as human!).
+    let activePoolCount = 0;
+    try {
+      const poolRow = await env.DB.prepare(
+        `SELECT COUNT(*) AS cnt FROM qa_account_pool
+         WHERE campaign_id = ? AND status IN ('available', 'leased', 'cooldown')`
+      )
+        .bind(camp.id)
+        .first();
+      activePoolCount = Number(poolRow?.cnt || 0);
+    } catch {
+      activePoolCount = 0;
+    }
+    const allowAnonSmoke = activePoolCount === 0 ? 1 : 0;
+    const launchLoginRecipe = activePoolCount === 0 ? "anonymous_guest_flow" : "intent_qa_fixture";
+
+    let insertRes;
+    try {
+      insertRes = await env.DB.prepare(
+        `INSERT INTO qa_jobs (
+           id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+           status, assigned_device_id, attempt_no, max_attempts,
+           requested_identities_json, allow_anonymous_smoke, login_recipe_mode,
+           created_at, updated_at
+         ) VALUES (?, ?, ?, ?, 'launch_smoke_tour', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?, ?)
+         ON CONFLICT(idempotency_key) DO NOTHING`
+      )
+        .bind(
+          jobIdCandidate,
+          camp.id,
+          release.id,
+          camp.app_package,
+          launchJobIdemKey,
+          allowAnonSmoke,
+          launchLoginRecipe,
+          ts,
+          ts
+        )
+        .run();
+    } catch {
+      try {
+        insertRes = await env.DB.prepare(
+          `INSERT INTO qa_jobs (
+             id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+             status, assigned_device_id, attempt_no, max_attempts,
+             requested_identities_json, allow_anonymous_smoke,
+             created_at, updated_at
+           ) VALUES (?, ?, ?, ?, 'launch_smoke_tour', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?)
+           ON CONFLICT(idempotency_key) DO NOTHING`
+        )
+          .bind(jobIdCandidate, camp.id, release.id, camp.app_package, launchJobIdemKey, allowAnonSmoke, ts, ts)
+          .run();
+      } catch {
+        insertRes = await env.DB.prepare(
+          `INSERT INTO qa_jobs (
+             id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+             status, assigned_device_id, attempt_no, max_attempts, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, 'launch_smoke_tour', ?, 'queued', NULL, 0, 3, ?, ?)
+           ON CONFLICT(idempotency_key) DO NOTHING`
+        )
+          .bind(jobIdCandidate, camp.id, release.id, camp.app_package, launchJobIdemKey, ts, ts)
+          .run();
+      }
+    }
 
     createdJob = Number(insertRes?.meta?.changes ?? insertRes?.changes ?? 0) === 1;
     job = await env.DB.prepare("SELECT * FROM qa_jobs WHERE idempotency_key = ? LIMIT 1")
@@ -1018,6 +1181,7 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
      SET onboarding_step = 4,
          group_confirmed = 1,
          countries_confirmed = ?,
+         target_countries_json = COALESCE(?, target_countries_json),
          google_group = ?,
          play_optin_url = ?,
          setup_state = CASE
@@ -1038,6 +1202,7 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
   )
     .bind(
       countriesConfirmed ? 1 : 0,
+      targetCountriesJson,
       resolvedGoogleGroup,
       optinCheck.canonical_url,
       optInUrlChanged ? 1 : 0,
@@ -1087,6 +1252,11 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
       active_approved_devices: activeApprovedDevices,
       campaign_status: nextCampaignStatus,
       delivery_state: nextDeliveryState,
+      target_countries: targetCountries,
+      countries_confirmed: countriesConfirmed,
+      play_changes_sent_for_review: playChangesSentForReview,
+      tester_brief_saved: Boolean(savedTesterBrief),
+      allow_anonymous_smoke: job ? Number(job.allow_anonymous_smoke || 0) === 1 : null,
     },
   });
 
@@ -1098,10 +1268,21 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     campaign_status: nextCampaignStatus,
     delivery_state: nextDeliveryState,
     setup_state: camp.setup_state === "ready_for_recruitment" ? "ready_for_recruitment" : "attested",
+    countries_confirmed: countriesConfirmed ? 1 : 0,
+    target_countries: targetCountries,
+    play_changes_sent_for_review: playChangesSentForReview,
+    ...(playChangesSentForReview === false
+      ? {
+          play_review_notice:
+            "Open Google Play Console -> Publishing overview -> click 'Send changes for review' so Google activates your Closed Testing track."
+        }
+      : {}),
+    ...(savedTesterBrief ? { tester_brief: savedTesterBrief } : {}),
     release_id: release.id,
     job_id: job?.id || null,
     job_status: job?.status || null,
     job_queued: Boolean(job),
+    allow_anonymous_smoke: job ? Number(job.allow_anonymous_smoke || 0) === 1 : false,
     already_launched: activeApprovedDevices > 0 ? !createdJob : false,
     active_approved_devices: activeApprovedDevices,
     verified_runs: 0,
@@ -3231,6 +3412,406 @@ export async function reviewEvidenceRecord(env, adminUser, input = {}, ctx = {})
     original_outcome_preserved: run.outcome,
     original_evidence_status_preserved: run.evidence_status,
     reviewed_at: reviewedAt,
+  };
+}
+
+// ============================================================================
+// Wave 2: Campaign Tester Access Brief (AES-256-GCM Encrypted at Rest)
+// ============================================================================
+
+const VALID_BRIEF_PRICING_TYPES = new Set(["free", "paid", "freemium_paywall"]);
+const VALID_BRIEF_LOGIN_TYPES = new Set([
+  "none",
+  "email_password",
+  "google_signin",
+  "phone_otp",
+  "magic_link",
+  "invite_code",
+  "other",
+]);
+
+function normalizeBriefPricingType(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === "") return "free";
+  const clean = String(raw).trim().toLowerCase();
+  if (clean === "paid_promo_codes" || clean === "paid_with_promo") return "paid";
+  return VALID_BRIEF_PRICING_TYPES.has(clean) ? clean : null;
+}
+
+function normalizeBriefLoginType(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === "") return "none";
+  const clean = String(raw).trim().toLowerCase();
+  if (clean === "phone_sms_otp") return "phone_otp";
+  return VALID_BRIEF_LOGIN_TYPES.has(clean) ? clean : null;
+}
+
+function normalizeBriefPromoCodes(raw) {
+  if (raw === undefined) return { provided: false, codes: null };
+  if (raw === null || raw === "") return { provided: true, codes: [] };
+  let rawArr = [];
+  if (Array.isArray(raw)) {
+    rawArr = raw;
+  } else if (typeof raw === "string") {
+    rawArr = raw.split(/[\r\n,;]+/);
+  } else {
+    return { provided: true, error: "promo_codes must be an array of strings or newline-separated text." };
+  }
+  const seen = new Set();
+  const out = [];
+  for (const item of rawArr) {
+    const code = String(item || "").trim();
+    if (!code) continue;
+    if (code.length > 64) {
+      return { provided: true, error: "Each promo code must be 64 characters or fewer." };
+    }
+    if (!seen.has(code)) {
+      seen.add(code);
+      out.push(code);
+    }
+    if (out.length >= 100) break;
+  }
+  return { provided: true, codes: out };
+}
+
+function buildSafeRedactedPreview(text, maxLen = 160) {
+  const clean = String(text || "").trim();
+  if (!clean) return null;
+  const masked = clean
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[redacted-email]")
+    .replace(/(password|passcode|pin|otp|secret|token|code)\s*[:=]\s*\S+/gi, "$1=[redacted]");
+  return redactString(masked, maxLen);
+}
+
+function hasVaultMasterKey(env) {
+  const rawMaster = String(env?.QA_VAULT_MASTER_KEY || env?.WORKER_HMAC_SECRET || "").trim();
+  return rawMaster.length >= 16;
+}
+
+function buildBriefFieldAad(campaignId, fieldName) {
+  return `brief:${campaignId}|field:${fieldName}`;
+}
+
+async function formatCampaignTesterBriefDto(env, row) {
+  if (!row) return null;
+  let decryptedAccessNotes = null;
+  let decryptedPromoCodes = [];
+
+  if (row.access_notes_cipher_b64 && row.access_notes_iv_b64) {
+    try {
+      const dec = await decryptCredentialPayload(
+        env,
+        { ciphertext_b64: row.access_notes_cipher_b64, iv_b64: row.access_notes_iv_b64, key_version: 1 },
+        { aad: buildBriefFieldAad(row.campaign_id, "access_notes") }
+      );
+      if (typeof dec?.access_notes === "string") {
+        decryptedAccessNotes = dec.access_notes;
+      }
+    } catch {
+      decryptedAccessNotes = row.access_notes_preview || null;
+    }
+  } else if (row.access_notes_preview) {
+    decryptedAccessNotes = row.access_notes_preview;
+  }
+
+  if (row.promo_codes_cipher_b64 && row.promo_codes_iv_b64) {
+    try {
+      const dec = await decryptCredentialPayload(
+        env,
+        { ciphertext_b64: row.promo_codes_cipher_b64, iv_b64: row.promo_codes_iv_b64, key_version: 1 },
+        { aad: buildBriefFieldAad(row.campaign_id, "promo_codes") }
+      );
+      if (Array.isArray(dec?.promo_codes)) {
+        decryptedPromoCodes = dec.promo_codes.map((c) => String(c));
+      }
+    } catch {
+      decryptedPromoCodes = [];
+    }
+  }
+
+  const pricingType = row.app_pricing_type || "free";
+  const loginType = row.login_type || "none";
+  const releaseNotes = row.release_notes_for_testers || null;
+
+  return {
+    campaign_id: row.campaign_id,
+    app_pricing_type: pricingType,
+    app_pricing: pricingType === "paid" ? "paid_promo_codes" : pricingType,
+    login_type: loginType,
+    login_method: loginType === "phone_otp" ? "phone_sms_otp" : loginType,
+    has_access_notes: Boolean(row.access_notes_cipher_b64 || row.access_notes_preview),
+    access_notes_encrypted: Boolean(row.access_notes_cipher_b64 && row.access_notes_iv_b64),
+    access_notes_preview: row.access_notes_preview || null,
+    access_notes: decryptedAccessNotes,
+    demo_instructions: decryptedAccessNotes || "",
+    has_promo_codes: Number(row.promo_codes_count || 0) > 0,
+    promo_codes_encrypted: Boolean(row.promo_codes_cipher_b64 && row.promo_codes_iv_b64),
+    promo_codes_count: Number(row.promo_codes_count || 0),
+    promo_codes: decryptedPromoCodes,
+    promo_codes_text: decryptedPromoCodes.join("\n"),
+    release_notes_for_testers: releaseNotes,
+    release_notes: releaseNotes || "",
+    updated_by: row.updated_by || null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+/**
+ * Retrieve a campaign's tester access brief (strictly owner or verified admin).
+ * Decrypts AES-256-GCM access notes & promo codes on authorized reads; NEVER returns raw ciphertext/IVs.
+ */
+export async function getCampaignTesterBrief(env, actorUser, campaignId) {
+  if (!actorUser || !actorUser.id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
+  }
+  const cleanCampId = typeof campaignId === "string" ? campaignId.trim() : "";
+  if (!cleanCampId) {
+    return { ok: false, status: 400, code: "CAMPAIGN_ID_REQUIRED", error: "campaign_id is required." };
+  }
+  const camp = await env.DB.prepare("SELECT id, user_id FROM campaigns WHERE id = ? LIMIT 1")
+    .bind(cleanCampId)
+    .first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+  }
+  if (actorUser.role !== "admin" && camp.user_id !== actorUser.id) {
+    return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
+  }
+
+  let row = null;
+  try {
+    row = await env.DB.prepare("SELECT * FROM campaign_tester_briefs WHERE campaign_id = ? LIMIT 1")
+      .bind(camp.id)
+      .first();
+  } catch {
+    // Graceful fallback on minimal pre-0012 fixtures
+    return { ok: true, status: 200, campaign_id: camp.id, tester_brief: null, brief: null };
+  }
+
+  const dto = await formatCampaignTesterBriefDto(env, row);
+  return {
+    ok: true,
+    status: 200,
+    campaign_id: camp.id,
+    tester_brief: dto,
+    brief: dto,
+  };
+}
+
+/**
+ * Create or update a campaign's tester access brief (strictly owner or admin).
+ * Encrypts sensitive `access_notes` and `promo_codes` at rest using AES-256-GCM when a vault master
+ * key is configured, falling back safely to redacted previews (zero plaintext secrets) in minimal fixtures.
+ */
+export async function upsertCampaignTesterBrief(
+  env,
+  actorUser,
+  campaignId,
+  body = {},
+  { clientIp = "0.0.0.0", requestId = null } = {}
+) {
+  if (!actorUser || !actorUser.id) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
+  }
+  const cleanCampId = typeof campaignId === "string" ? campaignId.trim() : "";
+  if (!cleanCampId) {
+    return { ok: false, status: 400, code: "CAMPAIGN_ID_REQUIRED", error: "campaign_id is required." };
+  }
+  const camp = await env.DB.prepare("SELECT id, user_id FROM campaigns WHERE id = ? LIMIT 1")
+    .bind(cleanCampId)
+    .first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", error: "Campaign not found." };
+  }
+  if (actorUser.role !== "admin" && camp.user_id !== actorUser.id) {
+    return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { ok: false, status: 400, code: "INVALID_BODY", error: "Request body must be a JSON object." };
+  }
+
+  let existing = null;
+  try {
+    existing = await env.DB.prepare("SELECT * FROM campaign_tester_briefs WHERE campaign_id = ? LIMIT 1")
+      .bind(camp.id)
+      .first();
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      code: "TESTER_BRIEFS_UNAVAILABLE",
+      error: "campaign_tester_briefs table is not available; apply migration 0012 first.",
+    };
+  }
+
+  const rawPricing = body.app_pricing_type !== undefined ? body.app_pricing_type : body.app_pricing;
+  const appPricingType =
+    rawPricing !== undefined
+      ? normalizeBriefPricingType(rawPricing)
+      : existing?.app_pricing_type || "free";
+  if (!appPricingType) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APP_PRICING_TYPE",
+      error: "app_pricing_type must be one of: free, paid, freemium_paywall.",
+    };
+  }
+
+  const rawLogin = body.login_type !== undefined ? body.login_type : body.login_method;
+  const loginType =
+    rawLogin !== undefined ? normalizeBriefLoginType(rawLogin) : existing?.login_type || "none";
+  if (!loginType) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_LOGIN_TYPE",
+      error: "login_type must be one of: none, email_password, google_signin, phone_otp, magic_link, invite_code, other.",
+    };
+  }
+
+  const vaultConfigured = hasVaultMasterKey(env);
+
+  // Access notes / demo instructions
+  const accessNotesProvided = body.access_notes !== undefined || body.demo_instructions !== undefined;
+  let accessNotesCipher = existing?.access_notes_cipher_b64 ?? null;
+  let accessNotesIv = existing?.access_notes_iv_b64 ?? null;
+  let accessNotesPreview = existing?.access_notes_preview ?? null;
+
+  if (accessNotesProvided) {
+    const rawAccess = body.access_notes !== undefined ? body.access_notes : body.demo_instructions;
+    const cleanAccess = typeof rawAccess === "string" ? rawAccess.trim().slice(0, 4000) : "";
+    if (!cleanAccess) {
+      accessNotesCipher = null;
+      accessNotesIv = null;
+      accessNotesPreview = null;
+    } else if (vaultConfigured) {
+      const enc = await encryptCredentialPayload(
+        env,
+        { access_notes: cleanAccess },
+        { keyVersion: 1, aad: buildBriefFieldAad(camp.id, "access_notes") }
+      );
+      accessNotesCipher = enc.ciphertext_b64;
+      accessNotesIv = enc.iv_b64;
+      accessNotesPreview = `Encrypted tester access instructions (${cleanAccess.length} chars)`;
+    } else {
+      accessNotesCipher = null;
+      accessNotesIv = null;
+      accessNotesPreview = buildSafeRedactedPreview(cleanAccess, 160);
+    }
+  }
+
+  // Promo codes for paid/paywalled apps
+  const promoNorm = normalizeBriefPromoCodes(body.promo_codes);
+  if (promoNorm.error) {
+    return { ok: false, status: 422, code: "INVALID_PROMO_CODES", error: promoNorm.error };
+  }
+  let promoCipher = existing?.promo_codes_cipher_b64 ?? null;
+  let promoIv = existing?.promo_codes_iv_b64 ?? null;
+  let promoCount = Number(existing?.promo_codes_count || 0);
+
+  if (promoNorm.provided) {
+    const codes = promoNorm.codes || [];
+    promoCount = codes.length;
+    if (codes.length === 0) {
+      promoCipher = null;
+      promoIv = null;
+    } else if (vaultConfigured) {
+      const enc = await encryptCredentialPayload(
+        env,
+        { promo_codes: codes },
+        { keyVersion: 1, aad: buildBriefFieldAad(camp.id, "promo_codes") }
+      );
+      promoCipher = enc.ciphertext_b64;
+      promoIv = enc.iv_b64;
+    } else {
+      // Never persist plaintext promo codes in D1 when vault master key is unconfigured
+      promoCipher = null;
+      promoIv = null;
+    }
+  }
+
+  // Release notes / testing focus (non-secret)
+  const releaseNotesProvided =
+    body.release_notes_for_testers !== undefined ||
+    body.release_notes !== undefined ||
+    body.testing_focus !== undefined;
+  let releaseNotesForTesters = existing?.release_notes_for_testers ?? null;
+  if (releaseNotesProvided) {
+    const baseNotesRaw =
+      body.release_notes_for_testers !== undefined ? body.release_notes_for_testers : body.release_notes;
+    const baseNotes = typeof baseNotesRaw === "string" ? baseNotesRaw.trim() : "";
+    const focus = typeof body.testing_focus === "string" ? body.testing_focus.trim() : "";
+    const combined =
+      baseNotes && focus ? `${baseNotes}\n\nTesting focus: ${focus}` : baseNotes || focus;
+    releaseNotesForTesters = combined ? combined.slice(0, 4000) : null;
+  }
+
+  const ts = nowIso();
+  await env.DB.prepare(
+    `INSERT INTO campaign_tester_briefs (
+       campaign_id, app_pricing_type, login_type,
+       access_notes_cipher_b64, access_notes_iv_b64, access_notes_preview,
+       promo_codes_cipher_b64, promo_codes_iv_b64, promo_codes_count,
+       release_notes_for_testers, updated_by, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(campaign_id) DO UPDATE SET
+       app_pricing_type = excluded.app_pricing_type,
+       login_type = excluded.login_type,
+       access_notes_cipher_b64 = excluded.access_notes_cipher_b64,
+       access_notes_iv_b64 = excluded.access_notes_iv_b64,
+       access_notes_preview = excluded.access_notes_preview,
+       promo_codes_cipher_b64 = excluded.promo_codes_cipher_b64,
+       promo_codes_iv_b64 = excluded.promo_codes_iv_b64,
+       promo_codes_count = excluded.promo_codes_count,
+       release_notes_for_testers = excluded.release_notes_for_testers,
+       updated_by = excluded.updated_by,
+       updated_at = excluded.updated_at`
+  )
+    .bind(
+      camp.id,
+      appPricingType,
+      loginType,
+      accessNotesCipher,
+      accessNotesIv,
+      accessNotesPreview,
+      promoCipher,
+      promoIv,
+      promoCount,
+      releaseNotesForTesters,
+      actorUser.id,
+      ts,
+      ts
+    )
+    .run();
+
+  const savedRow = await env.DB.prepare("SELECT * FROM campaign_tester_briefs WHERE campaign_id = ? LIMIT 1")
+    .bind(camp.id)
+    .first();
+
+  await writeAuditSafe(env, {
+    userId: actorUser.id,
+    actorType: actorUser.role === "admin" ? "admin" : "user",
+    eventType: "campaign.tester_brief_upserted",
+    targetId: camp.id,
+    ipAddress: clientIp,
+    requestId,
+    outcome: "success",
+    metadata: {
+      app_pricing_type: appPricingType,
+      login_type: loginType,
+      promo_codes_count: promoCount,
+      has_access_notes: Boolean(accessNotesCipher || accessNotesPreview),
+      encrypted_at_rest: Boolean(vaultConfigured),
+    },
+  });
+
+  const dto = await formatCampaignTesterBriefDto(env, savedRow);
+  return {
+    ok: true,
+    status: existing ? 200 : 201,
+    campaign_id: camp.id,
+    tester_brief: dto,
+    brief: dto,
   };
 }
 

@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   CustomerShell,
+  FormField,
   Skeleton,
   StatusChip
 } from "../../components";
@@ -18,6 +19,7 @@ import { CampaignSubNav } from "../../features/customer/CampaignSubNav";
 import { useCampaignDetail } from "../../features/customer/hooks";
 import { getHumanStatus } from "../../lib/statusLabels";
 import "../../features/customer/customer.css";
+import "../../styles/wave2.css";
 
 const MAX_APK_BYTES = 150 * 1024 * 1024;
 
@@ -35,13 +37,44 @@ export const CustomerCampaignSettingsPage: React.FC = () => {
   const campaign = detail?.campaign;
 
   const [apkUploading, setApkUploading] = useState(false);
+  const [autoRunSmoke, setAutoRunSmoke] = useState(true);
+  const [apkMinSdkWarning, setApkMinSdkWarning] = useState<string | null>(null);
   const [apkError, setApkError] = useState<{ message: string; requestId?: string } | null>(null);
   const [apkSuccess, setApkSuccess] = useState<string | null>(null);
+
+  // Release Notes & Testing Focus for Human Testers (saved via saveCampaignTesterBrief)
+  const [releaseNotes, setReleaseNotes] = useState("");
+  const [briefSaving, setBriefSaving] = useState(false);
+  const [briefError, setBriefError] = useState<{ message: string; requestId?: string } | null>(null);
+  const [briefSuccess, setBriefSuccess] = useState<string | null>(null);
+
+  const handleSaveReleaseNotes = async () => {
+    if (!campaign || briefSaving) return;
+    setBriefError(null);
+    setBriefSuccess(null);
+    setBriefSaving(true);
+    try {
+      await apiClient.saveCampaignTesterBrief(campaign.id, {
+        release_notes: releaseNotes.trim(),
+        release_notes_for_testers: releaseNotes.trim()
+      });
+      setBriefSuccess("Saved release notes & testing focus for human testers.");
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setBriefError({ message: err.message, requestId: err.requestId });
+      } else {
+        setBriefError({ message: "Could not save release notes right now. Please retry." });
+      }
+    } finally {
+      setBriefSaving(false);
+    }
+  };
 
   const handleBinaryApkUpload = async (file: File | null | undefined) => {
     if (!file || !campaign || apkUploading) return;
     setApkError(null);
     setApkSuccess(null);
+    setApkMinSdkWarning(null);
 
     if (file.size === 0) {
       setApkError({ message: "Selected APK file is empty." });
@@ -54,40 +87,55 @@ export const CustomerCampaignSettingsPage: React.FC = () => {
 
     setApkUploading(true);
     try {
-      let versionCode: number | undefined;
-      let versionName: string | undefined;
-      let apkSha256: string | undefined;
-
+      let parsed;
       try {
-        const parsed = await parseApkFileLocally(file);
-        if (parsed.apk_sha256) apkSha256 = parsed.apk_sha256;
-        if (parsed.version_code && Number.isInteger(parsed.version_code)) {
-          versionCode = parsed.version_code;
-        }
-        if (parsed.version_name) {
-          versionName = parsed.version_name;
-        }
-        if (parsed.app_package && parsed.app_package !== campaign.app_package) {
-          setApkError({
-            message: `APK package '${parsed.app_package}' does not match bound campaign package '${campaign.app_package}'.`
-          });
-          setApkUploading(false);
-          return;
-        }
+        parsed = await parseApkFileLocally(file);
       } catch {
-        // Fallback to server-side streaming validation if local manifest parse cannot decode custom packing
+        setApkError({
+          message:
+            "Could not parse the selected file as a valid Android .apk archive. Upload a valid universal .apk file."
+        });
+        return;
       }
+
+      if (!parsed.is_valid) {
+        setApkError({
+          message:
+            parsed.error ||
+            "Invalid APK binary. Upload a valid installable universal .apk file (not an .aab bundle or corrupted archive)."
+        });
+        return;
+      }
+
+      if (parsed.app_package && parsed.app_package !== campaign.app_package) {
+        setApkError({
+          message: `APK package '${parsed.app_package}' does not match bound campaign package '${campaign.app_package}'.`
+        });
+        return;
+      }
+
+      if (parsed.min_sdk && parsed.min_sdk > 30) {
+        setApkMinSdkWarning(
+          `Compatibility notice: This APK declares minSdkVersion ${parsed.min_sdk}, while our physical TINNO P780 hardware device runs Android 11 (API 30). Automated P780 smoke checks cannot install on API 30, though human testers on newer Android devices can still test your closed track.`
+        );
+      }
+
+      const versionCode =
+        parsed.version_code && Number.isInteger(parsed.version_code) ? parsed.version_code : undefined;
+      const versionName = parsed.version_name || undefined;
+      const apkSha256 = parsed.apk_sha256 || undefined;
 
       const res = await apiClient.uploadCampaignReleaseBinary(campaign.id, file, {
         version_code: versionCode,
         version_name: versionName,
-        apk_sha256: apkSha256
+        apk_sha256: apkSha256,
+        autoRun: autoRunSmoke
       });
       setApkSuccess(
         `Uploaded binary APK v${res.release.version_name} (code ${res.release.version_code}) cleanly to R2 (${Math.max(
           1,
           Math.round((res.release.apk_size_bytes ?? file.size) / 1024)
-        )} KB).`
+        )} KB)${autoRunSmoke ? " and requested automated P780 smoke verification." : "."}`
       );
       await queryClient.invalidateQueries({ queryKey: ["customer"] });
     } catch (err) {
@@ -219,8 +267,9 @@ export const CustomerCampaignSettingsPage: React.FC = () => {
                   </div>
                   <label
                     htmlFor="settings-binary-apk-upload"
-                    className={`gt-cta-link gt-cta-secondary ${apkUploading ? "gt-disabled" : ""}`}
-                    style={{ cursor: apkUploading ? "wait" : "pointer" }}
+                    className={`gt-cta-link gt-cta-secondary ${
+                      apkUploading ? "gt-disabled gt-cursor-wait" : "gt-cursor-pointer"
+                    }`}
                   >
                     <Upload size={15} aria-hidden="true" />
                     <span>{apkUploading ? "Uploading APK…" : "Upload .apk"}</span>
@@ -238,6 +287,23 @@ export const CustomerCampaignSettingsPage: React.FC = () => {
                     }}
                   />
                 </div>
+                <label htmlFor="settings-auto-run-smoke" className="gt-checkbox-row">
+                  <input
+                    id="settings-auto-run-smoke"
+                    type="checkbox"
+                    className="gt-checkbox-input"
+                    checked={autoRunSmoke}
+                    onChange={(e) => setAutoRunSmoke(e.target.checked)}
+                  />
+                  <span className="gt-small">Run automated P780 smoke check immediately after upload</span>
+                </label>
+                {apkMinSdkWarning ? (
+                  <AlertBanner
+                    tone="warning"
+                    title="TINNO P780 Android 11 (API 30) compatibility notice"
+                    message={apkMinSdkWarning}
+                  />
+                ) : null}
                 {apkError ? <AlertBanner tone="error" message={apkError.message} requestId={apkError.requestId} /> : null}
                 {apkSuccess ? <AlertBanner tone="success" message={apkSuccess} /> : null}
               </div>
@@ -247,6 +313,51 @@ export const CustomerCampaignSettingsPage: React.FC = () => {
                   <Code2 size={15} aria-hidden="true" />
                   <span>API, MCP &amp; Webhooks</span>
                 </Link>
+              </div>
+            </div>
+          </Card>
+
+          <Card
+            title="Release Notes & Testing Focus for Human Testers"
+            subtitle="Share what changed in your latest build and which flows human testers should inspect next."
+          >
+            <div className="gt-stack-md">
+              <AlertBanner
+                tone="info"
+                title="Play Console hotfix safety note"
+                message="Rolling out v1.0.2 to the SAME Closed Testing track preserves your 14-day clock; pausing or replacing the track resets it."
+              />
+
+              <FormField
+                id="settings-release-notes"
+                label="Release notes & testing focus"
+                hint="Visible to human testers assigned to this campaign. Never include passwords or private signing keys."
+              >
+                <textarea
+                  id="settings-release-notes"
+                  className="gt-textarea"
+                  rows={4}
+                  placeholder="e.g. v1.0.2 fixes checkout keyboard overlap and adds dark-mode toggle. Please test onboarding and settings screens..."
+                  value={releaseNotes}
+                  onChange={(e) => setReleaseNotes(e.target.value)}
+                />
+              </FormField>
+
+              {briefError ? (
+                <AlertBanner tone="error" message={briefError.message} requestId={briefError.requestId} />
+              ) : null}
+              {briefSuccess ? <AlertBanner tone="success" message={briefSuccess} /> : null}
+
+              <div className="gt-row">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={briefSaving}
+                  disabled={briefSaving}
+                  onClick={() => void handleSaveReleaseNotes()}
+                >
+                  Save release notes
+                </Button>
               </div>
             </div>
           </Card>

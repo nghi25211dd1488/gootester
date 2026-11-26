@@ -26,6 +26,11 @@ export const AdminSettingsPage: React.FC = () => {
 
   const [dodoMode, setDodoMode] = useState<"test" | "live">("test");
   const [defaultGoogleGroup, setDefaultGoogleGroup] = useState("");
+  const [salesRecruitmentMode, setSalesRecruitmentMode] = useState<"strict_pre_enrolled" | "managed_on_demand">(
+    "strict_pre_enrolled"
+  );
+  const [capacityPolicyApproved, setCapacityPolicyApproved] = useState<"true" | "false">("false");
+  const [managedBacklogMax, setManagedBacklogMax] = useState("0");
   const [productBasic, setProductBasic] = useState("");
   const [productStandard, setProductStandard] = useState("");
   const [productPremium, setProductPremium] = useState("");
@@ -45,6 +50,18 @@ export const AdminSettingsPage: React.FC = () => {
     if (!s) return;
     setDodoMode(s.dodo_mode === "live" ? "live" : "test");
     setDefaultGoogleGroup(s.default_google_group ?? "");
+    setSalesRecruitmentMode(
+      s.sales_recruitment_mode === "managed_on_demand" ? "managed_on_demand" : "strict_pre_enrolled"
+    );
+    setCapacityPolicyApproved(
+      String(s.capacity_policy_approved ?? "").trim().toLowerCase() === "true" ? "true" : "false"
+    );
+    const rawBacklog = s.managed_backlog_max;
+    setManagedBacklogMax(
+      rawBacklog !== undefined && rawBacklog !== null && String(rawBacklog).trim() !== ""
+        ? String(rawBacklog)
+        : "0"
+    );
     setProductBasic(s.dodo_product_basic ?? "");
     setProductStandard(s.dodo_product_standard ?? "");
     setProductPremium(s.dodo_product_premium ?? "");
@@ -187,7 +204,66 @@ export const AdminSettingsPage: React.FC = () => {
                   className="ops-input"
                   value={defaultGoogleGroup}
                   onChange={(e) => setDefaultGoogleGroup(e.target.value)}
-                  placeholder="testers@gootester.com"
+                  placeholder="gootester-community@googlegroups.com"
+                  required
+                />
+              </FormField>
+            </div>
+
+            <div className="gt-grid-3">
+              <FormField
+                id="settings-recruitment-mode"
+                label="Sales Recruitment Mode"
+                hint="Controls whether checkout requires pre-enrolled roster supply or allows managed on-demand onboarding."
+                required
+              >
+                <select
+                  id="settings-recruitment-mode"
+                  className="ops-select"
+                  value={salesRecruitmentMode}
+                  onChange={(e) =>
+                    setSalesRecruitmentMode(
+                      e.target.value === "managed_on_demand" ? "managed_on_demand" : "strict_pre_enrolled"
+                    )
+                  }
+                >
+                  <option value="strict_pre_enrolled">strict_pre_enrolled (Require verified available roster)</option>
+                  <option value="managed_on_demand">managed_on_demand (Allow bounded intake backlog)</option>
+                </select>
+              </FormField>
+
+              <FormField
+                id="settings-capacity-policy-approved"
+                label="Capacity Policy Approved"
+                hint="Owner governance gate enabling plan purchases under the selected recruitment mode."
+                required
+              >
+                <select
+                  id="settings-capacity-policy-approved"
+                  className="ops-select"
+                  value={capacityPolicyApproved}
+                  onChange={(e) => setCapacityPolicyApproved(e.target.value === "true" ? "true" : "false")}
+                >
+                  <option value="false">false (Sales intake paused until approved)</option>
+                  <option value="true">true (Owner-approved sales capacity active)</option>
+                </select>
+              </FormField>
+
+              <FormField
+                id="settings-managed-backlog-max"
+                label="Managed Backlog Max"
+                hint="Maximum queued managed_on_demand campaigns (integer ≥ 0)."
+                required
+              >
+                <input
+                  id="settings-managed-backlog-max"
+                  type="number"
+                  min={0}
+                  max={10000}
+                  step={1}
+                  className="ops-input gt-mono"
+                  value={managedBacklogMax}
+                  onChange={(e) => setManagedBacklogMax(e.target.value)}
                   required
                 />
               </FormField>
@@ -259,9 +335,16 @@ export const AdminSettingsPage: React.FC = () => {
           reasonPlaceholder="Explain why these non-secret settings are being updated..."
           onClose={() => setSaveConfirmOpen(false)}
           onConfirm={async ({ reason }) => {
+            const parsedBacklogMax = Number.parseInt(managedBacklogMax, 10);
+            if (!Number.isInteger(parsedBacklogMax) || parsedBacklogMax < 0 || parsedBacklogMax > 10000) {
+              throw new Error("Managed Backlog Max must be an integer between 0 and 10000.");
+            }
             const payload = {
               dodo_mode: dodoMode,
               default_google_group: defaultGoogleGroup.trim() || undefined,
+              sales_recruitment_mode: salesRecruitmentMode,
+              capacity_policy_approved: capacityPolicyApproved === "true",
+              managed_backlog_max: parsedBacklogMax,
               dodo_product_basic: productBasic.trim() || undefined,
               dodo_product_standard: productStandard.trim() || undefined,
               dodo_product_premium: productPremium.trim() || undefined,

@@ -2977,15 +2977,73 @@ export async function runQueueWatchdog(env, options = {}) {
         if (Number(activeJobsRow?.cnt || 0) >= MAX_CONCURRENT_CAMPAIGN_JOBS) continue;
 
         const idemKey = `daily:${camp.id}:${latestRel.id}:${utcDate}`;
-        const ins = await env.DB.prepare(
-          `INSERT INTO qa_jobs (
-             id, campaign_id, release_id, app_package, operation_type, idempotency_key,
-             status, assigned_device_id, attempt_no, max_attempts, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, 'daily_patrol', ?, 'queued', NULL, 0, 3, ?, ?)
-           ON CONFLICT(idempotency_key) DO NOTHING`
-        )
-          .bind(randomId("job_", 10), camp.id, latestRel.id, camp.app_package, idemKey, nowIso, nowIso)
-          .run();
+
+        // Wave 2: If campaign has 0 active rows in qa_account_pool, enable clean P780 anonymous guest smoke
+        // (`allow_anonymous_smoke = 1`, `login_recipe_mode = 'anonymous_guest_flow'`, `requested_identities_json = NULL`)
+        // so daily patrols never stall on EMPTY_IDENTITY_INVENTORY (NEVER counts toward human testers!).
+        let activePoolCount = 0;
+        try {
+          const poolRow = await env.DB.prepare(
+            `SELECT COUNT(*) AS cnt FROM qa_account_pool
+             WHERE campaign_id = ? AND status IN ('available', 'leased', 'cooldown')`
+          )
+            .bind(camp.id)
+            .first();
+          activePoolCount = Number(poolRow?.cnt || 0);
+        } catch {
+          activePoolCount = 0;
+        }
+        const allowAnonSmoke = activePoolCount === 0 ? 1 : 0;
+        const dailyLoginRecipe = activePoolCount === 0 ? "anonymous_guest_flow" : "intent_qa_fixture";
+
+        let ins;
+        try {
+          ins = await env.DB.prepare(
+            `INSERT INTO qa_jobs (
+               id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+               status, assigned_device_id, attempt_no, max_attempts,
+               requested_identities_json, allow_anonymous_smoke, login_recipe_mode,
+               created_at, updated_at
+             ) VALUES (?, ?, ?, ?, 'daily_patrol', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?, ?)
+             ON CONFLICT(idempotency_key) DO NOTHING`
+          )
+            .bind(
+              randomId("job_", 10),
+              camp.id,
+              latestRel.id,
+              camp.app_package,
+              idemKey,
+              allowAnonSmoke,
+              dailyLoginRecipe,
+              nowIso,
+              nowIso
+            )
+            .run();
+        } catch {
+          try {
+            ins = await env.DB.prepare(
+              `INSERT INTO qa_jobs (
+                 id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+                 status, assigned_device_id, attempt_no, max_attempts,
+                 requested_identities_json, allow_anonymous_smoke,
+                 created_at, updated_at
+               ) VALUES (?, ?, ?, ?, 'daily_patrol', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?)
+               ON CONFLICT(idempotency_key) DO NOTHING`
+            )
+              .bind(randomId("job_", 10), camp.id, latestRel.id, camp.app_package, idemKey, allowAnonSmoke, nowIso, nowIso)
+              .run();
+          } catch {
+            ins = await env.DB.prepare(
+              `INSERT INTO qa_jobs (
+                 id, campaign_id, release_id, app_package, operation_type, idempotency_key,
+                 status, assigned_device_id, attempt_no, max_attempts, created_at, updated_at
+               ) VALUES (?, ?, ?, ?, 'daily_patrol', ?, 'queued', NULL, 0, 3, ?, ?)
+               ON CONFLICT(idempotency_key) DO NOTHING`
+            )
+              .bind(randomId("job_", 10), camp.id, latestRel.id, camp.app_package, idemKey, nowIso, nowIso)
+              .run();
+          }
+        }
 
         if (Number(ins?.meta?.changes ?? ins?.changes ?? 0) === 1) {
           scheduledCount++;

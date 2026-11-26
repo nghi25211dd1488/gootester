@@ -71,12 +71,28 @@ export function clearAdminStepUpToken(): void {
   inMemoryStepUpToken = null;
 }
 
+export interface CampaignTesterBrief {
+  app_pricing?: "free" | "paid_promo_codes" | "freemium_paywall";
+  app_pricing_type?: "free" | "paid" | "freemium_paywall";
+  login_method?: "none" | "email_password" | "google_signin" | "phone_sms_otp" | "magic_link" | "invite_code";
+  login_type?: "none" | "email_password" | "google_signin" | "phone_otp" | "magic_link" | "invite_code" | "other";
+  demo_instructions?: string;
+  access_notes?: string | null;
+  promo_codes?: string | string[];
+  promo_codes_text?: string;
+  release_notes?: string;
+  release_notes_for_testers?: string | null;
+  testing_focus?: string;
+  updated_at?: string | null;
+}
+
 export interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
   idempotencyKey?: string;
   includeStepUp?: boolean;
+  stepUpToken?: string;
   timeoutMs?: number;
 }
 
@@ -115,9 +131,11 @@ async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<
   if (idempotencyKey) {
     headers["Idempotency-Key"] = idempotencyKey;
   }
-  const sentStepUp = Boolean(includeStepUp && inMemoryStepUpToken);
-  if (sentStepUp && inMemoryStepUpToken) {
-    headers["X-Admin-StepUp-Token"] = inMemoryStepUpToken;
+  const effectiveStepUp =
+    (options.stepUpToken && options.stepUpToken.trim()) || (includeStepUp ? inMemoryStepUpToken : null);
+  const sentStepUp = Boolean(effectiveStepUp);
+  if (effectiveStepUp) {
+    headers["X-Admin-StepUp-Token"] = effectiveStepUp;
   }
 
   try {
@@ -394,6 +412,7 @@ export const apiClient = {
       play_optin_url: string;
       group_saved_attested: boolean;
       countries_saved_attested?: boolean;
+      target_countries?: string[];
       group_confirmed?: boolean;
       countries_confirmed?: boolean;
     },
@@ -404,6 +423,20 @@ export const apiClient = {
       body: payload,
       idempotencyKey
     });
+  },
+
+  getCampaignTesterBrief(campaignId: string, signal?: AbortSignal) {
+    return apiFetch<{ ok: true; campaign_id?: string; tester_brief?: CampaignTesterBrief | null; brief?: CampaignTesterBrief | null }>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/tester-brief`,
+      { signal }
+    );
+  },
+
+  saveCampaignTesterBrief(campaignId: string, payload: CampaignTesterBrief) {
+    return apiFetch<{ ok: true; campaign_id?: string; tester_brief?: CampaignTesterBrief; brief?: CampaignTesterBrief }>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/tester-brief`,
+      { method: "POST", body: payload }
+    );
   },
 
   getCampaignFeedback(campaignId: string, signal?: AbortSignal) {
@@ -556,6 +589,76 @@ export const apiClient = {
       method: "POST",
       body: payload,
       includeStepUp: requireStepUp
+    });
+  },
+
+  getAdminAssignments(campaignId?: string, signal?: AbortSignal) {
+    const qs = campaignId ? `?campaign_id=${encodeURIComponent(campaignId)}` : "";
+    return apiFetch<{ ok: true; assignments: Array<Record<string, unknown>> }>(`/api/admin/assignments${qs}`, {
+      signal
+    });
+  },
+
+  adminAssignmentsAction(
+    payload: {
+      action: "start_service_window" | "extend_service_window" | "assign" | "withdraw";
+      campaign_id?: string;
+      service_window_id?: string;
+      assignment_id?: string;
+      tester_id?: string;
+      recruitment_started_at?: string;
+      started_at?: string;
+      allow_zero_assigned?: boolean;
+      extra_days?: number;
+      added_days?: number;
+      reason?: string;
+      [k: string]: unknown;
+    },
+    stepUpToken?: string
+  ) {
+    return apiFetch<{ ok: true; service_window?: Record<string, unknown>; [k: string]: unknown }>(
+      "/api/admin/assignments",
+      {
+        method: "POST",
+        body: payload,
+        includeStepUp: true,
+        stepUpToken
+      }
+    );
+  },
+
+  adminCorrectCampaignPackage(
+    campaignId: string,
+    payload: { new_app_package: string; app_package?: string; reason: string },
+    stepUpToken?: string
+  ) {
+    return apiFetch<{ ok: true; campaign_id?: string; app_package?: string; [k: string]: unknown }>(
+      `/api/admin/campaigns/${encodeURIComponent(campaignId)}/correct-package`,
+      {
+        method: "POST",
+        body: payload,
+        includeStepUp: true,
+        stepUpToken
+      }
+    );
+  },
+
+  adminApproveSettledDiscrepancy(
+    orderId: string,
+    payload: { reason: string },
+    stepUpToken?: string
+  ) {
+    return apiFetch<{
+      ok: true;
+      order_id?: string;
+      entitlement_id?: string;
+      lifecycle_state?: string;
+      [k: string]: unknown;
+    }>(`/api/admin/orders/${encodeURIComponent(orderId)}/approve-discrepancy`, {
+      method: "POST",
+      body: payload,
+      includeStepUp: true,
+      stepUpToken
     });
   },
 
@@ -729,6 +832,8 @@ export const apiClient = {
     default_google_group?: string;
     sales_capacity_enabled?: string | boolean;
     sales_recruitment_mode?: "strict_pre_enrolled" | "managed_on_demand";
+    capacity_policy_approved?: boolean | "true" | "false";
+    managed_backlog_max?: number;
     policy_terms_version?: string;
     policy_privacy_version?: string;
     policy_refund_version?: string;
@@ -1170,11 +1275,21 @@ export const apiClient = {
   async uploadCampaignReleaseBinary(
     campaignId: string,
     file: File | Blob,
-    opts?: { version_code?: number; version_name?: string; apk_sha256?: string; signal?: AbortSignal }
+    opts?: {
+      version_code?: number;
+      version_name?: string;
+      apk_sha256?: string;
+      autoRun?: boolean;
+      auto_run?: boolean;
+      signal?: AbortSignal;
+    }
   ): Promise<{
     ok: true;
     campaign_id: string;
     app_package: string;
+    qa_triggered?: boolean;
+    blocked?: boolean;
+    job?: V12cQaJob;
     release: {
       id: string;
       version_code: number;
@@ -1187,6 +1302,7 @@ export const apiClient = {
     const qs = new URLSearchParams();
     if (opts?.version_code !== undefined) qs.set("version_code", String(opts.version_code));
     if (opts?.version_name) qs.set("version_name", opts.version_name);
+    if (opts?.autoRun || opts?.auto_run) qs.set("auto_run", "1");
     const headers: Record<string, string> = {
       Accept: "application/json",
       "Content-Type": "application/vnd.android.package-archive"
@@ -1225,6 +1341,9 @@ export const apiClient = {
       ok: true;
       campaign_id: string;
       app_package: string;
+      qa_triggered?: boolean;
+      blocked?: boolean;
+      job?: V12cQaJob;
       release: {
         id: string;
         version_code: number;
@@ -1539,6 +1658,8 @@ export const apiClient = {
       version_code?: number;
       version_name?: string;
       apk_sha256?: string;
+      autoRun?: boolean;
+      auto_run?: boolean;
       signal?: AbortSignal;
       onProgress?: (loaded: number, total: number | null) => void;
     }
@@ -1546,6 +1667,9 @@ export const apiClient = {
     ok: true;
     campaign_id: string;
     app_package: string;
+    qa_triggered?: boolean;
+    blocked?: boolean;
+    job?: V12cQaJob;
     release: {
       id: string;
       version_code: number;
@@ -1558,6 +1682,7 @@ export const apiClient = {
     const qs = new URLSearchParams();
     if (opts?.version_code !== undefined) qs.set("version_code", String(opts.version_code));
     if (opts?.version_name) qs.set("version_name", opts.version_name);
+    if (opts?.autoRun || opts?.auto_run) qs.set("auto_run", "1");
     const url = `/api/app/campaigns/${encodeURIComponent(campaignId)}/releases/upload-binary${qs.toString() ? `?${qs.toString()}` : ""}`;
 
     // Fallback to standard fetch in environments where XMLHttpRequest is unavailable

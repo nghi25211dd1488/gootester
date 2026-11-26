@@ -12,6 +12,7 @@
 
 export interface ParsedApkManifest {
   is_valid: boolean;
+  is_aab?: boolean;
   app_package: string;
   app_name: string;
   version_name: string;
@@ -416,8 +417,9 @@ export async function parseApkBytesLocally(input: Uint8Array | ArrayBuffer): Pro
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const apkSha256 = await computeSha256Hex(bytes);
 
-  const invalidResult = (error: string): ParsedApkManifest => ({
+  const invalidResult = (error: string, isAab = false): ParsedApkManifest => ({
     is_valid: false,
+    is_aab: isAab,
     app_package: "",
     app_name: "",
     version_name: "",
@@ -438,6 +440,21 @@ export async function parseApkBytesLocally(input: Uint8Array | ArrayBuffer): Pro
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, true) !== ZIP_LOCAL_HEADER_SIG) {
     return invalidResult("File does not start with a valid ZIP/APK signature (PK\\x03\\x04).");
+  }
+
+  const isAabArchive = Boolean(
+    findZipEntryFromCentralDirectory(bytes, view, "BundleConfig.pb") ||
+      findZipEntryFromLocalHeaders(bytes, view, "BundleConfig.pb") ||
+      findZipEntryFromCentralDirectory(bytes, view, "base/manifest/AndroidManifest.xml") ||
+      findZipEntryFromLocalHeaders(bytes, view, "base/manifest/AndroidManifest.xml") ||
+      containsAsciiPattern(bytes, "BundleConfig.pb") ||
+      containsAsciiPattern(bytes, "base/manifest/AndroidManifest.xml")
+  );
+  if (isAabArchive) {
+    return invalidResult(
+      "This file is an Android App Bundle (.aab), not an installable .apk. Upload a universal .apk built with `bundletool build-apks --mode=universal` or downloaded from Google Play Console → App bundle explorer → Downloads.",
+      true
+    );
   }
 
   const entry =
@@ -493,6 +510,7 @@ export async function parseApkBytesLocally(input: Uint8Array | ArrayBuffer): Pro
   const isValid = PACKAGE_ID_RE.test(decoded.app_package);
   return {
     is_valid: isValid,
+    is_aab: false,
     app_package: decoded.app_package,
     app_name: decoded.app_name,
     version_name: decoded.version_name,

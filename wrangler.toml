@@ -26,10 +26,10 @@ routes = [
 [assets]
 directory = "./dist"
 binding = "ASSETS"
-# V12 Security Invariant (S01 / X03): EVERY request passes through src/worker.js
-# first so no alternate path casing, trailing slash, or direct .html URL can
-# bypass server-side authz or strict CSP/security headers.
-run_worker_first = true
+# V12 Security Invariant (S01 / X03): EVERY HTML/API request passes through src/worker.js
+# first so no alternate path casing, trailing slash, or direct .html URL can bypass server-side
+# authz or strict CSP/security headers, while immutable hashed Vite /assets/* bypass Worker RAM/CPU.
+run_worker_first = ["/*", "!/assets/*"]
 
 [[d1_databases]]
 binding = "DB"
@@ -82,7 +82,7 @@ routes = [
 [env.staging.assets]
 directory = "./dist"
 binding = "ASSETS"
-run_worker_first = true
+run_worker_first = ["/*", "!/assets/*"]
 
 [[env.staging.d1_databases]]
 binding = "DB"
@@ -130,7 +130,7 @@ workers_dev = true
 [env.local.assets]
 directory = "./dist"
 binding = "ASSETS"
-run_worker_first = true
+run_worker_first = ["/*", "!/assets/*"]
 
 [[env.local.d1_databases]]
 binding = "DB"

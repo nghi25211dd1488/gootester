@@ -4,6 +4,7 @@ import { Button, Card, Modal, StatusChip } from "../../components";
 import type { CampaignArtifactItem } from "../../api/types";
 import { formatTimestampUtc } from "../../design/tokens";
 import { useCampaignArtifacts } from "./hooks";
+import "../../styles/wave2.css";
 
 interface VisualEvidenceGalleryProps {
   campaignId: string | undefined;
@@ -44,7 +45,7 @@ export const VisualEvidenceGallery: React.FC<VisualEvidenceGalleryProps> = ({ ca
           <div className="gt-row">
             <StatusChip status="verified" label={`${screenshots.length} captured PNG${screenshots.length === 1 ? "" : "s"}`} />
             <span className="gt-small gt-muted">
-              <ShieldCheck size={14} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: 4 }} />
+              <ShieldCheck size={14} aria-hidden="true" className="gt-icon-inline-sm" />
               Automated hardware QA evidence only (counts_toward_human_testers = false)
             </span>
           </div>
@@ -74,9 +75,9 @@ export const VisualEvidenceGallery: React.FC<VisualEvidenceGalleryProps> = ({ ca
         {artifactsQuery.isLoading ? (
           <p className="gt-small gt-muted gt-m-0">Loading verified P780 visual screenshots…</p>
         ) : filtered.length === 0 ? (
-          <div className="gt-stack-xs" style={{ padding: "12px 0" }}>
+          <div className="gt-stack-xs gt-py-12">
             <p className="gt-small gt-muted gt-m-0">
-              <Camera size={14} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
+              <Camera size={14} aria-hidden="true" className="gt-icon-inline-md" />
               No P780 PNG screenshots recorded yet. When an automated hardware QA run executes on TINNO P780, launch, journey, and failure screenshots appear here automatically.
             </p>
           </div>
@@ -111,7 +112,7 @@ export const VisualEvidenceGallery: React.FC<VisualEvidenceGalleryProps> = ({ ca
                     <div className="gt-small gt-mono gt-muted" title={shot.sha256}>
                       SHA-256: {shot.sha256.slice(0, 12)}… · {Math.max(1, Math.round(shot.byte_size / 1024))} KB
                     </div>
-                    <div className="gt-row" style={{ marginTop: 6 }}>
+                    <div className="gt-row gt-mt-6">
                       <Button variant="ghost" size="sm" onClick={() => setZoomed(shot)}>
                         <Maximize2 size={13} aria-hidden="true" />
                         <span>Zoom</span>
@@ -122,7 +123,7 @@ export const VisualEvidenceGallery: React.FC<VisualEvidenceGalleryProps> = ({ ca
                           download={`${shot.opaque_id || "p780"}-${shot.case_id || shot.id}.png`}
                           className="gt-small"
                         >
-                          <Download size={13} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: 4 }} />
+                          <Download size={13} aria-hidden="true" className="gt-icon-inline-sm" />
                           PNG
                         </a>
                       ) : null}
@@ -145,7 +146,7 @@ export const VisualEvidenceGallery: React.FC<VisualEvidenceGalleryProps> = ({ ca
             <img
               src={zoomed.raw_url || ""}
               alt={`Full size TINNO P780 screenshot for ${zoomed.opaque_id || "device"} ${zoomed.case_id || ""}`}
-              style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 8, objectFit: "contain" }}
+              className="gt-lightbox-img"
             />
             <dl className="gt-meta-list">
               <div>

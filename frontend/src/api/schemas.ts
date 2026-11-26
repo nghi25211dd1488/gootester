@@ -14,21 +14,38 @@ export const playOptInUrlSchema = z
   .string()
   .trim()
   .url("Enter a valid HTTPS Google Play closed-testing opt-in URL.")
-  .refine(
-    (val) => {
-      try {
-        const u = new URL(val);
-        return (
-          u.protocol === "https:" &&
-          u.hostname === "play.google.com" &&
-          (u.pathname.startsWith("/apps/testing/") || u.pathname.startsWith("/store/apps/details"))
-        );
-      } catch {
-        return false;
+  .superRefine((val, ctx) => {
+    try {
+      const u = new URL(val);
+      if (
+        u.protocol === "https:" &&
+        u.hostname === "play.google.com" &&
+        u.pathname.toLowerCase().startsWith("/apps/internaltest/")
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message:
+            "That is an Internal Testing link (/apps/internaltest/...). Internal Testing does NOT count toward Google Play's 14-day Closed Testing requirement. Create a Closed Testing track instead."
+        });
+        return;
       }
-    },
-    "Opt-in URL must use https://play.google.com/apps/testing/<package>."
-  );
+      const isValid =
+        u.protocol === "https:" &&
+        u.hostname === "play.google.com" &&
+        (u.pathname.startsWith("/apps/testing/") || u.pathname.startsWith("/store/apps/details"));
+      if (!isValid) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Opt-in URL must use https://play.google.com/apps/testing/<package>."
+        });
+      }
+    } catch {
+      ctx.addIssue({
+        code: "custom",
+        message: "Opt-in URL must use https://play.google.com/apps/testing/<package>."
+      });
+    }
+  });
 
 export const loginFormSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),

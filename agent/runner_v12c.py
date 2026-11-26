@@ -100,6 +100,7 @@ SECURITY_CHALLENGE_KEYWORDS = (
     "confirm it's you",
     "2-step verification",
     "two-step verification",
+    "2-step",
     "enter the code",
     "verification code",
     "captcha",
@@ -110,18 +111,44 @@ SECURITY_CHALLENGE_KEYWORDS = (
     "re-enter your password",
     "confirm your password",
     "passkey",
+    "biometric",
     "approve sign-in",
     "google prompt",
     "choose an account",
+    "sign in to google",
     "xác minh danh tính",
     "nhập mật khẩu",
+)
+
+IN_APP_LOGIN_PASSWORD_PROMPT_KEYWORDS = frozenset(
+    {
+        "enter your password",
+        "nhập mật khẩu",
+    }
 )
 
 SECURITY_CHALLENGE_PACKAGES = frozenset(
     {
         "com.google.android.gms",
+        "com.google.android.gsf",
         "com.google.android.gsf.login",
         "com.android.vending",
+    }
+)
+
+BROWSER_OR_EXTERNAL_AUTH_PACKAGES = frozenset(
+    {
+        "com.android.chrome",
+        "com.chrome.beta",
+        "com.chrome.dev",
+        "com.chrome.canary",
+        "org.mozilla.firefox",
+        "com.sec.android.app.sbrowser",
+        "com.microsoft.emmx",
+        "com.opera.browser",
+        "com.brave.browser",
+        "com.android.browser",
+        "com.google.android.webview",
     }
 )
 
@@ -319,23 +346,54 @@ SessionVerifierFn = Callable[
 def detect_security_challenge(
     foreground_package: Optional[str],
     ui_nodes: Sequence[Mapping[str, Any]],
+    *,
+    target_package: Optional[str] = None,
+    login_recipe_mode: Optional[str] = None,
 ) -> Optional[str]:
     """
     C-007 — Detect Google security challenges, CAPTCHAs, 2FA, password prompts, or account pickers.
     Runner MUST immediately pause/block upon detection and NEVER click through or bypass.
+    When `login_recipe_mode == 'ui_credential_form'` AND `foreground_package == target_package`
+    (strictly inside the customer's own app, never GMS/Play/Chrome/browser), ordinary in-app login
+    form password labels (`"enter your password"` / `"nhập mật khẩu"`) on nodes owned by
+    `target_package` do not trigger false-positive quarantine, while GMS, Google Sign-In pickers,
+    `"choose an account"`, `"captcha"`, `"verify it's you"`, `"verification code"`, `"2-step"`,
+    `"passkey"`, `"biometric"`, and any out-of-app security challenge remain strictly blocked.
     """
     fg = (foreground_package or "").strip()
     if fg in SECURITY_CHALLENGE_PACKAGES:
         return f"security_challenge_blocked:package:{fg}"
 
+    target_pkg = (target_package or "").strip()
+    allow_in_app_password_label = bool(
+        login_recipe_mode == "ui_credential_form"
+        and target_pkg
+        and fg == target_pkg
+        and fg not in SECURITY_CHALLENGE_PACKAGES
+        and fg not in BROWSER_OR_EXTERNAL_AUTH_PACKAGES
+    )
+
     for node in ui_nodes or []:
         node_pkg = str(node.get("pkg") or "").strip()
         combined = f"{node.get('text') or ''} {node.get('desc') or ''} {node.get('res_id') or ''}".lower()
+        if node_pkg in SECURITY_CHALLENGE_PACKAGES:
+            if (
+                "sign in" in combined
+                or "account" in combined
+                or any(kw in combined for kw in SECURITY_CHALLENGE_KEYWORDS)
+            ):
+                return f"security_challenge_blocked:node_package:{node_pkg}"
+        node_in_target_app = (not node_pkg) or (target_pkg and node_pkg == target_pkg)
         for kw in SECURITY_CHALLENGE_KEYWORDS:
             if kw in combined:
+                if (
+                    kw in IN_APP_LOGIN_PASSWORD_PROMPT_KEYWORDS
+                    and allow_in_app_password_label
+                    and node_in_target_app
+                    and node_pkg not in BROWSER_OR_EXTERNAL_AUTH_PACKAGES
+                ):
+                    continue
                 return f"security_challenge_blocked:prompt:{kw}"
-        if node_pkg in SECURITY_CHALLENGE_PACKAGES and ("sign in" in combined or "account" in combined):
-            return f"security_challenge_blocked:node_package:{node_pkg}"
     return None
 
 
@@ -398,7 +456,10 @@ def default_qa_intent_identity_switcher(
     # V12-D: Verify wakefulness & dismiss keyguard before every `am start -W` to prevent P780 sleep hangs
     wake_state = ensure_device_awake_low_brightness(serial, runner_fn=runner_fn, configure_display=False)
     if not wake_state.get("ok"):
-        return False, f"qa_intent_wake_failed:{wake_state.get('reason', 'unknown')}"
+        wake_reason = str(wake_state.get("reason") or "unknown")
+        if wake_reason == "DEVICE_LOCKSCREEN_ACTIVE":
+            return False, "DEVICE_LOCKSCREEN_ACTIVE"
+        return False, f"qa_intent_wake_failed:{wake_reason}"
 
     component = _resolve_launcher_component(serial, package_name, runner_fn=runner_fn)
     rc_start, out_start, err_start = safe_adb_exec(
@@ -436,6 +497,7 @@ def default_session_verifier(
     *,
     foreground_package: Optional[str] = None,
     clock_fn: Optional[Callable[[], datetime]] = None,
+    login_recipe_mode: Optional[str] = None,
 ) -> SessionVerificationResult:
     """
     C-006, C-007 — Verify active app session via explicit app-owned test-fixture / UI identity marker.
@@ -448,7 +510,12 @@ def default_session_verifier(
     - If no supported verification interface is exposed by the app -> `unverified` (honest block).
     """
     now_iso = _iso(_utc_now(clock_fn))
-    challenge = detect_security_challenge(foreground_package, ui_nodes)
+    challenge = detect_security_challenge(
+        foreground_package,
+        ui_nodes,
+        target_package=package_name,
+        login_recipe_mode=login_recipe_mode,
+    )
     if challenge:
         return SessionVerificationResult(
             status="security_challenge_blocked",
@@ -730,6 +797,7 @@ def _execute_single_test_case(
     capture_bytes_fn: Optional[Callable[[str], Optional[bytes]]],
     extra_secrets: Sequence[str],
     use_compound_vitals: bool = False,
+    login_recipe_mode: Optional[str] = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Execute one deterministic `TestCaseSpec` with bounded timeout, cancellation, and distinct outcomes."""
     start_dt = clock_fn()
@@ -824,7 +892,12 @@ def _execute_single_test_case(
                     actual_summary = f"ui_dump_failed:{dump_status}"
                     step_logs.append({"step": idx, "action": action, "passed": False, "actual": dump_status})
                     break
-                challenge = detect_security_challenge(case.package, nodes)
+                challenge = detect_security_challenge(
+                    case.package,
+                    nodes,
+                    target_package=case.package,
+                    login_recipe_mode=login_recipe_mode,
+                )
                 if challenge:
                     outcome = "blocked"
                     actual_summary = challenge
@@ -1310,7 +1383,36 @@ def run_v12c_qa_job(
             )
 
         # V12-D: Wake screen, enforce stayon usb, low brightness (1), portrait lock & animation scales=0
-        ensure_device_awake_low_brightness(serial, runner_fn=runner_fn, configure_display=True)
+        wake_res = ensure_device_awake_low_brightness(serial, runner_fn=runner_fn, configure_display=True)
+        if not wake_res.get("ok") and wake_res.get("reason") == "DEVICE_LOCKSCREEN_ACTIVE":
+            top_reason = "DEVICE_LOCKSCREEN_ACTIVE"
+            top_error = "Device keyguard/lockscreen remains active after wm dismiss-keyguard (PIN/pattern lock active)."
+            for rec in ledger.records:
+                rec.transition("blocked", reason_code=top_reason, error_message=top_error, timestamp=_iso(now_fn()))
+            return _finalize_v12c_result(
+                job_id=job_id,
+                attempt_no=attempt_no,
+                fencing_token=fencing_token,
+                run_id=run_id,
+                package_name=package_name,
+                observed_package=None,
+                observed_version_code=None,
+                observed_version_name=None,
+                plan=plan,
+                ledger=ledger,
+                preflight=preflight,
+                artifacts=all_artifacts,
+                aggregate_outcome="blocked",
+                reason_code=top_reason,
+                error_message=top_error,
+                resumed_identities=resumed_identities,
+                started_dt=started_dt,
+                now_fn=now_fn,
+                serial=serial,
+                extra_secrets=extra_secrets,
+                duty_cycle=duty_cycle_report,
+                ram_telemetry=ram_telemetry if ram_governor is not None else None,
+            )
 
         if ram_governor is not None:
             init_snap = ram_governor.snapshot(
@@ -1551,7 +1653,30 @@ def run_v12c_qa_job(
 
             # Enter awaiting_identity (verify device awake before each identity launch)
             if cur_idx > 0:
-                ensure_device_awake_low_brightness(serial, runner_fn=runner_fn, configure_display=False)
+                wake_mid = ensure_device_awake_low_brightness(serial, runner_fn=runner_fn, configure_display=False)
+                if not wake_mid.get("ok") and wake_mid.get("reason") == "DEVICE_LOCKSCREEN_ACTIVE":
+                    halt_reason = "DEVICE_LOCKSCREEN_ACTIVE"
+                    halt_err = "Device keyguard/lockscreen remains active after wm dismiss-keyguard (PIN/pattern lock active)."
+                    rec.transition(
+                        "blocked",
+                        reason_code=halt_reason,
+                        error_message=halt_err,
+                        timestamp=_iso(now_fn()),
+                    )
+                    _persist_checkpoint(
+                        checkpoint_store, on_checkpoint_fn, job_id, attempt_no, fencing_token, rec, preflight, serial, extra_secrets
+                    )
+                    top_reason = halt_reason
+                    top_error = halt_err
+                    for rem in ledger.records:
+                        if not rem.is_terminal:
+                            rem.transition(
+                                "blocked",
+                                reason_code=halt_reason,
+                                error_message=halt_err,
+                                timestamp=_iso(now_fn()),
+                            )
+                    break
                 # V12-D Session Isolation between accounts on customer AUTs (`pm clear` + runtime permission re-grant)
                 if account_rotation_manager is not None and allow_app_data_isolation:
                     iso_res = isolate_session_between_accounts(
@@ -1700,8 +1825,19 @@ def run_v12c_qa_job(
             if pid_before is not None:
                 previous_isolated_pid = pid_before
 
+            active_login_mode = recipe_login_mode
+            if active_login_mode is None and account_rotation_manager is not None:
+                acct_meta = account_rotation_manager.get_account(ident.id)
+                if acct_meta is not None:
+                    active_login_mode = acct_meta.login_recipe_mode
+
             # Always check security challenges FIRST regardless of custom verifier (C-007)
-            challenge = detect_security_challenge(fg_pkg, ui_nodes)
+            challenge = detect_security_challenge(
+                fg_pkg,
+                ui_nodes,
+                target_package=package_name,
+                login_recipe_mode=active_login_mode,
+            )
             if challenge:
                 rec.transition(
                     "blocked",
@@ -1756,6 +1892,7 @@ def run_v12c_qa_job(
                     pid_before,
                     foreground_package=fg_pkg,
                     clock_fn=now_fn,
+                    login_recipe_mode=active_login_mode,
                 )
 
             if ver_res.status == "security_challenge_blocked":
@@ -1891,7 +2028,12 @@ def run_v12c_qa_job(
                         rec.invalidate_verification("app_restart_pid_changed", timestamp=_iso(now_fn()))
                         fg_re, _ = get_foreground_package(serial, runner_fn=runner_fn)
                         nodes_re, _ = dump_ui_nodes(serial, runner_fn=runner_fn)
-                        re_challenge = detect_security_challenge(fg_re, nodes_re)
+                        re_challenge = detect_security_challenge(
+                            fg_re,
+                            nodes_re,
+                            target_package=package_name,
+                            login_recipe_mode=active_login_mode,
+                        )
                         if re_challenge:
                             identity_blocked_reason = "security_challenge_blocked"
                             break
@@ -1899,7 +2041,14 @@ def run_v12c_qa_job(
                             session_verifier_fn(serial, package_name, ident, nodes_re, cur_pid)
                             if session_verifier_fn is not None
                             else default_session_verifier(
-                                serial, package_name, ident, nodes_re, cur_pid, foreground_package=fg_re, clock_fn=now_fn
+                                serial,
+                                package_name,
+                                ident,
+                                nodes_re,
+                                cur_pid,
+                                foreground_package=fg_re,
+                                clock_fn=now_fn,
+                                login_recipe_mode=active_login_mode,
                             )
                         )
                         if re_ver.status != "verified":
@@ -1932,6 +2081,7 @@ def run_v12c_qa_job(
                     capture_bytes_fn=capture_bytes_fn,
                     extra_secrets=extra_secrets,
                     use_compound_vitals=use_compound_vitals,
+                    login_recipe_mode=active_login_mode,
                 )
                 rec.case_results.append(case_res)
                 all_artifacts.extend(case_arts)
@@ -1961,7 +2111,14 @@ def run_v12c_qa_job(
                         session_verifier_fn(serial, package_name, ident, nodes_fin, final_pid)
                         if session_verifier_fn is not None
                         else default_session_verifier(
-                            serial, package_name, ident, nodes_fin, final_pid, foreground_package=fg_fin, clock_fn=now_fn
+                            serial,
+                            package_name,
+                            ident,
+                            nodes_fin,
+                            final_pid,
+                            foreground_package=fg_fin,
+                            clock_fn=now_fn,
+                            login_recipe_mode=active_login_mode,
                         )
                     )
                     if re_fin.status == "verified":

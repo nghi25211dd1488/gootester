@@ -24,6 +24,9 @@ import {
   sha256Hex,
   validatePlayOptInUrl,
 } from "./evidence_qa.js";
+import { scheduleWebhookDispatch } from "./webhooks_v12f.js";
+
+const DAILY_MILESTONE_DAYS = Object.freeze([1, 7, 14]);
 
 export const TERMS_VERSION_CURRENT = "v12-2026-11-25";
 export const DEFAULT_CAPACITY_HOLD_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -361,13 +364,13 @@ export function normalizeCountryList(input) {
   for (const item of rawList) {
     const code = String(item || "").trim().toUpperCase();
     if (!code) continue;
-    if (code === "GLOBAL" || ISO_COUNTRY_RE.test(code)) {
+    if (code === "GLOBAL" || code === "ALL" || ISO_COUNTRY_RE.test(code)) {
       normalized.add(code);
     } else {
       return {
         ok: false,
         code: "INVALID_COUNTRY_CODE",
-        error: `Invalid country code '${String(item).slice(0, 24)}'. Expected 2-letter ISO code (e.g. US, GB, KR) or GLOBAL.`,
+        error: `Invalid country code '${String(item).slice(0, 24)}'. Expected 2-letter ISO code (e.g. US, GB, KR) or ALL/GLOBAL.`,
       };
     }
   }
@@ -391,14 +394,14 @@ export function isTesterRegionCompatible(testerRegionsInput, appAllowedCountries
       reason: "APP_REGIONS_UNRESTRICTED",
     };
   }
-  if (appCountries.includes("GLOBAL")) {
+  if (appCountries.includes("GLOBAL") || appCountries.includes("ALL")) {
     return {
       compatible: testerRegions.length > 0,
       matched_region: testerRegions[0] || null,
       reason: testerRegions.length > 0 ? "APP_GLOBAL_SELECTED" : "TESTER_REGION_MISSING",
     };
   }
-  if (testerRegions.includes("GLOBAL")) {
+  if (testerRegions.includes("GLOBAL") || testerRegions.includes("ALL")) {
     return {
       compatible: true,
       matched_region: appCountries[0],
@@ -3923,6 +3926,38 @@ export async function evaluateServiceWindowExpiry(env, campaignId, ctx = {}) {
     nowMs,
   });
 
+  if (isCleanCompletion) {
+    try {
+      const campRow = await env.DB.prepare("SELECT user_id, app_package FROM campaigns WHERE id = ? LIMIT 1")
+        .bind(campaignId)
+        .first();
+      if (campRow?.user_id) {
+        await scheduleWebhookDispatch(
+          env,
+          {
+            userId: campRow.user_id,
+            campaignId,
+            eventType: "campaign.production_packet.ready",
+            payload: {
+              service_window_id: sc.service_window_id,
+              app_package: campRow.app_package || null,
+              service_days: targetDays,
+              completed_day: finalCurrentDay,
+              delivery_state: nextDeliveryState,
+              campaign_status: "completed",
+            },
+            fetchFn: typeof ctx.fetchFn === "function" ? ctx.fetchFn : globalThis.fetch,
+            allowLocalhost: Boolean(ctx.allowLocalhostWebhooks),
+            nowMs,
+          },
+          { ctx: ctx.ctx || ctx, waitUntil: ctx.waitUntil }
+        );
+      }
+    } catch {
+      // Non-fatal webhook dispatch
+    }
+  }
+
   const refreshed = await computeServiceClockDTO(env, campaignId, { nowMs });
   return {
     ok: true,
@@ -3937,11 +3972,21 @@ export async function evaluateServiceWindowExpiry(env, campaignId, ctx = {}) {
 /**
  * Scheduled / cron evaluator for ALL active contractual service windows:
  * - Updates campaigns.current_day, testers_assigned, testers_opted_in truthfully from elapsed window & observations
+ * - Emits `testing.daily_milestone` webhook when `current_day` advances across milestones (1, 7, 14)
  * - Calls evaluateServiceWindowExpiry for windows whose service_end_at or buffer_end_at has elapsed
+ *   (emitting `campaign.production_packet.ready` on clean completion)
  */
 export async function evaluateAllActiveServiceWindows(
   env,
-  { nowMs = Date.now(), actorId = null, requestId = null } = {}
+  {
+    nowMs = Date.now(),
+    actorId = null,
+    requestId = null,
+    ctx = null,
+    waitUntil = null,
+    fetchFn = globalThis.fetch,
+    allowLocalhostWebhooks = false,
+  } = {}
 ) {
   const activeRes = await env.DB.prepare(
     `SELECT id, campaign_id, attempt_no, service_days, buffer_days, started_at, service_end_at, buffer_end_at
@@ -3962,6 +4007,14 @@ export async function evaluateAllActiveServiceWindows(
 
   for (const w of activeWindows) {
     evaluated += 1;
+    const prevCamp = await env.DB.prepare(
+      "SELECT user_id, app_package, current_day, target_days FROM campaigns WHERE id = ? LIMIT 1"
+    )
+      .bind(w.campaign_id)
+      .first()
+      .catch(() => null);
+    const prevDay = Number(prevCamp?.current_day || 0);
+
     const syncRes = await syncCampaignProgressCounters(env, w.campaign_id, { nowMs });
 
     const serviceEndMs = parseUtcMs(w.service_end_at);
@@ -3972,7 +4025,15 @@ export async function evaluateAllActiveServiceWindows(
 
     let expiryRes = null;
     if (isExpired) {
-      expiryRes = await evaluateServiceWindowExpiry(env, w.campaign_id, { nowMs, actorId, requestId });
+      expiryRes = await evaluateServiceWindowExpiry(env, w.campaign_id, {
+        nowMs,
+        actorId,
+        requestId,
+        ctx,
+        waitUntil,
+        fetchFn,
+        allowLocalhostWebhooks,
+      });
       if (expiryRes?.ok && expiryRes.transitioned) {
         transitioned += 1;
         if (expiryRes.delivery_state === "service_window_ended") {
@@ -3983,10 +4044,50 @@ export async function evaluateAllActiveServiceWindows(
       }
     }
 
+    const targetDays = Math.max(1, Number(w.service_days || prevCamp?.target_days || 14));
+    const finalDay = expiryRes?.ok && expiryRes.transitioned
+      ? Math.max(
+          Number(syncRes?.current_day ?? prevDay),
+          Math.min(targetDays, Math.max(1, Math.floor(Number(expiryRes.service_clock?.elapsed_days ?? targetDays))))
+        )
+      : Number(syncRes?.current_day ?? prevDay);
+
+    if (prevCamp?.user_id && finalDay > prevDay) {
+      for (const milestoneDay of DAILY_MILESTONE_DAYS) {
+        if (prevDay < milestoneDay && finalDay >= milestoneDay) {
+          try {
+            await scheduleWebhookDispatch(
+              env,
+              {
+                userId: prevCamp.user_id,
+                campaignId: w.campaign_id,
+                eventType: "testing.daily_milestone",
+                payload: {
+                  service_window_id: w.id,
+                  app_package: prevCamp.app_package || null,
+                  milestone_day: milestoneDay,
+                  current_day: finalDay,
+                  target_days: targetDays,
+                  testers_assigned: syncRes?.testers_assigned ?? 0,
+                  testers_opted_in: syncRes?.testers_opted_in ?? 0,
+                },
+                fetchFn,
+                allowLocalhost: Boolean(allowLocalhostWebhooks),
+                nowMs,
+              },
+              { ctx, waitUntil }
+            );
+          } catch {
+            // Non-fatal milestone webhook dispatch
+          }
+        }
+      }
+    }
+
     results.push({
       service_window_id: w.id,
       campaign_id: w.campaign_id,
-      current_day: syncRes?.current_day ?? null,
+      current_day: finalDay,
       testers_assigned: syncRes?.testers_assigned ?? null,
       testers_opted_in: syncRes?.testers_opted_in ?? null,
       expired: isExpired,

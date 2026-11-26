@@ -17,7 +17,13 @@
 import { randomOpaqueToken } from "./crypto_utils.js";
 import { verifyAdminStepUp, writeRedactedAuditLog } from "./auth_security.js";
 import { PRICING_PLANS_V12 } from "./payments_dodo.js";
-import { resolveDefaultGoogleGroup } from "./evidence_qa.js";
+import {
+  getCampaignTesterBrief,
+  isValidAndroidPackage,
+  resolveDefaultGoogleGroup,
+  upsertCampaignTesterBrief
+} from "./evidence_qa.js";
+export { getCampaignTesterBrief, upsertCampaignTesterBrief };
 import {
   TERMS_VERSION_CURRENT,
   computeHumanSummaryDTO,
@@ -39,6 +45,83 @@ const VALID_COST_CATEGORIES = new Set([
   "tooling",
   "other"
 ]);
+
+const SUPPORT_MSG_CHUNK_SIZE = 80;
+const SUPPORT_MSG_PER_TICKET_LIMIT = 100;
+const ISO2_COUNTRY_RE = /^[A-Z]{2}$/;
+
+async function fetchSupportMessagesByTicketIds(env, ticketIds, { customerVisibleOnly = false } = {}) {
+  const byTicket = new Map();
+  const uniqueIds = Array.from(new Set((ticketIds || []).filter((id) => typeof id === "string" && id.trim())));
+  if (uniqueIds.length === 0) return byTicket;
+
+  const visClause = customerVisibleOnly ? " AND visibility = 'customer_visible'" : "";
+  for (let i = 0; i < uniqueIds.length; i += SUPPORT_MSG_CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(i, i + SUPPORT_MSG_CHUNK_SIZE);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const res = await env.DB.prepare(
+      `SELECT id, ticket_id, author_role, author_alias, visibility, body, created_at
+       FROM v12b_support_messages
+       WHERE ticket_id IN (${placeholders})${visClause}
+       ORDER BY created_at ASC`
+    )
+      .bind(...chunk)
+      .all();
+
+    for (const row of res.results || []) {
+      let arr = byTicket.get(row.ticket_id);
+      if (!arr) {
+        arr = [];
+        byTicket.set(row.ticket_id, arr);
+      }
+      if (arr.length < SUPPORT_MSG_PER_TICKET_LIMIT) {
+        arr.push(row);
+      }
+    }
+  }
+  return byTicket;
+}
+
+function parseAdminTesterIso2Regions(body) {
+  const rawInput = body?.regions !== undefined ? body.regions : body?.countries;
+  if (rawInput === undefined || rawInput === null) {
+    return { ok: true, regions: ["US"], explicit: false };
+  }
+  let rawList;
+  if (Array.isArray(rawInput)) {
+    rawList = rawInput;
+  } else if (typeof rawInput === "string") {
+    const trimmed = rawInput.trim();
+    if (!trimmed) return { ok: true, regions: ["US"], explicit: false };
+    rawList = trimmed.split(/[\s,;]+/);
+  } else {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_COUNTRY_LIST",
+      message: "regions/countries must be an array of 2-letter ISO-2 country codes (e.g. ['US', 'GB', 'KR'])."
+    };
+  }
+
+  const normalized = new Set();
+  for (const item of rawList) {
+    const code = String(item || "").trim().toUpperCase();
+    if (!code) continue;
+    if (!ISO2_COUNTRY_RE.test(code)) {
+      return {
+        ok: false,
+        status: 422,
+        code: "INVALID_COUNTRY_CODE",
+        message: `Invalid ISO-2 country code '${String(item).slice(0, 24)}'. Expected 2-letter uppercase ISO code (e.g. US, GB, KR).`
+      };
+    }
+    normalized.add(code);
+  }
+  if (normalized.size === 0) {
+    return { ok: true, regions: ["US"], explicit: false };
+  }
+  return { ok: true, regions: Array.from(normalized).sort(), explicit: true };
+}
 
 export function maskEmail(email) {
   if (typeof email !== "string" || !email.includes("@")) return "redacted";
@@ -1005,13 +1088,47 @@ export async function handleCustomerProductionStatus(env, user, campaignId, body
   const evidenceRef = typeof body?.evidence_ref === "string" ? body.evidence_ref.trim().slice(0, 240) : null;
   const id = randomOpaqueToken("gpd_", 10);
 
+  const nowIso = new Date().toISOString();
   await env.DB.prepare(
     `INSERT INTO google_play_decisions (
       id, campaign_id, decision_state, google_reported_consecutive_days, source, notes, evidence_ref, reported_by_user_id, reported_by_role, recorded_at
-    ) VALUES (?, ?, ?, ?, 'customer_reported', ?, ?, ?, 'customer', datetime('now'))`
+    ) VALUES (?, ?, ?, ?, 'customer_reported', ?, ?, ?, 'customer', ?)`
   )
-    .bind(id, campaignId, decisionState, consecutiveDays, notes, evidenceRef, user.id)
+    .bind(id, campaignId, decisionState, consecutiveDays, notes, evidenceRef, user.id, nowIso)
     .run();
+
+  // Wave 2: Idempotently mirror customer Google Play decision into Rev 2 `google_outcomes`
+  // so `computeServiceClockDTO` & `generateReportVersionSnapshot` stay 100% in sync!
+  try {
+    const latestWin = await env.DB.prepare(
+      "SELECT id FROM service_windows WHERE campaign_id = ? ORDER BY attempt_no DESC LIMIT 1"
+    )
+      .bind(campaignId)
+      .first()
+      .catch(() => null);
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO google_outcomes (
+         id, campaign_id, service_window_id, state, reported_consecutive_days,
+         source, provenance, observed_at, received_at, recorded_by, evidence_ref, notes, created_at
+       ) VALUES (?, ?, ?, ?, ?, 'customer_reported', 'customer_reported', ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        `gout_${id}`,
+        campaignId,
+        latestWin?.id || null,
+        decisionState,
+        consecutiveDays,
+        nowIso,
+        nowIso,
+        user.id,
+        evidenceRef,
+        notes,
+        nowIso
+      )
+      .run();
+  } catch {
+    // Graceful fallback on minimal pre-0003 fixtures without google_outcomes
+  }
 
   await writeRedactedAuditLog(env, {
     userId: user.id,
@@ -1027,6 +1144,8 @@ export async function handleCustomerProductionStatus(env, user, campaignId, body
   const row = await env.DB.prepare("SELECT * FROM google_play_decisions WHERE id = ? LIMIT 1").bind(id).first();
   return { ok: true, status: 201, decision: row };
 }
+
+export const handleCustomerGoogleDecision = handleCustomerProductionStatus;
 
 export async function handleCustomerRetestRefund(env, user, campaignId, method, body, { idempotencyKey, clientIp, requestId }) {
   const camp = await env.DB.prepare("SELECT id, user_id, app_name, app_package FROM campaigns WHERE id = ? LIMIT 1").bind(campaignId).first();
@@ -1190,31 +1309,27 @@ export async function handleCustomerSupport(env, user, method, body, { clientIp,
       .bind(user.id)
       .all();
 
-    const tickets = [];
-    for (const t of ticketsRes.results || []) {
-      // SECURITY INVARIANT: Customer endpoint NEVER returns `internal_only` admin notes!
-      const msgsRes = await env.DB.prepare(
-        `SELECT id, ticket_id, author_role, author_alias, visibility, body, created_at
-         FROM v12b_support_messages
-         WHERE ticket_id = ? AND visibility = 'customer_visible'
-         ORDER BY created_at ASC LIMIT 100`
-      )
-        .bind(t.id)
-        .all();
-      tickets.push({
-        id: t.id,
-        campaign_id: t.campaign_id || null,
-        order_id: t.order_id || null,
-        app_name: t.app_name || null,
-        category: t.category,
-        priority: t.priority,
-        subject: t.subject,
-        state: t.state,
-        created_at: t.created_at,
-        updated_at: t.updated_at,
-        messages: msgsRes.results || []
-      });
-    }
+    const ticketRows = ticketsRes.results || [];
+    // SECURITY INVARIANT: Customer endpoint NEVER returns `internal_only` admin notes!
+    // Batched IN (...) query (chunked at 80 IDs) eliminates N+1 D1 round-trips.
+    const msgsByTicket = await fetchSupportMessagesByTicketIds(
+      env,
+      ticketRows.map((t) => t.id),
+      { customerVisibleOnly: true }
+    );
+    const tickets = ticketRows.map((t) => ({
+      id: t.id,
+      campaign_id: t.campaign_id || null,
+      order_id: t.order_id || null,
+      app_name: t.app_name || null,
+      category: t.category,
+      priority: t.priority,
+      subject: t.subject,
+      state: t.state,
+      created_at: t.created_at,
+      updated_at: t.updated_at,
+      messages: msgsByTicket.get(t.id) || []
+    }));
     return { ok: true, status: 200, items: tickets, support_email: "support@gootester.com" };
   }
 
@@ -1809,6 +1924,13 @@ export async function handleAdminTesters(env, adminUser, request, method, body, 
     if (!participantRef || !displayAlias) {
       return { ok: false, status: 400, code: "INVALID_TESTER_PROFILE", message: "participant_ref and display_alias are required." };
     }
+
+    const regionParse = parseAdminTesterIso2Regions(body);
+    if (!regionParse.ok) {
+      return { ok: false, status: regionParse.status, code: regionParse.code, message: regionParse.message };
+    }
+    const regionsArr = regionParse.regions;
+
     const existingReg = await env.DB.prepare("SELECT id FROM tester_registry WHERE participant_ref = ? LIMIT 1")
       .bind(participantRef)
       .first()
@@ -1844,43 +1966,49 @@ export async function handleAdminTesters(env, adminUser, request, method, body, 
       )
       .run();
 
-    // When invoked via UI 'register' (or consented upsert), mirror into canonical Rev 2 `testers` table
-    if (action === "register") {
-      try {
-        const rev2Status = availabilityStatus === "available" ? "active" : availabilityStatus === "paused" ? "paused" : "withdrawn";
-        const rev2Consent = consentStatus === "consented" ? "consented" : consentStatus === "withdrawn" ? "revoked" : "pending";
-        const regionsArr = Array.isArray(body?.regions) && body.regions.length > 0 ? body.regions : ["US"];
-        await env.DB.prepare(
-          `INSERT INTO testers (
-             id, pseudonym_alias, status, consent_state, consent_version, consented_at,
-             identity_verified, regions_json, device_class, capacity_limit, provenance, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'operator_verified', ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
-             pseudonym_alias = excluded.pseudonym_alias,
-             status = excluded.status,
-             consent_state = excluded.consent_state,
-             consented_at = COALESCE(excluded.consented_at, testers.consented_at),
-             device_class = COALESCE(excluded.device_class, testers.device_class),
-             capacity_limit = excluded.capacity_limit,
-             updated_at = excluded.updated_at`
+    // Unify split-brain mirror: BOTH 'register' AND 'upsert_profile' mirror into canonical Rev 2 `testers`
+    // with validated ISO-2 country codes so testers added via either action count toward checkout capacity!
+    try {
+      const rev2Status =
+        availabilityStatus === "available"
+          ? "active"
+          : availabilityStatus === "paused" || availabilityStatus === "at_capacity"
+            ? "paused"
+            : "withdrawn";
+      const rev2Consent =
+        consentStatus === "consented" ? "consented" : consentStatus === "withdrawn" ? "revoked" : "pending";
+      await env.DB.prepare(
+        `INSERT INTO testers (
+           id, pseudonym_alias, status, consent_state, consent_version, consented_at,
+           identity_verified, regions_json, device_class, capacity_limit, provenance, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'operator_verified', ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           pseudonym_alias = excluded.pseudonym_alias,
+           status = excluded.status,
+           consent_state = excluded.consent_state,
+           consented_at = COALESCE(excluded.consented_at, testers.consented_at),
+           regions_json = CASE WHEN ? = 1 THEN excluded.regions_json ELSE testers.regions_json END,
+           device_class = COALESCE(excluded.device_class, testers.device_class),
+           capacity_limit = excluded.capacity_limit,
+           updated_at = excluded.updated_at`
+      )
+        .bind(
+          canonicalId,
+          displayAlias,
+          rev2Status,
+          rev2Consent,
+          TERMS_VERSION_CURRENT,
+          consentRecordedAt,
+          JSON.stringify(regionsArr),
+          deviceClassLabel || "android_phone",
+          maxConcurrent,
+          nowTs,
+          nowTs,
+          regionParse.explicit ? 1 : 0
         )
-          .bind(
-            canonicalId,
-            displayAlias,
-            rev2Status,
-            rev2Consent,
-            TERMS_VERSION_CURRENT,
-            consentRecordedAt,
-            JSON.stringify(regionsArr),
-            deviceClassLabel || "android_phone",
-            maxConcurrent,
-            nowTs,
-            nowTs
-          )
-          .run();
-      } catch {
-        // graceful fallback if Rev 2 testers table unavailable
-      }
+        .run();
+    } catch {
+      // graceful fallback if Rev 2 testers table unavailable
     }
 
     await writeRedactedAuditLog(env, {
@@ -1890,7 +2018,12 @@ export async function handleAdminTesters(env, adminUser, request, method, body, 
       targetId: participantRef,
       ipAddress: clientIp,
       requestId,
-      metadata: { consent_status: consentStatus, availability_status: availabilityStatus, tester_id: canonicalId },
+      metadata: {
+        consent_status: consentStatus,
+        availability_status: availabilityStatus,
+        tester_id: canonicalId,
+        regions: regionsArr
+      },
       outcome: "success"
     });
     return {
@@ -1898,7 +2031,8 @@ export async function handleAdminTesters(env, adminUser, request, method, body, 
       status: action === "register" ? 201 : 200,
       id: canonicalId,
       tester_id: canonicalId,
-      participant_ref: participantRef
+      participant_ref: participantRef,
+      regions: regionsArr
     };
   }
 
@@ -2086,23 +2220,157 @@ export async function handleAdminTesters(env, adminUser, request, method, body, 
 
   if (action === "record_enrollment_status") {
     const enrollmentId = String(body?.enrollment_id || "").trim();
-    const nextStatus = String(body?.enrollment_status || "").trim();
+    const rawNextStatus = String(body?.enrollment_status ?? body?.status ?? "").trim();
+    const isShorthandVerifiedOptIn = ["opted_in", "verified", "active"].includes(rawNextStatus);
+    const nextStatus = isShorthandVerifiedOptIn ? "opted_in_verified" : rawNextStatus;
     const reason = String(body?.reason || "").trim().slice(0, 240);
-    const evidenceRef = typeof body?.evidence_ref === "string" ? body.evidence_ref.trim().slice(0, 240) : null;
+    const evidenceRef = typeof body?.evidence_ref === "string" && body.evidence_ref.trim() ? body.evidence_ref.trim().slice(0, 240) : null;
     if (!enrollmentId || !["assigned", "opted_in_reported", "opted_in_verified", "dropped"].includes(nextStatus) || reason.length < 4) {
       return { ok: false, status: 400, code: "INVALID_ENROLLMENT_UPDATE", message: "enrollment_id, valid enrollment_status, and reason are required." };
     }
-    const existingEnroll = await env.DB.prepare("SELECT id, campaign_id FROM human_tester_enrollments WHERE id = ? LIMIT 1")
+    const existingEnroll = await env.DB.prepare(
+      "SELECT id, campaign_id, participant_ref, consent_recorded_at, provenance FROM human_tester_enrollments WHERE id = ? LIMIT 1"
+    )
       .bind(enrollmentId)
       .first();
     if (!existingEnroll) {
       return { ok: false, status: 404, code: "ENROLLMENT_NOT_FOUND", message: "Enrollment record not found." };
     }
+    const nowTs = new Date().toISOString();
     await env.DB.prepare(
-      "UPDATE human_tester_enrollments SET enrollment_status = ?, evidence_ref = COALESCE(?, evidence_ref), recorded_at = datetime('now') WHERE id = ?"
+      "UPDATE human_tester_enrollments SET enrollment_status = ?, evidence_ref = COALESCE(?, evidence_ref), recorded_at = ? WHERE id = ?"
     )
-      .bind(nextStatus, evidenceRef, enrollmentId)
+      .bind(nextStatus, evidenceRef, nowTs, enrollmentId)
       .run();
+
+    // Wave 2: Mirror verified/reported opt-ins (and drops) into canonical Rev 2 `tester_assignments` +
+    // `tester_optin_events` (`source = 'operator_observed'`) so `computeHumanSummaryDTO` stays in sync!
+    let mirroredAssignmentId = null;
+    let mirroredOptInEventId = null;
+    if (nextStatus !== "assigned") {
+      try {
+        const regProfile = await env.DB.prepare(
+          "SELECT id, participant_ref, display_alias, consent_recorded_at, device_class_label, max_concurrent_assignments FROM tester_registry WHERE participant_ref = ? OR id = ? LIMIT 1"
+        )
+          .bind(existingEnroll.participant_ref, existingEnroll.participant_ref)
+          .first()
+          .catch(() => null);
+
+        const preferredTesterId = regProfile?.id || existingEnroll.participant_ref;
+        let rev2Tester = await env.DB.prepare(
+          "SELECT id, pseudonym_alias FROM testers WHERE id = ? OR id = ? LIMIT 1"
+        )
+          .bind(preferredTesterId, existingEnroll.participant_ref)
+          .first()
+          .catch(() => null);
+
+        if (!rev2Tester) {
+          const fallbackAlias = regProfile?.display_alias || existingEnroll.participant_ref;
+          const consentAt = regProfile?.consent_recorded_at || existingEnroll.consent_recorded_at || nowTs;
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO testers (
+               id, pseudonym_alias, status, consent_state, consent_version, consented_at,
+               identity_verified, regions_json, device_class, capacity_limit, provenance, created_at, updated_at
+             ) VALUES (?, ?, 'active', 'consented', ?, ?, 1, '["US"]', ?, ?, 'operator_verified', ?, ?)`
+          )
+            .bind(
+              preferredTesterId,
+              fallbackAlias,
+              TERMS_VERSION_CURRENT,
+              consentAt,
+              regProfile?.device_class_label || "android_phone",
+              Number(regProfile?.max_concurrent_assignments || 3),
+              nowTs,
+              nowTs
+            )
+            .run();
+          rev2Tester = await env.DB.prepare("SELECT id, pseudonym_alias FROM testers WHERE id = ? LIMIT 1")
+            .bind(preferredTesterId)
+            .first()
+            .catch(() => null);
+        }
+
+        if (rev2Tester) {
+          let matchedAssign = await env.DB.prepare(
+            `SELECT id FROM tester_assignments
+             WHERE campaign_id = ? AND (tester_id = ? OR tester_id = ? OR pseudonym_alias = ?)
+             ORDER BY attempt_no DESC, assigned_at DESC LIMIT 1`
+          )
+            .bind(
+              existingEnroll.campaign_id,
+              rev2Tester.id,
+              existingEnroll.participant_ref,
+              rev2Tester.pseudonym_alias || existingEnroll.participant_ref
+            )
+            .first()
+            .catch(() => null);
+
+          if (!matchedAssign) {
+            const latestWin = await env.DB.prepare(
+              "SELECT id, attempt_no FROM service_windows WHERE campaign_id = ? ORDER BY attempt_no DESC LIMIT 1"
+            )
+              .bind(existingEnroll.campaign_id)
+              .first()
+              .catch(() => null);
+            const attemptNo = Number(latestWin?.attempt_no || 1);
+            const newAssignId = randomOpaqueToken("tasg_", 10);
+            await env.DB.prepare(
+              `INSERT OR IGNORE INTO tester_assignments (
+                 id, campaign_id, service_window_id, attempt_no, tester_id, pseudonym_alias,
+                 state, assigned_by, assigned_at, updated_at
+               ) VALUES (?, ?, ?, ?, ?, ?, 'invited', ?, ?, ?)`
+            )
+              .bind(
+                newAssignId,
+                existingEnroll.campaign_id,
+                latestWin?.id || null,
+                attemptNo,
+                rev2Tester.id,
+                rev2Tester.pseudonym_alias || existingEnroll.participant_ref,
+                adminUser.id,
+                nowTs,
+                nowTs
+              )
+              .run();
+            matchedAssign = await env.DB.prepare(
+              `SELECT id FROM tester_assignments
+               WHERE campaign_id = ? AND attempt_no = ? AND tester_id = ?
+               LIMIT 1`
+            )
+              .bind(existingEnroll.campaign_id, attemptNo, rev2Tester.id)
+              .first()
+              .catch(() => null);
+          }
+
+          if (matchedAssign) {
+            mirroredAssignmentId = matchedAssign.id;
+            const isOptOut = nextStatus === "dropped";
+            const isVerified = nextStatus === "opted_in_verified";
+            const obsRes = await recordTesterObservation(
+              env,
+              adminUser,
+              {
+                assignment_id: matchedAssign.id,
+                event_type: isOptOut ? "opt_out" : "opt_in",
+                observed_at: nowTs,
+                source: "operator_observed",
+                verification_state: isOptOut ? "reviewed" : isVerified ? "verified_source" : "reported",
+                provenance: isVerified ? "operator_verified" : "tester_attested",
+                evidence_ref: evidenceRef || `ops_enroll_${existingEnroll.id}`,
+                notes: reason
+              },
+              { clientIp, requestId }
+            );
+            if (obsRes?.ok && obsRes.event?.id) {
+              mirroredOptInEventId = obsRes.event.id;
+            }
+          }
+        }
+      } catch {
+        // Non-fatal mirror into Rev 2 tester_assignments / tester_optin_events
+      }
+    }
+
     await syncCampaignProgressCounters(env, existingEnroll.campaign_id).catch(() => {});
     await writeRedactedAuditLog(env, {
       userId: adminUser.id,
@@ -2111,10 +2379,23 @@ export async function handleAdminTesters(env, adminUser, request, method, body, 
       targetId: enrollmentId,
       ipAddress: clientIp,
       requestId,
-      metadata: { enrollment_status: nextStatus, reason, evidence_ref: evidenceRef },
+      metadata: {
+        enrollment_status: nextStatus,
+        assignment_id: mirroredAssignmentId,
+        optin_event_id: mirroredOptInEventId,
+        reason,
+        evidence_ref: evidenceRef
+      },
       outcome: "success"
     });
-    return { ok: true, status: 200, enrollment_id: enrollmentId, enrollment_status: nextStatus };
+    return {
+      ok: true,
+      status: 200,
+      enrollment_id: enrollmentId,
+      enrollment_status: nextStatus,
+      assignment_id: mirroredAssignmentId,
+      optin_event_id: mirroredOptInEventId
+    };
   }
 
   return { ok: false, status: 400, code: "UNSUPPORTED_TESTER_ACTION", message: `Unsupported tester action '${action}'.` };
@@ -2756,28 +3037,27 @@ export async function handleAdminSupport(env, adminUser, method, body, { stateFi
           `SELECT t.*, c.app_name FROM v12b_support_tickets t LEFT JOIN campaigns c ON c.id = t.campaign_id ORDER BY t.updated_at DESC LIMIT 100`
         );
     const ticketsRes = await stmt.all();
-    const items = [];
-    for (const t of ticketsRes.results || []) {
-      const msgsRes = await env.DB.prepare(
-        "SELECT id, ticket_id, author_role, author_alias, visibility, body, created_at FROM v12b_support_messages WHERE ticket_id = ? ORDER BY created_at ASC LIMIT 100"
-      )
-        .bind(t.id)
-        .all();
-      items.push({
-        id: t.id,
-        user_id: t.user_id,
-        campaign_id: t.campaign_id || null,
-        order_id: t.order_id || null,
-        app_name: t.app_name || null,
-        category: t.category,
-        priority: t.priority,
-        subject: t.subject,
-        state: t.state,
-        created_at: t.created_at,
-        updated_at: t.updated_at,
-        messages: msgsRes.results || []
-      });
-    }
+    const ticketRows = ticketsRes.results || [];
+    // Batched IN (...) query (chunked at 80 IDs) eliminates N+1 D1 round-trips and respects SQLite bind limits.
+    const msgsByTicket = await fetchSupportMessagesByTicketIds(
+      env,
+      ticketRows.map((t) => t.id),
+      { customerVisibleOnly: false }
+    );
+    const items = ticketRows.map((t) => ({
+      id: t.id,
+      user_id: t.user_id,
+      campaign_id: t.campaign_id || null,
+      order_id: t.order_id || null,
+      app_name: t.app_name || null,
+      category: t.category,
+      priority: t.priority,
+      subject: t.subject,
+      state: t.state,
+      created_at: t.created_at,
+      updated_at: t.updated_at,
+      messages: msgsByTicket.get(t.id) || []
+    }));
     return { ok: true, status: 200, items, as_of: new Date().toISOString() };
   }
 
@@ -3176,5 +3456,204 @@ export async function getAdminAnalyticsV12B(env, { days = 30 } = {}) {
     },
     daily_series: dailySeries,
     as_of: now.toISOString()
+  };
+}
+
+/**
+ * Wave 2: Admin Package ID Correction (Step-Up Required, Strictly Pre-Day-1 Only).
+ * Corrects a customer's typoed Android `app_package` before any human testers opt in or
+ * any service window becomes active/completed. Resets Play setup/preflight verification so
+ * the customer must re-verify setup for the corrected package.
+ */
+export async function adminCorrectCampaignPackage(
+  env,
+  adminUser,
+  request,
+  campaignId,
+  body = {},
+  { fetchFn = fetch, clientIp = "0.0.0.0", requestId = null } = {}
+) {
+  if (!adminUser || adminUser.role !== "admin" || Number(adminUser.email_verified) !== 1) {
+    return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "Verified administrator privileges required." };
+  }
+
+  const stepUp = await verifyAdminStepUp(env, adminUser, request, { consume: true, fetchFn });
+  if (!stepUp.ok) return stepUp;
+
+  const cleanCampaignId =
+    (typeof campaignId === "string" && campaignId.trim()) ||
+    (typeof body?.campaign_id === "string" && body.campaign_id.trim()) ||
+    "";
+  if (!cleanCampaignId) {
+    return { ok: false, status: 400, code: "CAMPAIGN_ID_REQUIRED", message: "campaign_id is required." };
+  }
+
+  const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+  if (reason.length < 5) {
+    return {
+      ok: false,
+      status: 400,
+      code: "REASON_REQUIRED",
+      message: "A documented audit reason (min 5 characters) is required to correct a campaign package."
+    };
+  }
+
+  const newAppPackage = String(body?.new_app_package ?? body?.app_package ?? "").trim();
+  if (!isValidAndroidPackage(newAppPackage)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_PACKAGE",
+      message: "new_app_package must be a valid Android application package ID (e.g. com.example.app)."
+    };
+  }
+
+  const camp = await env.DB.prepare("SELECT * FROM campaigns WHERE id = ? LIMIT 1")
+    .bind(cleanCampaignId)
+    .first();
+  if (!camp) {
+    return { ok: false, status: 404, code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found." };
+  }
+
+  if (camp.app_package === newAppPackage) {
+    return {
+      ok: false,
+      status: 400,
+      code: "PACKAGE_UNCHANGED",
+      message: "new_app_package matches the campaign's current app_package."
+    };
+  }
+
+  // Strictly block once service window is active/completed OR any human tester has opted in!
+  let activeOrCompletedWin = null;
+  try {
+    activeOrCompletedWin = await env.DB.prepare(
+      `SELECT id, status FROM service_windows
+       WHERE campaign_id = ? AND status IN ('active', 'completed')
+       LIMIT 1`
+    )
+      .bind(camp.id)
+      .first();
+  } catch {
+    activeOrCompletedWin = null;
+  }
+
+  if (activeOrCompletedWin || Number(camp.testers_opted_in || 0) > 0) {
+    return {
+      ok: false,
+      status: 409,
+      code: "CAMPAIGN_ALREADY_IN_SERVICE",
+      campaign_id: camp.id,
+      service_window_status: activeOrCompletedWin?.status || null,
+      testers_opted_in: Number(camp.testers_opted_in || 0),
+      message:
+        "Cannot change app_package after testers have opted in or the service window has started/completed."
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  let willUpdateApplication = false;
+  if (camp.application_id) {
+    try {
+      const collision = await env.DB.prepare(
+        "SELECT id FROM applications WHERE user_id = ? AND package_id = ? AND id <> ? LIMIT 1"
+      )
+        .bind(camp.user_id, newAppPackage, camp.application_id)
+        .first();
+      if (!collision) {
+        willUpdateApplication = true;
+      }
+    } catch {
+      willUpdateApplication = false;
+    }
+  }
+
+  const batchStmts = [
+    env.DB.prepare(
+      `UPDATE campaigns
+       SET app_package = ?,
+           play_optin_url = NULL,
+           preflight_status = 'unverified',
+           preflight_http_code = 0,
+           preflight_checked_at = NULL,
+           setup_state = 'missing',
+           group_confirmed = 0,
+           revision = revision + 1,
+           updated_at = ?
+       WHERE id = ?`
+    ).bind(newAppPackage, nowIso, camp.id),
+    env.DB.prepare("UPDATE app_releases SET app_package = ? WHERE campaign_id = ?").bind(newAppPackage, camp.id)
+  ];
+
+  if (willUpdateApplication) {
+    batchStmts.push(
+      env.DB.prepare("UPDATE applications SET package_id = ?, updated_at = ? WHERE id = ?").bind(
+        newAppPackage,
+        nowIso,
+        camp.application_id
+      )
+    );
+  }
+
+  // Include campaign_setup_reviews reset inside the atomic batch when table exists
+  let hasSetupReviewsTable = false;
+  try {
+    const revCheck = await env.DB.prepare("SELECT id FROM campaign_setup_reviews WHERE campaign_id = ? LIMIT 1")
+      .bind(camp.id)
+      .first();
+    hasSetupReviewsTable = Boolean(revCheck);
+  } catch {
+    hasSetupReviewsTable = false;
+  }
+
+  if (hasSetupReviewsTable) {
+    batchStmts.push(
+      env.DB.prepare(
+        `UPDATE campaign_setup_reviews
+         SET group_saved_attested = 0,
+             admin_review_state = 'pending',
+             admin_review_note = ?,
+             reviewed_by_user_id = NULL,
+             reviewed_at = NULL,
+             updated_at = ?
+         WHERE campaign_id = ?`
+      ).bind(`Package corrected from ${camp.app_package} to ${newAppPackage}: ${reason}`.slice(0, 500), nowIso, camp.id)
+    );
+  }
+
+  await env.DB.batch(batchStmts);
+
+  await writeRedactedAuditLog(env, {
+    userId: adminUser.id,
+    actorType: "admin",
+    eventType: "admin.campaign_package_corrected",
+    targetId: camp.id,
+    ipAddress: clientIp,
+    requestId,
+    metadata: {
+      old_app_package: camp.app_package,
+      new_app_package: newAppPackage,
+      application_id: camp.application_id || null,
+      application_updated: willUpdateApplication,
+      setup_review_reset: hasSetupReviewsTable,
+      reason,
+      stepup_method: stepUp.method
+    },
+    outcome: "success"
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    campaign_id: camp.id,
+    old_app_package: camp.app_package,
+    new_app_package: newAppPackage,
+    application_updated: willUpdateApplication,
+    play_optin_url: null,
+    preflight_status: "unverified",
+    setup_state: "missing",
+    group_confirmed: 0,
+    admin_review_state: hasSetupReviewsTable ? "pending" : null,
+    reason
   };
 }

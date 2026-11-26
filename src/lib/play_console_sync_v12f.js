@@ -29,7 +29,18 @@ import {
   randomId,
   resolveDefaultGoogleGroup
 } from "./evidence_qa.js";
-import { dispatchWebhookEvent } from "./webhooks_v12f.js";
+import { dispatchWebhookEvent, scheduleWebhookDispatch } from "./webhooks_v12f.js";
+
+const PLAY_REVIEW_MANUAL_SUBMIT_NOTICE =
+  "Changes were saved to Play Console with changesNotSentForReview=true. Open Play Console -> Publishing overview -> click 'Send changes for review' so Google activates your Closed Testing track.";
+
+function withFetchTimeout(init = {}, ms = 10_000) {
+  const base = init && typeof init === "object" ? init : {};
+  if (base.signal || typeof AbortSignal === "undefined" || typeof AbortSignal.timeout !== "function") {
+    return base;
+  }
+  return { ...base, signal: AbortSignal.timeout(ms) };
+}
 
 export const ANDROID_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 export const ANDROID_PUBLISHER_API_BASE = "https://androidpublisher.googleapis.com/androidpublisher/v3";
@@ -243,14 +254,14 @@ export async function exchangeServiceAccountAccessToken(
       assertion
     }).toString();
 
-    const resp = await fetchFn(tokenUri, {
+    const resp = await fetchFn(tokenUri, withFetchTimeout({
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
         Accept: "application/json"
       },
       body
-    });
+    }));
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || !data?.access_token) {
       return {
@@ -406,10 +417,10 @@ export async function syncPlayClosedTestingTrack({
     if (!activeEditId || editCommitted || editCleanedUp || !apiBase || !authHeaders) return;
     editCleanedUp = true;
     try {
-      await fetchFn(`${apiBase}/edits/${encodeURIComponent(activeEditId)}`, {
+      await fetchFn(`${apiBase}/edits/${encodeURIComponent(activeEditId)}`, withFetchTimeout({
         method: "DELETE",
         headers: authHeaders
-      });
+      }));
     } catch {
       // best-effort edit cleanup
     }
@@ -428,11 +439,11 @@ export async function syncPlayClosedTestingTrack({
     };
 
     // 1. edits.insert
-    const editResp = await fetchFn(`${apiBase}/edits`, {
+    const editResp = await fetchFn(`${apiBase}/edits`, withFetchTimeout({
       method: "POST",
       headers: authHeaders,
       body: JSON.stringify({})
-    });
+    }));
     const editData = await editResp.json().catch(() => ({}));
     if (!editResp.ok || !editData?.id) {
       return {
@@ -449,10 +460,10 @@ export async function syncPlayClosedTestingTrack({
     activeEditId = editId;
 
     // 2. edits.tracks.list
-    const tracksResp = await fetchFn(`${apiBase}/edits/${encodeURIComponent(editId)}/tracks`, {
+    const tracksResp = await fetchFn(`${apiBase}/edits/${encodeURIComponent(editId)}/tracks`, withFetchTimeout({
       method: "GET",
       headers: authHeaders
-    });
+    }));
     const tracksData = await tracksResp.json().catch(() => ({}));
     if (!tracksResp.ok) {
       await cleanupEdit();
@@ -484,10 +495,10 @@ export async function syncPlayClosedTestingTrack({
 
     // 3a. edits.testers.get
     const testersUrl = `${apiBase}/edits/${encodeURIComponent(editId)}/testers/${encodeURIComponent(resolvedTrackName)}`;
-    const getTestersResp = await fetchFn(testersUrl, {
+    const getTestersResp = await fetchFn(testersUrl, withFetchTimeout({
       method: "GET",
       headers: authHeaders
-    });
+    }));
     let existingGroups = [];
     if (getTestersResp.ok) {
       const testersData = await getTestersResp.json().catch(() => ({}));
@@ -524,11 +535,11 @@ export async function syncPlayClosedTestingTrack({
     }
 
     // 3c. edits.testers.update (PUT)
-    const putTestersResp = await fetchFn(testersUrl, {
+    const putTestersResp = await fetchFn(testersUrl, withFetchTimeout({
       method: "PUT",
       headers: authHeaders,
       body: JSON.stringify({ googleGroups: mergedGroups })
-    });
+    }));
     const putTestersData = await putTestersResp.json().catch(() => ({}));
     if (!putTestersResp.ok) {
       await cleanupEdit();
@@ -552,11 +563,11 @@ export async function syncPlayClosedTestingTrack({
         changesNotSentForReview === true || String(trackSummary.release_status || "").toLowerCase() === "draft";
       const firstCommitUrl = preferNotSent ? `${baseCommitUrl}?changesNotSentForReview=true` : baseCommitUrl;
 
-      let commitResp = await fetchFn(firstCommitUrl, {
+      let commitResp = await fetchFn(firstCommitUrl, withFetchTimeout({
         method: "POST",
         headers: authHeaders,
         body: JSON.stringify({})
-      });
+      }));
       let commitData = await commitResp.json().catch(() => ({}));
 
       if (commitResp.ok) {
@@ -565,11 +576,11 @@ export async function syncPlayClosedTestingTrack({
         changesNotSentForReviewUsed = preferNotSent;
       } else if (!preferNotSent && commitResp.status === 400) {
         // Automatic retry with ?changesNotSentForReview=true for draft / unpublished / Managed Publishing apps
-        commitResp = await fetchFn(`${baseCommitUrl}?changesNotSentForReview=true`, {
+        commitResp = await fetchFn(`${baseCommitUrl}?changesNotSentForReview=true`, withFetchTimeout({
           method: "POST",
           headers: authHeaders,
           body: JSON.stringify({})
-        });
+        }));
         commitData = await commitResp.json().catch(() => ({}));
         if (commitResp.ok) {
           committed = true;
@@ -596,6 +607,9 @@ export async function syncPlayClosedTestingTrack({
       ? putTestersData.googleGroups.map((g) => String(g))
       : mergedGroups;
 
+    const requiresManualPublishOverviewSubmit = Boolean(changesNotSentForReviewUsed);
+    const playReviewNotice = requiresManualPublishOverviewSubmit ? PLAY_REVIEW_MANUAL_SUBMIT_NOTICE : null;
+
     succeeded = true;
     return {
       ok: true,
@@ -611,6 +625,8 @@ export async function syncPlayClosedTestingTrack({
       google_groups_count: finalGroups.length,
       edit_committed: committed,
       changes_not_sent_for_review: changesNotSentForReviewUsed,
+      requires_manual_publish_overview_submit: requiresManualPublishOverviewSubmit,
+      play_review_notice: playReviewNotice,
       play_optin_url: canonicalPlayOptInUrl(pkg),
       ...trackSummary,
       zero_key_retention: true
@@ -643,7 +659,9 @@ export async function recordPlayTrackSyncAndLaunch(
     nowMs = Date.now(),
     fetchFn = globalThis.fetch,
     allowLocalhostWebhooks = false,
-    onSyncedHook = null
+    onSyncedHook = null,
+    ctx = null,
+    waitUntil = null
   } = {}
 ) {
   if (!actorUser || !actorUser.id) {
@@ -865,6 +883,13 @@ export async function recordPlayTrackSyncAndLaunch(
     }
   });
 
+  const changesNotSentForReview = Boolean(
+    syncSummary.changes_not_sent_for_review || syncSummary.requires_manual_publish_overview_submit
+  );
+  const playReviewNotice = changesNotSentForReview
+    ? syncSummary.play_review_notice || PLAY_REVIEW_MANUAL_SUBMIT_NOTICE
+    : null;
+
   const resultPayload = {
     ok: true,
     status: 200,
@@ -881,6 +906,9 @@ export async function recordPlayTrackSyncAndLaunch(
     release_status: syncSummary.release_status || "unknown",
     country_targeting: syncSummary.country_targeting || null,
     edit_committed: Boolean(syncSummary.edit_committed),
+    changes_not_sent_for_review: changesNotSentForReview,
+    requires_manual_publish_overview_submit: changesNotSentForReview,
+    play_review_notice: playReviewNotice,
     play_optin_url: optinUrl,
     launched: Boolean(launchResult?.ok),
     launch_status: launchResult?.ok ? launchResult.campaign_status || launchResult.status || "queued" : null,
@@ -891,9 +919,11 @@ export async function recordPlayTrackSyncAndLaunch(
     synced_at: nowIso
   };
 
-  // V12-F (WP-F4): Dispatch signed outbound customer webhook `setup.play_track.synced`
-  try {
-    await dispatchWebhookEvent(env, {
+  // V12-F (WP-F4) + Wave 2: Non-blocking dispatch of signed outbound webhook `setup.play_track.synced`
+  // via `ctx.waitUntil(...)` / `waitUntil(...)` when available; awaits deterministically when absent.
+  await scheduleWebhookDispatch(
+    env,
+    {
       userId: camp.user_id,
       campaignId: camp.id,
       eventType: "setup.play_track.synced",
@@ -906,16 +936,17 @@ export async function recordPlayTrackSyncAndLaunch(
         latest_version_code: discoveredVCode,
         latest_version_name: discoveredVName,
         edit_committed: Boolean(syncSummary.edit_committed),
+        changes_not_sent_for_review: changesNotSentForReview,
+        requires_manual_publish_overview_submit: changesNotSentForReview,
         play_optin_url: optinUrl,
         launched: Boolean(launchResult?.ok)
       },
       fetchFn,
       allowLocalhost: allowLocalhostWebhooks,
       nowMs
-    });
-  } catch {
-    // non-fatal webhook dispatch
-  }
+    },
+    { ctx, waitUntil }
+  );
 
   if (typeof onSyncedHook === "function") {
     try {
@@ -938,7 +969,16 @@ export async function ephemeralWebPlayAutoSync(
   user,
   campaignId,
   input = {},
-  { fetchFn = globalThis.fetch, clientIp = null, requestId = null, nowMs = Date.now(), onSyncedHook = null } = {}
+  {
+    fetchFn = globalThis.fetch,
+    clientIp = null,
+    requestId = null,
+    nowMs = Date.now(),
+    onSyncedHook = null,
+    ctx = null,
+    waitUntil = null,
+    allowLocalhostWebhooks = false
+  } = {}
 ) {
   if (!user || !user.id) {
     return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Authentication required." };
@@ -973,9 +1013,14 @@ export async function ephemeralWebPlayAutoSync(
     requestId,
     nowMs,
     fetchFn,
-    onSyncedHook
+    allowLocalhostWebhooks,
+    onSyncedHook,
+    ctx,
+    waitUntil
   });
 }
+
+export const autoSyncPlayTrackEphemeral = ephemeralWebPlayAutoSync;
 
 /**
  * Local Delegated Mode Reporter (`POST /api/v1/agent/campaigns/:id/play-track-synced`):
@@ -987,7 +1032,16 @@ export async function agentReportPlayTrackSynced(
   apiKeyCtx,
   campaignId,
   input = {},
-  { clientIp = null, requestId = null, nowMs = Date.now(), fetchFn = globalThis.fetch, onSyncedHook = null } = {}
+  {
+    clientIp = null,
+    requestId = null,
+    nowMs = Date.now(),
+    fetchFn = globalThis.fetch,
+    onSyncedHook = null,
+    ctx = null,
+    waitUntil = null,
+    allowLocalhostWebhooks = false
+  } = {}
 ) {
   if (!apiKeyCtx || !apiKeyCtx.user_id) {
     return { ok: false, status: 401, code: "UNAUTHORIZED", error: "Valid API key is required." };
@@ -1046,7 +1100,8 @@ export async function agentReportPlayTrackSynced(
       latest_version_name: input.latest_version_name ?? null,
       release_status: input.release_status || "completed",
       country_targeting: input.country_targeting || null,
-      edit_committed: input.edit_committed !== false
+      edit_committed: input.edit_committed !== false,
+      changes_not_sent_for_review: input.changes_not_sent_for_review === true
     },
     {
       autoLaunch: input.auto_launch !== false,
@@ -1055,7 +1110,10 @@ export async function agentReportPlayTrackSynced(
       requestId,
       nowMs,
       fetchFn,
-      onSyncedHook
+      allowLocalhostWebhooks,
+      onSyncedHook,
+      ctx,
+      waitUntil
     }
   );
 }
