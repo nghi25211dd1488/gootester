@@ -696,3 +696,51 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     db.close();
   }
 });
+
+test("SUBDOMAIN-4: Staging custom domains (staging.gootester.com, staging-dashboard.gootester.com, staging-admin.gootester.com) enforce 1:1 host isolation & Wave 7 SEO", async () => {
+  const db = createMigratedD1();
+  const env = buildProdLikeEnv(db, {
+    APP_ENV: "staging",
+    PUBLIC_ORIGIN: "https://staging.gootester.com",
+    DASHBOARD_ORIGIN: "https://staging-dashboard.gootester.com",
+    ADMIN_ORIGIN: "https://staging-admin.gootester.com",
+    COOKIE_DOMAIN: ".gootester.com",
+    ALLOWED_ORIGINS: "https://staging.gootester.com,https://staging-dashboard.gootester.com,https://staging-admin.gootester.com"
+  });
+
+  try {
+    // 1. staging.gootester.com serves Wave 7 public SEO routes & redirects /app -> staging-dashboard, /admin -> staging-admin
+    const stgHome = await worker.fetch(new Request("https://staging.gootester.com/"), env);
+    assert.equal(stgHome.status, 200);
+    assert.equal(stgHome.headers.get("Speculation-Rules"), '"/speculation-rules.json"');
+
+    const stgDecl = await worker.fetch(new Request("https://staging.gootester.com/declarations"), env);
+    assert.equal(stgDecl.status, 200);
+
+    const stgAppRedir = await worker.fetch(new Request("https://staging.gootester.com/app?plan=basic"), env);
+    assert.equal(stgAppRedir.status, 301);
+    assert.equal(stgAppRedir.headers.get("Location"), "https://staging-dashboard.gootester.com/app?plan=basic");
+
+    const stgAdmRedir = await worker.fetch(new Request("https://staging.gootester.com/admin"), env);
+    assert.equal(stgAdmRedir.status, 302);
+    assert.equal(stgAdmRedir.headers.get("Location"), "https://staging-admin.gootester.com/admin");
+
+    // 2. staging-dashboard.gootester.com isolates customer APIs, blocks /api/admin/* (403), and redirects / -> /app
+    const dashRoot = await worker.fetch(new Request("https://staging-dashboard.gootester.com/"), env);
+    assert.equal(dashRoot.status, 302);
+    assert.equal(dashRoot.headers.get("Location"), "https://staging-dashboard.gootester.com/app");
+
+    const dashAdminBlocked = await worker.fetch(new Request("https://staging-dashboard.gootester.com/api/admin/overview"), env);
+    assert.equal(dashAdminBlocked.status, 403);
+
+    // 3. staging-admin.gootester.com isolates admin portal, blocks /api/app/* (403), and redirects / -> /admin
+    const admRoot = await worker.fetch(new Request("https://staging-admin.gootester.com/"), env);
+    assert.equal(admRoot.status, 302);
+    assert.equal(admRoot.headers.get("Location"), "https://staging-admin.gootester.com/admin");
+
+    const admCustBlocked = await worker.fetch(new Request("https://staging-admin.gootester.com/api/app/overview"), env);
+    assert.equal(admCustBlocked.status, 403);
+  } finally {
+    db.close();
+  }
+});

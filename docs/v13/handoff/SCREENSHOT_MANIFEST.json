@@ -1,0 +1,4528 @@
+{
+  "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+  "environment": "local-isolated Chromium 158.0.8127.18 + WebKit 27.2 (http://127.0.0.1:4211)",
+  "fixture": "scripts/v12b_local_server.mjs (real Worker + LocalD1 0001..0011 + in-memory R2, 100% synthetic)",
+  "generated_at": "2026-11-26T14:36:30.921Z",
+  "total_screenshots": 95,
+  "unique_screen_ids_covered": [
+    "S01",
+    "S02",
+    "S03",
+    "S04",
+    "S05",
+    "S06",
+    "S07",
+    "S08",
+    "S09",
+    "S10",
+    "S11",
+    "S12",
+    "S13",
+    "S14",
+    "S15",
+    "S16",
+    "S17",
+    "S18",
+    "S19",
+    "S20",
+    "S21",
+    "S22",
+    "S23",
+    "S24",
+    "S25",
+    "S26",
+    "S27",
+    "S28",
+    "S29",
+    "S30",
+    "S31",
+    "S32"
+  ],
+  "overflow_failures": 0,
+  "inline_style_violations": 0,
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "reference_geometry_1440": {
+    "rail": {
+      "x": 0,
+      "y": 0,
+      "w": 64,
+      "h": 900
+    },
+    "sidebar": {
+      "x": 64,
+      "y": 0,
+      "w": 264,
+      "h": 900
+    },
+    "header": {
+      "x": 328,
+      "y": 0,
+      "w": 1112,
+      "h": 72
+    },
+    "content": {
+      "x": 454,
+      "y": 72,
+      "w": 860,
+      "h": 48
+    },
+    "composer": {
+      "x": 486,
+      "y": 761,
+      "w": 796,
+      "h": 107
+    },
+    "inspector": null
+  },
+  "reference_geometry_390": {
+    "rail": null,
+    "sidebar": null,
+    "header": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 60
+    },
+    "content": {
+      "x": 0,
+      "y": 60,
+      "w": 390,
+      "h": 36
+    },
+    "composer": {
+      "x": 12,
+      "y": 640,
+      "w": 366,
+      "h": 107
+    },
+    "inspector": null
+  },
+  "actual_s01_geometry_1440": {
+    "rail": {
+      "x": 0,
+      "y": 0,
+      "w": 64,
+      "h": 900
+    },
+    "sidebar": {
+      "x": 64,
+      "y": 0,
+      "w": 264,
+      "h": 900
+    },
+    "header": {
+      "x": 328,
+      "y": 0,
+      "w": 1112,
+      "h": 72
+    },
+    "content": {
+      "x": 454,
+      "y": 147,
+      "w": 860,
+      "h": 692
+    },
+    "composer": {
+      "x": 486,
+      "y": 840,
+      "w": 796,
+      "h": 50
+    },
+    "inspector": null
+  },
+  "v132_viewport_metrics": {
+    "mobile_s01_idle": {
+      "composerWrapHeightPx": 56,
+      "hudHeightPx": 68,
+      "scrollCanvasHeightPx": 608,
+      "firstPlanCtaAboveFold": true,
+      "firstPlanCtaBottomPx": 587
+    },
+    "mobile_s13_idle": {
+      "composerWrapHeightPx": 56,
+      "scrollCanvasHeightPx": 515,
+      "canvasSharePct": 61,
+      "hudTelemetryPillCount": 3,
+      "hudTelemetryPillsClipped": false
+    },
+    "mobile_s13_scroll_hidden": {
+      "composerHiddenHeightPx": 0,
+      "hudCompactHeightPx": 41,
+      "scrollCanvasHeightPx": 691,
+      "canvasSharePct": 81.9,
+      "askFabVisible": true,
+      "scrollUpRestoredBar": true
+    },
+    "mobile_360x800_s13": {
+      "idle": {
+        "overflowPx": 0,
+        "composerWrapHeightPx": 56,
+        "scrollCanvasHeightPx": 591
+      },
+      "scroll_hidden": {
+        "overflowPx": 0,
+        "composerHiddenHeightPx": 0,
+        "scrollCanvasHeightPx": 647,
+        "canvasSharePct": 80.9,
+        "askFabVisible": true
+      }
+    },
+    "desktop_s13_hub": {
+      "desktopIdleComposerHeightPx": 50,
+      "inspectorWidthPx": 420,
+      "appHubTabCount": 5,
+      "focusModeHiddenPx": 0,
+      "focusModeRestored": true
+    }
+  },
+  "videos": [
+    {
+      "file": "docs/v13/videos/m01_m03_m06_onboarding_promo_connect.webm",
+      "bytes": 1617635,
+      "sha256": "bc6c75b6687e79fe29986ee655f700ef0dac9782da43930a8df1089d6b8949aa",
+      "reduced_motion": "no-preference"
+    },
+    {
+      "file": "docs/v13/videos/m04_m05_m10_m15_tools_inspector_theme_palette.webm",
+      "bytes": 1583741,
+      "sha256": "933859e3591711b618afe0474187c0cd19e074449534c5a133cdf489784f07e0",
+      "reduced_motion": "no-preference"
+    },
+    {
+      "file": "docs/v13/videos/reduced_motion_instant.webm",
+      "bytes": 1116280,
+      "sha256": "21a13235409131fa765979f6aea5d8eb111062c0b931c73138b26468be35dae1",
+      "reduced_motion": "reduce"
+    }
+  ],
+  "screenshots": [
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-1440x900-dark-60092f6.png",
+      "bytes": 279892,
+      "sha256": "801e2806d6bde6915ec4b3655a4339553c126c56d91b89beb2e7e502ca25f6e4",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": 147,
+          "w": 860,
+          "h": 692
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:33:58.466Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-390x844-dark-60092f6.png",
+      "bytes": 96077,
+      "sha256": "ab96f35e2012dfa4c8aea81cd4b50f1686efd0371f558654f5da93c006f454bd",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 998
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:33:58.880Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "v13_2_mobile_s01_idle",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011_v132",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/v13_2_mobile_s01_idle_390x844_dark.png",
+      "bytes": 96077,
+      "sha256": "ab96f35e2012dfa4c8aea81cd4b50f1686efd0371f558654f5da93c006f454bd",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 998
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:33:59.103Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "v13_2_mobile_s01_idle",
+      "route": "/app?theme=light&settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011_v132",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/v13_2_mobile_s01_idle_390x844_light.png",
+      "bytes": 95298,
+      "sha256": "e00448e5ae5441da1c3e04ea7a03cd25599d1ead036e9db0f4dd69477a383569",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 998
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:00.230Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?theme=dark&settle=1",
+      "width": 320,
+      "height": 568,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-320x568-dark-60092f6.png",
+      "bytes": 52289,
+      "sha256": "60d166b206baa80885de6b0a93a27fb5d24cd47074d6fba27f137c6a5bdbba16",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 320,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 160,
+          "w": 320,
+          "h": 1019
+        },
+        "composer": {
+          "x": 10,
+          "y": 460,
+          "w": 300,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:01.514Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?theme=dark&settle=1",
+      "width": 768,
+      "height": 1024,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-768x1024-dark-60092f6.png",
+      "bytes": 190342,
+      "sha256": "82165d1e16e2642a8ed49c1e03512d7ce02467a3bb0fb592db38bd6082fa541e",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 56,
+          "h": 1024
+        },
+        "sidebar": null,
+        "header": {
+          "x": 56,
+          "y": 0,
+          "w": 712,
+          "h": 72
+        },
+        "content": {
+          "x": 56,
+          "y": 143,
+          "w": 712,
+          "h": 710
+        },
+        "composer": {
+          "x": 88,
+          "y": 968,
+          "w": 648,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:02.008Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?theme=dark&settle=1",
+      "width": 1024,
+      "height": 768,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-1024x768-dark-60092f6.png",
+      "bytes": 199071,
+      "sha256": "00f44da885a63c4cf3fb09e3f70197d2ea95bf94a625b8f67ae06f54a2436117",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 56,
+          "h": 768
+        },
+        "sidebar": {
+          "x": 56,
+          "y": 0,
+          "w": 230,
+          "h": 768
+        },
+        "header": {
+          "x": 286,
+          "y": 0,
+          "w": 738,
+          "h": 72
+        },
+        "content": {
+          "x": 286,
+          "y": 147,
+          "w": 738,
+          "h": 692
+        },
+        "composer": {
+          "x": 318,
+          "y": 708,
+          "w": 674,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:02.363Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?theme=dark&settle=1",
+      "width": 1920,
+      "height": 1080,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-1920x1080-dark-60092f6.png",
+      "bytes": 379208,
+      "sha256": "f69f680c21b8769ce4064fa7772e92caf83dafdbe38d39baf93c20a14fc6a74f",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 1080
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 1080
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1592,
+          "h": 72
+        },
+        "content": {
+          "x": 694,
+          "y": 147,
+          "w": 860,
+          "h": 692
+        },
+        "composer": {
+          "x": 726,
+          "y": 1020,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:02.911Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?theme=light&settle=1",
+      "width": 320,
+      "height": 568,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-320x568-light-60092f6.png",
+      "bytes": 51832,
+      "sha256": "0ce8f88d86ad2e6caaf95c1abbb8821aafecc885bf2e0ed96ee0b2cd77ce4a29",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 320,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 160,
+          "w": 320,
+          "h": 1019
+        },
+        "composer": {
+          "x": 10,
+          "y": 460,
+          "w": 300,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:04.103Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?theme=light&settle=1",
+      "width": 768,
+      "height": 1024,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-768x1024-light-60092f6.png",
+      "bytes": 187859,
+      "sha256": "9bc017e1c96157cf705d7fefb8d9b179d8ac071ca1a0185cde16fab71a38afd8",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 56,
+          "h": 1024
+        },
+        "sidebar": null,
+        "header": {
+          "x": 56,
+          "y": 0,
+          "w": 712,
+          "h": 72
+        },
+        "content": {
+          "x": 56,
+          "y": 143,
+          "w": 712,
+          "h": 710
+        },
+        "composer": {
+          "x": 88,
+          "y": 968,
+          "w": 648,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:04.620Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?theme=light&settle=1",
+      "width": 1024,
+      "height": 768,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-1024x768-light-60092f6.png",
+      "bytes": 198576,
+      "sha256": "ee488f863d90cdcda18e707de5c5a35e5001a27f1ce4cebe20e1eff2d79608b2",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 56,
+          "h": 768
+        },
+        "sidebar": {
+          "x": 56,
+          "y": 0,
+          "w": 230,
+          "h": 768
+        },
+        "header": {
+          "x": 286,
+          "y": 0,
+          "w": 738,
+          "h": 72
+        },
+        "content": {
+          "x": 286,
+          "y": 147,
+          "w": 738,
+          "h": 692
+        },
+        "composer": {
+          "x": 318,
+          "y": 708,
+          "w": 674,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:04.992Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?theme=light&settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-1440x900-light-60092f6.png",
+      "bytes": 278976,
+      "sha256": "da0958f85721d381f945f645c669f263a56779b81b02a6716b7303b233b33542",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": 147,
+          "w": 860,
+          "h": 692
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:05.406Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_welcome",
+      "route": "/app?theme=light&settle=1",
+      "width": 1920,
+      "height": 1080,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_welcome-1920x1080-light-60092f6.png",
+      "bytes": 373652,
+      "sha256": "b4370e9b220ff91bb7542fdbbb0f4f8adb84bf8617ca2b0e1f94f6a6a4d1a074",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 1080
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 1080
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1592,
+          "h": 72
+        },
+        "content": {
+          "x": 694,
+          "y": 147,
+          "w": 860,
+          "h": 692
+        },
+        "composer": {
+          "x": 726,
+          "y": 1020,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:05.852Z"
+    },
+    {
+      "screen_id": "S01",
+      "slug": "s01_zoom200",
+      "route": "/app?settle=1",
+      "width": 720,
+      "height": 450,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s01_zoom200-720x450-dark-60092f6.png",
+      "bytes": 65848,
+      "sha256": "7a8d96e73ea69302a8aff93678c1340d5fc1230898761d76f6529b13281237eb",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 48
+        },
+        "content": {
+          "x": 0,
+          "y": 89,
+          "w": 720,
+          "h": 954
+        },
+        "composer": {
+          "x": 10,
+          "y": 344,
+          "w": 700,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:07.048Z"
+    },
+    {
+      "screen_id": "S06",
+      "slug": "s06_checkout",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s06_checkout-1440x900-dark-60092f6.png",
+      "bytes": 220090,
+      "sha256": "09509c2f2b8d6a9e80d68bcfb7633e6241911979d412624c76bdfd3d26824702",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -447,
+          "w": 860,
+          "h": 1239
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:08.306Z"
+    },
+    {
+      "screen_id": "S06",
+      "slug": "s06_checkout",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s06_checkout-390x844-dark-60092f6.png",
+      "bytes": 86077,
+      "sha256": "bc99df93a2000d66ef03c4a9aa2d7e9d109e3ceaf923435c215e301ced225d59",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -470,
+          "w": 390,
+          "h": 1657
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:08.535Z"
+    },
+    {
+      "screen_id": "S06",
+      "slug": "s06_checkout",
+      "route": "/app?settle=1",
+      "width": 320,
+      "height": 568,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s06_checkout-320x568-dark-60092f6.png",
+      "bytes": 55231,
+      "sha256": "e220a4e8eef2c084f776c374a661c7c4b7e2d6ecdaea45a01898290aa9de5e78",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 320,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -519,
+          "w": 320,
+          "h": 1752
+        },
+        "composer": {
+          "x": 10,
+          "y": 512,
+          "w": 300,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:08.756Z"
+    },
+    {
+      "screen_id": "S06",
+      "slug": "s06_checkout",
+      "route": "/app?settle=1",
+      "width": 768,
+      "height": 1024,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s06_checkout-768x1024-dark-60092f6.png",
+      "bytes": 179869,
+      "sha256": "9fcf79322a1c812d7993b246b6e0e746ebc77ffa5f21068a3457802f61167fa9",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 56,
+          "h": 1024
+        },
+        "sidebar": null,
+        "header": {
+          "x": 56,
+          "y": 0,
+          "w": 712,
+          "h": 72
+        },
+        "content": {
+          "x": 56,
+          "y": -233,
+          "w": 712,
+          "h": 1257
+        },
+        "composer": {
+          "x": 88,
+          "y": 968,
+          "w": 648,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:09.010Z"
+    },
+    {
+      "screen_id": "S06",
+      "slug": "s06_checkout",
+      "route": "/app?settle=1",
+      "width": 1024,
+      "height": 768,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s06_checkout-1024x768-dark-60092f6.png",
+      "bytes": 197364,
+      "sha256": "138f1b4392bcbe3b8e2acfc3a66f465b5b54e086ab331665c623289171701e0a",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 56,
+          "h": 768
+        },
+        "sidebar": {
+          "x": 56,
+          "y": 0,
+          "w": 230,
+          "h": 768
+        },
+        "header": {
+          "x": 286,
+          "y": 0,
+          "w": 738,
+          "h": 72
+        },
+        "content": {
+          "x": 286,
+          "y": -199,
+          "w": 738,
+          "h": 1239
+        },
+        "composer": {
+          "x": 318,
+          "y": 708,
+          "w": 674,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:09.261Z"
+    },
+    {
+      "screen_id": "S06",
+      "slug": "s06_checkout",
+      "route": "/app?settle=1",
+      "width": 1920,
+      "height": 1080,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s06_checkout-1920x1080-dark-60092f6.png",
+      "bytes": 371788,
+      "sha256": "47599254802a55318402b3196ca0540beea251ea805695cc0510e79434a2b66d",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 1080
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 1080
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1592,
+          "h": 72
+        },
+        "content": {
+          "x": 694,
+          "y": -199,
+          "w": 860,
+          "h": 1239
+        },
+        "composer": {
+          "x": 726,
+          "y": 1020,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:09.569Z"
+    },
+    {
+      "screen_id": "S06",
+      "slug": "s06_checkout",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s06_checkout-1440x900-light-60092f6.png",
+      "bytes": 265567,
+      "sha256": "fdf9fce44457e6e5e804f2a20fe405fc11a745726f42fca1823ccdb4670c7efb",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -199,
+          "w": 860,
+          "h": 1239
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:10.105Z"
+    },
+    {
+      "screen_id": "S07",
+      "slug": "s07_promo_zero",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s07_promo_zero-1440x900-dark-60092f6.png",
+      "bytes": 214890,
+      "sha256": "f87f177c604eca6c8797cecea55678327c2924ead6f8dea13572338f43daca5a",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -560,
+          "w": 860,
+          "h": 1439
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:10.750Z"
+    },
+    {
+      "screen_id": "S07",
+      "slug": "s07_promo_zero",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s07_promo_zero-390x844-dark-60092f6.png",
+      "bytes": 84720,
+      "sha256": "aeedbf7266a1bca5437afa298cd73d68c1a3e9983fe447512d0b1c9f0947ca3f",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -583,
+          "w": 390,
+          "h": 1930
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:10.982Z"
+    },
+    {
+      "screen_id": "S08",
+      "slug": "s08_paid_verified",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s08_paid_verified-1440x900-dark-60092f6.png",
+      "bytes": 231066,
+      "sha256": "ad9665f754e2082844bef4fb731aee1e72979bf9ac3efddc0791b7af7563b2a4",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -636,
+          "w": 860,
+          "h": 1428
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:11.359Z"
+    },
+    {
+      "screen_id": "S08",
+      "slug": "s08_paid_verified",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s08_paid_verified-390x844-dark-60092f6.png",
+      "bytes": 85962,
+      "sha256": "2adc330f7b98e62bf77f779d15ad6a462a2250199489371b7389298c15604be8",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -659,
+          "w": 390,
+          "h": 2074
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:11.584Z"
+    },
+    {
+      "screen_id": "S04",
+      "slug": "s04_owned_plans",
+      "route": "/app/plans/owned?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s04_owned_plans-1440x900-dark-60092f6.png",
+      "bytes": 274443,
+      "sha256": "1b67c69c2aba5aba495398d9c7877e51d4f9d1f9c1ebf04dedc9b3cd8c4c75fe",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 1763
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:13.855Z"
+    },
+    {
+      "screen_id": "S04",
+      "slug": "s04_owned_plans",
+      "route": "/app/plans/owned?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s04_owned_plans-390x844-dark-60092f6.png",
+      "bytes": 70130,
+      "sha256": "042ad362e618016dee0ba3c2220148924fb5ac01eafe3b5746a98b8eff8858bf",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 2380
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 221,
+          "w": 390,
+          "h": 623
+        }
+      },
+      "captured_at": "2026-11-26T14:34:14.078Z"
+    },
+    {
+      "screen_id": "S09",
+      "slug": "s09_connect_app",
+      "route": "/app/plans/owned?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s09_connect_app-1440x900-dark-60092f6.png",
+      "bytes": 203031,
+      "sha256": "e8d4e0e2d357b64b7183ae2cdab26a86715ae83223b066d7c2dd015a972cd741",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -1480,
+          "w": 860,
+          "h": 2329
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:14.490Z"
+    },
+    {
+      "screen_id": "S09",
+      "slug": "s09_connect_app",
+      "route": "/app/plans/owned?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s09_connect_app-390x844-dark-60092f6.png",
+      "bytes": 81756,
+      "sha256": "c1733764b67009c43f728c43ebcc5b15808f1afc0bcc71e81c5d62645c3e50a3",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -1503,
+          "w": 390,
+          "h": 3063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:14.714Z"
+    },
+    {
+      "screen_id": "S12",
+      "slug": "s12_waiting_start",
+      "route": "/app/plans/owned?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s12_waiting_start-1440x900-dark-60092f6.png",
+      "bytes": 220092,
+      "sha256": "e31b9bd0dfc5b7fd5174c8b600f2a8902b05ef63ee415a6fa3685ac2c24a68de",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -467,
+          "w": 860,
+          "h": 1259
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:15.215Z"
+    },
+    {
+      "screen_id": "S12",
+      "slug": "s12_waiting_start",
+      "route": "/app/plans/owned?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s12_waiting_start-390x844-dark-60092f6.png",
+      "bytes": 80326,
+      "sha256": "99f5aedead20f5c7cc11b9dbd52d95b92163e24f9655fad8f6e0141ef200c4ae",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -431,
+          "w": 390,
+          "h": 1670
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:15.445Z"
+    },
+    {
+      "screen_id": "S02",
+      "slug": "s02_pending_payment",
+      "route": "/app?checkout=return&order_id=ord_demo_03&settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s02_pending_payment-1440x900-dark-60092f6.png",
+      "bytes": 245409,
+      "sha256": "7bf18db9ba17f295bc617d78e30fcb742d81fbebcfd7e1ea8d027bed2653a5ae",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -556,
+          "w": 860,
+          "h": 1348
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:17.569Z"
+    },
+    {
+      "screen_id": "S02",
+      "slug": "s02_pending_payment",
+      "route": "/app?checkout=return&order_id=ord_demo_03&settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s02_pending_payment-390x844-dark-60092f6.png",
+      "bytes": 90021,
+      "sha256": "5b5de07fb6e8d052751adb1d412eb1f61a41a5e5fdd070fe11c888fe4e29888b",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -579,
+          "w": 390,
+          "h": 1486
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:17.798Z"
+    },
+    {
+      "screen_id": "S03",
+      "slug": "s03_review_required",
+      "route": "/app?checkout=return&order_id=ord_demo_review&settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s03_review_required-1440x900-dark-60092f6.png",
+      "bytes": 243434,
+      "sha256": "0c8c32e780e9f293aaff6a04e51b54ca3c02987caa218a2adf436a7249b971c9",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -578,
+          "w": 860,
+          "h": 1370
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:19.022Z"
+    },
+    {
+      "screen_id": "S03",
+      "slug": "s03_review_required",
+      "route": "/app?checkout=return&order_id=ord_demo_review&settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s03_review_required-390x844-dark-60092f6.png",
+      "bytes": 88023,
+      "sha256": "c30b6b7e29f92682b5edddc659291d28c35bdf7e54714cc98c411eee35c76076",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -601,
+          "w": 390,
+          "h": 1432
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:19.236Z"
+    },
+    {
+      "screen_id": "S05",
+      "slug": "s05_plan_picker",
+      "route": "/app/plans?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s05_plan_picker-1440x900-dark-60092f6.png",
+      "bytes": 277399,
+      "sha256": "3fb792cd616de91ab4e05a57fb36210612110b53ff49e441ee9d2511adc6e8eb",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -715,
+          "w": 860,
+          "h": 1507
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:20.399Z"
+    },
+    {
+      "screen_id": "S05",
+      "slug": "s05_plan_picker",
+      "route": "/app/plans?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s05_plan_picker-390x844-dark-60092f6.png",
+      "bytes": 87830,
+      "sha256": "6d9a58fc6a267c7e9cd5a50ec4e67d5ea600a83174e67a63ea7854fe5b9eedb6",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -738,
+          "w": 390,
+          "h": 1906
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:20.623Z"
+    },
+    {
+      "screen_id": "S10",
+      "slug": "s10_play_setup",
+      "route": "/app/campaigns/cmp_setup_02/setup?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s10_play_setup-1440x900-dark-60092f6.png",
+      "bytes": 226944,
+      "sha256": "1a3aedd588fc711142e98574989f5d0dd5911f7eb515c8dc80ec0958e778b58a",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": -895,
+          "w": 860,
+          "h": 1687
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:21.758Z"
+    },
+    {
+      "screen_id": "S10",
+      "slug": "s10_play_setup",
+      "route": "/app/campaigns/cmp_setup_02/setup?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s10_play_setup-390x844-dark-60092f6.png",
+      "bytes": 84003,
+      "sha256": "2f833521d4365c30c006782ca2c191dcad7f484dfd27120f321fa958e586b1ce",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -859,
+          "w": 390,
+          "h": 2140
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:21.987Z"
+    },
+    {
+      "screen_id": "S11",
+      "slug": "s11_play_autosync",
+      "route": "/app/campaigns/cmp_setup_02/setup?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s11_play_autosync-1440x900-dark-60092f6.png",
+      "bytes": 188095,
+      "sha256": "44f36f3f92fe2417eac000295ff7d0ba8222a53b1d0b7c92e8b661d377b1d671",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": 147,
+          "w": 860,
+          "h": 1687
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:22.439Z"
+    },
+    {
+      "screen_id": "S11",
+      "slug": "s11_play_autosync",
+      "route": "/app/campaigns/cmp_setup_02/setup?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s11_play_autosync-390x844-dark-60092f6.png",
+      "bytes": 74168,
+      "sha256": "2ddc4c875c3baa32af6d2a94c6c3fbd6df0ba774e5d6048c71ceffb9e0dcb8f9",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 183,
+          "w": 390,
+          "h": 2140
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:22.647Z"
+    },
+    {
+      "screen_id": "S13",
+      "slug": "s13_active_service",
+      "route": "/app/campaigns/cmp_active_01?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s13_active_service-1440x900-dark-60092f6.png",
+      "bytes": 250209,
+      "sha256": "9a66f49a5c7e92671e275cbae658c6cea4649b2ac5c66f05b33fc9ca0b1a4bb4",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": 147,
+          "w": 860,
+          "h": 2355
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:23.857Z"
+    },
+    {
+      "screen_id": "S13",
+      "slug": "s13_active_service",
+      "route": "/app/campaigns/cmp_active_01?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s13_active_service-390x844-dark-60092f6.png",
+      "bytes": 74240,
+      "sha256": "24592091db934c1b9b8ef89e3e62d62085aa48c953c10090de60c34179ca3b04",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 217,
+          "w": 390,
+          "h": 2728
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:24.093Z"
+    },
+    {
+      "screen_id": "S13",
+      "slug": "s13_active_service",
+      "route": "/app/campaigns/cmp_active_01?theme=light&settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s13_active_service-1440x900-light-60092f6.png",
+      "bytes": 238045,
+      "sha256": "5322bc45ec6a589f206037b38f74d08efbdc4d35b12499665e5a6bca8102110a",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": 66,
+          "w": 860,
+          "h": 2355
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:25.279Z"
+    },
+    {
+      "screen_id": "S14",
+      "slug": "s14_qa_results",
+      "route": "/app/campaigns/cmp_active_01/results?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s14_qa_results-1440x900-dark-60092f6.png",
+      "bytes": 252306,
+      "sha256": "7d5603fca90edc01e846a51d680bd863a82df27549d7cfb0d0f778cc94e13015",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": -1549,
+          "w": 692,
+          "h": 2342
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:26.559Z"
+    },
+    {
+      "screen_id": "S14",
+      "slug": "s14_qa_results",
+      "route": "/app/campaigns/cmp_active_01/results?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s14_qa_results-390x844-dark-60092f6.png",
+      "bytes": 58279,
+      "sha256": "a0693c97b15478fb812d5ae5b19d8f8bd27ba51daed7233994badaffab7e1a2d",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -1512,
+          "w": 390,
+          "h": 2728
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 135,
+          "w": 390,
+          "h": 709
+        }
+      },
+      "captured_at": "2026-11-26T14:34:26.780Z"
+    },
+    {
+      "screen_id": "S15",
+      "slug": "s15_evidence_gallery",
+      "route": "/app/campaigns/cmp_active_01/results?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s15_evidence_gallery-1440x900-dark-60092f6.png",
+      "bytes": 389565,
+      "sha256": "f8f85098c22125ad76fb8040737a66376d719111bdad0546a875d0627da2ed09",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": -1501,
+          "w": 692,
+          "h": 2342
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:27.197Z"
+    },
+    {
+      "screen_id": "S15",
+      "slug": "s15_evidence_gallery",
+      "route": "/app/campaigns/cmp_active_01/results?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s15_evidence_gallery-390x844-dark-60092f6.png",
+      "bytes": 136009,
+      "sha256": "12ec503f85cfa67c4698cf11a3b6f54e843a36b4dc605eb7894f79ee5dca5973",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -1464,
+          "w": 390,
+          "h": 2728
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 285,
+          "w": 390,
+          "h": 559
+        }
+      },
+      "captured_at": "2026-11-26T14:34:27.437Z"
+    },
+    {
+      "screen_id": "S16",
+      "slug": "s16_feedback",
+      "route": "/app/campaigns/cmp_active_01/feedback?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s16_feedback-1440x900-dark-60092f6.png",
+      "bytes": 267705,
+      "sha256": "f929d3cbe1755784157f6e4c2a5203edea4fa52b9802b7bba630e6f26c63ed55",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": -1549,
+          "w": 692,
+          "h": 2342
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:28.584Z"
+    },
+    {
+      "screen_id": "S16",
+      "slug": "s16_feedback",
+      "route": "/app/campaigns/cmp_active_01/feedback?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s16_feedback-390x844-dark-60092f6.png",
+      "bytes": 70891,
+      "sha256": "32d4488c7be6a3b0eb26eb4390c1befe767266e50a204daa73912b3bbac61a49",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -1512,
+          "w": 390,
+          "h": 2728
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 135,
+          "w": 390,
+          "h": 709
+        }
+      },
+      "captured_at": "2026-11-26T14:34:28.794Z"
+    },
+    {
+      "screen_id": "S17",
+      "slug": "s17_final_report",
+      "route": "/app/campaigns/cmp_rejected_04/report?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s17_final_report-1440x900-dark-60092f6.png",
+      "bytes": 260626,
+      "sha256": "b3e9f70f286d13cf87f2346321f27e10ea07775a27d5cc4d3c9a0e5eb1cd6c77",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 379
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:29.952Z"
+    },
+    {
+      "screen_id": "S17",
+      "slug": "s17_final_report",
+      "route": "/app/campaigns/cmp_rejected_04/report?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s17_final_report-390x844-dark-60092f6.png",
+      "bytes": 83656,
+      "sha256": "f3bbd6f50e86fd5fbd27aba11390139b6b9f6e5bb665810dadce812323bbd45c",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 146,
+          "w": 390,
+          "h": 465
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 322,
+          "w": 390,
+          "h": 522
+        }
+      },
+      "captured_at": "2026-11-26T14:34:30.167Z"
+    },
+    {
+      "screen_id": "S18",
+      "slug": "s18_apk_upload",
+      "route": "/app/campaigns/cmp_active_01?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s18_apk_upload-1440x900-dark-60092f6.png",
+      "bytes": 254584,
+      "sha256": "7ac91e42db99fb74d601451d0c398de41a85aa59147307970ae3ed0a0a92fd9c",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": -1471,
+          "w": 692,
+          "h": 2342
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:31.314Z"
+    },
+    {
+      "screen_id": "S18",
+      "slug": "s18_apk_upload",
+      "route": "/app/campaigns/cmp_active_01?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s18_apk_upload-390x844-dark-60092f6.png",
+      "bytes": 68305,
+      "sha256": "b4d942bee23cc323436da7df3ebf7ab81f58aa7a705372d3fe504af7a854f3a8",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -1434,
+          "w": 390,
+          "h": 2728
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 240,
+          "w": 390,
+          "h": 604
+        }
+      },
+      "captured_at": "2026-11-26T14:34:31.528Z"
+    },
+    {
+      "screen_id": "S19",
+      "slug": "s19_billing",
+      "route": "/app/billing?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s19_billing-1440x900-dark-60092f6.png",
+      "bytes": 242740,
+      "sha256": "32a4935e16da20bced63eb5005ab0568ff557bccca88329fa03a3b90bf13dc92",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 1100
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:32.730Z"
+    },
+    {
+      "screen_id": "S19",
+      "slug": "s19_billing",
+      "route": "/app/billing?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s19_billing-390x844-dark-60092f6.png",
+      "bytes": 58803,
+      "sha256": "bde2d3e83a3e186a99b8f81b5bfc0e42724d673dd80e29ae52dc899df83ddaca",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 1063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 146,
+          "w": 390,
+          "h": 698
+        }
+      },
+      "captured_at": "2026-11-26T14:34:32.929Z"
+    },
+    {
+      "screen_id": "S19",
+      "slug": "s19_billing",
+      "route": "/app/billing?theme=light&settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s19_billing-1440x900-light-60092f6.png",
+      "bytes": 240955,
+      "sha256": "2d14a1ac2019369237a003728243a4208d3d1586f1ba6bec686bbecf0d6df268",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 1100
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:34.114Z"
+    },
+    {
+      "screen_id": "S20",
+      "slug": "s20_order_detail",
+      "route": "/app/billing/orders/ord_demo_01?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s20_order_detail-1440x900-dark-60092f6.png",
+      "bytes": 246314,
+      "sha256": "5d6114000b680670603a7897921e4f0966e885e0433eb3ff293e52df86ab2b09",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 1100
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:35.231Z"
+    },
+    {
+      "screen_id": "S20",
+      "slug": "s20_order_detail",
+      "route": "/app/billing/orders/ord_demo_01?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s20_order_detail-390x844-dark-60092f6.png",
+      "bytes": 73257,
+      "sha256": "359156a75696a38e2b184e0ef8c13e34e19d4df1d235da146ff7190d028af9a8",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 1063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 265,
+          "w": 390,
+          "h": 579
+        }
+      },
+      "captured_at": "2026-11-26T14:34:35.446Z"
+    },
+    {
+      "screen_id": "S21",
+      "slug": "s21_support_inbox",
+      "route": "/app/support?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s21_support_inbox-1440x900-dark-60092f6.png",
+      "bytes": 226552,
+      "sha256": "ec5fcb16a89d9e6e8ca1f4b31469378797a216eb8f6b3c3ab05a639384b92877",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 1100
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:36.579Z"
+    },
+    {
+      "screen_id": "S21",
+      "slug": "s21_support_inbox",
+      "route": "/app/support?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s21_support_inbox-390x844-dark-60092f6.png",
+      "bytes": 79820,
+      "sha256": "8c7656d15f623cd15852dc971a7d2745fbacf7d51ae6b811ed52298f754806a0",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 1063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 492,
+          "w": 390,
+          "h": 352
+        }
+      },
+      "captured_at": "2026-11-26T14:34:36.783Z"
+    },
+    {
+      "screen_id": "S22",
+      "slug": "s22_support_thread",
+      "route": "/app/workspace/wth_mwxnlcw1_7f6b66a5bbc72c7d4091?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s22_support_thread-1440x900-dark-60092f6.png",
+      "bytes": 273625,
+      "sha256": "b29f16494521d644afba24f5f47791ef05d18545d8988d6d5b9a1ea66dd5a8f7",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": 147,
+          "w": 860,
+          "h": 279
+        },
+        "composer": {
+          "x": 486,
+          "y": 759,
+          "w": 796,
+          "h": 131
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:38.253Z"
+    },
+    {
+      "screen_id": "S22",
+      "slug": "s22_support_thread",
+      "route": "/app/workspace/wth_mwxnlcw1_7f6b66a5bbc72c7d4091?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s22_support_thread-390x844-dark-60092f6.png",
+      "bytes": 80006,
+      "sha256": "36309398f0e625fe1c62851ef78409566fad06fce6f0b393685e452022818b9f",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 265
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:38.468Z"
+    },
+    {
+      "screen_id": "S23",
+      "slug": "s23_developer_tools",
+      "route": "/app/integrations?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s23_developer_tools-1440x900-dark-60092f6.png",
+      "bytes": 260137,
+      "sha256": "eea6be71432ab3ca99cd0e5dab24f35b9d1b9edc57a31d8b7501186de760666c",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 1100
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:39.685Z"
+    },
+    {
+      "screen_id": "S23",
+      "slug": "s23_developer_tools",
+      "route": "/app/integrations?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s23_developer_tools-390x844-dark-60092f6.png",
+      "bytes": 53081,
+      "sha256": "84b38e3980aa5450835f5ef80defc6b9f4e6965fa31fc9fb74c8977bd882e558",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 1063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 135,
+          "w": 390,
+          "h": 709
+        }
+      },
+      "captured_at": "2026-11-26T14:34:39.895Z"
+    },
+    {
+      "screen_id": "S24",
+      "slug": "s24_settings",
+      "route": "/app/settings?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s24_settings-1440x900-dark-60092f6.png",
+      "bytes": 253891,
+      "sha256": "1863baaec7240736155867e4273c9e6fad9513f431f890a46edc53ec00084192",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 1100
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:41.118Z"
+    },
+    {
+      "screen_id": "S24",
+      "slug": "s24_settings",
+      "route": "/app/settings?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s24_settings-390x844-dark-60092f6.png",
+      "bytes": 55617,
+      "sha256": "703da4190ec73e978faa8b27f7e7cdccdac3e2cb42d587e2e2b27c79816b1c06",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 1063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 135,
+          "w": 390,
+          "h": 709
+        }
+      },
+      "captured_at": "2026-11-26T14:34:41.328Z"
+    },
+    {
+      "screen_id": "S24",
+      "slug": "s24_settings",
+      "route": "/app/settings?theme=light&settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s24_settings-1440x900-light-60092f6.png",
+      "bytes": 252121,
+      "sha256": "e44838ddf8a2863b0880263b11525dd4d7ec9eed8639c8cdc7c4306912bfe800",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 1100
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:42.534Z"
+    },
+    {
+      "screen_id": "S25",
+      "slug": "s25_command_palette",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s25_command_palette-1440x900-dark-60092f6.png",
+      "bytes": 202834,
+      "sha256": "83a6939e76948e1083b0f2707af42adfe1d8317cb57074370f09c4b21a0a3295",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": 147,
+          "w": 860,
+          "h": 1053
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:43.626Z"
+    },
+    {
+      "screen_id": "S25",
+      "slug": "s25_command_palette",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s25_command_palette-390x844-dark-60092f6.png",
+      "bytes": 81761,
+      "sha256": "58bb345d74f8f068de36fd0a42a3247cd77b53a78675697d92275e9803cbe622",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 1063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:43.847Z"
+    },
+    {
+      "screen_id": "S26",
+      "slug": "s26_multi_app",
+      "route": "/app/apps?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s26_multi_app-1440x900-dark-60092f6.png",
+      "bytes": 244365,
+      "sha256": "3b4fd55636b8ace575f429c71ccd301df30ca0834b2734aaae37c8025be36e6c",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 1100
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:45.050Z"
+    },
+    {
+      "screen_id": "S26",
+      "slug": "s26_multi_app",
+      "route": "/app/apps?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s26_multi_app-390x844-dark-60092f6.png",
+      "bytes": 69985,
+      "sha256": "7885a546c49ebb379f9d4fcfb3dd7e3c24c8ecfef9fdfa3aece6c4d5a9219816",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 1063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 209,
+          "w": 390,
+          "h": 635
+        }
+      },
+      "captured_at": "2026-11-26T14:34:45.265Z"
+    },
+    {
+      "screen_id": "S30",
+      "slug": "s30_mobile_sheet",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s30_mobile_sheet-390x844-dark-60092f6.png",
+      "bytes": 85672,
+      "sha256": "ea5b4ee5567806d0aabc55aebd054d271149721da4afe1896a06cff4dbaa55d3",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 124,
+          "w": 390,
+          "h": 1063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:46.356Z"
+    },
+    {
+      "screen_id": "S30",
+      "slug": "s30_mobile_sheet",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s30_mobile_sheet-1440x900-dark-60092f6.png",
+      "bytes": 261189,
+      "sha256": "059a8ad5fcf05242915f4619403335eb0bb6aea3328e47099dff1cf961c323cb",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": 147,
+          "w": 860,
+          "h": 1053
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:46.626Z"
+    },
+    {
+      "screen_id": "S13",
+      "slug": "v13_2_mobile_s13_idle",
+      "route": "/app/campaigns/cmp_active_01?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011_v132",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/v13_2_mobile_s13_idle_390x844_dark.png",
+      "bytes": 74208,
+      "sha256": "83974ea7e173c12153f32a8ff6a427681a57df6c598901660e3906851f472ca3",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 217,
+          "w": 390,
+          "h": 2728
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:48.849Z"
+    },
+    {
+      "screen_id": "S13",
+      "slug": "v13_2_mobile_s13_scroll_hidden",
+      "route": "/app/campaigns/cmp_active_01?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011_v132",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/v13_2_mobile_s13_scroll_hidden_390x844_dark.png",
+      "bytes": 71707,
+      "sha256": "34d24e94060ea6937e965ef649337bcedd629d156f449e9120070a9602ca21b5",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -83,
+          "w": 390,
+          "h": 2728
+        },
+        "composer": {
+          "x": 10,
+          "y": 788,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:49.286Z"
+    },
+    {
+      "screen_id": "S13",
+      "slug": "v13_2_mobile_s13_expanded_composer",
+      "route": "/app/campaigns/cmp_active_01?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011_v132",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/v13_2_mobile_s13_expanded_composer_390x844_dark.png",
+      "bytes": 66986,
+      "sha256": "cf9eb2d4b81ebebc990f5934dd27c4c2905df25f6e43818b12be7fd06023e833",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": -83,
+          "w": 390,
+          "h": 2728
+        },
+        "composer": {
+          "x": 10,
+          "y": 671,
+          "w": 370,
+          "h": 111
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:49.948Z"
+    },
+    {
+      "screen_id": "S10",
+      "slug": "v13_2_mobile_s10_speedrun",
+      "route": "/app/campaigns/cmp_setup_02/setup?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011_v132",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/v13_2_mobile_s10_speedrun_390x844_dark.png",
+      "bytes": 83671,
+      "sha256": "262fca8bb48020b7100c9bb019a12c0256e16a48aea240ab6870895a8699e854",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 183,
+          "w": 390,
+          "h": 2140
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:51.532Z"
+    },
+    {
+      "screen_id": "S14",
+      "slug": "v13_2_desktop_s13_mission_hub",
+      "route": "/app/campaigns/cmp_active_01/results?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011_v132",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/v13_2_desktop_s13_mission_hub_1440x900_dark.png",
+      "bytes": 252406,
+      "sha256": "11ab98d2f32efc9c626503d3a9caf436f71c118e7f89c1e5e416b8afe308caaf",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": -1549,
+          "w": 692,
+          "h": 2342
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:52.691Z"
+    },
+    {
+      "screen_id": "S14",
+      "slug": "v13_2_desktop_s13_mission_hub",
+      "route": "/app/campaigns/cmp_active_01/results?theme=light&settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "fixture": "synthetic_local_sqlite_0011_v132",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/v13_2_desktop_s13_mission_hub_1440x900_light.png",
+      "bytes": 251870,
+      "sha256": "126303fd7ee9bf333f4ba73e9f4d40399d18db72c1801249cb6adbd4f381a7d3",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": -1549,
+          "w": 692,
+          "h": 2342
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:54.032Z"
+    },
+    {
+      "screen_id": "S32",
+      "slug": "v13_2_desktop_s32_production_kit",
+      "route": "/app/campaigns/cmp_rejected_04/production?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011_v132",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/v13_2_desktop_s32_production_kit_1440x900_dark.png",
+      "bytes": 331376,
+      "sha256": "73bd7131692b6753d9470d5c0317709411ca5491810e2cd5bede6a58ec2669d4",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 379
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:55.247Z"
+    },
+    {
+      "screen_id": "S32",
+      "slug": "s32_production_guidance",
+      "route": "/app/campaigns/cmp_rejected_04/production?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s32_production_guidance-1440x900-dark-60092f6.png",
+      "bytes": 331306,
+      "sha256": "152b8078bd2e074a6e0f1bbed128767b98a05bbab1c777d33a2c04d1a4e702f7",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 692,
+          "h": 72
+        },
+        "content": {
+          "x": 328,
+          "y": 147,
+          "w": 692,
+          "h": 379
+        },
+        "composer": {
+          "x": 360,
+          "y": 840,
+          "w": 628,
+          "h": 50
+        },
+        "inspector": {
+          "x": 1020,
+          "y": 0,
+          "w": 420,
+          "h": 900
+        }
+      },
+      "captured_at": "2026-11-26T14:34:56.383Z"
+    },
+    {
+      "screen_id": "S32",
+      "slug": "s32_production_guidance",
+      "route": "/app/campaigns/cmp_rejected_04/production?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s32_production_guidance-390x844-dark-60092f6.png",
+      "bytes": 91701,
+      "sha256": "502b3d5fbcfad8bc3bd3f6218b90cf7d2ea87135e0dee02ceb5796c21b7f6535",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 146,
+          "w": 390,
+          "h": 465
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": {
+          "x": 0,
+          "y": 135,
+          "w": 390,
+          "h": 709
+        }
+      },
+      "captured_at": "2026-11-26T14:34:56.595Z"
+    },
+    {
+      "screen_id": "S31",
+      "slug": "s31_classic_fallback",
+      "route": "/app?plan=standard&view=classic",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s31_classic_fallback-1440x900-dark-60092f6.png",
+      "bytes": 122464,
+      "sha256": "cb3f166143ba19ba2ce5ecf2c2b960afef2f08ac03522fbb894b0fb6abd04f83",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": null,
+        "content": null,
+        "composer": null,
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:57.980Z"
+    },
+    {
+      "screen_id": "S31",
+      "slug": "s31_classic_fallback",
+      "route": "/app?plan=standard&view=classic",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s31_classic_fallback-390x844-dark-60092f6.png",
+      "bytes": 49383,
+      "sha256": "2b8f707186eea891b5321d8eb906a9dd0af44cbce977ad419f5a9ea3b385b8b1",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": null,
+        "content": null,
+        "composer": null,
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:58.197Z"
+    },
+    {
+      "screen_id": "S27",
+      "slug": "s27_offline_stale",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s27_offline_stale-1440x900-dark-60092f6.png",
+      "bytes": 239996,
+      "sha256": "c1f63996816649315c44c8013f862c84e81e4aeef72766b2a73343e33aa7a0a1",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 900
+        },
+        "sidebar": {
+          "x": 64,
+          "y": 0,
+          "w": 264,
+          "h": 900
+        },
+        "header": {
+          "x": 328,
+          "y": 0,
+          "w": 1112,
+          "h": 72
+        },
+        "content": {
+          "x": 454,
+          "y": 200,
+          "w": 860,
+          "h": 1053
+        },
+        "composer": {
+          "x": 486,
+          "y": 840,
+          "w": 796,
+          "h": 50
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:59.332Z"
+    },
+    {
+      "screen_id": "S27",
+      "slug": "s27_offline_stale",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s27_offline_stale-390x844-dark-60092f6.png",
+      "bytes": 86007,
+      "sha256": "09112a7a34259898dd29ad3b68ebb8f96eb3cdc3f6fa08eab37c77fb795e46cc",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 56
+        },
+        "content": {
+          "x": 0,
+          "y": 220,
+          "w": 390,
+          "h": 1063
+        },
+        "composer": {
+          "x": 10,
+          "y": 736,
+          "w": 370,
+          "h": 46
+        },
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:34:59.549Z"
+    },
+    {
+      "screen_id": "S28",
+      "slug": "s28_session_expired",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s28_session_expired-1440x900-dark-60092f6.png",
+      "bytes": 27126,
+      "sha256": "ec8210c64be8dbbf7b137c41f51b7ad63724269e0f54c2e8978277cefd6fa146",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": null,
+        "content": null,
+        "composer": null,
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:35:01.594Z"
+    },
+    {
+      "screen_id": "S28",
+      "slug": "s28_session_expired",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s28_session_expired-390x844-dark-60092f6.png",
+      "bytes": 20044,
+      "sha256": "c589f331d098534bd9b247bf6308471270afb38f876947e9fa6357104a7a4cdc",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": null,
+        "content": null,
+        "composer": null,
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:35:01.805Z"
+    },
+    {
+      "screen_id": "S29",
+      "slug": "s29_error_recovery",
+      "route": "/app?settle=1",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s29_error_recovery-1440x900-dark-60092f6.png",
+      "bytes": 164560,
+      "sha256": "1368a1ea93210ca90fc59d238058fc5226623f5536cdc30a5b28891ec9377a24",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": null,
+        "content": {
+          "x": 532,
+          "y": 0,
+          "w": 377,
+          "h": 265
+        },
+        "composer": null,
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:35:02.899Z"
+    },
+    {
+      "screen_id": "S29",
+      "slug": "s29_error_recovery",
+      "route": "/app?settle=1",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "fixture": "synthetic_local_sqlite_0011",
+      "sha": "60092f604809bc804a2716aea7ee7e341c40fb93",
+      "file": "docs/v13/screenshots/s29_error_recovery-390x844-dark-60092f6.png",
+      "bytes": 52806,
+      "sha256": "dc0abcf262f5c4fe10012036240d67a26ca32da764c86bcdcb13bb49e0bbb262",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": {
+        "rail": null,
+        "sidebar": null,
+        "header": null,
+        "content": {
+          "x": 32,
+          "y": 0,
+          "w": 327,
+          "h": 231
+        },
+        "composer": null,
+        "inspector": null
+      },
+      "captured_at": "2026-11-26T14:35:03.115Z"
+    },
+    {
+      "screen_id": "S24",
+      "slug": "physical_p780_android11_drawer",
+      "route": "https://staging-dashboard.gootester.com/app",
+      "width": 720,
+      "height": 1520,
+      "theme": "dark",
+      "fixture": "physical_tinno_p780_android11_chrome_live_staging",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "file": "docs/v13/screenshots/physical-p780-android11-drawer.png",
+      "bytes": 134236,
+      "sha256": "16ef6b5bd2908ae86b9a660581ee256f3aeb55be8948815e614ac41b1fb374ba",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": null,
+      "captured_at": "2026-11-26T13:02:20.000Z"
+    },
+    {
+      "screen_id": "S24",
+      "slug": "physical_p780_android11_workspace",
+      "route": "https://staging-dashboard.gootester.com/app",
+      "width": 720,
+      "height": 1520,
+      "theme": "dark",
+      "fixture": "physical_tinno_p780_android11_chrome_live_staging",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "file": "docs/v13/screenshots/physical-p780-android11-workspace.png",
+      "bytes": 192197,
+      "sha256": "7fe3def3cdc14699c84844121384a9c9ed537b72bc6365b3c315fd9bedb11182",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": null,
+      "captured_at": "2026-11-26T13:02:58.000Z"
+    },
+    {
+      "screen_id": "S24",
+      "slug": "physical_p780_android11_tools_sheet",
+      "route": "https://staging-dashboard.gootester.com/app",
+      "width": 720,
+      "height": 1520,
+      "theme": "dark",
+      "fixture": "physical_tinno_p780_android11_chrome_live_staging",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "file": "docs/v13/screenshots/physical-p780-android11-tools-sheet.png",
+      "bytes": 90341,
+      "sha256": "3a394bb0af622ebcd709dd14d21b23bff047ee0898395fd8d61c2c83b6ef3d5c",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": null,
+      "captured_at": "2026-11-26T13:03:00.000Z"
+    },
+    {
+      "screen_id": "S24",
+      "slug": "physical_p780_android11_keyboard",
+      "route": "https://staging-dashboard.gootester.com/app",
+      "width": 720,
+      "height": 1520,
+      "theme": "dark",
+      "fixture": "physical_tinno_p780_android11_chrome_live_staging",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "file": "docs/v13/screenshots/physical-p780-android11-keyboard.png",
+      "bytes": 154731,
+      "sha256": "0f6514163b9697ad2ac871abe2fd9b5d25f7b1585cc792cc331e32ae6c6cf7dc",
+      "document_overflow": false,
+      "overflow_px": 0,
+      "inline_style_count": 0,
+      "primary_clipped": false,
+      "geometry": null,
+      "captured_at": "2026-11-26T13:03:43.000Z"
+    }
+  ]
+}

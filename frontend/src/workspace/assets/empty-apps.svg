@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="120" viewBox="0 0 220 120" fill="none" role="img" aria-label="No Android apps connected yet">
+  <g id="empty-apps-bg">
+    <rect x="14" y="14" width="192" height="92" rx="14" fill="var(--ws-card, #202D25)" stroke="var(--ws-border, #3B5041)" stroke-width="1.2" stroke-dasharray="5 5"/>
+  </g>
+  <g id="empty-apps-handset">
+    <rect x="46" y="26" width="44" height="68" rx="9" fill="var(--ws-raised, #2D3C30)" stroke="var(--ws-border, #3B5041)" stroke-width="1.4"/>
+    <rect x="60" y="31" width="16" height="2.5" rx="1.25" fill="var(--ws-muted, #9AAC9D)"/>
+    <rect x="54" y="42" width="28" height="28" rx="7" stroke="var(--ws-accent, #C1FA45)" stroke-width="1.4" stroke-dasharray="3 3"/>
+    <path d="M68 51V61M63 56H73" stroke="var(--ws-accent, #C1FA45)" stroke-width="2" stroke-linecap="round"/>
+    <rect x="56" y="78" width="24" height="3.5" rx="1.75" fill="var(--ws-muted, #9AAC9D)" fill-opacity="0.5"/>
+  </g>
+  <g id="empty-apps-lines">
+    <rect x="108" y="38" width="76" height="8" rx="4" fill="var(--ws-raised, #2D3C30)"/>
+    <rect x="108" y="54" width="60" height="6" rx="3" fill="var(--ws-muted, #9AAC9D)" fill-opacity="0.45"/>
+    <rect x="108" y="66" width="48" height="6" rx="3" fill="var(--ws-muted, #9AAC9D)" fill-opacity="0.3"/>
+    <rect x="108" y="80" width="54" height="12" rx="6" fill="var(--ws-accent, #C1FA45)" fill-opacity="0.22" stroke="var(--ws-accent, #C1FA45)" stroke-width="1"/>
+  </g>
+</svg>

@@ -164,6 +164,26 @@ import {
 } from "./lib/human_testers_v12a.js";
 
 import {
+  getWorkspaceFeatureFlags,
+  handleWorkspaceActionExecute,
+  handleWorkspaceActionPreview,
+  handleWorkspaceBootstrap,
+  handleWorkspaceDeleteDraft,
+  handleWorkspaceGetActionReceipt,
+  handleWorkspaceGetDraft,
+  handleWorkspaceGetEvents,
+  handleWorkspaceGetThreadMessages,
+  handleWorkspaceListThreads,
+  handleWorkspaceMarkRead,
+  handleWorkspacePatchPreferences,
+  handleWorkspacePostMessage,
+  handleWorkspacePutDraft,
+  handleWorkspaceSearch,
+  pruneWorkspaceRetentionV13,
+  scanForSecretMaterial
+} from "./lib/workspace_v13.js";
+
+import {
   cancelQaJob,
   handleWorkerRequest,
   registerDevice,
@@ -339,6 +359,9 @@ function renderForbiddenAdminHtml(userEmail, { consoleHref = "/app", homeHref = 
 
 function mapResultToResponse(request, res, requestId, corsHeaders, extraHeaders = {}) {
   const mergedHeaders = { ...corsHeaders, ...extraHeaders };
+  if (res?.retry_after_sec && Number.isFinite(Number(res.retry_after_sec))) {
+    mergedHeaders["Retry-After"] = String(Math.max(1, Math.ceil(Number(res.retry_after_sec))));
+  }
   if (Array.isArray(res?.setCookieHeaders) && res.setCookieHeaders.length > 0) {
     mergedHeaders["Set-Cookie"] = res.setCookieHeaders;
   } else if (res?.setCookieHeader) {
@@ -881,6 +904,9 @@ export default {
         );
         await runStep("prune_expired_r2_artifacts", () =>
           pruneExpiredR2Artifacts(env)
+        );
+        await runStep("prune_workspace_v13", () =>
+          pruneWorkspaceRetentionV13(env)
         );
       }
     };
@@ -2473,6 +2499,183 @@ export default {
         }
 
         // ===================================================================
+        // V13 Conversational Operating Workspace APIs (W01..W14)
+        // ===================================================================
+        if (url.pathname === "/api/app/workspace/bootstrap") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await handleWorkspaceBootstrap(env, user);
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/workspace/threads") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await handleWorkspaceListThreads(env, user, {
+            cursor: url.searchParams.get("cursor"),
+            limit: url.searchParams.get("limit")
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const wsThreadMessagesMatch = /^\/api\/app\/workspace\/threads\/([A-Za-z0-9._:-]{3,128})\/messages$/.exec(
+          url.pathname
+        );
+        if (wsThreadMessagesMatch) {
+          const threadId = decodeURIComponent(wsThreadMessagesMatch[1]);
+          if (method === "GET") {
+            const res = await handleWorkspaceGetThreadMessages(env, user, threadId, {
+              before: url.searchParams.get("before"),
+              after: url.searchParams.get("after"),
+              limit: url.searchParams.get("limit")
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 24576);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await handleWorkspacePostMessage(env, user, threadId, parsedBody.data, {
+              clientIp,
+              requestId,
+              origin: url.origin,
+              fetchFn
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        const wsThreadReadMatch = /^\/api\/app\/workspace\/threads\/([A-Za-z0-9._:-]{3,128})\/read$/.exec(url.pathname);
+        if (wsThreadReadMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 4096);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await handleWorkspaceMarkRead(
+            env,
+            user,
+            decodeURIComponent(wsThreadReadMatch[1]),
+            parsedBody.data
+          );
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/workspace/events") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await handleWorkspaceGetEvents(env, user, {
+            after: url.searchParams.get("after"),
+            limit: url.searchParams.get("limit"),
+            thread_id: url.searchParams.get("thread_id")
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/workspace/actions/preview") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 24576);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await handleWorkspaceActionPreview(env, user, parsedBody.data, {
+            clientIp,
+            requestId,
+            origin: url.origin,
+            fetchFn
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/workspace/actions/execute") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const actionLimit = Number(env?.V13_ACTION_RATE_LIMIT || 40);
+          const rl = await enforceRateLimit(env, `v13_action:${user.id}`, actionLimit, 60);
+          if (!rl.allowed) {
+            return errorEnvelope(
+              request,
+              rl.status || 429,
+              rl.code || "RATE_LIMIT_EXCEEDED",
+              rl.message || "Too many workspace actions.",
+              requestId,
+              { ...corsHeaders, "Retry-After": String(Math.max(1, Math.ceil(Number(rl.retry_after_seconds || 10)))) }
+            );
+          }
+          const parsedBody = await readValidatedJson(request, 32768);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await handleWorkspaceActionExecute(env, user, parsedBody.data, {
+            idempotencyKey: headerIdem,
+            clientIp,
+            requestId,
+            origin: url.origin,
+            fetchFn,
+            request,
+            allowLocalhost: isLocalOrTestEnv(env)
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const wsActionReceiptMatch = /^\/api\/app\/workspace\/actions\/([A-Za-z0-9._:-]{3,128})$/.exec(url.pathname);
+        if (wsActionReceiptMatch) {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await handleWorkspaceGetActionReceipt(env, user, decodeURIComponent(wsActionReceiptMatch[1]));
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        const wsDraftMatch = /^\/api\/app\/workspace\/drafts\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+        if (wsDraftMatch) {
+          const draftId = decodeURIComponent(wsDraftMatch[1]);
+          if (method === "GET") {
+            const res = await handleWorkspaceGetDraft(env, user, draftId);
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (method === "PUT") {
+            const parsedBody = await readValidatedJson(request, 40960);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await handleWorkspacePutDraft(env, user, draftId, parsedBody.data);
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          if (method === "DELETE") {
+            const res = await handleWorkspaceDeleteDraft(env, user, draftId);
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+          return methodNotAllowed(request, ["GET", "PUT", "DELETE"], requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/workspace/preferences") {
+          if (method === "GET") {
+            const flags = await getWorkspaceFeatureFlags(env, user);
+            const res = await handleWorkspaceBootstrap(env, user);
+            return mapResultToResponse(
+              request,
+              res.ok ? { ok: true, status: 200, preferences: res.preferences, flags: res.flags || flags } : res,
+              requestId,
+              corsHeaders
+            );
+          }
+          if (method !== "PATCH") return methodNotAllowed(request, ["GET", "PATCH"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await handleWorkspacePatchPreferences(env, user, parsedBody.data);
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/workspace/search") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await handleWorkspaceSearch(env, user, {
+            q: url.searchParams.get("q") || "",
+            limit: url.searchParams.get("limit")
+          });
+          return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // ===================================================================
         // V12.2 Commerce-First Purchase, Entitlement & Atomic Bind APIs (API01..API14)
         // ===================================================================
         if (url.pathname === "/api/app/plans") {
@@ -3304,6 +3507,21 @@ export default {
               return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
             }
             const d = parsedBody.data || {};
+            const supportSecretCheck = scanForSecretMaterial(d);
+            if (supportSecretCheck.hasSecret) {
+              logStructured("warn", "v13.support_secret_rejected", {
+                request_id: requestId,
+                category: supportSecretCheck.category
+              });
+              return errorEnvelope(
+                request,
+                422,
+                "SECRET_MATERIAL_REJECTED",
+                "Private keys, service-account JSON, API keys, card numbers, and passwords cannot be included in support messages.",
+                requestId,
+                corsHeaders
+              );
+            }
             const action = String(d.action || "").trim().toLowerCase();
             if (d.case_type === "refund" || d.case_type === "retest") {
               const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
@@ -3560,10 +3778,12 @@ export default {
           });
         }
 
-        // V12-F Streaming Binary APK Upload for Customer Web Console (`PUT /api/app/campaigns/:id/releases/upload-binary`)
+        // V12-F / V13 E19 Streaming Binary APK Upload for Customer Web Console (`PUT` or `POST /api/app/campaigns/:id/releases/upload-binary`)
         const custBinaryApkMatch = /^\/api\/app\/campaigns\/([^/]+)\/releases\/upload-binary$/.exec(url.pathname);
         if (custBinaryApkMatch) {
-          if (method !== "PUT") return methodNotAllowed(request, ["PUT"], requestId, corsHeaders);
+          if (method !== "PUT" && method !== "POST") {
+            return methodNotAllowed(request, ["PUT", "POST"], requestId, corsHeaders);
+          }
           const campaignId = decodeURIComponent(custBinaryApkMatch[1]);
           const res = await customerUploadReleaseBinary(env, user, campaignId, request, { clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
@@ -4185,7 +4405,11 @@ export default {
             "terms_version_current",
             "policy_terms_version",
             "policy_privacy_version",
-            "policy_refund_version"
+            "policy_refund_version",
+            "v13_workspace_enabled",
+            "v13_workspace_canary_pct",
+            "v13_workspace_canary_allowlist",
+            "v13_ai_adapter_enabled"
           ];
           const policyKeys = new Set([
             "policy_terms_version",
@@ -4215,6 +4439,111 @@ export default {
                   400,
                   `INVALID_${key.toUpperCase()}`,
                   `${key} must be 'true' or 'false'.`,
+                  requestId,
+                  corsHeaders
+                );
+              }
+            } else if (key === "v13_workspace_enabled") {
+              if (typeof rawVal === "boolean") {
+                val = rawVal ? "true" : "false";
+              } else if (typeof rawVal === "string") {
+                const normFlag = rawVal.trim().toLowerCase();
+                if (normFlag === "false" || normFlag === "0") val = "false";
+                else if (normFlag === "canary") val = "canary";
+                else if (normFlag === "true" || normFlag === "1") val = "true";
+              }
+              if (!val) {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_WORKSPACE_ENABLED",
+                  "v13_workspace_enabled must be 'false', 'canary', or 'true'.",
+                  requestId,
+                  corsHeaders
+                );
+              }
+            } else if (key === "v13_workspace_canary_pct") {
+              const strPct = String(rawVal).trim();
+              const n = Number(strPct);
+              if (!strPct || !Number.isInteger(n) || n < 0 || n > 100) {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_WORKSPACE_CANARY_PCT",
+                  "v13_workspace_canary_pct must be an integer between 0 and 100.",
+                  requestId,
+                  corsHeaders
+                );
+              }
+              val = String(n);
+            } else if (key === "v13_workspace_canary_allowlist") {
+              const rawItems = Array.isArray(rawVal)
+                ? rawVal
+                : typeof rawVal === "string"
+                  ? rawVal.split(",")
+                  : null;
+              if (!rawItems) {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_WORKSPACE_CANARY_ALLOWLIST",
+                  "v13_workspace_canary_allowlist must be a comma-separated string or array of emails/user IDs.",
+                  requestId,
+                  corsHeaders
+                );
+              }
+              const cleaned = [];
+              const seen = new Set();
+              for (const item of rawItems) {
+                const token = String(item ?? "").trim().toLowerCase();
+                if (!token) continue;
+                if (!/^[a-z0-9._@:+-]{1,160}$/.test(token)) {
+                  return errorEnvelope(
+                    request,
+                    400,
+                    "INVALID_V13_WORKSPACE_CANARY_ALLOWLIST",
+                    "v13_workspace_canary_allowlist contains an invalid identifier.",
+                    requestId,
+                    corsHeaders
+                  );
+                }
+                if (!seen.has(token)) {
+                  seen.add(token);
+                  cleaned.push(token);
+                }
+              }
+              const joined = cleaned.join(",");
+              if (joined.length > 2048) {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_WORKSPACE_CANARY_ALLOWLIST",
+                  "v13_workspace_canary_allowlist exceeds maximum length (2048 chars).",
+                  requestId,
+                  corsHeaders
+                );
+              }
+              val = joined;
+            } else if (key === "v13_ai_adapter_enabled") {
+              const normAi =
+                typeof rawVal === "boolean"
+                  ? rawVal
+                    ? "true"
+                    : "false"
+                  : typeof rawVal === "string"
+                    ? rawVal.trim().toLowerCase()
+                    : "";
+              const vendorApproved = String(env?.V13_AI_VENDOR_APPROVED || "").trim().toLowerCase() === "true";
+              if (normAi === "false" || normAi === "0") {
+                val = "false";
+              } else if ((normAi === "true" || normAi === "1") && vendorApproved) {
+                val = "true";
+              } else {
+                return errorEnvelope(
+                  request,
+                  400,
+                  "INVALID_V13_AI_ADAPTER_ENABLED",
+                  "v13_ai_adapter_enabled must remain 'false' under Owner Decision O03 until AI vendor/privacy/budget governance is approved.",
                   requestId,
                   corsHeaders
                 );
@@ -5263,6 +5592,21 @@ export default {
               return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
             }
             const d = parsedBody.data || {};
+            const supportSecretCheck = scanForSecretMaterial(d);
+            if (supportSecretCheck.hasSecret) {
+              logStructured("warn", "v13.support_secret_rejected", {
+                request_id: requestId,
+                category: supportSecretCheck.category
+              });
+              return errorEnvelope(
+                request,
+                422,
+                "SECRET_MATERIAL_REJECTED",
+                "Private keys, service-account JSON, API keys, card numbers, and passwords cannot be included in support messages.",
+                requestId,
+                corsHeaders
+              );
+            }
             const action = String(d.action || "").trim().toLowerCase();
             if (d.ticket_id || action === "reply_customer" || action === "internal_note" || action === "set_state") {
               const res = await handleAdminSupport(env, user, "POST", d, {

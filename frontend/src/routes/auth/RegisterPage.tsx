@@ -15,7 +15,7 @@ import {
 import { apiClient } from "../../api/client";
 import { registerFormSchema } from "../../api/schemas";
 import { ApiClientError, type PlanTier } from "../../api/types";
-import { safeLocalNextPath } from "../../design/tokens";
+import { resolveSubdomainAwareHref, safeLocalNextPath } from "../../design/tokens";
 import { useAuth } from "../../hooks/useAuth";
 import "../../features/customer/customer.css";
 
@@ -26,8 +26,8 @@ export const RegisterPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { user, isLoading, isAuthenticated, isVerified } = useAuth();
 
-  const isAdminHost =
-    typeof window !== "undefined" && window.location?.hostname?.toLowerCase() === "admin.gootester.com";
+  const currentHost = typeof window !== "undefined" ? window.location?.hostname?.toLowerCase() || "" : "";
+  const isAdminHost = currentHost === "admin.gootester.com" || currentHost === "staging-admin.gootester.com";
   const rawPlan = (searchParams.get("plan") || "").trim().toLowerCase() as PlanTier;
   const planHint = VALID_PLANS.has(rawPlan) ? rawPlan : null;
   const defaultNext = planHint ? `/app/plans?tier=${planHint}&start=1` : "/app";
@@ -162,9 +162,9 @@ export const RegisterPage: React.FC = () => {
           <AlertBanner
             tone="warning"
             title="Customer sign-up belongs on Dashboard"
-            message="You are viewing the Admin Operations host. Customer accounts should sign up on dashboard.gootester.com."
+            message="You are viewing the Admin Operations host. Customer accounts should sign up on the customer dashboard host."
             action={
-              <a href="https://dashboard.gootester.com/register" className="gt-cta-link gt-cta-secondary">
+              <a href={resolveSubdomainAwareHref("/register")} className="gt-cta-link gt-cta-secondary">
                 Open Customer Sign-up
               </a>
             }

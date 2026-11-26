@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { WorkspaceRouteGate } from "../workspace/WorkspaceRouteGate";
 
 // Public routes (P01-P06) — eager for fast LCP
 import {
@@ -355,31 +356,32 @@ export function AppRouter() {
         <Route path="/app.html" element={<PreserveQueryRedirect to="/app" />} />
         <Route path="/admin.html" element={<PreserveQueryRedirect to="/admin" />} />
 
-        {/* V12.2 PURCHASE-FIRST CUSTOMER WORKSPACE (S01-S16) + V12-E/F INTEGRATIONS */}
-        <Route path="/app" element={<RequireCustomer><CustomerAppEntryOrReturn /></RequireCustomer>} />
-        <Route path="/app/apps" element={<RequireCustomer><CustomerMyAppsPage /></RequireCustomer>} />
-        <Route path="/app/plans" element={<RequireCustomer><CustomerPlansPage /></RequireCustomer>} />
-        <Route path="/app/plans/owned" element={<RequireCustomer><CustomerOwnedPlansPage /></RequireCustomer>} />
-        <Route path="/app/purchases/checkout" element={<RequireCustomer><CustomerPurchaseCheckoutPage /></RequireCustomer>} />
-        <Route path="/app/checkout/return" element={<RequireCustomer><CustomerPaymentReturnPage /></RequireCustomer>} />
-        <Route path="/app/entitlements/:id/connect" element={<RequireCustomer><CustomerConnectAppPage /></RequireCustomer>} />
-        <Route path="/app/billing" element={<RequireCustomer><CustomerBillingPage /></RequireCustomer>} />
-        <Route path="/app/billing/orders/:id" element={<RequireCustomer><CustomerOrderDetailPage /></RequireCustomer>} />
-        <Route path="/app/support" element={<RequireCustomer><CustomerSupportPage /></RequireCustomer>} />
-        <Route path="/app/settings" element={<RequireCustomer><CustomerSettingsPage /></RequireCustomer>} />
-        <Route path="/app/integrations" element={<RequireCustomer><CustomerIntegrationsPage /></RequireCustomer>} />
+        {/* V13 CONVERSATIONAL OPERATING WORKSPACE + FULL V12.2 CLASSIC PARITY (28+ routes) */}
+        <Route path="/app" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerAppEntryOrReturn />} /></RequireCustomer>} />
+        <Route path="/app/workspace/:conversationId" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerAppEntryOrReturn />} /></RequireCustomer>} />
+        <Route path="/app/apps" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerMyAppsPage />} /></RequireCustomer>} />
+        <Route path="/app/plans" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerPlansPage />} /></RequireCustomer>} />
+        <Route path="/app/plans/owned" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerOwnedPlansPage />} /></RequireCustomer>} />
+        <Route path="/app/purchases/checkout" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerPurchaseCheckoutPage />} /></RequireCustomer>} />
+        <Route path="/app/checkout/return" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerPaymentReturnPage />} /></RequireCustomer>} />
+        <Route path="/app/entitlements/:id/connect" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerConnectAppPage />} /></RequireCustomer>} />
+        <Route path="/app/billing" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerBillingPage />} /></RequireCustomer>} />
+        <Route path="/app/billing/orders/:id" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerOrderDetailPage />} /></RequireCustomer>} />
+        <Route path="/app/support" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerSupportPage />} /></RequireCustomer>} />
+        <Route path="/app/settings" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerSettingsPage />} /></RequireCustomer>} />
+        <Route path="/app/integrations" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerIntegrationsPage />} /></RequireCustomer>} />
 
         {/* 3-TAB CAMPAIGN WORKSPACE + SETUP + LEGACY DEEP-LINK COMPATIBILITY (UX-022, REG-005) */}
-        <Route path="/app/campaigns/:id" element={<RequireCustomer><CustomerCampaignDetailPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/results" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="summary" /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/settings" element={<RequireCustomer><CustomerCampaignSettingsPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/setup" element={<RequireCustomer><CustomerSetupPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/testers" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="testers" /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/activity" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="activity" /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/feedback" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="feedback" /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/report" element={<RequireCustomer><CustomerCampaignResultsPage initialSection="report" /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/production" element={<RequireCustomer><CustomerProductionPage /></RequireCustomer>} />
-        <Route path="/app/campaigns/:id/retest" element={<RequireCustomer><CustomerRetestPage /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerCampaignDetailPage />} /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/results" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerCampaignResultsPage initialSection="summary" />} /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/settings" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerCampaignSettingsPage />} /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/setup" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerSetupPage />} /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/testers" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerCampaignResultsPage initialSection="testers" />} /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/activity" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerCampaignResultsPage initialSection="activity" />} /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/feedback" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerCampaignResultsPage initialSection="feedback" />} /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/report" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerCampaignResultsPage initialSection="report" />} /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/production" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerProductionPage />} /></RequireCustomer>} />
+        <Route path="/app/campaigns/:id/retest" element={<RequireCustomer><WorkspaceRouteGate classic={<CustomerRetestPage />} /></RequireCustomer>} />
 
         {/* LEGACY CAMPAIGN-FIRST ROUTES (backwards-compatible for existing unpaid legacy drafts) */}
         <Route path="/app/new" element={<RequireCustomer><CustomerNewEntry /></RequireCustomer>} />

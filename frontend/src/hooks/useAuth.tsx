@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, clearAdminStepUpToken, getAdminStepUpToken } from "../api/client";
 import { ApiClientError, UserProfile } from "../api/types";
+import { purgeAllWorkspaceSessionState } from "../workspace/security";
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -43,10 +44,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const user = meQuery.data ?? null;
 
-  // B15: Strictly clear TanStack Query cache whenever tenant/user changes or logs out
+  // B15 + I11: Strictly clear TanStack Query cache & ALL V13 workspace memory/uploads/ObjectURLs on tenant change or logout
   useEffect(() => {
     const nextId = user?.id ?? null;
     if (prevUserIdRef.current !== null && prevUserIdRef.current !== nextId) {
+      purgeAllWorkspaceSessionState();
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
       clearAdminStepUpToken();
       setLocalStepUp(false);
@@ -59,9 +61,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [queryClient]);
 
   const logout = useCallback(async () => {
+    purgeAllWorkspaceSessionState();
     try {
       await apiClient.logout();
     } finally {
+      purgeAllWorkspaceSessionState();
       clearAdminStepUpToken();
       setLocalStepUp(false);
       queryClient.clear();
@@ -70,9 +74,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [queryClient]);
 
   const logoutAll = useCallback(async () => {
+    purgeAllWorkspaceSessionState();
     try {
       await apiClient.logoutAll();
     } finally {
+      purgeAllWorkspaceSessionState();
       clearAdminStepUpToken();
       setLocalStepUp(false);
       queryClient.clear();

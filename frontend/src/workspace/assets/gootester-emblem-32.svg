@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none" role="img" aria-label="GOOtester assistant avatar">
+  <g id="emblem-base">
+    <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="var(--ws-accent, #C1FA45)" stroke="var(--ws-ink, #172114)" stroke-opacity="0.18" stroke-width="1"/>
+    <rect x="4" y="4" width="24" height="24" rx="7" stroke="var(--ws-ink, #172114)" stroke-opacity="0.12" stroke-width="1"/>
+  </g>
+  <g id="emblem-visor">
+    <path d="M18.6 10.1A6.6 6.6 0 1 0 21.8 18.2V15.8H16.1" stroke="var(--ws-ink, #172114)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="22.8" cy="21.8" r="1.85" fill="var(--ws-ink, #172114)"/>
+  </g>
+</svg>

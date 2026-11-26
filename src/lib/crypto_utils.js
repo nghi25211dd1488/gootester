@@ -20,7 +20,7 @@ export const CSP_HEADER =
   "script-src 'self'; " +
   "style-src 'self' https://fonts.googleapis.com; " +
   "font-src 'self' https://fonts.gstatic.com; " +
-  "img-src 'self' data:; " +
+  "img-src 'self' data: blob:; " +
   "connect-src 'self'; " +
   "object-src 'none'; " +
   "base-uri 'self'; " +
@@ -630,7 +630,24 @@ export function errorEnvelope(
     error: errorObj
   };
   if (safeExtras && typeof safeExtras === "object" && !Array.isArray(safeExtras)) {
-    const SAFE_EXTRA_KEYS = ["order_id", "current_quote", "current_terms_version", "current_revision", "lifecycle_state", "availability_mode"];
+    const SAFE_EXTRA_KEYS = [
+      "order_id",
+      "current_quote",
+      "current_terms_version",
+      "current_revision",
+      "lifecycle_state",
+      "availability_mode",
+      "reset_required",
+      "earliest_cursor",
+      "latest_cursor",
+      "snapshot_version",
+      "fallback_route",
+      "flags",
+      "current_safe_fields",
+      "retry_after_sec",
+      "partial",
+      "degraded_sources"
+    ];
     for (const k of SAFE_EXTRA_KEYS) {
       if (safeExtras[k] !== undefined) {
         bodyObj[k] = safeExtras[k];

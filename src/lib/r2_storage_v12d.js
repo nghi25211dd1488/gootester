@@ -873,6 +873,14 @@ export async function fetchArtifactRawForTenant(env, actorUser, artifactId, { sc
       error: "Only redacted artifacts may be served.",
     };
   }
+  if (row.artifact_status && row.artifact_status !== "present") {
+    return {
+      ok: false,
+      status: 404,
+      code: "ARTIFACT_UNAVAILABLE",
+      error: `Artifact is not available for download (status: ${row.artifact_status}).`,
+    };
+  }
   if (!row.r2_object_key || row.storage_backend !== "r2_object") {
     return {
       ok: false,

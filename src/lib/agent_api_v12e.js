@@ -1737,8 +1737,9 @@ function validateUploadedApkBinary(apkBytes) {
   const isZip =
     apkBytes[0] === 0x50 &&
     apkBytes[1] === 0x4b &&
-    (apkBytes[2] === 0x03 || apkBytes[2] === 0x05) &&
-    (apkBytes[3] === 0x04 || apkBytes[3] === 0x06);
+    ((apkBytes[2] === 0x03 && apkBytes[3] === 0x04) ||
+      (apkBytes[2] === 0x05 && apkBytes[3] === 0x06) ||
+      (apkBytes[2] === 0x07 && apkBytes[3] === 0x08));
   if (!isZip) {
     return {
       ok: false,
@@ -1884,6 +1885,21 @@ export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}
       isAdmin: false
     });
     if (!rotCheck.ok) return rotCheck;
+  }
+
+  const ctRaw = String(request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+  if (
+    ctRaw &&
+    ctRaw !== "application/vnd.android.package-archive" &&
+    ctRaw !== "application/octet-stream" &&
+    ctRaw !== "application/zip"
+  ) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_CONTENT_TYPE",
+      error: `Unsupported Content-Type '${ctRaw}' for APK binary upload.`
+    };
   }
 
   const maxBytes = typeof ctx.maxBinaryApkBytes === "number" ? ctx.maxBinaryApkBytes : MAX_BINARY_APK_BYTES;
@@ -2154,6 +2170,21 @@ export async function customerUploadReleaseBinary(env, user, campaignId, request
       status: 422,
       code: "INVALID_APK_SHA256",
       error: "X-Apk-Sha256 must be a valid 64-character hex SHA-256 digest."
+    };
+  }
+
+  const ctRaw = String(request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+  if (
+    ctRaw &&
+    ctRaw !== "application/vnd.android.package-archive" &&
+    ctRaw !== "application/octet-stream" &&
+    ctRaw !== "application/zip"
+  ) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_APK_CONTENT_TYPE",
+      error: `Unsupported Content-Type '${ctRaw}' for APK binary upload.`
     };
   }
 

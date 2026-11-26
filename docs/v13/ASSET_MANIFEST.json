@@ -1,0 +1,162 @@
+{
+  "version": "v13.0",
+  "generated_at_utc": "2026-11-25T22:08:59.326Z",
+  "total_assets": 9,
+  "total_bytes": 12467,
+  "owner_review_decision_id": "O01",
+  "assets": [
+    {
+      "id": "v13-emblem-24",
+      "file": "frontend/src/workspace/assets/gootester-emblem-24.svg",
+      "purpose": "Compact 24px GOOtester assistant emblem for badges, chips and inline headers",
+      "origin": "original_first_party_gootester_v13",
+      "license": "Proprietary - GOOtester (First-Party Original Vector)",
+      "dimensions": {
+        "width": 24,
+        "height": 24
+      },
+      "bytes": 608,
+      "sha256": "5539507d1a5a97f78620c038fb647f823b75871f57419733fd006c14411b7b1f",
+      "theme_support": "dark_and_light_via_css_vars_and_currentColor",
+      "csp_safe": true,
+      "alt": "GOOtester assistant emblem",
+      "reduced_motion_fallback": "Static crisp vector emblem"
+    },
+    {
+      "id": "v13-emblem-32",
+      "file": "frontend/src/workspace/assets/gootester-emblem-32.svg",
+      "purpose": "32px GOOtester assistant message avatar in Studio Chat timeline",
+      "origin": "original_first_party_gootester_v13",
+      "license": "Proprietary - GOOtester (First-Party Original Vector)",
+      "dimensions": {
+        "width": 32,
+        "height": 32
+      },
+      "bytes": 734,
+      "sha256": "668ebe858116c83806dc55feec74217ff5834fa81532fa69d90173e7a363c920",
+      "theme_support": "dark_and_light_via_css_vars_and_currentColor",
+      "csp_safe": true,
+      "alt": "GOOtester assistant avatar",
+      "reduced_motion_fallback": "Static crisp vector avatar"
+    },
+    {
+      "id": "v13-emblem-48",
+      "file": "frontend/src/workspace/assets/gootester-emblem-48.svg",
+      "purpose": "48px GOOtester assistant emblem for thread headers and status cards",
+      "origin": "original_first_party_gootester_v13",
+      "license": "Proprietary - GOOtester (First-Party Original Vector)",
+      "dimensions": {
+        "width": 48,
+        "height": 48
+      },
+      "bytes": 900,
+      "sha256": "e2df3d0a63af7f010e3f23d32d1a3ae699fbf419f2ef5d4f6a3efe99c566b8d0",
+      "theme_support": "dark_and_light_via_css_vars_and_currentColor",
+      "csp_safe": true,
+      "alt": "GOOtester assistant workspace emblem",
+      "reduced_motion_fallback": "Static crisp vector emblem"
+    },
+    {
+      "id": "v13-emblem-96",
+      "file": "frontend/src/workspace/assets/gootester-emblem-96.svg",
+      "purpose": "96px original geometric GOOtester assistant visor mascot for welcome and onboarding cards",
+      "origin": "original_first_party_gootester_v13",
+      "license": "Proprietary - GOOtester (First-Party Original Vector)",
+      "dimensions": {
+        "width": 96,
+        "height": 96
+      },
+      "bytes": 1722,
+      "sha256": "54444f9022df3ae8b50f400412556e2c9f7231af1f97f03e953486dd8d983999",
+      "theme_support": "dark_and_light_via_css_vars_and_currentColor",
+      "csp_safe": true,
+      "alt": "GOOtester geometric assistant mascot",
+      "reduced_motion_fallback": "Static geometric visor mascot without antenna or visor motion"
+    },
+    {
+      "id": "v13-welcome-illustration",
+      "file": "frontend/src/workspace/assets/welcome-illustration.svg",
+      "purpose": "First-visit welcome editorial illustration (height <= 120px) depicting chat -> verified device -> cohort flow",
+      "origin": "original_first_party_gootester_v13",
+      "license": "Proprietary - GOOtester (First-Party Original Vector)",
+      "dimensions": {
+        "width": 360,
+        "height": 120
+      },
+      "bytes": 3182,
+      "sha256": "7d5d52260a13113131be4c791a0e8c0cf4a1618623700abfa3b367919ab80530",
+      "theme_support": "dark_and_light_via_css_vars_and_currentColor",
+      "csp_safe": true,
+      "alt": "GOOtester conversational Android closed testing workspace illustration",
+      "reduced_motion_fallback": "Static first-visit editorial illustration (<= 120px height)"
+    },
+    {
+      "id": "v13-empty-apps",
+      "file": "frontend/src/workspace/assets/empty-apps.svg",
+      "purpose": "Empty applications & owned-plans placeholder illustration",
+      "origin": "original_first_party_gootester_v13",
+      "license": "Proprietary - GOOtester (First-Party Original Vector)",
+      "dimensions": {
+        "width": 220,
+        "height": 120
+      },
+      "bytes": 1486,
+      "sha256": "be31e9a3d4efa33b672ebe5b41b8cad1045be83d6ec1ec22f092f17d4fea7a63",
+      "theme_support": "dark_and_light_via_css_vars_and_currentColor",
+      "csp_safe": true,
+      "alt": "No Android apps connected yet",
+      "reduced_motion_fallback": "Static handset placeholder outline"
+    },
+    {
+      "id": "v13-empty-results",
+      "file": "frontend/src/workspace/assets/empty-results.svg",
+      "purpose": "Empty QA runs, feedback, and testing results placeholder illustration",
+      "origin": "original_first_party_gootester_v13",
+      "license": "Proprietary - GOOtester (First-Party Original Vector)",
+      "dimensions": {
+        "width": 220,
+        "height": 120
+      },
+      "bytes": 1620,
+      "sha256": "965f136f16e1ba8bbe69ee5b07a375a55e89e97a9938de568670de9067b18960",
+      "theme_support": "dark_and_light_via_css_vars_and_currentColor",
+      "csp_safe": true,
+      "alt": "Awaiting observed testing results",
+      "reduced_motion_fallback": "Static baseline chart silhouette"
+    },
+    {
+      "id": "v13-verified-stamp",
+      "file": "frontend/src/workspace/assets/verified-stamp.svg",
+      "purpose": "Verified entitlement grant and completed report seal (supports WAAPI M06 check draw)",
+      "origin": "original_first_party_gootester_v13",
+      "license": "Proprietary - GOOtester (First-Party Original Vector)",
+      "dimensions": {
+        "width": 96,
+        "height": 96
+      },
+      "bytes": 776,
+      "sha256": "cb63d8b416e54102d247d66de4311a8823154d2d1a1d24d8cadd9e499c90ce3b",
+      "theme_support": "dark_and_light_via_css_vars_and_currentColor",
+      "csp_safe": true,
+      "alt": "Verified entitlement and report stamp",
+      "reduced_motion_fallback": "Static completed shield checkmark without stroke-draw animation"
+    },
+    {
+      "id": "v13-apk-upload-visual",
+      "file": "frontend/src/workspace/assets/apk-upload-visual.svg",
+      "purpose": "Android APK release upload dropzone visual (S18)",
+      "origin": "original_first_party_gootester_v13",
+      "license": "Proprietary - GOOtester (First-Party Original Vector)",
+      "dimensions": {
+        "width": 180,
+        "height": 112
+      },
+      "bytes": 1439,
+      "sha256": "b7d7a7c7402d07fcbb95925ecf168e27fa0953e8bcfd818ba6b0052956fad653",
+      "theme_support": "dark_and_light_via_css_vars_and_currentColor",
+      "csp_safe": true,
+      "alt": "Android APK release upload",
+      "reduced_motion_fallback": "Static APK upload package illustration without arrow pulse"
+    }
+  ]
+}

@@ -219,7 +219,7 @@ const secretPatterns = [
 const scanTargets = allFiles.filter((f) => {
   const r = rel(f);
   if (r === "config.json" || r.startsWith(".env")) return false;
-  if (/\.(png|jpe?g|gif|webp|ico|woff2?)$/i.test(r)) return false;
+  if (/\.(png|jpe?g|gif|webp|ico|woff2?|webm|mp4)$/i.test(r)) return false;
   return true;
 });
 

@@ -169,18 +169,25 @@ export function classifyRequestHost(urlOrHost) {
   } else if (urlOrHost && typeof urlOrHost.hostname === "string") {
     host = urlOrHost.hostname.trim().toLowerCase();
   }
+  const isStagingPublic = host === "staging.gootester.com";
+  const isStagingDash = host === "staging-dashboard.gootester.com";
+  const isStagingAdmin = host === "staging-admin.gootester.com";
   return {
     host,
-    isMainPublicHost: host === "gootester.com",
+    isMainPublicHost: host === "gootester.com" || isStagingPublic,
+    isStagingHost: isStagingPublic || isStagingDash || isStagingAdmin,
     isWwwHost: host === "www.gootester.com" || host === "www.totentung.tech",
-    isDashboardHost: host === "dashboard.gootester.com",
-    isAdminHost: host === "admin.gootester.com",
+    isDashboardHost: host === "dashboard.gootester.com" || isStagingDash,
+    isAdminHost: host === "admin.gootester.com" || isStagingAdmin,
     isLegacyProductionHost: host === "totentung.tech" || host === "gootester.totentung.tech",
     isGootesterFamily:
       host === "gootester.com" ||
       host === "www.gootester.com" ||
       host === "dashboard.gootester.com" ||
-      host === "admin.gootester.com"
+      host === "admin.gootester.com" ||
+      isStagingPublic ||
+      isStagingDash ||
+      isStagingAdmin
   };
 }
 
@@ -2240,19 +2247,29 @@ export function injectSeoHead(html, { normPath = "/", env = {}, hostInfo = {}, n
   const safeOgType = escapeHtml(seo.ogType || "website");
   const safeOgImage = escapeHtml(ogImageUrl);
 
+  const ogTitleRe = /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i;
+  const ogDescRe = /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i;
+  const ogTypeRe = /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i;
+  const ogImageRe = /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i;
+  const hadOgTitle = ogTitleRe.test(html);
+  const hadOgDesc = ogDescRe.test(html);
+  const hadOgType = ogTypeRe.test(html);
+  const hadOgImage = ogImageRe.test(html);
+
   let transformed = html
     .replace(/<html\s+lang="[^"]*"/i, `<html lang="${escapeHtml(pageLang)}"`)
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
     .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`)
-    .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
-    .replace(
-      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:description" content="${safeDesc}" />`
-    )
-    .replace(/<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:type" content="${safeOgType}" />`)
-    .replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:image" content="${safeOgImage}" />`);
+    .replace(ogTitleRe, `<meta property="og:title" content="${safeTitle}" />`)
+    .replace(ogDescRe, `<meta property="og:description" content="${safeDesc}" />`)
+    .replace(ogTypeRe, `<meta property="og:type" content="${safeOgType}" />`)
+    .replace(ogImageRe, `<meta property="og:image" content="${safeOgImage}" />`);
 
   const extraTags = [];
+  if (!hadOgTitle) extraTags.push(`    <meta property="og:title" content="${safeTitle}" />`);
+  if (!hadOgDesc) extraTags.push(`    <meta property="og:description" content="${safeDesc}" />`);
+  if (!hadOgType) extraTags.push(`    <meta property="og:type" content="${safeOgType}" />`);
+  if (!hadOgImage) extraTags.push(`    <meta property="og:image" content="${safeOgImage}" />`);
   const robotsContent = effectiveNoIndex
     ? "noindex, nofollow"
     : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
@@ -2336,10 +2353,23 @@ export function injectSeoHead(html, { normPath = "/", env = {}, hostInfo = {}, n
 
   transformed = transformed.replace("</head>", `${extraTags.join("\n")}\n  </head>`);
 
-  if (!effectiveNoIndex && transformed.includes('<div id="root"></div>')) {
-    const prerenderedBody = buildPrerenderedBodyHtml(normPath, { publicOrigin, dashboardOrigin });
-    if (prerenderedBody) {
-      transformed = transformed.replace('<div id="root"></div>', `<div id="root">${prerenderedBody}</div>`);
+  if (!effectiveNoIndex) {
+    if (transformed.includes('<div id="root"></div>')) {
+      const prerenderedBody = buildPrerenderedBodyHtml(normPath, { publicOrigin, dashboardOrigin });
+      if (prerenderedBody) {
+        transformed = transformed.replace('<div id="root"></div>', `<div id="root">${prerenderedBody}</div>`);
+      }
+    } else if (normPath !== "/" && normPath !== "/index.html") {
+      // Fallback HTML shell (e.g., public/index.html when dist/v12b-app.html is absent) must still emit
+      // the route's authoritative Edge SSR body rather than returning the legacy homepage markup.
+      const prerenderedBody = buildPrerenderedBodyHtml(normPath, { publicOrigin, dashboardOrigin });
+      if (prerenderedBody) {
+        if (/<main\b[^>]*>[\s\S]*?<\/main>/i.test(transformed)) {
+          transformed = transformed.replace(/<main\b[^>]*>[\s\S]*?<\/main>/i, `<div id="root">${prerenderedBody}</div>`);
+        } else if (transformed.includes("</body>")) {
+          transformed = transformed.replace("</body>", `<div id="root">${prerenderedBody}</div>\n</body>`);
+        }
+      }
     }
   }
 

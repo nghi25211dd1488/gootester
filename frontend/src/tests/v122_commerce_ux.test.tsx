@@ -12,15 +12,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../api/client";
 import { AuthProvider } from "../hooks/useAuth";
 import { AppRouter } from "../app/router";
-import type {
-  CampaignDetailResponse,
-  CustomerOverviewResponseV122,
-  CustomerPlansResponseV122,
-  EntitlementSummaryV122,
-  OrderSummaryV122,
-  PlanQuoteV122,
-  PurchaseIntentV122,
-  UserProfile
+import {
+  ApiClientError,
+  type CampaignDetailResponse,
+  type CustomerOverviewResponseV122,
+  type CustomerPlansResponseV122,
+  type EntitlementSummaryV122,
+  type OrderSummaryV122,
+  type PlanQuoteV122,
+  type PurchaseIntentV122,
+  type UserProfile
 } from "../api/types";
 import {
   CustomerBillingPage,
@@ -331,6 +332,15 @@ function renderApp(ui: React.ReactElement, initialEntries = ["/app"]) {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  // V12.2 classic suite exercises flag-off fallback cleanly without altering any V12.2 assertions (V13-203, V13-207)
+  vi.spyOn(apiClient, "getWorkspaceBootstrap").mockRejectedValue(
+    new ApiClientError({
+      status: 403,
+      code: "WORKSPACE_DISABLED",
+      message: "Workspace disabled for classic V12.2 verification.",
+      requestId: "req_v122_classic"
+    })
+  );
   vi.spyOn(apiClient, "getMe").mockResolvedValue({ ok: true, authenticated: true, user: SYNTHETIC_CUSTOMER });
   vi.spyOn(apiClient, "getCustomerPlans").mockResolvedValue(makePlansResp());
   vi.spyOn(apiClient, "listCustomerPurchases").mockResolvedValue({

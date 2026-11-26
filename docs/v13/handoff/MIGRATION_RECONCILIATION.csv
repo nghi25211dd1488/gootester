@@ -1,0 +1,17 @@
+entity,before,after,difference,expected,evidence,status
+users_legacy_rows,1,1,0,0,scripts/migrate_reconcile.mjs rehearsal + test/wp_v13_workspace_matrix.test.mjs (V13-G2-06),PASS
+payment_orders_legacy_rows,1,1,0,0,scripts/migrate_reconcile.mjs rehearsal + V13-G2-06 ($24 historical order preserved byte-for-byte),PASS
+campaigns_legacy_rows,1,1,0,0,scripts/migrate_reconcile.mjs rehearsal + test/wp1_migrations.test.mjs (D02-D06),PASS
+legacy_canonical_checksum,matched,matched,0,0,scripts/migrate_reconcile.mjs computeCanonicalSnapshot (legacy_checksum_equal=true),PASS
+migration_0011_sha256,n/a,0a402ea3f4a02bb087ba084b763fa2b00edf3f049a37af3f2a455e59f75136c7,0,deterministic,migrations/0011_v13_conversational_workspace.sql,PASS
+workspace_threads_table,0,0,0,0,Additive DDL created cleanly with UNIQUE(user_id/kind/scope_id) and ON DELETE RESTRICT FK,PASS
+workspace_messages_table,0,0,0,0,Additive DDL created cleanly with UNIQUE(thread_id/seq) and partial dedup indexes,PASS
+workspace_events_table,0,0,0,0,Additive DDL created cleanly with monotonic AUTOINCREMENT cursor and UNIQUE(user_id/dedup_key),PASS
+workspace_action_receipts_table,0,0,0,0,Additive DDL created cleanly with UNIQUE(user_id/request_key),PASS
+workspace_read_states_table,0,0,0,0,Additive DDL created cleanly with PRIMARY KEY(user_id/thread_id),PASS
+workspace_drafts_table,0,0,0,0,Additive DDL created cleanly with UNIQUE(user_id/id),PASS
+workspace_preferences_table,0,0,0,0,Additive DDL created cleanly with PRIMARY KEY(user_id),PASS
+foreign_key_check_violations,0,0,0,0,PRAGMA foreign_key_check post-0011 and post-restore = 0 violations,PASS
+interrupted_0011_resume_idempotency,partial_ddl,full_0011,0,0,test/wp_v13_workspace_matrix.test.mjs (V13-G2-06: mid-0011 interruption + resume + idempotent rerun),PASS
+backup_restore_rehearsal_parity,verified,verified,0,0,scripts/migrate_reconcile.mjs rehearseBackupAndRestore (integrity_ok + counts_matched + checksums_matched + currency_matched),PASS
+destructive_ddl_scan,0,0,0,0,npm run lint + test/wp1_migrations.test.mjs (D01: zero DROP/TRUNCATE across 13 SQL files),PASS

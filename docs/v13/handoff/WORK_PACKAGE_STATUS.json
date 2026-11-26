@@ -1,0 +1,168 @@
+{
+  "baseline": "c73a12725a44f8a835449389858a7106101cac4e",
+  "main_merged": "f512911",
+  "owner_decisions_status": "ALL_APPROVED_2026-11-26 (O01..O07)",
+  "current_gate": "G6_COMPLETE_STAGING_AND_PROD_CANARY_10PCT_LIVE",
+  "packages": [
+    {
+      "id": "V13-A",
+      "status": "COMPLETE",
+      "sha": "aa5a968ba8816a1c998a8bab2fdc96efd41001d6",
+      "next_action": "O01, O02, O04 approved by owner on 2026-11-26; ready for G7 Round 2 sign-off",
+      "evidence": [
+        "docs/v13/BASELINE.md",
+        "docs/v13/CI_FAILURES.md",
+        "docs/v13/ROUTE_PARITY.csv",
+        "docs/v13/API_REALITY.csv",
+        "docs/v13/RISK_REGISTER.md",
+        "docs/v13/SCREEN_STORYBOARDS_S01_S32.md",
+        "docs/v13/ADR-001-CONVERSATION-AND-JOURNAL.md",
+        "docs/v13/ADR-002-CSP-SAFE-MOTION-AND-VIRTUALIZATION.md",
+        "docs/v13/COST_MODEL.md",
+        "docs/v13/ASSET_MANIFEST.json",
+        "docs/v13/CHECKPOINT-G0-b4b8749.md",
+        "docs/v13/CHECKPOINT-G1-aa5a968.md"
+      ]
+    },
+    {
+      "id": "V13-B",
+      "status": "COMPLETE_BROWSER_AND_ANDROID11_VERIFIED",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "next_action": "Physical Android 11 Chrome (TINNO P780, 720x1520) PASS across 4 real PNGs; V13-218 remains BLOCKED pending physical iOS Safari handset",
+      "evidence": [
+        "frontend/src/workspace/WorkspaceApp.tsx",
+        "frontend/src/workspace/WorkspaceRouteGate.tsx",
+        "frontend/src/workspace/workspace.css",
+        "frontend/src/workspace/i18n.ts",
+        "frontend/src/app/router.tsx",
+        "frontend/vite.config.ts",
+        "docs/v13/ROUTE_PARITY.csv",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/handoff/SCREENSHOT_MANIFEST.json",
+        "docs/v13/handoff/VISUAL_DEVIATIONS.csv",
+        "docs/v13/BROWSER_QA_SUMMARY.json"
+      ]
+    },
+    {
+      "id": "V13-C",
+      "status": "COMPLETE",
+      "sha": "e2420f45ec25c6a85801966335a9b5c4b9006669",
+      "next_action": "Consumed by Stage 2 Frontend client W01..W14 methods in frontend/src/api/client.ts",
+      "evidence": [
+        "migrations/0011_v13_conversational_workspace.sql",
+        "schema.sql",
+        "scripts/migrate_reconcile.mjs",
+        "src/lib/workspace_v13.js",
+        "src/lib/crypto_utils.js",
+        "src/worker.js",
+        "scripts/v12b_local_server.mjs",
+        "docs/openapi.v12.json",
+        "docs/v12a/API_CONTRACT.openapi.json",
+        "docs/v13/API_REALITY.csv",
+        "test/wp_v13_workspace_matrix.test.mjs",
+        "docs/v13/CHECKPOINT-G2-e2420f4.md"
+      ]
+    },
+    {
+      "id": "V13-D",
+      "status": "COMPLETE_STAGING_WEBHOOK_HMAC_VERIFIED",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "next_action": "Signed Standard Webhooks HMAC settlement (ord_stg_hmac_mwxjjfio -> sent_mwxjku9r_cdfb4cac2f69) + $0 FREE100 verified live on gootester-staging; V13-213 remains BLOCKED pending DODO_PAYMENTS_TEST_API_KEY",
+      "evidence": [
+        "src/lib/workspace_v13.js",
+        "frontend/src/api/client.ts",
+        "frontend/src/workspace/types.ts",
+        "frontend/src/workspace/MessageCardRenderer.tsx",
+        "frontend/src/workspace/WorkspaceApp.tsx",
+        "frontend/src/tests/v13_workspace_ux.test.tsx",
+        "frontend/src/tests/v122_commerce_ux.test.tsx",
+        "test/wp_v13_workspace_matrix.test.mjs",
+        "test/wp_v122_commerce_matrix.test.mjs",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/BROWSER_QA_SUMMARY.json",
+        "docs/v13/V122_REGRESSION_MAP.csv"
+      ]
+    },
+    {
+      "id": "V13-E",
+      "status": "COMPLETE_PHYSICAL_P780_R2_VERIFIED",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "next_action": "V13-214 PASS on live physical TINNO P780 (job_4532fcd26fd7ee56595e -> run_3970ef19ad9c9f368a7f -> wmsg_mwxk237o_4247f3664c467bc323bc + R2 PNG stream)",
+      "evidence": [
+        "src/lib/workspace_v13.js",
+        "src/lib/agent_api_v12e.js",
+        "src/lib/r2_storage_v12d.js",
+        "frontend/src/workspace/MessageCardRenderer.tsx",
+        "frontend/src/workspace/WorkspacePanels.tsx",
+        "frontend/src/workspace/WorkspaceModals.tsx",
+        "frontend/src/workspace/security.ts",
+        "frontend/src/tests/v13_workspace_ux.test.tsx",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/BROWSER_QA_SUMMARY.json",
+        "docs/v13/SECURITY_AND_PRIVACY_REPORT.md"
+      ]
+    },
+    {
+      "id": "V13-F",
+      "status": "COMPLETE_BROWSER_VERIFIED",
+      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
+      "next_action": "O07 approved 2026-11-26; full 24h (V13-215) & 72h (V13-216) wall-clock browser soaks remain NOT_RUN pre-G6 until after Gate G7 Round 2 sign-off (180s real burn-in verified)",
+      "evidence": [
+        "migrations/0011_v13_conversational_workspace.sql",
+        "src/lib/workspace_v13.js",
+        "frontend/src/workspace/sync.ts",
+        "frontend/src/workspace/MessageList.tsx",
+        "frontend/src/hooks/useAuth.tsx",
+        "frontend/src/tests/v13_workspace_ux.test.tsx",
+        "test/wp_v13_workspace_matrix.test.mjs",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/SOAK_REPORT.md",
+        "docs/v13/SOAK_METRICS.json",
+        "scripts/soak_v13_workspace.mjs"
+      ]
+    },
+    {
+      "id": "V13-G",
+      "status": "COMPLETE_BROWSER_VERIFIED",
+      "sha": "d6f71b65a78f37e439af771a12b52be4541b1f49",
+      "next_action": "O01 visual deviations approved by owner on 2026-11-26 across all 21 rows",
+      "evidence": [
+        "frontend/src/workspace/motion.tsx",
+        "frontend/src/workspace/workspace.css",
+        "frontend/src/workspace/WorkspaceModals.tsx",
+        "frontend/src/tests/v13_workspace_ux.test.tsx",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/PERFORMANCE_AND_MOTION_REPORT.md",
+        "docs/v13/videos/m01_m03_m06_onboarding_promo_connect.webm",
+        "docs/v13/videos/m04_m05_m10_m15_tools_inspector_theme_palette.webm",
+        "docs/v13/videos/reduced_motion_instant.webm"
+      ]
+    },
+    {
+      "id": "V13-H",
+      "status": "COMPLETE_G6_STAGING_AND_PROD_CANARY_10PCT_LIVE",
+      "sha": "d3356f2103d5d90f148a1a3538dc263d7ee57355",
+      "next_action": "Monitor 10% production canary (48h) and execute persistent 24h/72h wall-clock browser soak (V13-215 / V13-216)",
+      "evidence": [
+        "docs/v13/G6_STAGING_AND_CANARY_ROLLOUT_REPORT.md",
+        "docs/v13/handoff/DECISIONS.csv",
+        "docs/v13/handoff/TEST_RESULTS.csv",
+        "docs/v13/handoff/MIGRATION_RECONCILIATION.csv",
+        "docs/v13/handoff/TRACEABILITY.csv",
+        "docs/v13/CHECKPOINT-G2-e2420f4.md",
+        "docs/v13/CHECKPOINT-G3-G4-b111133.md",
+        "docs/v13/FINAL_HANDOFF_REPORT.md",
+        "docs/v13/PERFORMANCE_AND_MOTION_REPORT.md",
+        "docs/v13/SOAK_REPORT.md",
+        "docs/v13/SECURITY_AND_PRIVACY_REPORT.md",
+        "docs/v13/COST_MODEL.md",
+        "docs/v13/DEPLOYMENT_AND_ROLLBACK_RUNBOOK.md",
+        "docs/v13/V122_REGRESSION_MAP.csv",
+        "docs/v13/handoff/SCREENSHOT_MANIFEST.json",
+        "docs/v13/handoff/VISUAL_DEVIATIONS.csv",
+        "docs/v13/CHECKPOINT-G5-bde1860.md",
+        "docs/v13/CHECKPOINT-G5-d6f71b6.md"
+      ]
+    }
+  ]
+}
