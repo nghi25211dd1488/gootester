@@ -1325,10 +1325,18 @@ async function main() {
     v132Metrics.mobile_s13_idle = await demoPage.evaluate(() => {
       const wrap = document.querySelector(".ws-compose-wrap")?.getBoundingClientRect();
       const scroll = document.querySelector(".ws-scroll")?.getBoundingClientRect();
+      const telemetryWrap = document.querySelector(".ws-hud-telemetry");
+      const pills = Array.from(document.querySelectorAll(".ws-hud-telemetry .ws-hud-pill"));
+      const anyPillClipped =
+        pills.length === 0 ||
+        Boolean(telemetryWrap && telemetryWrap.scrollWidth > telemetryWrap.clientWidth + 1) ||
+        pills.some((p) => p.getBoundingClientRect().right > window.innerWidth - 2);
       return {
         composerWrapHeightPx: wrap ? Math.round(wrap.height) : null,
         scrollCanvasHeightPx: scroll ? Math.round(scroll.height) : null,
-        canvasSharePct: scroll ? Number(((scroll.height / window.innerHeight) * 100).toFixed(1)) : 0
+        canvasSharePct: scroll ? Number(((scroll.height / window.innerHeight) * 100).toFixed(1)) : 0,
+        hudTelemetryPillCount: pills.length,
+        hudTelemetryPillsClipped: anyPillClipped
       };
     });
 
@@ -2511,6 +2519,7 @@ async function main() {
       mobile_390_s01_idle_le_56: (v132Metrics.mobile_s01_idle?.composerWrapHeightPx ?? 999) <= 56,
       mobile_390_s01_cta_above_fold: Boolean(v132Metrics.mobile_s01_idle?.firstPlanCtaAboveFold),
       mobile_390_s13_idle_le_56: (v132Metrics.mobile_s13_idle?.composerWrapHeightPx ?? 999) <= 56,
+      mobile_390_s13_hud_telemetry_unclipped: v132Metrics.mobile_s13_idle?.hudTelemetryPillsClipped === false,
       mobile_390_s13_hidden_canvas_ge_80: (v132Metrics.mobile_s13_scroll_hidden?.canvasSharePct ?? 0) >= 80,
       mobile_390_s13_fab_visible: Boolean(v132Metrics.mobile_s13_scroll_hidden?.askFabVisible),
       mobile_390_s13_scroll_up_restored: Boolean(v132Metrics.mobile_s13_scroll_hidden?.scrollUpRestoredBar),

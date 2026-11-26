@@ -107,6 +107,10 @@ export interface WorkspaceStrings {
   hudTestNextAppCta: string;
   hudObservedOptIns: string;
   hudHardwareQa: string;
+  hudDayTemplate: string;
+  hudClockNotStarted: string;
+  hudSyncingTelemetry: string;
+  hudRecordedLabel: string;
   // App Operations Hub 5 Tabs
   hubTabQaStatus: string;
   hubTabEvidence: string;
@@ -216,6 +220,10 @@ const EN_STRINGS: WorkspaceStrings = {
   hudTestNextAppCta: "Test Next App",
   hudObservedOptIns: "Observed Opt-ins",
   hudHardwareQa: "Hardware QA",
+  hudDayTemplate: "Day {day} / {target}",
+  hudClockNotStarted: "Clock: Not started",
+  hudSyncingTelemetry: "Syncing telemetry…",
+  hudRecordedLabel: "Recorded",
   hubTabQaStatus: "QA & Status",
   hubTabEvidence: "Evidence",
   hubTabUploadApk: "Upload APK",
@@ -322,6 +330,10 @@ const VI_STRINGS: Partial<WorkspaceStrings> = {
   hudTestNextAppCta: "Test ứng dụng mới",
   hudObservedOptIns: "Opt-in ghi nhận",
   hudHardwareQa: "QA thiết bị",
+  hudDayTemplate: "Ngày {day} / {target}",
+  hudClockNotStarted: "Đồng hồ: Chưa bắt đầu",
+  hudSyncingTelemetry: "Đang đồng bộ…",
+  hudRecordedLabel: "Đã ghi nhận",
   hubTabQaStatus: "QA & Tiến độ",
   hubTabEvidence: "Bằng chứng",
   hubTabUploadApk: "Tải APK",
@@ -428,6 +440,10 @@ const JA_STRINGS: Partial<WorkspaceStrings> = {
   hudTestNextAppCta: "次のアプリをテスト",
   hudObservedOptIns: "確認済みオプトイン",
   hudHardwareQa: "実機QA",
+  hudDayTemplate: "{day} / {target} 日目",
+  hudClockNotStarted: "計測: 未開始",
+  hudSyncingTelemetry: "同期中…",
+  hudRecordedLabel: "記録済み",
   hubTabQaStatus: "QA・進捗",
   hubTabEvidence: "証跡",
   hubTabUploadApk: "APK送信",

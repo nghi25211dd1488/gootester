@@ -1730,19 +1730,69 @@ html.ws-light .ws-shell {
   min-height: 48px;
 }
 
-.ws-compose-single-row {
-  display: flex;
+.ws-compose-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px;
   min-height: 40px;
 }
 
-.ws-compose-single-row textarea {
-  flex: 1;
+.ws-compose-plus-btn {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.ws-compose-input {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
   min-height: 36px;
-  max-height: 120px;
+  max-height: 150px;
   padding: 7px 6px;
   line-height: 1.4;
+}
+
+.ws-compose-actions {
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+}
+
+.ws-compose-multiline-hint {
+  display: none;
+}
+
+.ws-composer.ws-composer-expanded .ws-compose-main {
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 4px;
+}
+
+.ws-composer.ws-composer-expanded .ws-compose-input {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-height: 44px;
+  padding: 6px 8px;
+  line-height: 1.45;
+}
+
+.ws-composer.ws-composer-expanded .ws-compose-plus-btn {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.ws-composer.ws-composer-expanded .ws-compose-actions {
+  grid-column: 2;
+  grid-row: 2;
+  width: 100%;
+}
+
+.ws-composer.ws-composer-expanded .ws-compose-multiline-hint {
+  display: inline;
 }
 
 .ws-composer.ws-composer-compact-bar {
@@ -1766,6 +1816,10 @@ html.ws-light .ws-shell {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ws-compose-trigger.has-draft {
+  color: var(--ws-text);
 }
 
 .ws-compose-icon-btn {
@@ -1798,6 +1852,19 @@ html.ws-light .ws-shell {
   background: transparent;
   min-height: 38px;
   max-height: 150px;
+  padding: 6px 8px;
+  line-height: 1.45;
+}
+
+.ws-composer.ws-composer-single .ws-compose-input {
+  min-height: 36px;
+  max-height: 120px;
+  padding: 7px 6px;
+  line-height: 1.4;
+}
+
+.ws-composer.ws-composer-expanded .ws-compose-input {
+  min-height: 44px;
   padding: 6px 8px;
   line-height: 1.45;
 }
@@ -2234,13 +2301,15 @@ html.ws-light .ws-shell {
     gap: 6px;
   }
   .ws-hud-telemetry {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+    gap: 4px;
     max-width: 100%;
   }
-  .ws-hud-telemetry::-webkit-scrollbar {
-    display: none;
+  .ws-hud-telemetry .ws-hud-pill {
+    white-space: normal;
+    max-width: 100%;
+    padding: 2px 7px;
+    font-size: 11px;
   }
   .ws-hud-actions {
     flex-wrap: wrap;

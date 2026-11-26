@@ -2311,4 +2311,338 @@ describe("V13.2 Operational UX: Auto-Hide Composer, Mission Control HUD, App Ope
     const axeRes = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(axeRes.violations).toEqual([]);
   });
+
+  it("V13.2 R2: desktop textarea keeps DOM node & focus across >70 chars, Shift+Enter & backspace back to <=68", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(makeWelcomeBootstrap());
+    const { container } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+
+    const ta = (await screen.findByLabelText(/Message GOOtester/i)) as HTMLTextAreaElement;
+    ta.focus();
+    expect(document.activeElement).toBe(ta);
+    expect(container.querySelector(".ws-composer")).toHaveClass("ws-composer-single");
+
+    // Cross 68-char threshold -> switches CSS layout to expanded WITHOUT unmounting <textarea> or dropping focus!
+    const longText = "Checking my 14-day Google Play closed testing progress across all active human testers right now";
+    fireEvent.change(ta, { target: { value: longText } });
+    expect(container.querySelector(".ws-composer")).toHaveClass("ws-composer-expanded");
+    const taAfterLong = screen.getByLabelText(/Message GOOtester/i);
+    expect(taAfterLong).toBe(ta);
+    expect(document.activeElement).toBe(ta);
+
+    // Backspace back to <= 68 chars -> returns to single-row WITHOUT unmounting or losing focus!
+    fireEvent.change(ta, { target: { value: "Short note" } });
+    expect(container.querySelector(".ws-composer")).toHaveClass("ws-composer-single");
+    expect(screen.getByLabelText(/Message GOOtester/i)).toBe(ta);
+    expect(document.activeElement).toBe(ta);
+
+    // Shift+Enter newline -> expands cleanly WITHOUT unmounting or losing focus!
+    await user.keyboard("{Shift>}{Enter}{/Shift}second line");
+    expect(container.querySelector(".ws-composer")).toHaveClass("ws-composer-expanded");
+    expect(screen.getByLabelText(/Message GOOtester/i)).toBe(ta);
+    expect(document.activeElement).toBe(ta);
+  });
+
+  it("V13.2 R2: mobile Collapse & Escape work even with draft text, preserving draft in compact trigger", async () => {
+    const user = userEvent.setup();
+    const origWidth = window.innerWidth;
+    const origHeight = window.innerHeight;
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: 844 });
+
+    try {
+      vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(makeWelcomeBootstrap());
+      const { container } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+
+      const trigger = await screen.findByRole("button", { name: /Ask GOO or \/command/i });
+      await user.click(trigger);
+
+      const ta = await screen.findByLabelText(/Message GOOtester/i);
+      fireEvent.change(ta, { target: { value: "Draft question about opt-in count" } });
+
+      // Tapping Collapse (ChevronDown) MUST collapse even with non-empty draft text and preview draft!
+      await user.click(screen.getByRole("button", { name: /Collapse chat bar/i }));
+      await waitFor(() => {
+        expect(container.querySelector(".ws-composer-compact-bar")).toBeTruthy();
+        expect(screen.queryByLabelText(/Message GOOtester/i)).not.toBeInTheDocument();
+      });
+      const draftTrigger = screen.getByRole("button", { name: /Draft question about opt-in count/i });
+      expect(draftTrigger).toHaveClass("has-draft");
+
+      // Re-open -> draft is preserved; pressing Escape collapses again cleanly!
+      await user.click(draftTrigger);
+      const taAgain = (await screen.findByLabelText(/Message GOOtester/i)) as HTMLTextAreaElement;
+      expect(taAgain.value).toBe("Draft question about opt-in count");
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => {
+        expect(container.querySelector(".ws-composer-compact-bar")).toBeTruthy();
+        expect(screen.getByRole("button", { name: /Draft question about opt-in count/i })).toBeInTheDocument();
+      });
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: origWidth });
+      Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: origHeight });
+    }
+  });
+
+  it("V13.2 R2: ?lang=vi persists across navigation & never resets active App Hub tab; S10 App settings chip opens App Settings", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, "getCampaignProductionAnswers").mockResolvedValue({
+      ok: true,
+      campaign_id: "cmp_v13_01",
+      app_name: "CalmTrack Pro",
+      app_package: "com.indie.calmtrack",
+      plan_tier: "standard",
+      generated_at: "2026-11-26T00:00:00Z",
+      provenance: {
+        source: "verified_db_snapshot",
+        counts_toward_human_testers: false,
+        automated_runs_count_as_human_testers: false,
+        production_approval_guaranteed: false,
+        truthfulness_invariant: "Google Play decides independently."
+      },
+      human_testers_summary: {
+        opted_in_count: 12,
+        active_verified_count: 12,
+        completed_14d_count: 12,
+        target_testers: 15,
+        service_window_status: "ongoing",
+        elapsed_service_days: 6,
+        target_service_days: 14
+      },
+      p780_hardware_summary: {
+        qa_category: "automated_device_qa_supplemental",
+        counts_toward_human_testers: false,
+        counts_toward_google_play_eligibility: false,
+        total_jobs: 1,
+        verified_runs: 1,
+        passed_runs: 1,
+        failed_runs: 0,
+        total_measured_crashes: 0,
+        total_measured_anrs: null,
+        avg_ram_pss_mb: 84.5,
+        avg_jank_pct: null,
+        avg_cold_start_ms: 420,
+        observed_device_models: ["TINNO P780"]
+      },
+      releases_count: 1,
+      feedback_count: 1,
+      resolved_feedback_count: 0,
+      missing_evidence_warnings: [],
+      answers: {
+        recruitment_and_tester_profile: "A1",
+        engagement_and_testing_methodology: "A2",
+        feedback_collected_and_iterations_shipped: "A3",
+        production_readiness_and_hardware_stability: "A4"
+      },
+      sections: []
+    });
+    const setupMsg = {
+      id: "wmsg_setup_1",
+      thread_id: "wth_setup_chip",
+      seq: 1,
+      revision: 1,
+      kind: "setup_checklist" as const,
+      author_kind: "assistant" as const,
+      created_at: "2026-11-26T00:00:00Z",
+      schema_version: 1,
+      source_event_id: null,
+      supersedes_id: null,
+      actions: [],
+      safe_text: "Complete Play Console setup.",
+      payload: {
+        campaign_id: "cmp_v13_01",
+        app_name: "CalmTrack Pro",
+        app_package: "com.indie.calmtrack",
+        google_group: "testers@gootester.com"
+      }
+    };
+    vi.spyOn(apiClient, "getWorkspaceThreadMessages").mockResolvedValue({
+      ok: true,
+      as_of: "2026-11-26T00:00:00Z",
+      schema_version: 1,
+      thread_id: "wth_setup_chip",
+      thread_revision: 1,
+      last_seq: 1,
+      total_count: 1,
+      has_more: false,
+      next_before_seq: null,
+      next_after_seq: null,
+      messages: [setupMsg]
+    });
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(
+      makeWelcomeBootstrap({
+        threads: [
+          ...makeWelcomeBootstrap().threads,
+          {
+            id: "wth_setup_chip",
+            kind: "campaign",
+            scope_id: "cmp_v13_01",
+            title: "CalmTrack Pro",
+            subtitle: "com.indie.calmtrack",
+            status_label: "Active testing",
+            revision: 1,
+            last_seq: 1,
+            last_read_seq: 1,
+            unread_count: 0,
+            muted: false,
+            last_activity_at: "2026-11-26T00:00:00Z",
+            created_at: "2026-11-26T00:00:00Z",
+            updated_at: "2026-11-26T00:00:00Z"
+          }
+        ],
+        active_thread_id: "wth_setup_chip",
+        initial_messages: [setupMsg]
+      })
+    );
+
+    renderWithApp(<AppRouter />, ["/app/campaigns/cmp_v13_01/results?settle=1"]);
+
+    // 1. S10 "App settings" chip opens campaign App Settings (com.indie.calmtrack), NOT Account & Security Settings!
+    const appSettingsChip = await screen.findByRole("button", { name: /^App settings$/i });
+    await user.click(appSettingsChip);
+    const insp = screen.getByLabelText(/Context inspector/i);
+    await waitFor(() => {
+      expect(within(insp).getByText("com.indie.calmtrack")).toBeInTheDocument();
+      expect(within(insp).queryByText(/Account & security/i)).not.toBeInTheDocument();
+    });
+
+    // 2. Switch to Production Kit tab, then switch language EN -> VI -> MUST stay on Production Kit (not snap back to QA & Status)!
+    const hubNav = screen.getByRole("navigation", { name: /App Operations Hub/i });
+    await user.click(within(hubNav).getByRole("button", { name: /^Production Kit$/i }));
+    await screen.findByRole("button", { name: /Copy All Answers/i });
+
+    await user.click(screen.getByRole("button", { name: /Workspace quick menu/i }));
+    const qMenu = await screen.findByRole("menu", { name: /Workspace quick menu/i });
+    await user.click(within(qMenu).getByRole("menuitemradio", { name: /^VI$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Kiểm thử Android, đơn giản hóa\./i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Sao chép tất cả câu trả lời/i })).toBeInTheDocument();
+    });
+
+    // 3. Navigate via nav ("Ứng dụng" / Apps & Billing & thread click) -> VI locale MUST persist (never snap back to EN!)
+    const navRail = screen.getByRole("navigation", { name: /^Main workspace navigation$/i });
+    await user.click(within(navRail).getByRole("button", { name: /Ứng dụng/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Kiểm thử Android, đơn giản hóa\./i)).toBeInTheDocument();
+    });
+    await user.click(within(navRail).getByRole("button", { name: /Thanh toán/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Kiểm thử Android, đơn giản hóa\./i)).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /GOO Assistant/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Kiểm thử Android, đơn giản hóa\./i)).toBeInTheDocument();
+    });
+  });
+
+  it("V13.2 R2: Mission HUD hydrates real active campaign telemetry on Account Guide, localizes VI/JA, and enforces S04 over stale payment_status", async () => {
+    // (a) Active campaign telemetry on Account Guide (GOO Assistant) -> real Day 6 / 14 + Observed Opt-ins + Hardware QA (never false Clock: Not started!)
+    const activeDetail = makeCampaignDetail();
+    activeDetail.human_testing.observed_days = 6;
+    activeDetail.human_testing.confirmed_opt_in_count = 12;
+    vi.spyOn(apiClient, "getCustomerCampaignDetail").mockResolvedValue(activeDetail);
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(
+      makeWelcomeBootstrap({
+        next_action: {
+          priority: 5,
+          screen_id: "S13",
+          kind: "active_campaign",
+          label: "View progress",
+          action_id: "A11",
+          action_type: "open_results",
+          entity_kind: "campaign",
+          entity_id: "cmp_v13_01",
+          thread_id: "wth_active_ag",
+          route: "/app/campaigns/cmp_v13_01",
+          upsell: false
+        },
+        counts: {
+          active_apps: 1,
+          action_required: 0,
+          available_plans: 0
+        },
+        threads: [
+          ...makeWelcomeBootstrap().threads,
+          {
+            id: "wth_active_ag",
+            kind: "campaign",
+            scope_id: "cmp_v13_01",
+            title: "CalmTrack Pro",
+            subtitle: "com.indie.calmtrack",
+            status_label: "Active testing",
+            revision: 1,
+            last_seq: 1,
+            last_read_seq: 1,
+            unread_count: 0,
+            muted: false,
+            last_activity_at: "2026-11-26T00:00:00Z",
+            created_at: "2026-11-26T00:00:00Z",
+            updated_at: "2026-11-26T00:00:00Z"
+          }
+        ],
+        active_thread_id: "wth_acct_1",
+        initial_messages: []
+      })
+    );
+    const { container: cAg, unmount: uAg } = renderWithApp(<AppRouter />, ["/app?lang=vi&settle=1"]);
+    await waitFor(() => {
+      const hud = cAg.querySelector(".ws-mission-hud");
+      expect(hud).toHaveAttribute("data-mission-stage", "active_testing");
+      expect(hud?.textContent).toContain("Ngày 6 / 14");
+      expect(hud?.textContent).toContain("Opt-in ghi nhận: 12");
+      expect(hud?.textContent).toContain("QA thiết bị: passed (1)");
+      expect(hud?.textContent).not.toContain("Clock: Not started");
+    });
+    uAg();
+
+    // (b) Authoritative server next_action S04 (available_plans: 1) MUST override a stale historical payment_status message in thread!
+    vi.spyOn(apiClient, "getWorkspaceBootstrap").mockResolvedValueOnce(
+      makeWelcomeBootstrap({
+        next_action: {
+          priority: 3,
+          screen_id: "S04",
+          kind: "unbound_entitlement",
+          label: "Connect app",
+          action_id: "A07",
+          action_type: "connect_preview",
+          entity_kind: "entitlement",
+          entity_id: "sent_v13_1",
+          thread_id: "wth_acct_1",
+          route: "/app/plans/owned",
+          upsell: false
+        },
+        counts: {
+          active_apps: 0,
+          action_required: 0,
+          available_plans: 1
+        },
+        initial_messages: [
+          {
+            id: "wmsg_hist_pay",
+            thread_id: "wth_acct_1",
+            seq: 1,
+            revision: 1,
+            kind: "payment_status",
+            author_kind: "system",
+            created_at: "2026-11-25T00:00:00Z",
+            schema_version: 1,
+            source_event_id: null,
+            supersedes_id: null,
+            actions: [],
+            safe_text: "Previous payment status message.",
+            payload: { order_id: "ord_old_1", lifecycle_state: "awaiting_payment" }
+          }
+        ]
+      })
+    );
+    const { container: cS04, unmount: uS04 } = renderWithApp(<AppRouter />, ["/app?settle=1"]);
+    await waitFor(() => {
+      const hud = cS04.querySelector(".ws-mission-hud");
+      expect(hud).toHaveAttribute("data-mission-stage", "paid_unbound");
+      expect(hud).toHaveAttribute("data-mission-step", "3");
+      expect(screen.getByRole("button", { name: /Connect App Now/i })).toBeInTheDocument();
+    });
+    uS04();
+  });
 });

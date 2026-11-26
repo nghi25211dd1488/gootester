@@ -571,6 +571,23 @@ const WorkspaceInner: React.FC<{
     [onSessionExpired]
   );
 
+  const navigateWorkspace = useCallback(
+    (targetPath: string, opts?: { replace?: boolean }) => {
+      const currentParams = new URLSearchParams(location.search);
+      const [pathname = "/app", rawSearch = ""] = targetPath.split("?");
+      const nextParams = new URLSearchParams(rawSearch);
+      for (const key of ["lang", "theme", "settle"] as const) {
+        if (!nextParams.has(key)) {
+          const val = currentParams.get(key);
+          if (val) nextParams.set(key, val);
+        }
+      }
+      const qs = nextParams.toString();
+      navigate(qs ? `${pathname}?${qs}` : pathname, opts);
+    },
+    [location.search, navigate]
+  );
+
   const selectThread = useCallback(
     (threadId: string, pushUrl = true) => {
       cancelAllAnimations();
@@ -597,15 +614,15 @@ const WorkspaceInner: React.FC<{
       }
       if (pushUrl && thr) {
         if (thr.kind === "campaign") {
-          navigate(`/app/campaigns/${encodeURIComponent(thr.scope_id)}`);
+          navigateWorkspace(`/app/campaigns/${encodeURIComponent(thr.scope_id)}`);
         } else if (thr.kind === "support") {
-          navigate(`/app/workspace/${encodeURIComponent(thr.id)}`);
+          navigateWorkspace(`/app/workspace/${encodeURIComponent(thr.id)}`);
         } else {
-          navigate("/app");
+          navigateWorkspace("/app");
         }
       }
     },
-    [cancelAllAnimations, threads, messagesByThread, loadThreadMessages, navigate]
+    [cancelAllAnimations, threads, messagesByThread, loadThreadMessages, navigateWorkspace]
   );
 
   const pushTransientCard = useCallback((card: Partial<WorkspaceMessageEnvelope> & { kind: WorkspaceMessageEnvelope["kind"] }) => {
@@ -925,8 +942,15 @@ const WorkspaceInner: React.FC<{
   );
 
   // Sync URL route -> active thread / card / Inspector panel (28+ route parity!)
+  // Strip purely visual/locale query params (`lang`, `theme`, `settle`) from routeKey so switching
+  // EN/VI/JA or Dark/Light NEVER resets the active App Hub tab or re-triggers checkout verification!
   useEffect(() => {
-    const routeKey = `${location.pathname}${location.search}`;
+    const routeQs = new URLSearchParams(location.search);
+    routeQs.delete("lang");
+    routeQs.delete("theme");
+    routeQs.delete("settle");
+    const routeSearch = routeQs.toString();
+    const routeKey = routeSearch ? `${location.pathname}?${routeSearch}` : location.pathname;
     if (routeHandledRef.current === routeKey) return;
     routeHandledRef.current = routeKey;
 
@@ -1237,6 +1261,7 @@ const WorkspaceInner: React.FC<{
         | "upload"
         | "results"
         | "gallery"
+        | "campaign_settings"
         | "billing"
         | "support"
         | "tools"
@@ -1273,24 +1298,32 @@ const WorkspaceInner: React.FC<{
         case "upload":
           setInspector({ open: true, tab: "campaign_upload", campaignId: currentCampId });
           break;
+        case "campaign_settings":
+          if (currentCampId) {
+            setInspector({ open: true, tab: "campaign_settings", campaignId: currentCampId });
+          } else {
+            navigateWorkspace("/app/settings");
+            setInspector({ open: true, tab: "settings" });
+          }
+          break;
         case "billing":
-          navigate("/app/billing");
+          navigateWorkspace("/app/billing");
           setInspector({ open: true, tab: "billing" });
           break;
         case "support":
-          navigate("/app/support");
+          navigateWorkspace("/app/support");
           setInspector({ open: true, tab: "support_inbox" });
           break;
         case "tools":
-          navigate("/app/integrations");
+          navigateWorkspace("/app/integrations");
           setInspector({ open: true, tab: "tools" });
           break;
         case "settings":
-          navigate("/app/settings");
+          navigateWorkspace("/app/settings");
           setInspector({ open: true, tab: "settings" });
           break;
         case "apps":
-          navigate("/app/apps");
+          navigateWorkspace("/app/apps");
           setInspector({ open: true, tab: "apps" });
           break;
         case "help":
@@ -1302,7 +1335,7 @@ const WorkspaceInner: React.FC<{
       activeThread,
       threads,
       bootstrap.next_action,
-      navigate,
+      navigateWorkspace,
       openPlansInspectorView,
       handleOpenConnectForEntitlement,
       sendComposerMessage
@@ -1624,7 +1657,7 @@ const WorkspaceInner: React.FC<{
     const latestKind = latestMessage?.kind;
     if (isCampaignThread) {
       if (latestKind === "setup_checklist") {
-        return [{ label: "App settings", target: "settings" }];
+        return [{ label: "App settings", target: "campaign_settings" }];
       }
       if (latestKind === "report_ready") {
         return [
@@ -1655,7 +1688,7 @@ const WorkspaceInner: React.FC<{
   const composerHidden =
     composerFocusHidden ||
     (isCompactViewport && composerScrollHidden && !composerExpanded && !composerFocused && !composerText.trim());
-  const isCompactIdle = isCompactViewport && !composerExpanded && !composerText.trim();
+  const isCompactIdle = isCompactViewport && !composerExpanded;
   const isMultilineComposer =
     isCompactViewport ||
     composerExpanded ||
@@ -2548,18 +2581,28 @@ const WorkspaceInner: React.FC<{
               </button>
               <button
                 type="button"
-                className="ws-compose-trigger"
+                className={`ws-compose-trigger${composerText.trim() ? " has-draft" : ""}`}
                 tabIndex={composerHidden ? -1 : 0}
                 onClick={() => expandComposer(true)}
               >
-                {isSupportThread ? `Reply to ${activeThread?.title || "Support"}…` : strings.composerCompactPlaceholder}
+                {composerText.trim()
+                  ? composerText.trim()
+                  : isSupportThread
+                    ? `Reply to ${activeThread?.title || "Support"}…`
+                    : strings.composerCompactPlaceholder}
               </button>
               <button
                 type="button"
                 className="ws-send-btn ws-send-compact"
-                aria-label={strings.askFabLabel}
+                aria-label={composerText.trim() ? strings.sendMessage : strings.askFabLabel}
                 tabIndex={composerHidden ? -1 : 0}
-                onClick={() => expandComposer(true)}
+                onClick={() => {
+                  if (composerText.trim()) {
+                    void sendComposerMessage(composerText);
+                  } else {
+                    expandComposer(true);
+                  }
+                }}
               >
                 <ArrowUp size={17} aria-hidden="true" />
               </button>
@@ -2590,50 +2633,51 @@ const WorkspaceInner: React.FC<{
                 </div>
               ) : null}
 
-              {!isMultilineComposer ? (
-                /* Desktop Sleek Single-Row Idle Bar (~50px tall) */
-                <div className="ws-compose-single-row">
-                  <button
-                    ref={quickActionsTriggerRef}
-                    type="button"
-                    className="ws-icon-btn ws-compose-icon-btn"
-                    aria-label={strings.quickActionsLabel}
-                    aria-haspopup="menu"
-                    aria-expanded={quickActionsOpen}
-                    tabIndex={composerHidden ? -1 : 0}
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      setSecretShieldOpen(false);
-                      setQuickActionsOpen((v) => !v);
-                    }}
-                  >
-                    <Plus size={18} aria-hidden="true" />
-                  </button>
+              {/* Single persistent composer tree: switches single-row <-> multiline strictly via CSS grid classes so <textarea> NEVER unmounts, drops focus, or aborts IME (V13-187) */}
+              <div className="ws-compose-main">
+                <button
+                  ref={quickActionsTriggerRef}
+                  type="button"
+                  className="ws-icon-btn ws-compose-icon-btn ws-compose-plus-btn"
+                  aria-label={strings.quickActionsLabel}
+                  aria-haspopup="menu"
+                  aria-expanded={quickActionsOpen}
+                  tabIndex={composerHidden ? -1 : 0}
+                  onClick={() => {
+                    setQuickMenuOpen(false);
+                    setSecretShieldOpen(false);
+                    setQuickActionsOpen((v) => !v);
+                  }}
+                >
+                  <Plus size={18} aria-hidden="true" />
+                </button>
 
-                  <textarea
-                    ref={composerInputRef}
-                    rows={1}
-                    aria-label={isSupportThread ? "Reply to support ticket" : "Message GOOtester"}
-                    placeholder={isSupportThread ? strings.composerSupportPlaceholder : strings.composerPlaceholder}
-                    value={composerText}
-                    tabIndex={composerHidden ? -1 : 0}
-                    onFocus={() => setComposerFocused(true)}
-                    onBlur={() => setComposerFocused(false)}
-                    onChange={(e) => {
-                      setComposerText(e.target.value);
-                      if (composerSecretWarn) setComposerSecretWarn(null);
-                    }}
-                    onKeyDown={(e) => {
-                      // Respect IME composition (Vietnamese / Japanese / CJK — V13-187!)
-                      const nativeEv = e.nativeEvent as KeyboardEvent & { isComposing?: boolean; keyCode?: number };
-                      if (nativeEv.isComposing || nativeEv.keyCode === 229) return;
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        void sendComposerMessage(composerText);
-                      }
-                    }}
-                  />
+                <textarea
+                  ref={composerInputRef}
+                  rows={isMultilineComposer ? 2 : 1}
+                  className="ws-compose-input"
+                  aria-label={isSupportThread ? "Reply to support ticket" : "Message GOOtester"}
+                  placeholder={isSupportThread ? strings.composerSupportPlaceholder : strings.composerPlaceholder}
+                  value={composerText}
+                  tabIndex={composerHidden ? -1 : 0}
+                  onFocus={() => setComposerFocused(true)}
+                  onBlur={() => setComposerFocused(false)}
+                  onChange={(e) => {
+                    setComposerText(e.target.value);
+                    if (composerSecretWarn) setComposerSecretWarn(null);
+                  }}
+                  onKeyDown={(e) => {
+                    // Respect IME composition (Vietnamese / Japanese / CJK — V13-187!)
+                    const nativeEv = e.nativeEvent as KeyboardEvent & { isComposing?: boolean; keyCode?: number };
+                    if (nativeEv.isComposing || nativeEv.keyCode === 229) return;
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void sendComposerMessage(composerText);
+                    }
+                  }}
+                />
 
+                <div className="ws-compose-actions">
                   <button
                     type="button"
                     className="ws-icon-btn ws-compose-icon-btn"
@@ -2649,127 +2693,45 @@ const WorkspaceInner: React.FC<{
                     <ShieldCheck size={16} aria-hidden="true" />
                   </button>
 
-                  <button
-                    type="button"
-                    className="ws-icon-btn ws-compose-icon-btn"
-                    aria-label={strings.hideChatBar}
-                    title={`${strings.hideChatBar} (Ctrl/Cmd+.)`}
-                    tabIndex={composerHidden ? -1 : 0}
-                    onClick={toggleFocusMode}
-                  >
-                    <EyeOff size={16} aria-hidden="true" />
-                  </button>
+                  <span className="ws-hint ws-compose-multiline-hint">{strings.composerHint}</span>
 
-                  <button
-                    type="submit"
-                    className="ws-send-btn ws-send-compact"
-                    aria-label={strings.sendMessage}
-                    tabIndex={composerHidden ? -1 : 0}
-                    disabled={!composerText.trim()}
-                  >
-                    <ArrowUp size={17} aria-hidden="true" />
-                  </button>
-                </div>
-              ) : (
-                /* Expanded Mobile / Multiline Desktop Composer */
-                <>
-                  <textarea
-                    ref={composerInputRef}
-                    rows={2}
-                    aria-label={isSupportThread ? "Reply to support ticket" : "Message GOOtester"}
-                    placeholder={isSupportThread ? strings.composerSupportPlaceholder : strings.composerPlaceholder}
-                    value={composerText}
-                    tabIndex={composerHidden ? -1 : 0}
-                    onFocus={() => setComposerFocused(true)}
-                    onBlur={() => setComposerFocused(false)}
-                    onChange={(e) => {
-                      setComposerText(e.target.value);
-                      if (composerSecretWarn) setComposerSecretWarn(null);
-                    }}
-                    onKeyDown={(e) => {
-                      // Respect IME composition (Vietnamese / Japanese / CJK — V13-187!)
-                      const nativeEv = e.nativeEvent as KeyboardEvent & { isComposing?: boolean; keyCode?: number };
-                      if (nativeEv.isComposing || nativeEv.keyCode === 229) return;
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        void sendComposerMessage(composerText);
-                      }
-                    }}
-                  />
-
-                  <div className="ws-compose-tools">
-                    <button
-                      ref={quickActionsTriggerRef}
-                      type="button"
-                      className="ws-icon-btn ws-compose-icon-btn"
-                      aria-label={strings.quickActionsLabel}
-                      aria-haspopup="menu"
-                      aria-expanded={quickActionsOpen}
-                      tabIndex={composerHidden ? -1 : 0}
-                      onClick={() => {
-                        setQuickMenuOpen(false);
-                        setSecretShieldOpen(false);
-                        setQuickActionsOpen((v) => !v);
-                      }}
-                    >
-                      <Plus size={18} aria-hidden="true" />
-                    </button>
-
-                    <button
-                      type="button"
-                      className="ws-icon-btn ws-compose-icon-btn"
-                      aria-label={strings.securityNoticeLabel}
-                      aria-expanded={secretShieldOpen}
-                      title={strings.securityNoticeLabel}
-                      tabIndex={composerHidden ? -1 : 0}
-                      onClick={() => {
-                        setQuickActionsOpen(false);
-                        setSecretShieldOpen((v) => !v);
-                      }}
-                    >
-                      <ShieldCheck size={16} aria-hidden="true" />
-                    </button>
-
-                    <span className="ws-hint">{strings.composerHint}</span>
-
-                    <div className="ws-compose-tools-right">
-                      {isCompactViewport ? (
-                        <button
-                          type="button"
-                          className="ws-icon-btn ws-compose-icon-btn"
-                          aria-label={strings.collapseComposer}
-                          title={strings.collapseComposer}
-                          tabIndex={composerHidden ? -1 : 0}
-                          onClick={collapseComposer}
-                        >
-                          <ChevronDown size={18} aria-hidden="true" />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="ws-icon-btn ws-compose-icon-btn"
-                          aria-label={strings.hideChatBar}
-                          title={`${strings.hideChatBar} (Ctrl/Cmd+.)`}
-                          tabIndex={composerHidden ? -1 : 0}
-                          onClick={toggleFocusMode}
-                        >
-                          <EyeOff size={16} aria-hidden="true" />
-                        </button>
-                      )}
-
+                  <div className="ws-compose-tools-right">
+                    {isCompactViewport ? (
                       <button
-                        type="submit"
-                        className="ws-send-btn ws-send-compact"
-                        aria-label={strings.sendMessage}
+                        type="button"
+                        className="ws-icon-btn ws-compose-icon-btn"
+                        aria-label={strings.collapseComposer}
+                        title={strings.collapseComposer}
                         tabIndex={composerHidden ? -1 : 0}
-                        disabled={!composerText.trim()}
+                        onClick={collapseComposer}
                       >
-                        <ArrowUp size={17} aria-hidden="true" />
+                        <ChevronDown size={18} aria-hidden="true" />
                       </button>
-                    </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ws-icon-btn ws-compose-icon-btn"
+                        aria-label={strings.hideChatBar}
+                        title={`${strings.hideChatBar} (Ctrl/Cmd+.)`}
+                        tabIndex={composerHidden ? -1 : 0}
+                        onClick={toggleFocusMode}
+                      >
+                        <EyeOff size={16} aria-hidden="true" />
+                      </button>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="ws-send-btn ws-send-compact"
+                      aria-label={strings.sendMessage}
+                      tabIndex={composerHidden ? -1 : 0}
+                      disabled={!composerText.trim()}
+                    >
+                      <ArrowUp size={17} aria-hidden="true" />
+                    </button>
                   </div>
-                </>
-              )}
+                </div>
+              </div>
             </form>
           )}
         </div>

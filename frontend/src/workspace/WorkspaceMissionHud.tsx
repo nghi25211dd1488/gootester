@@ -87,6 +87,51 @@ function findLatestPayload(
   return null;
 }
 
+function resolveTargetCampaignId(
+  bootstrap: WorkspaceBootstrapResponse,
+  activeThread: WorkspaceThread | null,
+  threads: WorkspaceThread[],
+  threadMessages: WorkspaceMessageEnvelope[]
+): string | null {
+  if (activeThread?.kind === "campaign") {
+    return activeThread.scope_id;
+  }
+  const availablePlansCount = bootstrap.counts?.available_plans ?? 0;
+  const next = bootstrap.next_action;
+  const paymentPayload = findLatestPayload(threadMessages, "payment_status");
+  const entPayload = findLatestPayload(threadMessages, "entitlement_ready");
+  const isReviewMsg =
+    Boolean(paymentPayload?.review_state) ||
+    ["review_required", "disputed", "paid_ungranted"].includes(String(paymentPayload?.lifecycle_state || ""));
+
+  if (
+    next?.screen_id === "S03" ||
+    (paymentPayload && isReviewMsg) ||
+    next?.screen_id === "S02" ||
+    (paymentPayload && !entPayload) ||
+    next?.screen_id === "S04" ||
+    availablePlansCount > 0 ||
+    Boolean(entPayload)
+  ) {
+    return null;
+  }
+
+  const campThreads = threads.filter((t) => t.kind === "campaign");
+  const setupThread = campThreads.find((t) => {
+    const lbl = t.status_label.toLowerCase();
+    return lbl.includes("setup") || lbl.includes("action");
+  });
+  if (setupThread) return setupThread.scope_id;
+
+  const activeCampThread = campThreads.find((t) => !t.status_label.toLowerCase().includes("complete"));
+  if (activeCampThread) return activeCampThread.scope_id;
+
+  const completedCampThread = campThreads.find((t) => t.status_label.toLowerCase().includes("complete"));
+  if (completedCampThread) return completedCampThread.scope_id;
+
+  return null;
+}
+
 function resolveMissionState(
   bootstrap: WorkspaceBootstrapResponse,
   activeThread: WorkspaceThread | null,
@@ -216,20 +261,22 @@ function resolveMissionState(
     };
   }
 
-  // 2. Account / Support thread -> derive strictly from authoritative `bootstrap.next_action`, messages & counts
+  // 2. Account / Support thread -> derive strictly from authoritative `bootstrap.next_action` & counts FIRST,
+  // before falling back to thread message payload heuristics so stale messages NEVER override server truth.
   const next = bootstrap.next_action;
   const paymentPayload = findLatestPayload(threadMessages, "payment_status");
   const entPayload = findLatestPayload(threadMessages, "entitlement_ready");
 
   const orderIdFromMsg = typeof paymentPayload?.order_id === "string" ? paymentPayload.order_id : null;
   const orderIdFromNext = next?.entity_kind === "order" ? next.entity_id || null : null;
-  const resolvedOrderId = orderIdFromMsg || orderIdFromNext;
+  const resolvedOrderId = orderIdFromNext || orderIdFromMsg;
 
   const isReviewMsg =
     Boolean(paymentPayload?.review_state) ||
     ["review_required", "disputed", "paid_ungranted"].includes(String(paymentPayload?.lifecycle_state || ""));
 
-  if (next?.screen_id === "S03" || (paymentPayload && isReviewMsg)) {
+  // Authoritative server next_action & entitlement counts take strict precedence over message history
+  if (next?.screen_id === "S03") {
     return {
       stageKind: "review_required",
       activeStep: 2,
@@ -247,7 +294,7 @@ function resolveMissionState(
     };
   }
 
-  if (next?.screen_id === "S02" || (paymentPayload && !entPayload)) {
+  if (next?.screen_id === "S02") {
     return {
       stageKind: "pending_payment",
       activeStep: 2,
@@ -265,7 +312,7 @@ function resolveMissionState(
     };
   }
 
-  if (next?.screen_id === "S04" || availablePlansCount > 0 || Boolean(entPayload)) {
+  if (next?.screen_id === "S04" || availablePlansCount > 0) {
     return {
       stageKind: "paid_unbound",
       activeStep: 3,
@@ -283,26 +330,83 @@ function resolveMissionState(
     };
   }
 
-  // If account owns existing campaign threads while browsing Account Guide, surface highest-priority campaign stage
-  const campThreads = threads.filter((t) => t.kind === "campaign");
-  const setupThread = campThreads.find((t) => {
-    const lbl = t.status_label.toLowerCase();
-    return lbl.includes("setup") || lbl.includes("action");
-  });
-  if (setupThread) {
+  // Message payload fallbacks ONLY when authoritative next_action did not classify S03/S02/S04
+  if (paymentPayload && isReviewMsg) {
     return {
-      stageKind: "setup_required",
-      activeStep: 4,
+      stageKind: "review_required",
+      activeStep: 2,
       allDone: false,
-      campaignId: setupThread.scope_id,
-      campaignThreadId: setupThread.id,
-      orderId: null,
+      campaignId: null,
+      campaignThreadId: null,
+      orderId: resolvedOrderId,
       googleGroup: defaultGroup,
       observedDays: null,
       targetDays: 14,
       observedHumanOptIns: null,
       qaRunCount: null,
       qaLastState: null,
+      availablePlansCount
+    };
+  }
+
+  if (paymentPayload && !entPayload) {
+    return {
+      stageKind: "pending_payment",
+      activeStep: 2,
+      allDone: false,
+      campaignId: null,
+      campaignThreadId: null,
+      orderId: resolvedOrderId,
+      googleGroup: defaultGroup,
+      observedDays: null,
+      targetDays: 14,
+      observedHumanOptIns: null,
+      qaRunCount: null,
+      qaLastState: null,
+      availablePlansCount
+    };
+  }
+
+  if (entPayload) {
+    return {
+      stageKind: "paid_unbound",
+      activeStep: 3,
+      allDone: false,
+      campaignId: null,
+      campaignThreadId: null,
+      orderId: resolvedOrderId,
+      googleGroup: defaultGroup,
+      observedDays: null,
+      targetDays: 14,
+      observedHumanOptIns: null,
+      qaRunCount: null,
+      qaLastState: null,
+      availablePlansCount: Math.max(availablePlansCount, 1)
+    };
+  }
+
+  // If account owns existing campaign threads while browsing Account Guide, surface highest-priority campaign stage
+  // hydrated with live authoritative `campaignDetail` telemetry when loaded.
+  const campThreads = threads.filter((t) => t.kind === "campaign");
+  const setupThread = campThreads.find((t) => {
+    const lbl = t.status_label.toLowerCase();
+    return lbl.includes("setup") || lbl.includes("action");
+  });
+  if (setupThread) {
+    const detail = campaignDetail?.campaign?.id === setupThread.scope_id ? campaignDetail : undefined;
+    return {
+      stageKind: "setup_required",
+      activeStep: 4,
+      allDone: false,
+      campaignId: setupThread.scope_id,
+      campaignThreadId: setupThread.id,
+      orderId: detail?.entitlement?.order_id || null,
+      googleGroup: detail?.setup?.google_group || detail?.campaign?.google_group || defaultGroup,
+      observedDays: null,
+      targetDays: detail?.human_testing?.service_target_days || 14,
+      observedHumanOptIns: null,
+      qaRunCount: detail?.qa_summary?.run_count ?? null,
+      qaLastState: detail?.qa_summary?.last_run_state ?? null,
       availablePlansCount
     };
   }
@@ -312,38 +416,55 @@ function resolveMissionState(
     return !lbl.includes("complete");
   });
   if (activeCampThread) {
+    const detail = campaignDetail?.campaign?.id === activeCampThread.scope_id ? campaignDetail : undefined;
+    const observedDays = detail?.human_testing?.observed_days !== undefined ? detail.human_testing.observed_days : null;
+    const targetDays = detail?.human_testing?.service_target_days || 14;
+    const observedHumanOptIns =
+      detail?.human_testing?.confirmed_opt_in_count !== undefined
+        ? detail.human_testing.confirmed_opt_in_count
+        : null;
+    const qaRunCount = detail?.qa_summary?.run_count !== undefined ? detail.qa_summary.run_count : null;
+    const qaLastState = detail?.qa_summary?.last_run_state ?? null;
+    const svcState = (detail?.campaign?.service_state || "").toLowerCase();
+    const isWaiting =
+      svcState === "recruiting" ||
+      svcState === "review_hold" ||
+      activeCampThread.status_label.toLowerCase().includes("waiting") ||
+      (detail !== undefined && (observedDays === null || observedDays <= 0));
     return {
-      stageKind: "active_testing",
+      stageKind: isWaiting ? "waiting_testers" : "active_testing",
       activeStep: 5,
       allDone: false,
       campaignId: activeCampThread.scope_id,
       campaignThreadId: activeCampThread.id,
-      orderId: null,
-      googleGroup: defaultGroup,
-      observedDays: null,
-      targetDays: 14,
-      observedHumanOptIns: null,
-      qaRunCount: null,
-      qaLastState: null,
+      orderId: detail?.entitlement?.order_id || null,
+      googleGroup: detail?.setup?.google_group || detail?.campaign?.google_group || defaultGroup,
+      observedDays,
+      targetDays,
+      observedHumanOptIns,
+      qaRunCount,
+      qaLastState,
       availablePlansCount
     };
   }
 
   const completedCampThread = campThreads.find((t) => t.status_label.toLowerCase().includes("complete"));
   if (completedCampThread) {
+    const detail = campaignDetail?.campaign?.id === completedCampThread.scope_id ? campaignDetail : undefined;
+    const targetDays = detail?.human_testing?.service_target_days || 14;
     return {
       stageKind: "completed",
       activeStep: 6,
-      allDone: false,
+      allDone: detail?.latest_google_decision?.decision_state === "reported_approved",
       campaignId: completedCampThread.scope_id,
       campaignThreadId: completedCampThread.id,
-      orderId: null,
-      googleGroup: defaultGroup,
-      observedDays: null,
-      targetDays: 14,
-      observedHumanOptIns: null,
-      qaRunCount: null,
-      qaLastState: null,
+      orderId: detail?.entitlement?.order_id || null,
+      googleGroup: detail?.setup?.google_group || detail?.campaign?.google_group || defaultGroup,
+      observedDays: detail?.human_testing?.observed_days ?? targetDays,
+      targetDays,
+      observedHumanOptIns: detail?.human_testing?.confirmed_opt_in_count ?? null,
+      qaRunCount: detail?.qa_summary?.run_count ?? null,
+      qaLastState: detail?.qa_summary?.last_run_state ?? null,
       availablePlansCount
     };
   }
@@ -382,14 +503,19 @@ export const WorkspaceMissionHud: React.FC<WorkspaceMissionHudProps> = ({
   onOpenInspector,
   onSelectThread
 }) => {
-  const activeCampaignId = activeThread?.kind === "campaign" ? activeThread.scope_id : null;
+  const targetCampaignId = useMemo(
+    () => resolveTargetCampaignId(bootstrap, activeThread, threads, threadMessages),
+    [bootstrap, activeThread, threads, threadMessages]
+  );
 
   // Shares identical queryKey with WorkspacePanels -> zero duplicate network/D1 requests!
   const campaignDetailQuery = useQuery({
-    queryKey: ["v13", "campaign", activeCampaignId],
-    queryFn: ({ signal }) => apiClient.getCustomerCampaignDetail(activeCampaignId!, signal),
-    enabled: Boolean(activeCampaignId)
+    queryKey: ["v13", "campaign", targetCampaignId],
+    queryFn: ({ signal }) => apiClient.getCustomerCampaignDetail(targetCampaignId!, signal),
+    enabled: Boolean(targetCampaignId)
   });
+
+  const isHydratingDetail = Boolean(targetCampaignId) && campaignDetailQuery.isPending;
 
   const mission = useMemo(
     () => resolveMissionState(bootstrap, activeThread, threads, threadMessages, campaignDetailQuery.data),
@@ -547,16 +673,24 @@ export const WorkspaceMissionHud: React.FC<WorkspaceMissionHudProps> = ({
       case "active_testing": {
         const dayText =
           mission.observedDays !== null && mission.observedDays > 0
-            ? `Day ${mission.observedDays} / ${mission.targetDays}`
-            : "Clock: Not started";
+            ? strings.hudDayTemplate
+                .replace("{day}", String(mission.observedDays))
+                .replace("{target}", String(mission.targetDays))
+            : isHydratingDetail
+              ? strings.hudSyncingTelemetry
+              : strings.hudClockNotStarted;
         const optInText =
           mission.observedHumanOptIns !== null
             ? `${strings.hudObservedOptIns}: ${mission.observedHumanOptIns}`
-            : `${strings.hudObservedOptIns}: ${strings.notMeasured}`;
+            : isHydratingDetail
+              ? `${strings.hudObservedOptIns}: …`
+              : `${strings.hudObservedOptIns}: ${strings.notMeasured}`;
         const qaText =
           mission.qaRunCount !== null && mission.qaRunCount > 0
-            ? `${strings.hudHardwareQa}: ${mission.qaLastState || "Recorded"} (${mission.qaRunCount})`
-            : `${strings.hudHardwareQa}: ${strings.notMeasured}`;
+            ? `${strings.hudHardwareQa}: ${mission.qaLastState || strings.hudRecordedLabel} (${mission.qaRunCount})`
+            : isHydratingDetail
+              ? `${strings.hudHardwareQa}: …`
+              : `${strings.hudHardwareQa}: ${strings.notMeasured}`;
 
         return (
           <div className="ws-hud-op-row">
@@ -656,7 +790,9 @@ export const WorkspaceMissionHud: React.FC<WorkspaceMissionHudProps> = ({
             </span>
             {mission.stageKind === "active_testing" && mission.observedDays ? (
               <span className="ws-hud-compact-meta">
-                Day {mission.observedDays}/{mission.targetDays}
+                {strings.hudDayTemplate
+                  .replace("{day}", String(mission.observedDays))
+                  .replace("{target}", String(mission.targetDays))}
               </span>
             ) : null}
             <div className="ws-hud-compact-cta">
