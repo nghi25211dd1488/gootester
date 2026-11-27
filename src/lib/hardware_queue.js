@@ -48,6 +48,10 @@ import {
   uploadRedactedArtifactToR2,
 } from "./r2_storage_v12d.js";
 import { dispatchWebhookEvent } from "./webhooks_v12f.js";
+import {
+  enforcePlanAutoStopSweep,
+  resolveCampaignPlanRules,
+} from "./testing_orchestrator.js";
 
 export const V12D_WFQ_LANE_QUOTAS = Object.freeze({
   L0_express: Object.freeze({ weight: 0.50, base_score: 300, target_accounts: 1 }),
@@ -1616,6 +1620,10 @@ export async function handleWorkerV2Checkpoint(request, rawBodyText, env, option
     };
   }
 
+  // Plan quota hard stop: signal daemon to stop identity switches once job reaches max_identities_limit
+  const stopQuotaReached =
+    Number(job.max_identities_limit || 0) > 0 && agg.counts.completed >= Number(job.max_identities_limit);
+
   // V12-D: Express Preemption check on L2_deep jobs (+ optional inline yield right after checkpoint)
   const waitingExpressCount =
     job.queue_lane === "L2_deep" ? await hasWaitingExpressJob(env, auth.device_id, nowIso) : 0;
@@ -1668,6 +1676,7 @@ export async function handleWorkerV2Checkpoint(request, rawBodyText, env, option
       yielded: true,
       yield_for_express: true,
       waiting_express_count: waitingExpressCount,
+      stop_quota_reached: stopQuotaReached,
       checkpointed,
       identity_counts: agg.counts,
     };
@@ -1683,6 +1692,7 @@ export async function handleWorkerV2Checkpoint(request, rawBodyText, env, option
     identity_counts: agg.counts,
     yield_for_express: yieldForExpress,
     waiting_express_count: waitingExpressCount,
+    stop_quota_reached: stopQuotaReached,
   };
 }
 
@@ -2940,6 +2950,15 @@ export async function runQueueWatchdog(env, options = {}) {
     // Non-fatal on pre-0007 DBs without qa_account_pool/qa_account_leases
   }
 
+  // Plan-aware auto-stop sweep: cancel queued jobs for completed/paused/held/unentitled campaigns
+  let autoStoppedJobs = 0;
+  try {
+    const autoStopRes = await enforcePlanAutoStopSweep(env, { nowMs, nowIso });
+    autoStoppedJobs = Number(autoStopRes?.auto_stopped_jobs || 0);
+  } catch {
+    // Non-fatal on minimal pre-migration fixtures
+  }
+
   // Prune expired anti-replay nonces
   const pruneRes = await env.DB.prepare("DELETE FROM worker_nonces WHERE julianday(expires_at) <= julianday(?)").bind(nowIso).run();
   const prunedNonces = Number(pruneRes?.meta?.changes ?? pruneRes?.changes ?? 0);
@@ -2961,6 +2980,11 @@ export async function runQueueWatchdog(env, options = {}) {
       ).all();
 
       for (const camp of entitledCampsRes.results || []) {
+        const planRules = await resolveCampaignPlanRules(env, camp.id, { nowMs });
+        if (!planRules.ok || planRules.window_completed || !planRules.can_dispatch_qa) {
+          continue;
+        }
+
         const latestRel = await env.DB.prepare(
           `SELECT id FROM app_releases WHERE campaign_id = ? ORDER BY created_at DESC, version_code DESC LIMIT 1`
         )
@@ -2995,6 +3019,14 @@ export async function runQueueWatchdog(env, options = {}) {
         }
         const allowAnonSmoke = activePoolCount === 0 ? 1 : 0;
         const dailyLoginRecipe = activePoolCount === 0 ? "anonymous_guest_flow" : "intent_qa_fixture";
+        const dailyMaxIdentitiesLimit = Math.min(20, Math.max(1, Number(planRules.target_testers || 12)));
+        const effectiveCap = Number(planRules.effective_account_cap || dailyMaxIdentitiesLimit);
+        const dailyRotationCount =
+          activePoolCount === 0
+            ? 1
+            : [1, 3, 5, 20].includes(effectiveCap)
+              ? effectiveCap
+              : null;
 
         let ins;
         try {
@@ -3002,9 +3034,10 @@ export async function runQueueWatchdog(env, options = {}) {
             `INSERT INTO qa_jobs (
                id, campaign_id, release_id, app_package, operation_type, idempotency_key,
                status, assigned_device_id, attempt_no, max_attempts,
-               requested_identities_json, allow_anonymous_smoke, login_recipe_mode,
+               requested_identities_json, max_identities_limit, rotation_count,
+               allow_anonymous_smoke, login_recipe_mode,
                created_at, updated_at
-             ) VALUES (?, ?, ?, ?, 'daily_patrol', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?, ?)
+             ) VALUES (?, ?, ?, ?, 'daily_patrol', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(idempotency_key) DO NOTHING`
           )
             .bind(
@@ -3013,6 +3046,8 @@ export async function runQueueWatchdog(env, options = {}) {
               latestRel.id,
               camp.app_package,
               idemKey,
+              dailyMaxIdentitiesLimit,
+              dailyRotationCount,
               allowAnonSmoke,
               dailyLoginRecipe,
               nowIso,
@@ -3058,6 +3093,7 @@ export async function runQueueWatchdog(env, options = {}) {
     dead_letter_count: deadLetterCount,
     deadline_expired_count: deadlineExpiredCount,
     expired_account_leases_released: expiredAccountLeasesReleased,
+    auto_stopped_jobs: autoStoppedJobs,
     pruned_nonces: prunedNonces,
     scheduled_count: scheduledCount,
     checked_at: nowIso,

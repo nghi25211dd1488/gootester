@@ -25,6 +25,7 @@ import {
   validatePlayOptInUrl,
 } from "./evidence_qa.js";
 import { scheduleWebhookDispatch } from "./webhooks_v12f.js";
+import { autoOrchestrateOnSetupAccepted } from "./testing_orchestrator.js";
 
 const DAILY_MILESTONE_DAYS = Object.freeze([1, 7, 14]);
 
@@ -2050,13 +2051,27 @@ export async function reviewCampaignSetup(env, operatorUser, campaignId, input =
     nowMs: ctx.nowMs,
   });
 
+  let orchestration = null;
+  if (decision === "ready_for_recruitment" && input.auto_orchestrate !== false) {
+    try {
+      orchestration = await autoOrchestrateOnSetupAccepted(env, camp.id, operatorUser, ctx);
+    } catch (err) {
+      orchestration = {
+        ok: false,
+        skipped: true,
+        error: String(err?.message || err).slice(0, 200),
+      };
+    }
+  }
+
   return {
     ok: true,
     status: 200,
     campaign_id: camp.id,
     setup_state: decision,
     reviewed_at: ts,
-    service_window_started: false,
+    service_window_started: Boolean(orchestration?.service_window_status === "active"),
+    ...(orchestration ? { orchestration } : {}),
   };
 }
 

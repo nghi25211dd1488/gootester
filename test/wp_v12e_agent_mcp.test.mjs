@@ -1006,7 +1006,7 @@ test("WP-E3.2: Google Play Production Access Questionnaire Composer (Customer, A
     assert.ok(custJson.answers.engagement_and_testing_methodology.includes("v1.1.0 (versionCode 11)"));
     assert.ok(custJson.answers.feedback_collected_and_iterations_shipped.includes("Dark mode button contrast too low"));
     assert.ok(custJson.answers.production_readiness_and_hardware_stability.includes("118.4 MB"));
-    assert.ok(custJson.answers.production_readiness_and_hardware_stability.includes("counts_toward_human_testers = false"));
+    assert.ok(custJson.answers.production_readiness_and_hardware_stability.includes("counted separately from real human testers"));
 
     // 2. Agent endpoint enforces `agent:packet:export` scope
     const deniedScopeRes = await worker.fetch(

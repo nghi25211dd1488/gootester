@@ -18,6 +18,7 @@ import {
   Upload
 } from "lucide-react";
 import { ConsoleShell } from "../components/ConsoleShell";
+import { LiveTestingTracker } from "../components/LiveTestingTracker";
 import {
   Alert,
   Button,
@@ -432,7 +433,10 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
         },
         createIdempotencyKey("setup_update")
       );
-      await queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] }),
+        queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] })
+      ]);
       pushToast({ title: "Play Console setup saved", tone: "success" });
     } catch (err) {
       setSetupErr({
@@ -509,7 +513,8 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
       if (apkInputRef.current) apkInputRef.current.value = "";
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] }),
-        queryClient.invalidateQueries({ queryKey: ["console", "artifacts", campaignId] })
+        queryClient.invalidateQueries({ queryKey: ["console", "artifacts", campaignId] }),
+        queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] })
       ]);
       pushToast({
         title: "Build uploaded",
@@ -549,7 +554,10 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
       setGroupConfirmed(true);
       setSaJson("");
       setSyncModalOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] }),
+        queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] })
+      ]);
       pushToast({ title: "Google Play track synced", tone: "success" });
     } catch (err) {
       // Never clear saJson on error!
@@ -797,7 +805,10 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => void detailQuery.refetch()}
+                  onClick={() => {
+                    void detailQuery.refetch();
+                    void queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] });
+                  }}
                   aria-label="Refresh app status"
                 >
                   <RefreshCw size={14} aria-hidden="true" />
@@ -832,6 +843,9 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
             {/* ==================== TAB 1: OVERVIEW ==================== */}
             {activeTab === "overview" ? (
               <div className="c-stack">
+                {/* Real-Time Live Testing Mission Control */}
+                <LiveTestingTracker campaignId={campaignId} onOpenTab={(tab) => setTab(tab)} />
+
                 {/* Progress & 14-day calendar */}
                 <Card>
                   <div className="c-stack">

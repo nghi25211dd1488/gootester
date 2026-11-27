@@ -44,6 +44,12 @@
   --c-neutral-border: #DCE2DA;
   --c-neutral-ink: #3E4B42;
 
+  --c-live-green: #16A34A;
+  --c-live-green-ring: rgba(22, 163, 74, 0.28);
+  --c-live-blue: #2563EB;
+  --c-live-blue-ring: rgba(37, 99, 235, 0.25);
+  --c-live-amber: #D97706;
+
   --c-radius-sm: 6px;
   --c-radius: 10px;
   --c-radius-lg: 14px;
@@ -95,6 +101,12 @@ html[data-theme="dark"] {
   --c-neutral-bg: #1D2922;
   --c-neutral-border: #2D3E34;
   --c-neutral-ink: #B7C6BB;
+
+  --c-live-green: #4ADE80;
+  --c-live-green-ring: rgba(74, 222, 128, 0.3);
+  --c-live-blue: #60A5FA;
+  --c-live-blue-ring: rgba(96, 165, 250, 0.3);
+  --c-live-amber: #FBBF24;
 
   --c-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
   --c-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
@@ -1673,6 +1685,402 @@ button, input, textarea, select {
   border-top: 1px solid var(--c-border);
 }
 
+/* ---------- Live Testing Mission Control & Plan Quota Tracker ---------- */
+.c-live-card {
+  min-width: 0;
+}
+
+.c-live-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.c-live-status-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.c-live-stage-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--c-ink);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.c-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--c-subtle);
+}
+
+.c-live-dot[data-state="live"] {
+  background: var(--c-live-green);
+  box-shadow: 0 0 0 0 var(--c-live-green-ring);
+  animation: c-live-pulse 1.8s ease-out infinite;
+}
+
+.c-live-dot[data-state="queued"] {
+  background: var(--c-live-blue);
+  box-shadow: 0 0 0 0 var(--c-live-blue-ring);
+  animation: c-live-pulse-blue 2s ease-out infinite;
+}
+
+.c-live-dot[data-state="idle"] {
+  background: var(--c-live-green);
+}
+
+.c-live-dot[data-state="attention"] {
+  background: var(--c-live-amber);
+}
+
+@keyframes c-live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--c-live-green-ring);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(22, 163, 74, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+  }
+}
+
+@keyframes c-live-pulse-blue {
+  0% {
+    box-shadow: 0 0 0 0 var(--c-live-blue-ring);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(37, 99, 235, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+.c-live-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.c-plan-rule-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  color: var(--c-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.c-live-subhead {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--c-muted);
+  letter-spacing: -0.005em;
+}
+
+/* 5-Step Setup & Launch Readiness Checklist */
+.c-checklist-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.c-checklist-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  min-width: 0;
+}
+
+.c-checklist-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--c-subtle);
+}
+
+.c-checklist-step[data-status="done"] {
+  background: var(--c-success-bg);
+  border-color: var(--c-success-border);
+}
+
+.c-checklist-step[data-status="done"] .c-checklist-icon {
+  color: var(--c-success-ink);
+}
+
+.c-checklist-step[data-status="active"] {
+  background: var(--c-info-bg);
+  border-color: var(--c-info-border);
+}
+
+.c-checklist-step[data-status="active"] .c-checklist-icon {
+  color: var(--c-info-ink);
+}
+
+.c-checklist-step[data-status="attention"] {
+  background: var(--c-warning-bg);
+  border-color: var(--c-warning-border);
+}
+
+.c-checklist-step[data-status="attention"] .c-checklist-icon {
+  color: var(--c-warning-ink);
+}
+
+.c-checklist-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.c-checklist-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--c-ink);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.c-checklist-detail {
+  font-size: 11.5px;
+  color: var(--c-muted);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+/* Per-Account Live Slot Grid & Progress Meta */
+.c-live-progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 13.5px;
+  color: var(--c-ink);
+  min-width: 0;
+}
+
+.c-live-autostop-note {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-success-ink);
+}
+
+.c-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  gap: 6px;
+}
+
+.c-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 6px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  color: var(--c-subtle);
+  font-family: var(--c-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  min-width: 0;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.c-slot-pill[data-status="completed"] {
+  background: var(--c-success-bg);
+  border-color: var(--c-success-border);
+  color: var(--c-success-ink);
+}
+
+.c-slot-pill[data-status="running"] {
+  background: var(--c-info-bg);
+  border-color: var(--c-info-border);
+  color: var(--c-info-ink);
+  box-shadow: 0 0 0 1px var(--c-info-border);
+}
+
+.c-slot-pill[data-status="queued"] {
+  background: var(--c-surface-subtle);
+  border-color: var(--c-border);
+  color: var(--c-subtle);
+}
+
+.c-slot-pill[data-status="blocked"] {
+  background: var(--c-warning-bg);
+  border-color: var(--c-warning-border);
+  color: var(--c-warning-ink);
+}
+
+.c-slot-pill[data-status="failed"] {
+  background: var(--c-danger-bg);
+  border-color: var(--c-danger-border);
+  color: var(--c-danger-ink);
+}
+
+.c-live-slot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+/* Compact Live Device Health Row */
+.c-health-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--c-border);
+}
+
+.c-health-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.c-health-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--c-muted);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.c-health-val {
+  font-weight: 600;
+  color: var(--c-ink);
+}
+
+.c-health-val[data-alert="true"] {
+  color: var(--c-danger-ink);
+}
+
+.c-health-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--c-muted);
+}
+
+.c-health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--c-subtle);
+  flex-shrink: 0;
+}
+
+.c-health-status[data-online="true"] {
+  color: var(--c-success-ink);
+}
+
+.c-health-status[data-online="true"] .c-health-dot {
+  background: var(--c-live-green);
+}
+
+/* Live Auto-Refreshing Screenshot Thumbnails */
+.c-live-thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.c-live-thumb-btn {
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-sm);
+  background: var(--c-surface-subtle);
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 120ms ease;
+}
+
+.c-live-thumb-btn:hover {
+  border-color: var(--c-primary);
+}
+
+.c-live-thumb-img {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 116px;
+  object-fit: cover;
+  display: block;
+  background: var(--c-surface-subtle);
+}
+
+.c-live-thumb-placeholder {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 116px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-subtle);
+  background: var(--c-surface-subtle);
+}
+
+.c-live-thumb-meta {
+  padding: 5px 6px;
+  font-size: 10.5px;
+  color: var(--c-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-live-dot[data-state="live"],
+  .c-live-dot[data-state="queued"],
+  .c-skeleton,
+  .c-spin {
+    animation: none;
+  }
+}
+
 /* ==========================================================================
    Breakpoint 1: >= 640px (Large phones / small tablets)
    ========================================================================== */
@@ -1695,6 +2103,25 @@ button, input, textarea, select {
 
   .c-gallery {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-checklist-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-slot-grid {
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  }
+
+  .c-health-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+  }
+
+  .c-live-thumbs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
@@ -1886,6 +2313,10 @@ button, input, textarea, select {
 
   .c-gallery {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .c-checklist-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 

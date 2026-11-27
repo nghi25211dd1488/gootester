@@ -312,7 +312,7 @@ export async function composeProductionAccessAnswers(env, campaignId) {
   }
   if (feedbackItems.length === 0) {
     missingEvidenceWarnings.push(
-      "No human tester feedback rows are recorded yet in D1; add observed tester feedback before applying for production."
+      "No human tester feedback entries are recorded yet; add observed tester feedback before applying for production."
     );
   }
   if (verifiedRuns.length === 0) {
@@ -369,10 +369,10 @@ export async function composeProductionAccessAnswers(env, campaignId) {
       `We collected ${feedbackItems.length} documented human tester feedback report(s) (${resolvedFeedbackCount} marked resolved/fixed). Key recorded items: ${highlights} ${iterClause}`;
   } else if (releases.length > 1) {
     answer3 =
-      `We shipped ${releases.length} iterative release build(s) during closed testing (${releaseSummaryList.join(" -> ")}) to refine stability and UX. No open human tester feedback rows are currently logged in D1; any additional tester notes gathered directly in Google Play Console should be appended before final submission.`;
+      `We shipped ${releases.length} iterative release build(s) during closed testing (${releaseSummaryList.join(" -> ")}) to refine stability and UX. No open human tester feedback entries are currently recorded in your testing log; any additional tester notes gathered directly in Google Play Console should be appended before final submission.`;
   } else {
     answer3 =
-      `Closed testing is currently tracking ${latestRelease ? releaseSummaryList[0] : `v${camp.version_name} (versionCode ${camp.version_code})`}. No human tester feedback entries have been recorded in D1 yet; collect and resolve real tester feedback across release iterations before submitting the production access form.`;
+      `Closed testing is currently tracking ${latestRelease ? releaseSummaryList[0] : `v${camp.version_name} (versionCode ${camp.version_code})`}. No human tester feedback entries have been recorded in your testing log yet; collect and resolve real tester feedback across release iterations before submitting the production access form.`;
   }
 
   // Answer 4: Production Readiness & Hardware Stability
@@ -392,7 +392,7 @@ export async function composeProductionAccessAnswers(env, campaignId) {
       avgColdStartMs !== null ? `, average measured cold start of ${avgColdStartMs} ms` : "";
 
     answer4 =
-      `Production readiness for ${camp.app_name} (${camp.app_package}) is evaluated using real closed-testing outcomes combined with verified physical-device diagnostics (${observedDeviceLabel}; operational QA only, counts_toward_human_testers = false). ` +
+      `Production readiness for ${camp.app_name} (${camp.app_package}) is evaluated using real closed-testing outcomes combined with verified physical-device diagnostics (${observedDeviceLabel}; automated device checks — counted separately from real human testers). ` +
       `Across ${verifiedRuns.length} verified physical-device run(s) (${passedRunsCount} passed, ${failedRunsCount} failed; ${passedCasesCount} passed case(s), ${failedCasesCount} failed case(s)), observed telemetry recorded ${crashPhrase}, ${anrPhrase}, ${ramPhrase}, and ${jankPhrase}${coldStartPhrase}. ` +
       `Human closed-testing cohort records currently show ${optedInTesters} opted-in tester(s) and ${resolvedFeedbackCount}/${feedbackItems.length} resolved feedback item(s). Production approval remains solely at Google Play's discretion.`;
   } else {

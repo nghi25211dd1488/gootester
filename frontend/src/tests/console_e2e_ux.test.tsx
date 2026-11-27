@@ -11,9 +11,11 @@ import { clearBootPromise } from "../console/lib/boot";
 import {
   ConsoleApiError,
   type CampaignDetailResponse,
+  type CampaignLiveStatusResponse,
   type ConsoleBootResponse,
   type CustomerOverviewResponse,
   type CustomerPlansResponse,
+  type LiveAccountSlot,
   type OrderSummary,
   type OverviewAppSummary,
   type PlanQuote,
@@ -511,6 +513,109 @@ function makeProductionAnswers(): ProductionAccessAnswersResponse {
   };
 }
 
+function makeLiveAccountSlots(total: number, completed: number, runningSlot?: number): LiveAccountSlot[] {
+  return Array.from({ length: total }, (_, idx) => {
+    const slot = idx + 1;
+    const isCompleted = slot <= completed;
+    const isRunning = !isCompleted && runningSlot === slot;
+    return {
+      slot,
+      opaque_id: `acct_slot_${String(slot).padStart(2, "0")}`,
+      label: `Account #${slot}`,
+      status: isCompleted ? "completed" : isRunning ? "running" : "queued",
+      verified: isCompleted,
+      anonymous_smoke: false,
+      started_at: isCompleted || isRunning ? "2026-11-26T12:00:00Z" : null,
+      completed_at: isCompleted ? "2026-11-26T12:00:15Z" : null,
+      duration_ms: isCompleted ? 15500 : null
+    };
+  });
+}
+
+function makeLiveStatus(overrides: Partial<CampaignLiveStatusResponse> = {}): CampaignLiveStatusResponse {
+  return {
+    ok: true,
+    campaign_id: "camp_01",
+    app_name: "Focus Timer 1",
+    app_package: "com.indie.focustimer1",
+    as_of: "2026-11-26T12:05:00Z",
+    pipeline_stage: "daily_monitoring",
+    plan_rules: {
+      tier: "basic",
+      name: "Basic",
+      target_testers: 12,
+      service_days: 14,
+      buffer_days: 0,
+      total_window_days: 14,
+      available_device_identities: 12,
+      effective_account_cap: 12,
+      entitlement_active: true,
+      auto_stop_enabled: true,
+      window_completed: false,
+      stop_reason: null
+    },
+    setup_checklist: {
+      all_complete: true,
+      completed_count: 5,
+      total_count: 5,
+      steps: [
+        { key: "plan", label: "Plan active", status: "done", detail: "Basic plan ready" },
+        { key: "app", label: "App connected", status: "done", detail: "com.indie.focustimer1" },
+        { key: "group", label: "Google Group added", status: "done", detail: "Saved in Play Console" },
+        { key: "optin", label: "Opt-in URL verified", status: "done", detail: "Closed track reachable" },
+        { key: "review", label: "Launch approved", status: "done", detail: "Testing active" }
+      ]
+    },
+    live_job: {
+      id: "job_live_01",
+      status: "running",
+      aggregate_outcome: null,
+      operation_type: "closed_test_verify",
+      login_recipe_mode: "google_signin",
+      target_accounts: 12,
+      plan_limit: 12,
+      completed_accounts: 5,
+      verified_accounts: 5,
+      failed_accounts: 0,
+      blocked_accounts: 0,
+      anonymous_smoke: 0,
+      progress_pct: 42,
+      stopped_by_plan_limit: false,
+      started_at: "2026-11-26T12:00:00Z",
+      updated_at: "2026-11-26T12:04:30Z",
+      completed_at: null,
+      accounts: makeLiveAccountSlots(12, 5, 6)
+    },
+    health_summary: {
+      total_runs: 5,
+      total_screenshots: 0,
+      crashes_detected: 0,
+      anrs_detected: 0,
+      latest_cold_start_ms: 480,
+      latest_memory_mb: 112,
+      device_online: true,
+      device_last_heartbeat_at: "2026-11-26T12:04:58Z"
+    },
+    human_testing: {
+      assigned_count: 12,
+      opted_in_count: 12,
+      target_testers: 12,
+      elapsed_days: 9,
+      target_days: 14,
+      buffer_days: 0,
+      clock_started: true
+    },
+    latest_screenshots: [],
+    manual_run: {
+      allowed: true,
+      reason: null,
+      cooldown_remaining_sec: 0
+    },
+    recommended_poll_ms: 3000,
+    ...overrides
+  };
+}
+
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
@@ -518,11 +623,41 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
-function mockBootFetch(bootPayload: ConsoleBootResponse) {
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+function mockBootFetch(
+  bootPayload: ConsoleBootResponse,
+  opts?: {
+    liveStatus?: CampaignLiveStatusResponse | (() => CampaignLiveStatusResponse);
+    onQaRun?: (campaignId: string) => unknown;
+  }
+) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const method = (init?.method || (typeof input !== "string" && !(input instanceof URL) ? input.method : "GET") || "GET").toUpperCase();
     if (url.includes("/api/app/boot")) {
       return jsonResponse(bootPayload, 200);
+    }
+    const liveMatch = url.match(/\/api\/app\/campaigns\/([^/]+)\/live-status/);
+    if (liveMatch && method === "GET") {
+      const payload =
+        typeof opts?.liveStatus === "function"
+          ? opts.liveStatus()
+          : opts?.liveStatus ?? makeLiveStatus({ campaign_id: decodeURIComponent(liveMatch[1]!) });
+      return jsonResponse(payload, 200);
+    }
+    const qaRunMatch = url.match(/\/api\/app\/campaigns\/([^/]+)\/qa-run/);
+    if (qaRunMatch && method === "POST") {
+      const cid = decodeURIComponent(qaRunMatch[1]!);
+      const custom = opts?.onQaRun ? opts.onQaRun(cid) : null;
+      return jsonResponse(
+        custom ?? { ok: true, job: { id: "job_manual_01", status: "queued" }, selected_accounts_count: 12 },
+        200
+      );
+    }
+    if (/\/api\/app\/artifacts\/[^/]+\/raw/.test(url) && method === "GET") {
+      return new Response(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), {
+        status: 200,
+        headers: { "Content-Type": "image/png" }
+      });
     }
     return jsonResponse({ ok: false, error: { code: "UNMOCKED", message: `Unmocked fetch: ${url}` } }, 500);
   });
@@ -1570,6 +1705,232 @@ describe("Standalone Developer Console E2E UX, Auth & WCAG 2.2 AA", () => {
       emb.unmount();
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("8. LiveTestingTracker (/app/campaigns/:id): displays 5-step Setup Checklist, Basic Plan Rule (12 accounts / 14 days / Auto-stop), live #1..#12 slot grid, auto-stop confirmation at 12/12, 1-click Run QA Check POST + refresh, live screenshot Lightbox, zero internal jargon, and 0 axe WCAG 2.2 AA violations", async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:mock-live-shot");
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      // Part A: Active live testing — 5 of 12 accounts completed (42%), Basic Plan, 5-step setup complete
+      const activeLiveStatus = makeLiveStatus({
+        campaign_id: "camp_basic_01",
+        pipeline_stage: "testing_live",
+        health_summary: {
+          total_runs: 5,
+          total_screenshots: 2,
+          crashes_detected: 0,
+          anrs_detected: 0,
+          latest_cold_start_ms: 480,
+          latest_memory_mb: 112,
+          device_online: true,
+          device_last_heartbeat_at: "2026-11-26T12:04:58Z"
+        },
+        latest_screenshots: [
+          {
+            id: "art_shot_01",
+            case_id: "launch_home",
+            opaque_id: "acct_slot_01",
+            created_at: "2026-11-26T12:01:00Z",
+            byte_size: 48200,
+            raw_url: "/api/app/artifacts/art_shot_01/raw"
+          },
+          {
+            id: "art_shot_02",
+            case_id: "timer_active",
+            opaque_id: "acct_slot_02",
+            created_at: "2026-11-26T12:02:00Z",
+            byte_size: 51400,
+            raw_url: "/api/app/artifacts/art_shot_02/raw"
+          }
+        ],
+        manual_run: { allowed: false, reason: "A QA check is already running.", cooldown_remaining_sec: 0 }
+      });
+
+      mockBootFetch(makeBoot(), { liveStatus: activeLiveStatus });
+      vi.spyOn(consoleApi, "getCampaignDetail").mockResolvedValue(
+        makeCampaignDetail({
+          campaign: {
+            ...makeCampaignDetail().campaign,
+            id: "camp_basic_01",
+            tier: "basic",
+            target_testers: 12,
+            service_days: 14
+          }
+        })
+      );
+
+      const activeView = renderConsole(["/app/campaigns/camp_basic_01"]);
+
+      await screen.findByText(/Live testing in progress · Updating every 3s/i);
+      expect(screen.getByText(/Basic Plan · 12 accounts \/ 14 days · Auto-stop/i)).toBeInTheDocument();
+
+      // 5-step Setup Checklist rendered cleanly
+      const checklist = screen.getByRole("list", { name: /Setup and launch readiness checklist/i });
+      expect(within(checklist).getAllByRole("listitem")).toHaveLength(5);
+      expect(within(checklist).getByText("Plan active")).toBeInTheDocument();
+      expect(within(checklist).getByText("Opt-in URL verified")).toBeInTheDocument();
+
+      // Live progress & #1..#12 per-account slot grid
+      expect(screen.getByText(/5 of 12 accounts completed \(42%\)/i)).toBeInTheDocument();
+      const slotGrid = screen.getByRole("list", { name: /Per-account real-time testing status/i });
+      const slotItems = within(slotGrid).getAllByRole("listitem");
+      expect(slotItems).toHaveLength(12);
+      expect(slotItems[0]).toHaveAttribute("data-status", "completed");
+      expect(slotItems[4]).toHaveAttribute("data-status", "completed");
+      expect(slotItems[5]).toHaveAttribute("data-status", "running");
+      expect(slotItems[11]).toHaveAttribute("data-status", "queued");
+      expect(within(slotGrid).getByText("#1")).toBeInTheDocument();
+      expect(within(slotGrid).getByText("#12")).toBeInTheDocument();
+
+      // Live Device Health Strip
+      const healthBar = screen.getByRole("region", { name: /Live device health summary/i });
+      expect(within(healthBar).getByText("Online")).toBeInTheDocument();
+      expect(within(healthBar).getByText(/Observed Crashes:/i)).toBeInTheDocument();
+      expect(within(healthBar).getByText(/Observed ANRs:/i)).toBeInTheDocument();
+
+      // Live screenshot preview opens full-resolution Lightbox & closes on Escape
+      const thumbBtn = await screen.findByRole("button", { name: /Open live screenshot 1/i });
+      await user.click(thumbBtn);
+      const lightbox = await screen.findByRole("dialog", { name: /Device Screenshot 1 of 2/i });
+      expect(lightbox).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog", { name: /Device Screenshot 1 of 2/i })).not.toBeInTheDocument();
+      });
+
+      // ZERO internal jargon anywhere in rendered page
+      const activeText = activeView.container.textContent || "";
+      expect(activeText).not.toMatch(/\bD1\b/);
+      expect(activeText).not.toMatch(/\bR2\b/);
+      expect(activeText).not.toMatch(/TINNO P780|\bP780\b/i);
+      expect(activeText).not.toMatch(/\bINV-01\b|\bC-022\b/);
+      expect(activeText).not.toMatch(/counts_toward_human_testers/i);
+      expect(activeText).not.toMatch(/\bentitlement\b|\bprovenance\b|\battestation\b/i);
+
+      // WCAG 2.2 AA axe check = 0 violations
+      await runAxeCheck(activeView.container);
+      activeView.unmount();
+
+      // Part B: 12/12 Auto-stopped at plan limit + 1-click Run QA Check triggers POST /qa-run & refreshes live status
+      clearBootPromise();
+      let livePollCount = 0;
+      let qaRunTriggered = false;
+      const completedStatus = makeLiveStatus({
+        campaign_id: "camp_basic_01",
+        pipeline_stage: "daily_monitoring",
+        live_job: {
+          id: "job_live_done",
+          status: "completed",
+          aggregate_outcome: "passed",
+          operation_type: "closed_test_verify",
+          login_recipe_mode: "google_signin",
+          target_accounts: 12,
+          plan_limit: 12,
+          completed_accounts: 12,
+          verified_accounts: 12,
+          failed_accounts: 0,
+          blocked_accounts: 0,
+          anonymous_smoke: 0,
+          progress_pct: 100,
+          stopped_by_plan_limit: true,
+          started_at: "2026-11-26T12:00:00Z",
+          updated_at: "2026-11-26T12:12:00Z",
+          completed_at: "2026-11-26T12:12:00Z",
+          accounts: makeLiveAccountSlots(12, 12)
+        },
+        manual_run: { allowed: true, reason: null, cooldown_remaining_sec: 0 },
+        recommended_poll_ms: 15000
+      });
+
+      const queuedStatus = makeLiveStatus({
+        campaign_id: "camp_basic_01",
+        pipeline_stage: "queued_for_device",
+        live_job: {
+          ...completedStatus.live_job!,
+          id: "job_manual_02",
+          status: "queued",
+          completed_accounts: 0,
+          verified_accounts: 0,
+          progress_pct: 0,
+          stopped_by_plan_limit: false,
+          accounts: makeLiveAccountSlots(12, 0)
+        },
+        manual_run: { allowed: false, reason: "QA check queued.", cooldown_remaining_sec: 0 },
+        recommended_poll_ms: 3000
+      });
+
+      const qaRunCalls: string[] = [];
+      mockBootFetch(makeBoot(), {
+        liveStatus: () => {
+          livePollCount += 1;
+          return qaRunTriggered ? queuedStatus : completedStatus;
+        },
+        onQaRun: (cid) => {
+          qaRunCalls.push(cid);
+          qaRunTriggered = true;
+          return { ok: true, job: { id: "job_manual_02", status: "queued" }, selected_accounts_count: 12 };
+        }
+      });
+
+      const doneView = renderConsole(["/app/campaigns/camp_basic_01"]);
+
+      await screen.findByText(/12 of 12 accounts completed \(100%\)/i);
+      expect(screen.getByText(/Auto-stopped at plan limit/i)).toBeInTheDocument();
+      expect(screen.getByText(/12\/12 completed — stopped automatically per plan limit/i)).toBeInTheDocument();
+
+      // Click Run QA Check -> POST /api/app/campaigns/camp_basic_01/qa-run & refreshes live status
+      const runQaBtn = screen.getByRole("button", { name: /Run QA Check/i });
+      expect(runQaBtn).toBeEnabled();
+      await user.click(runQaBtn);
+
+      await waitFor(() => {
+        expect(qaRunCalls).toEqual(["camp_basic_01"]);
+        expect(livePollCount).toBeGreaterThanOrEqual(2);
+      });
+      await screen.findByText(/Queued for real device · Updating every 3s/i);
+      await runAxeCheck(doneView.container);
+      doneView.unmount();
+
+      // Part C: Incomplete setup shows 1-click "Finish setup" CTA switching to Play Setup tab & cooldown state
+      clearBootPromise();
+      mockBootFetch(makeBoot(), {
+        liveStatus: makeLiveStatus({
+          campaign_id: "camp_basic_01",
+          pipeline_stage: "setup_required",
+          setup_checklist: {
+            all_complete: false,
+            completed_count: 3,
+            total_count: 5,
+            steps: [
+              { key: "plan", label: "Plan active", status: "done", detail: "Basic plan ready" },
+              { key: "app", label: "App connected", status: "done", detail: "com.indie.focustimer1" },
+              { key: "group", label: "Google Group added", status: "done", detail: "Saved in Play Console" },
+              { key: "optin", label: "Opt-in URL missing", status: "attention", detail: "Paste Closed Testing link" },
+              { key: "review", label: "Launch approval", status: "pending", detail: "Starts after setup" }
+            ]
+          },
+          live_job: null,
+          manual_run: { allowed: false, reason: "Cooldown active.", cooldown_remaining_sec: 720 }
+        })
+      });
+      vi.spyOn(consoleApi, "getTesterBrief").mockResolvedValue({ ok: true, tester_brief: null });
+
+      const incompleteView = renderConsole(["/app/campaigns/camp_basic_01"]);
+      await screen.findByText(/3 of 5 complete/i);
+      expect(screen.getByRole("button", { name: /Next check in 12m/i })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: /Finish setup/i }));
+      await waitFor(() => {
+        expect(screen.getByRole("tab", { name: "Play Setup" })).toHaveAttribute("aria-selected", "true");
+      });
+      incompleteView.unmount();
+    } finally {
+      URL.createObjectURL = origCreateObjectUrl;
+      URL.revokeObjectURL = origRevokeObjectUrl;
     }
   });
 });

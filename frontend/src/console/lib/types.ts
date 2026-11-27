@@ -746,3 +746,119 @@ export interface IdeBundleResponse {
   agent_guide_md: string;
   files: Record<string, string>;
 }
+
+export interface SetupChecklistStep {
+  key: "plan" | "app" | "group" | "optin" | "review" | string;
+  label: string;
+  status: "done" | "active" | "pending" | "attention";
+  detail: string;
+}
+
+export interface LiveAccountSlot {
+  slot: number;
+  opaque_id: string;
+  label: string;
+  status: "completed" | "running" | "queued" | "blocked" | "failed";
+  verified: boolean;
+  anonymous_smoke: boolean;
+  started_at: string | null;
+  completed_at: string | null;
+  duration_ms: number | null;
+}
+
+export interface LiveScreenshotItem {
+  id: string;
+  case_id: string | null;
+  opaque_id: string | null;
+  created_at: string;
+  byte_size: number | null;
+  raw_url: string;
+}
+
+export interface CampaignLiveStatusResponse {
+  ok: true;
+  campaign_id: string;
+  app_name: string;
+  app_package: string;
+  as_of: string;
+  pipeline_stage:
+    | "setup_required"
+    | "reviewing_setup"
+    | "queued_for_device"
+    | "testing_live"
+    | "daily_monitoring"
+    | "ready_for_production"
+    | "paused_or_hold";
+  plan_rules: {
+    tier: string;
+    name: string;
+    target_testers: number;
+    service_days: number;
+    buffer_days: number;
+    total_window_days: number;
+    available_device_identities: number;
+    effective_account_cap: number;
+    entitlement_active: boolean;
+    auto_stop_enabled: boolean;
+    window_completed: boolean;
+    stop_reason: string | null;
+  };
+  setup_checklist: {
+    all_complete: boolean;
+    completed_count: number;
+    total_count: number;
+    steps: SetupChecklistStep[];
+  };
+  live_job: {
+    id: string;
+    status: string;
+    aggregate_outcome: string | null;
+    operation_type: string;
+    login_recipe_mode: string | null;
+    target_accounts: number;
+    plan_limit: number;
+    completed_accounts: number;
+    verified_accounts: number;
+    failed_accounts: number;
+    blocked_accounts: number;
+    anonymous_smoke: number;
+    progress_pct: number;
+    stopped_by_plan_limit: boolean;
+    started_at: string | null;
+    updated_at: string | null;
+    completed_at: string | null;
+    accounts: LiveAccountSlot[];
+  } | null;
+  health_summary: {
+    total_runs: number;
+    total_screenshots: number;
+    crashes_detected: number;
+    anrs_detected: number;
+    latest_cold_start_ms: number | null;
+    latest_memory_mb: number | null;
+    device_online: boolean;
+    device_last_heartbeat_at: string | null;
+  };
+  human_testing: {
+    assigned_count: number;
+    opted_in_count: number;
+    target_testers: number;
+    elapsed_days: number;
+    target_days: number;
+    buffer_days: number;
+    clock_started: boolean;
+  };
+  latest_screenshots: LiveScreenshotItem[];
+  manual_run: {
+    allowed: boolean;
+    reason: string | null;
+    cooldown_remaining_sec: number;
+  };
+  recommended_poll_ms: number;
+}
+
+export interface CampaignQaRunTriggerResponse {
+  ok: true;
+  job: { id: string; status: string };
+  selected_accounts_count?: number;
+}

@@ -1247,7 +1247,7 @@ test("DM-FULL-SCENARIO (01_PRODUCT_AND_INVARIANTS §61-62): End-to-end journey f
 
     const setupReview = await httpReq(env, "POST", "/api/admin/assignments", {
       cookie: admin.cookie,
-      body: { action: "review_setup", campaign_id: campId, decision: "ready_for_recruitment", note: "Group and closed track verified" }
+      body: { action: "review_setup", campaign_id: campId, decision: "ready_for_recruitment", note: "Group and closed track verified", auto_orchestrate: false }
     });
     assert.equal(setupReview.status, 200);
 
@@ -1643,7 +1643,7 @@ test("DM-R2-API-05: play_console_export verified_source counts verified_human_te
     assert.equal(
       (await httpReq(env, "POST", "/api/admin/assignments", {
         cookie: admin.cookie,
-        body: { action: "review_setup", campaign_id: campId, decision: "ready_for_recruitment", note: "Ready" }
+        body: { action: "review_setup", campaign_id: campId, decision: "ready_for_recruitment", note: "Ready", auto_orchestrate: false }
       })).status,
       200
     );

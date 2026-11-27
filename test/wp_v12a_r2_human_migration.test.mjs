@@ -668,7 +668,7 @@ test('Rev2-T05: Service clock starts only after setup+recruitment; opt-out break
 
     // Attest setup & operator approve setup
     assert.equal((await saveSetupAttestation(env, DEV1_ACTOR, 'camp_cont', { group_confirmed: true, target_countries: ['US'] })).ok, true);
-    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_cont', { decision: 'ready_for_recruitment', reason: 'Prerequisites verified' })).ok, true);
+    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_cont', { decision: 'ready_for_recruitment', reason: 'Prerequisites verified', auto_orchestrate: false })).ok, true);
 
     // Assign Testers 1, 2, 4 (leaving Tester 3 for replacement)
     const assigned = await assignConsentedTesters(env, ADMIN_ACTOR, 'camp_cont', {
@@ -878,7 +878,7 @@ test('Rev2-T06: Feedback & report versioning, independent Google rejection -> su
     ).run();
 
     assert.equal((await saveSetupAttestation(env, DEV1_ACTOR, 'camp_sup', { group_confirmed: true, target_countries: ['US'] })).ok, true);
-    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_sup', { decision: 'ready_for_recruitment' })).ok, true);
+    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_sup', { decision: 'ready_for_recruitment', auto_orchestrate: false })).ok, true);
     const asgRes = await assignConsentedTesters(env, ADMIN_ACTOR, 'camp_sup', { count: 1, nowMs: t0 });
     const asg = asgRes.assignments[0];
 
@@ -1200,7 +1200,7 @@ test('Rev2-T09: Day-13 self-reported or short verified opt-ins expiring at Day 1
     // Campaign A: 12 testers self-report opt_in 10 minutes before Day 14 ends -> MUST be review_required!
     await seedBaseUsersAndCampaign(d1, { campaignId: 'camp_lm', orderId: 'ord_lm', planTier: 'basic', paid: true, targetCountries: ['US'] });
     assert.equal((await saveSetupAttestation(env, DEV1_ACTOR, 'camp_lm', { group_confirmed: true, target_countries: ['US'] })).ok, true);
-    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_lm', { decision: 'ready_for_recruitment' })).ok, true);
+    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_lm', { decision: 'ready_for_recruitment', auto_orchestrate: false })).ok, true);
     const asgA = await assignConsentedTesters(env, ADMIN_ACTOR, 'camp_lm', { count: 12, nowMs: day0 });
     assert.equal(asgA.ok, true);
     assert.equal((await startServiceWindow(env, ADMIN_ACTOR, 'camp_lm', { recruitment_started_at: day(0), nowMs: day0 })).ok, true);
@@ -1227,7 +1227,7 @@ test('Rev2-T09: Day-13 self-reported or short verified opt-ins expiring at Day 1
     // Campaign B: 12 testers verified_source starting ONLY on Day 13 (1 day < 14 service_days) -> STILL review_required!
     await seedBaseUsersAndCampaign(d1, { campaignId: 'camp_short', orderId: 'ord_short', planTier: 'basic', paid: true, targetCountries: ['US'] });
     assert.equal((await saveSetupAttestation(env, DEV1_ACTOR, 'camp_short', { group_confirmed: true, target_countries: ['US'] })).ok, true);
-    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_short', { decision: 'ready_for_recruitment' })).ok, true);
+    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_short', { decision: 'ready_for_recruitment', auto_orchestrate: false })).ok, true);
     const asgB = await assignConsentedTesters(env, ADMIN_ACTOR, 'camp_short', { count: 12, nowMs: day0 });
     assert.equal((await startServiceWindow(env, ADMIN_ACTOR, 'camp_short', { recruitment_started_at: day(0), nowMs: day0 })).ok, true);
 
@@ -1251,7 +1251,7 @@ test('Rev2-T09: Day-13 self-reported or short verified opt-ins expiring at Day 1
     // Campaign C: 12 testers with daily verified_source observations Day 0..14 (full 14 continuous verified days) -> service_window_ended (still not Google approved!)
     await seedBaseUsersAndCampaign(d1, { campaignId: 'camp_full', orderId: 'ord_full', planTier: 'basic', paid: true, targetCountries: ['US'] });
     assert.equal((await saveSetupAttestation(env, DEV1_ACTOR, 'camp_full', { group_confirmed: true, target_countries: ['US'] })).ok, true);
-    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_full', { decision: 'ready_for_recruitment' })).ok, true);
+    assert.equal((await reviewCampaignSetup(env, ADMIN_ACTOR, 'camp_full', { decision: 'ready_for_recruitment', auto_orchestrate: false })).ok, true);
     const asgC = await assignConsentedTesters(env, ADMIN_ACTOR, 'camp_full', { count: 12, nowMs: day0 });
     assert.equal((await startServiceWindow(env, ADMIN_ACTOR, 'camp_full', { recruitment_started_at: day(0), nowMs: day0 })).ok, true);
 

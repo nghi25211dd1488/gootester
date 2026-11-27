@@ -1996,6 +1996,16 @@ def run_v12c_daemon_cycle(
                 return False
             return True
 
+        # Plan account quota hard stop: halt identity switches immediately once server confirms quota reached.
+        if bool((res.get("data") or {}).get("stop_quota_reached")):
+            _daemon_log(
+                "info",
+                f"[agent-v12c] Plan account quota reached on server; stopping rotation cleanly job={job_id} attempt={attempt_no}",
+                serials=(config.adb_serial,),
+                extra_secrets=effective_extra_secrets,
+            )
+            return False
+
         # V12-D Express Preemption Yield: if an L0_express job is waiting while running L2_deep,
         # stop cleanly after this identity checkpoint and yield the lease without penalty!
         if bool((res.get("data") or {}).get("yield_for_express")):

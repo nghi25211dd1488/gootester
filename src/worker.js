@@ -193,6 +193,10 @@ import {
   revokeDevice,
   runQueueWatchdog
 } from "./lib/hardware_queue.js";
+import {
+  getCampaignLiveStatusV14,
+  schedulePlanCompliantQaJob
+} from "./lib/testing_orchestrator.js";
 
 import {
   adminDecideRefundRequestV122,
@@ -4200,6 +4204,66 @@ export default {
           const campaignId = decodeURIComponent(custBinaryApkMatch[1]);
           const res = await customerUploadReleaseBinary(env, user, campaignId, request, { clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // V14 Real-Time Live Status & Customer Self-Serve Plan-Compliant QA Trigger
+        const liveStatusMatch = /^\/api\/app\/campaigns\/([^/]+)\/live-status$/.exec(url.pathname);
+        if (liveStatusMatch) {
+          if (method !== "GET") {
+            return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          }
+          const campaignId = decodeURIComponent(liveStatusMatch[1]);
+          const res = await getCampaignLiveStatusV14(env, user, campaignId);
+          return mapResultToResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+        }
+
+        const custQaRunMatch = /^\/api\/app\/campaigns\/([^/]+)\/qa-run$/.exec(url.pathname);
+        if (custQaRunMatch) {
+          if (method !== "POST") {
+            return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          }
+          const rl = await enforceRateLimit(env, `qa_run:${user.id}:${clientIp}`, 12, 300, true);
+          if (!rl.allowed) {
+            return errorEnvelope(
+              request,
+              rl.status || 429,
+              rl.code || "RATE_LIMIT_EXCEEDED",
+              rl.message || "Too many QA trigger requests. Please try again shortly.",
+              requestId,
+              corsHeaders
+            );
+          }
+          let parsedBody = { ok: true, data: {} };
+          const hasContentType = Boolean((request.headers.get("Content-Type") || "").trim());
+          if (hasContentType) {
+            parsedBody = await readValidatedJson(request, 8192, { allowEmpty: true });
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+          }
+          const campaignId = decodeURIComponent(custQaRunMatch[1]);
+          const res = await schedulePlanCompliantQaJob(env, user, campaignId, {
+            source: "customer_manual",
+            login_recipe_mode: parsedBody?.data?.login_recipe_mode,
+            use_approved_identities: parsedBody?.data?.use_approved_identities,
+            limit: parsedBody?.data?.limit,
+            device_id: parsedBody?.data?.device_id,
+            idempotency_key: (request.headers.get("Idempotency-Key") || "").trim() || parsedBody?.data?.idempotency_key,
+            clientIp,
+            requestId
+          });
+          const baseResp = mapResultToResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+          if (!res.ok && (res.active_job_id || res.cooldown_remaining_sec !== undefined || res.plan_rules)) {
+            const errBody = await baseResp.json();
+            if (res.active_job_id) errBody.active_job_id = res.active_job_id;
+            if (res.cooldown_remaining_sec !== undefined) errBody.cooldown_remaining_sec = res.cooldown_remaining_sec;
+            if (res.plan_rules) errBody.plan_rules = res.plan_rules;
+            return new Response(JSON.stringify(errBody), {
+              status: baseResp.status,
+              headers: baseResp.headers
+            });
+          }
+          return baseResp;
         }
 
         // V12-B/E Customer Campaign Sub-Routes (/api/app/campaigns/:id/{detail,production-status,retest-refund,ide-bundle,production-answers})

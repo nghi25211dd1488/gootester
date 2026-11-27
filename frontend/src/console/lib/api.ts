@@ -4,6 +4,8 @@ import {
   type ApiKeyItem,
   type CampaignArtifactsResponse,
   type CampaignDetailResponse,
+  type CampaignLiveStatusResponse,
+  type CampaignQaRunTriggerResponse,
   type CampaignTesterBrief,
   type CustomerOverviewResponse,
   type CustomerPlansResponse,
@@ -506,6 +508,27 @@ export const consoleApi = {
     return consoleFetch<CampaignDetailResponse>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/detail`, {
       signal
     });
+  },
+
+  async getCampaignLiveStatus(campaignId: string, signal?: AbortSignal): Promise<CampaignLiveStatusResponse | null> {
+    try {
+      return await consoleFetch<CampaignLiveStatusResponse>(
+        `/api/app/campaigns/${encodeURIComponent(campaignId)}/live-status`,
+        { signal }
+      );
+    } catch (err) {
+      if (err instanceof ConsoleApiError && (err.status === 404 || err.status === 405)) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  triggerCampaignQaRun(campaignId: string) {
+    return consoleFetch<CampaignQaRunTriggerResponse>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/qa-run`,
+      { method: "POST", body: {} }
+    );
   },
 
   getTesterBrief(campaignId: string, signal?: AbortSignal) {

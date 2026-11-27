@@ -84,7 +84,7 @@ async function setupV12cHarness({ seedIdentitiesCount = 20, seedSecondDevice = f
          id, user_id, app_package, app_name, version_name, version_code, plan_tier, price_usd,
          payment_status, status, group_confirmed, countries_confirmed, testers_assigned, testers_opted_in, provenance
        ) VALUES (
-         'camp_v12c_a', 'usr_owner_a', 'com.example.takotest', 'Tako Test App', '1.4.0', 14, 'standard', 24,
+         'camp_v12c_a', 'usr_owner_a', 'com.example.takotest', 'Tako Test App', '1.4.0', 14, 'premium', 20,
          'paid', 'active', 1, 1, 0, 0, 'v12_verified'
        )`
     )
@@ -93,7 +93,7 @@ async function setupV12cHarness({ seedIdentitiesCount = 20, seedSecondDevice = f
   await db
     .prepare(
       `INSERT INTO campaign_entitlements (id, campaign_id, user_id, source_type, order_id, plan_tier, testers_target, duration_days, status)
-       VALUES ('ent_v12c_a', 'camp_v12c_a', 'usr_owner_a', 'dodo_paid', 'ord_v12c_a', 'standard', 15, 14, 'active')`
+       VALUES ('ent_v12c_a', 'camp_v12c_a', 'usr_owner_a', 'dodo_paid', 'ord_v12c_a', 'premium', 25, 21, 'active')`
     )
     .run();
 

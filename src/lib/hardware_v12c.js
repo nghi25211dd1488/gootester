@@ -958,20 +958,43 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
     return { ok: false, status: 403, code: "FORBIDDEN", error: "You do not own this campaign." };
   }
 
-  // Require active campaign entitlement
-  const entitlement = await env.DB.prepare(
-    `SELECT id FROM campaign_entitlements
-     WHERE campaign_id = ? AND status = 'active' AND source_type IN ('dodo_paid', 'admin_waiver')
+  // Require active campaign entitlement (paid, 100% promo, admin waiver, or active V12.2 bound service entitlement)
+  let entitlement = await env.DB.prepare(
+    `SELECT id, plan_tier, testers_target, duration_days, buffer_days, source_type
+     FROM campaign_entitlements
+     WHERE campaign_id = ? AND status = 'active' AND source_type IN ('dodo_paid', 'promo_100', 'admin_waiver')
      LIMIT 1`
   )
     .bind(camp.id)
     .first();
   if (!entitlement) {
+    try {
+      const boundSe = await env.DB.prepare(
+        `SELECT se.id, se.plan_tier, se.target_testers AS testers_target, se.service_days AS duration_days,
+                se.buffer_days, se.source_type
+         FROM entitlement_bindings eb
+         JOIN service_entitlements se ON se.id = eb.entitlement_id
+         WHERE eb.campaign_id = ?
+           AND se.state IN ('available', 'bound', 'in_service')
+           AND se.hold_state = 'none'
+         ORDER BY eb.bound_at DESC
+         LIMIT 1`
+      )
+        .bind(camp.id)
+        .first();
+      if (boundSe) {
+        entitlement = boundSe;
+      }
+    } catch {
+      // Graceful fallback on pre-0010 DBs
+    }
+  }
+  if (!entitlement) {
     return {
       ok: false,
       status: 402,
       code: "ENTITLEMENT_REQUIRED",
-      error: "Active paid or admin-waived entitlement is required before queueing hardware QA.",
+      error: "Active paid, promo, or admin-waived entitlement is required before queueing hardware QA.",
     };
   }
 
@@ -1133,6 +1156,25 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
     }
   }
 
+  // Plan target_testers hard cap: prevent lower-tier plans (e.g. 12-tester Basic) from dispatching 20 identities
+  // unless an administrator explicitly passes `bypass_plan_cap: true`.
+  const planTestersCap = Number(entitlement.testers_target) > 0 ? Number(entitlement.testers_target) : null;
+  const bypassPlanCap = actorUser.role === "admin" && input.bypass_plan_cap === true;
+  let effectiveMaxIdentitiesLimit = input.max_identities_limit;
+  if (planTestersCap && !bypassPlanCap) {
+    const requestedLimit =
+      input.max_identities_limit !== undefined && input.max_identities_limit !== null
+        ? Number(input.max_identities_limit)
+        : cfg.qa_max_identities_limit;
+    if (
+      Number.isInteger(requestedLimit) &&
+      requestedLimit >= V12C_MIN_IDENTITIES &&
+      requestedLimit <= V12C_HARD_MAX_IDENTITIES
+    ) {
+      effectiveMaxIdentitiesLimit = Math.min(requestedLimit, planTestersCap, cfg.qa_max_identities_limit);
+    }
+  }
+
   // Smart campaign pool selection when caller didn't explicitly specify selection_mode or requested_identities
   let effectiveSelectionMode = input.selection_mode;
   let effectiveRequestedIdentities = input.requested_identities;
@@ -1145,7 +1187,11 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
   ) {
     const availablePool = campaignPoolRows.filter((r) => r.status === "available");
     if (availablePool.length > 0) {
-      const cap = Math.max(1, Math.min(cfg.qa_max_identities_limit, Number(rotationCount || cfg.qa_max_identities_limit)));
+      const capUpper =
+        Number.isInteger(Number(effectiveMaxIdentitiesLimit)) && Number(effectiveMaxIdentitiesLimit) > 0
+          ? Math.min(cfg.qa_max_identities_limit, Number(effectiveMaxIdentitiesLimit))
+          : cfg.qa_max_identities_limit;
+      const cap = Math.max(1, Math.min(capUpper, Number(rotationCount || capUpper)));
       const chosen = availablePool.slice(0, cap);
       effectiveSelectionMode = "explicit_list";
       effectiveRequestedIdentities = chosen.map((r) => r.opaque_id);
@@ -1168,7 +1214,7 @@ export async function createV12cQaJob(env, actorUser, input = {}, ctx = {}) {
     identity_id: input.identity_id,
     legacy_scope: input.legacy_scope,
     allow_legacy_compat: input.allow_legacy_compat,
-    max_identities_limit: input.max_identities_limit,
+    max_identities_limit: effectiveMaxIdentitiesLimit,
   });
   if (!scope.ok) return scope;
 
