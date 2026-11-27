@@ -381,11 +381,47 @@ export const CheckoutPage: React.FC = () => {
   return (
     <ConsoleShell mode="focus" activeStep={1} title="Choose a Plan">
       <div className="c-stack">
-        <div>
-          <h1 className="c-page-title">Choose your testing plan</h1>
-          <p className="c-page-subtitle">
-            One-time payment per Android app. No subscription. Connect your app right after checkout.
-          </p>
+        <div className="c-page-head">
+          <div>
+            <h1 className="c-page-title">Choose your testing plan</h1>
+            <p className="c-page-subtitle">
+              One-time payment per Android app. No subscription. Connect your app right after checkout.
+            </p>
+          </div>
+
+          {/* Single App vs Multi-App Bundles Mode Toggle */}
+          {bundleCatalog.length > 0 ? (
+            <div className="c-segmented-wrap">
+              <div className="c-segmented" role="tablist" aria-label="Plan purchase mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={purchaseMode === "single"}
+                  className="c-segmented-btn"
+                  onClick={() => {
+                    setPurchaseMode("single");
+                    setSubmitError(null);
+                  }}
+                >
+                  Single App
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={purchaseMode === "bundles"}
+                  className="c-segmented-btn"
+                  onClick={() => {
+                    setPurchaseMode("bundles");
+                    setSubmitError(null);
+                  }}
+                >
+                  <Layers size={14} aria-hidden="true" />
+                  Multi-App Bundles
+                  <span className="c-segmented-pill">+15%–20% Credit</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {/* Notice if user already has an unused ready plan */}
@@ -432,40 +468,6 @@ export const CheckoutPage: React.FC = () => {
               Activate {formatPlanName(bestAffordableWalletTier.tier)} with Wallet
               <ArrowRight size={14} aria-hidden="true" />
             </Button>
-          </div>
-        ) : null}
-
-        {/* Single App vs Multi-App Bundles Mode Toggle */}
-        {bundleCatalog.length > 0 ? (
-          <div className="c-segmented-wrap">
-            <div className="c-segmented" role="tablist" aria-label="Plan purchase mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={purchaseMode === "single"}
-                className="c-segmented-btn"
-                onClick={() => {
-                  setPurchaseMode("single");
-                  setSubmitError(null);
-                }}
-              >
-                Single App
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={purchaseMode === "bundles"}
-                className="c-segmented-btn"
-                onClick={() => {
-                  setPurchaseMode("bundles");
-                  setSubmitError(null);
-                }}
-              >
-                <Layers size={14} aria-hidden="true" />
-                Multi-App Bundles
-                <span className="c-segmented-pill">+15%–20% Credit</span>
-              </button>
-            </div>
           </div>
         ) : null}
 
@@ -549,10 +551,10 @@ export const CheckoutPage: React.FC = () => {
               </div>
             )}
 
-            {/* Order Summary & Inline Promo Panel */}
+            {/* Order Summary & Inline Promo Panel (2-Column on Desktop) */}
             {selectedPlan ? (
               <Card>
-                <div className="c-stack">
+                <div className="c-stack-sm">
                   <div className="c-row-between">
                     <h2 className="c-section-title">Order summary</h2>
                     <span className="c-subtle">
@@ -560,126 +562,129 @@ export const CheckoutPage: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* Directly visible Promo / Voucher Code form */}
-                  <form className="c-stack-xs" onSubmit={(ev) => void handleApplyPromo(ev)}>
-                    <label htmlFor="console-promo-input" className="c-label">
-                      <span>Promo or voucher code (optional)</span>
-                    </label>
-                    <div className="c-inline-form">
-                      <input
-                        id="console-promo-input"
-                        type="text"
-                        className="c-input"
-                        placeholder="Enter promo code"
-                        value={promoInput}
-                        disabled={promoLoading || submitting}
-                        onChange={(e) => {
-                          setPromoInput(e.target.value);
-                          if (promoError) setPromoError(null);
-                        }}
-                      />
-                      <Button type="submit" variant="secondary" loading={promoLoading} disabled={submitting}>
-                        <Tag size={14} aria-hidden="true" />
-                        Apply
-                      </Button>
-                    </div>
-                    {promoError ? (
-                      <span className="c-error-text" role="alert">
-                        {promoError}
-                      </span>
-                    ) : null}
-                    {appliedPromo ? (
-                      <div className="c-row-between">
-                        <StatusBadge
-                          label={`Code ${appliedPromo.codeHint} applied (${appliedPromo.discountPct}% off)`}
-                          tone="success"
-                        />
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setAppliedPromo(null);
-                            setPromoInput("");
+                  <div className="c-bento-2">
+                    {/* Left: Directly visible Promo / Voucher Code form */}
+                    <form className="c-stack-xs" onSubmit={(ev) => void handleApplyPromo(ev)}>
+                      <label htmlFor="console-promo-input" className="c-label">
+                        <span>Promo or voucher code (optional)</span>
+                      </label>
+                      <div className="c-inline-form">
+                        <input
+                          id="console-promo-input"
+                          type="text"
+                          className="c-input"
+                          placeholder="Enter promo code"
+                          value={promoInput}
+                          disabled={promoLoading || submitting}
+                          onChange={(e) => {
+                            setPromoInput(e.target.value);
+                            if (promoError) setPromoError(null);
                           }}
-                        >
-                          Remove
+                        />
+                        <Button type="submit" variant="secondary" loading={promoLoading} disabled={submitting}>
+                          <Tag size={14} aria-hidden="true" />
+                          Apply
                         </Button>
                       </div>
-                    ) : null}
-                  </form>
+                      {promoError ? (
+                        <span className="c-error-text" role="alert">
+                          {promoError}
+                        </span>
+                      ) : null}
+                      {appliedPromo ? (
+                        <div className="c-row-between">
+                          <StatusBadge
+                            label={`Code ${appliedPromo.codeHint} applied (${appliedPromo.discountPct}% off)`}
+                            tone="success"
+                          />
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setAppliedPromo(null);
+                              setPromoInput("");
+                            }}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      ) : null}
+                    </form>
 
-                  <div className="c-divider" />
-
-                  <div className="c-stack-xs">
-                    <div className="c-summary-line">
-                      <span className="c-muted">
-                        {selectedPlan.name || formatPlanName(selectedPlan.tier)} Plan ({selectedPlan.target_testers}+
-                        real human testers)
-                      </span>
-                      <span>{formatMoney(baseCents, currency)}</span>
-                    </div>
-                    {discountCents > 0 ? (
-                      <div className="c-summary-line">
-                        <span className="c-muted">Promo discount</span>
-                        <span>-{formatMoney(discountCents, currency)}</span>
+                    {/* Right: Price Breakdown + Terms + Primary CTA */}
+                    <div className="c-stack-sm">
+                      <div className="c-stack-xs">
+                        <div className="c-summary-line">
+                          <span className="c-muted">
+                            {selectedPlan.name || formatPlanName(selectedPlan.tier)} Plan ({selectedPlan.target_testers}+
+                            real human testers)
+                          </span>
+                          <span>{formatMoney(baseCents, currency)}</span>
+                        </div>
+                        {discountCents > 0 ? (
+                          <div className="c-summary-line">
+                            <span className="c-muted">Promo discount</span>
+                            <span>-{formatMoney(discountCents, currency)}</span>
+                          </div>
+                        ) : null}
+                        <div className="c-summary-line c-summary-total">
+                          <span>Total due today</span>
+                          <span>{formatMoney(finalCents, currency)}</span>
+                        </div>
                       </div>
-                    ) : null}
-                    <div className="c-summary-line c-summary-total">
-                      <span>Total due today</span>
-                      <span>{formatMoney(finalCents, currency)}</span>
+
+                      <label className="c-checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={acceptedTerms}
+                          onChange={(e) => {
+                            setAcceptedTerms(e.target.checked);
+                            if (submitError) setSubmitError(null);
+                          }}
+                        />
+                        <span>
+                          I agree to the{" "}
+                          <a href="/legal/terms" target="_blank" rel="noreferrer" className="c-muted">
+                            <u>Terms of Service</u>
+                          </a>{" "}
+                          and{" "}
+                          <a href="/legal/refund" target="_blank" rel="noreferrer" className="c-muted">
+                            <u>Refund Policy</u>
+                          </a>
+                          . I understand GOOtester coordinates real human testers and automated device checks, and Google
+                          Play makes final Production Access approval decisions independently.
+                        </span>
+                      </label>
+
+                      {submitError ? (
+                        <Alert tone="danger" title="Could not continue" requestId={submitError.requestId}>
+                          {submitError.message}
+                        </Alert>
+                      ) : null}
+
+                      <Button
+                        variant="primary"
+                        size="lg"
+                        block
+                        loading={submitting}
+                        disabled={!selectedPlan.available || submitting}
+                        onClick={() => void handlePrimaryCheckout()}
+                      >
+                        {isFreePromo ? (
+                          <>
+                            <Sparkles size={16} aria-hidden="true" />
+                            Activate free with promo
+                            <ArrowRight size={15} aria-hidden="true" />
+                          </>
+                        ) : (
+                          <>
+                            Pay securely — {formatMoney(finalCents, currency)}
+                            <ArrowRight size={15} aria-hidden="true" />
+                          </>
+                        )}
+                      </Button>
                     </div>
                   </div>
-
-                  <label className="c-checkbox-row">
-                    <input
-                      type="checkbox"
-                      checked={acceptedTerms}
-                      onChange={(e) => {
-                        setAcceptedTerms(e.target.checked);
-                        if (submitError) setSubmitError(null);
-                      }}
-                    />
-                    <span>
-                      I agree to the{" "}
-                      <a href="/legal/terms" target="_blank" rel="noreferrer" className="c-muted">
-                        <u>Terms of Service</u>
-                      </a>{" "}
-                      and{" "}
-                      <a href="/legal/refund" target="_blank" rel="noreferrer" className="c-muted">
-                        <u>Refund Policy</u>
-                      </a>
-                      . I understand GOOtester coordinates real human testers and automated device checks, and Google
-                      Play makes final Production Access approval decisions independently.
-                    </span>
-                  </label>
-
-                  {submitError ? (
-                    <Alert tone="danger" title="Could not continue" requestId={submitError.requestId}>
-                      {submitError.message}
-                    </Alert>
-                  ) : null}
-
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    block
-                    loading={submitting}
-                    disabled={!selectedPlan.available || submitting}
-                    onClick={() => void handlePrimaryCheckout()}
-                  >
-                    {isFreePromo ? (
-                      <>
-                        <Sparkles size={16} aria-hidden="true" />
-                        Activate free with promo
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </>
-                    ) : (
-                      <>
-                        Pay securely — {formatMoney(finalCents, currency)}
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </>
-                    )}
-                  </Button>
                 </div>
               </Card>
             ) : null}
@@ -753,7 +758,7 @@ export const CheckoutPage: React.FC = () => {
 
             {selectedBundle ? (
               <Card>
-                <div className="c-stack">
+                <div className="c-stack-sm">
                   <div className="c-row-between">
                     <h2 className="c-section-title">Bundle order summary</h2>
                     <span className="c-subtle">
@@ -761,66 +766,70 @@ export const CheckoutPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="c-stack-xs">
-                    <div className="c-summary-line">
-                      <span className="c-muted">
-                        {selectedBundle.name} ({selectedBundle.pack_size} ×{" "}
-                        {formatMoney(selectedBundle.unit_price_cents, selectedBundle.currency)})
-                      </span>
-                      <span>{formatMoney(selectedBundle.total_amount_cents, selectedBundle.currency)}</span>
+                  <div className="c-bento-2">
+                    <div className="c-stack-xs">
+                      <div className="c-summary-line">
+                        <span className="c-muted">
+                          {selectedBundle.name} ({selectedBundle.pack_size} ×{" "}
+                          {formatMoney(selectedBundle.unit_price_cents, selectedBundle.currency)})
+                        </span>
+                        <span>{formatMoney(selectedBundle.total_amount_cents, selectedBundle.currency)}</span>
+                      </div>
+                      <div className="c-summary-line">
+                        <span className="c-muted">Instant Credit Wallet cashback (+{selectedBundle.bonus_pct}%)</span>
+                        <strong className="c-bundle-credit-highlight">
+                          +{formatMoney(selectedBundle.wallet_bonus_cents, selectedBundle.currency)} credit
+                        </strong>
+                      </div>
+                      <div className="c-summary-line c-summary-total">
+                        <span>Total due today</span>
+                        <span>{formatMoney(selectedBundle.total_amount_cents, selectedBundle.currency)}</span>
+                      </div>
                     </div>
-                    <div className="c-summary-line">
-                      <span className="c-muted">Instant Credit Wallet cashback (+{selectedBundle.bonus_pct}%)</span>
-                      <strong className="c-bundle-credit-highlight">
-                        +{formatMoney(selectedBundle.wallet_bonus_cents, selectedBundle.currency)} credit
-                      </strong>
-                    </div>
-                    <div className="c-summary-line c-summary-total">
-                      <span>Total due today</span>
-                      <span>{formatMoney(selectedBundle.total_amount_cents, selectedBundle.currency)}</span>
+
+                    <div className="c-stack-sm">
+                      <label className="c-checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={acceptedTerms}
+                          onChange={(e) => {
+                            setAcceptedTerms(e.target.checked);
+                            if (submitError) setSubmitError(null);
+                          }}
+                        />
+                        <span>
+                          I agree to the{" "}
+                          <a href="/legal/terms" target="_blank" rel="noreferrer" className="c-muted">
+                            <u>Terms of Service</u>
+                          </a>{" "}
+                          and{" "}
+                          <a href="/legal/refund" target="_blank" rel="noreferrer" className="c-muted">
+                            <u>Refund Policy</u>
+                          </a>
+                          . I understand GOOtester coordinates real human testers and automated device checks, and Google
+                          Play makes final Production Access approval decisions independently.
+                        </span>
+                      </label>
+
+                      {submitError ? (
+                        <Alert tone="danger" title="Could not continue" requestId={submitError.requestId}>
+                          {submitError.message}
+                        </Alert>
+                      ) : null}
+
+                      <Button
+                        variant="primary"
+                        size="lg"
+                        block
+                        loading={submitting}
+                        disabled={submitting}
+                        onClick={() => void handleBundleCheckout()}
+                      >
+                        Checkout Bundle — {formatMoney(selectedBundle.total_amount_cents, selectedBundle.currency)}
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </Button>
                     </div>
                   </div>
-
-                  <label className="c-checkbox-row">
-                    <input
-                      type="checkbox"
-                      checked={acceptedTerms}
-                      onChange={(e) => {
-                        setAcceptedTerms(e.target.checked);
-                        if (submitError) setSubmitError(null);
-                      }}
-                    />
-                    <span>
-                      I agree to the{" "}
-                      <a href="/legal/terms" target="_blank" rel="noreferrer" className="c-muted">
-                        <u>Terms of Service</u>
-                      </a>{" "}
-                      and{" "}
-                      <a href="/legal/refund" target="_blank" rel="noreferrer" className="c-muted">
-                        <u>Refund Policy</u>
-                      </a>
-                      . I understand GOOtester coordinates real human testers and automated device checks, and Google
-                      Play makes final Production Access approval decisions independently.
-                    </span>
-                  </label>
-
-                  {submitError ? (
-                    <Alert tone="danger" title="Could not continue" requestId={submitError.requestId}>
-                      {submitError.message}
-                    </Alert>
-                  ) : null}
-
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    block
-                    loading={submitting}
-                    disabled={submitting}
-                    onClick={() => void handleBundleCheckout()}
-                  >
-                    Checkout Bundle — {formatMoney(selectedBundle.total_amount_cents, selectedBundle.currency)}
-                    <ArrowRight size={15} aria-hidden="true" />
-                  </Button>
                 </div>
               </Card>
             ) : null}

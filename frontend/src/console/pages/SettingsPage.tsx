@@ -333,9 +333,11 @@ export const SettingsPage: React.FC<{ defaultTab?: SettingsTab }> = ({ defaultTa
   return (
     <ConsoleShell title="Settings" breadcrumbs={[{ label: "My Apps", to: "/app" }, { label: "Settings" }]}>
       <div className="c-stack">
-        <div>
-          <h1 className="c-page-title">Settings</h1>
-          <p className="c-page-subtitle">Manage your developer profile, sign-in methods, API keys, and appearance.</p>
+        <div className="c-page-head">
+          <div>
+            <h1 className="c-page-title">Settings</h1>
+            <p className="c-page-subtitle">Manage your developer profile, sign-in methods, API keys, and appearance.</p>
+          </div>
         </div>
 
         {/* 3 Clean Tabs */}
@@ -362,47 +364,94 @@ export const SettingsPage: React.FC<{ defaultTab?: SettingsTab }> = ({ defaultTa
 
         {/* ==================== TAB 1: PROFILE & SECURITY ==================== */}
         {activeTab === "profile" ? (
-          <div className="c-stack">
-            <Card>
-              <form className="c-stack" onSubmit={(ev) => void handleSaveName(ev)}>
-                <h2 className="c-section-title">Developer Profile</h2>
+          <div className="c-bento-2">
+            {/* Left Column: Developer Profile + Account & Sessions */}
+            <div className="c-stack">
+              <Card>
+                <form className="c-stack-sm" onSubmit={(ev) => void handleSaveName(ev)}>
+                  <h2 className="c-section-title">Developer Profile</h2>
 
-                <div className="c-grid-2">
-                  <FormField label="Display name" error={nameErr}>
-                    {(fp) => (
-                      <input
-                        {...fp}
-                        type="text"
-                        className="c-input"
-                        value={displayName}
-                        onChange={(e) => {
-                          setDisplayName(e.target.value);
-                          if (nameErr) setNameErr(null);
-                        }}
-                      />
-                    )}
-                  </FormField>
+                  <div className="c-grid-2">
+                    <FormField label="Display name" error={nameErr}>
+                      {(fp) => (
+                        <input
+                          {...fp}
+                          type="text"
+                          className="c-input"
+                          value={displayName}
+                          onChange={(e) => {
+                            setDisplayName(e.target.value);
+                            if (nameErr) setNameErr(null);
+                          }}
+                        />
+                      )}
+                    </FormField>
 
-                  <div className="c-field">
-                    <span className="c-label">Email address</span>
-                    <div className="c-row-between c-card c-card-subtle c-card-tight">
-                      <span className="c-mono">{user?.email || ""}</span>
-                      <StatusBadge label={user?.email_verified ? "Verified" : "Unverified"} tone="success" />
+                    <div className="c-field">
+                      <span className="c-label">Email address</span>
+                      <div className="c-row-between c-card c-card-subtle c-card-tight">
+                        <span className="c-mono">{user?.email || ""}</span>
+                        <StatusBadge label={user?.email_verified ? "Verified" : "Unverified"} tone="success" />
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div>
-                  <Button type="submit" variant="primary" loading={savingName}>
-                    Save profile
-                  </Button>
-                </div>
-              </form>
-            </Card>
+                  <div>
+                    <Button type="submit" variant="primary" loading={savingName}>
+                      Save profile
+                    </Button>
+                  </div>
+                </form>
+              </Card>
 
-            {/* Linked Sign-In Methods as Clean Responsive Cards */}
+              {/* Account & Session Controls */}
+              <Card>
+                <div className="c-stack-sm">
+                  <div>
+                    <h2 className="c-section-title">Account &amp; Sessions</h2>
+                    <p className="c-subtle">
+                      Signed in as <strong>{user?.email}</strong>. Switch accounts or sign out across all browsers.
+                    </p>
+                  </div>
+
+                  {sessionErr ? <Alert tone="danger">{sessionErr}</Alert> : null}
+
+                  <div className="c-row">
+                    <Button
+                      variant="secondary"
+                      loading={sessionBusy === "switch"}
+                      disabled={sessionBusy !== null}
+                      onClick={() => void handleSessionAction("switch")}
+                    >
+                      <RefreshCw size={15} aria-hidden="true" />
+                      Switch account
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      loading={sessionBusy === "logout"}
+                      disabled={sessionBusy !== null}
+                      onClick={() => void handleSessionAction("logout")}
+                    >
+                      <LogOut size={15} aria-hidden="true" />
+                      Sign out
+                    </Button>
+                    <Button
+                      variant="danger"
+                      loading={sessionBusy === "logout_all"}
+                      disabled={sessionBusy !== null}
+                      onClick={() => void handleSessionAction("logout_all")}
+                    >
+                      <Shield size={15} aria-hidden="true" />
+                      Sign out all devices
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            </div>
+
+            {/* Right Column: Linked Sign-In Methods */}
             <Card>
-              <div className="c-stack">
+              <div className="c-stack-sm">
                 <div>
                   <h2 className="c-section-title">Linked Sign-In Methods</h2>
                   <p className="c-subtle">
@@ -456,312 +505,278 @@ export const SettingsPage: React.FC<{ defaultTab?: SettingsTab }> = ({ defaultTa
                 )}
               </div>
             </Card>
-
-            {/* Account & Session Controls */}
-            <Card>
-              <div className="c-stack">
-                <div>
-                  <h2 className="c-section-title">Account &amp; Sessions</h2>
-                  <p className="c-subtle">
-                    Signed in as <strong>{user?.email}</strong>. Switch accounts or sign out across all browsers.
-                  </p>
-                </div>
-
-                {sessionErr ? <Alert tone="danger">{sessionErr}</Alert> : null}
-
-                <div className="c-row">
-                  <Button
-                    variant="secondary"
-                    loading={sessionBusy === "switch"}
-                    disabled={sessionBusy !== null}
-                    onClick={() => void handleSessionAction("switch")}
-                  >
-                    <RefreshCw size={15} aria-hidden="true" />
-                    Switch account
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    loading={sessionBusy === "logout"}
-                    disabled={sessionBusy !== null}
-                    onClick={() => void handleSessionAction("logout")}
-                  >
-                    <LogOut size={15} aria-hidden="true" />
-                    Sign out
-                  </Button>
-                  <Button
-                    variant="danger"
-                    loading={sessionBusy === "logout_all"}
-                    disabled={sessionBusy !== null}
-                    onClick={() => void handleSessionAction("logout_all")}
-                  >
-                    <Shield size={15} aria-hidden="true" />
-                    Sign out all devices
-                  </Button>
-                </div>
-              </div>
-            </Card>
           </div>
         ) : null}
 
         {/* ==================== TAB 2: API & CI ==================== */}
         {activeTab === "api" ? (
-          <div className="c-stack">
-            {/* Scoped API Keys */}
-            <Card>
-              <div className="c-stack">
-                <div className="c-row">
-                  <KeyRound size={17} aria-hidden="true" />
-                  <h2 className="c-section-title">Scoped API Keys</h2>
-                </div>
-
-                <form className="c-stack-sm" onSubmit={(ev) => void handleCreateApiKey(ev)}>
-                  <div className="c-grid-2">
-                    <FormField label="Key label">
-                      {(fp) => (
-                        <input
-                          {...fp}
-                          type="text"
-                          className="c-input"
-                          placeholder="e.g. GitHub Actions Release"
-                          value={keyLabel}
-                          onChange={(e) => setKeyLabel(e.target.value)}
-                        />
-                      )}
-                    </FormField>
-
-                    <FormField label="Limit to app (optional)">
-                      {(fp) => (
-                        <select
-                          {...fp}
-                          className="c-select"
-                          value={keyCampaignId}
-                          onChange={(e) => setKeyCampaignId(e.target.value)}
-                        >
-                          <option value="">All apps on my account</option>
-                          {apps.map((a) => (
-                            <option key={a.campaign_id} value={a.campaign_id}>
-                              {a.name} ({a.package_id})
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </FormField>
+          <div className="c-bento-2">
+            {/* Left Column: Scoped API Keys + CLI/IDE Device Pairing */}
+            <div className="c-stack">
+              {/* Scoped API Keys */}
+              <Card>
+                <div className="c-stack-sm">
+                  <div className="c-row">
+                    <KeyRound size={16} aria-hidden="true" />
+                    <h2 className="c-section-title">Scoped API Keys</h2>
                   </div>
 
-                  <div className="c-stack-xs">
-                    <span className="c-label">Permissions</span>
-                    {SCOPE_OPTIONS.map((opt) => (
-                      <label key={opt.scope} className="c-checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(selectedScopes[opt.scope])}
-                          onChange={(e) =>
-                            setSelectedScopes((prev) => ({ ...prev, [opt.scope]: e.target.checked }))
-                          }
-                        />
-                        <span>{opt.label}</span>
-                      </label>
-                    ))}
-                  </div>
+                  <form className="c-stack-sm" onSubmit={(ev) => void handleCreateApiKey(ev)}>
+                    <div className="c-grid-2">
+                      <FormField label="Key label">
+                        {(fp) => (
+                          <input
+                            {...fp}
+                            type="text"
+                            className="c-input"
+                            placeholder="e.g. GitHub Actions Release"
+                            value={keyLabel}
+                            onChange={(e) => setKeyLabel(e.target.value)}
+                          />
+                        )}
+                      </FormField>
 
-                  {keyErr ? <Alert tone="danger">{keyErr}</Alert> : null}
+                      <FormField label="Limit to app (optional)">
+                        {(fp) => (
+                          <select
+                            {...fp}
+                            className="c-select"
+                            value={keyCampaignId}
+                            onChange={(e) => setKeyCampaignId(e.target.value)}
+                          >
+                            <option value="">All apps on my account</option>
+                            {apps.map((a) => (
+                              <option key={a.campaign_id} value={a.campaign_id}>
+                                {a.name} ({a.package_id})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </FormField>
+                    </div>
 
-                  <div>
-                    <Button type="submit" variant="primary" loading={creatingKey}>
-                      <Plus size={15} aria-hidden="true" />
-                      Create API key
-                    </Button>
-                  </div>
-                </form>
-
-                <div className="c-divider" />
-
-                {apiKeysQuery.isLoading ? (
-                  <Skeleton variant="card" />
-                ) : apiKeys.length === 0 ? (
-                  <p className="c-muted">No API keys created yet.</p>
-                ) : (
-                  <div className="c-table-wrap">
-                    <table className="c-table">
-                      <thead>
-                        <tr>
-                          <th>Label</th>
-                          <th>Prefix</th>
-                          <th>Created</th>
-                          <th>Status</th>
-                          <th />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {apiKeys.map((k) => {
-                          const revoked = Boolean(k.revoked_at);
-                          return (
-                            <tr key={k.id}>
-                              <td data-label="Label">
-                                <strong>{k.label}</strong>
-                              </td>
-                              <td data-label="Prefix">
-                                <span className="c-mono">{k.key_prefix}***</span>
-                              </td>
-                              <td data-label="Created">{formatDate(k.created_at)}</td>
-                              <td data-label="Status">
-                                <StatusBadge label={revoked ? "Revoked" : "Active"} tone={revoked ? "neutral" : "success"} />
-                              </td>
-                              <td data-no-label="true">
-                                {!revoked ? (
-                                  <Button
-                                    size="sm"
-                                    variant="danger"
-                                    loading={revokingKeyId === k.id}
-                                    onClick={() => void handleRevokeApiKey(k.id)}
-                                  >
-                                    Revoke
-                                  </Button>
-                                ) : null}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            </Card>
-
-            {/* CLI / IDE Device Pairing */}
-            <Card>
-              <form className="c-stack-sm" onSubmit={(ev) => void handleApprovePair(ev)}>
-                <div className="c-row">
-                  <Link2 size={17} aria-hidden="true" />
-                  <h2 className="c-section-title">Approve CLI / IDE Device Pairing</h2>
-                </div>
-                <p className="c-subtle">
-                  Enter the short pairing code shown in Android Studio or your terminal to grant a scoped token.
-                </p>
-                <div className="c-inline-form">
-                  <input
-                    type="text"
-                    className="c-input c-mono"
-                    aria-label="Device pairing code"
-                    placeholder="ABCD-1234"
-                    value={pairCode}
-                    onChange={(e) => setPairCode(e.target.value.toUpperCase())}
-                  />
-                  <Button type="submit" variant="secondary" loading={pairingBusy}>
-                    Approve
-                  </Button>
-                </div>
-                {pairErr ? <Alert tone="danger">{pairErr}</Alert> : null}
-                {pairApprovedPrefix ? (
-                  <Alert tone="success">Pairing approved ({pairApprovedPrefix}). You can return to your terminal.</Alert>
-                ) : null}
-              </form>
-            </Card>
-
-            {/* Outbound Webhooks */}
-            <Card>
-              <div className="c-stack">
-                <div className="c-row">
-                  <BellRing size={17} aria-hidden="true" />
-                  <h2 className="c-section-title">Outbound Webhooks</h2>
-                </div>
-
-                <form className="c-stack-sm" onSubmit={(ev) => void handleCreateWebhook(ev)}>
-                  <div className="c-grid-2">
-                    <FormField label="Label">
-                      {(fp) => (
-                        <input
-                          {...fp}
-                          type="text"
-                          className="c-input"
-                          placeholder="e.g. Slack / Discord relay"
-                          value={whLabel}
-                          onChange={(e) => setWhLabel(e.target.value)}
-                        />
-                      )}
-                    </FormField>
-                    <FormField label="HTTPS Endpoint URL">
-                      {(fp) => (
-                        <input
-                          {...fp}
-                          type="url"
-                          className="c-input c-mono"
-                          placeholder="https://example.com/webhooks/gootester"
-                          value={whUrl}
-                          onChange={(e) => setWhUrl(e.target.value)}
-                        />
-                      )}
-                    </FormField>
-                  </div>
-
-                  <div className="c-stack-xs">
-                    <span className="c-label">Events</span>
-                    {WEBHOOK_EVENTS.map((ev) => (
-                      <label key={ev.event} className="c-checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(whEvents[ev.event])}
-                          onChange={(e) => setWhEvents((prev) => ({ ...prev, [ev.event]: e.target.checked }))}
-                        />
-                        <span>{ev.label}</span>
-                      </label>
-                    ))}
-                  </div>
-
-                  {whErr ? <Alert tone="danger">{whErr}</Alert> : null}
-
-                  <div>
-                    <Button type="submit" variant="secondary" loading={creatingWh}>
-                      Add webhook
-                    </Button>
-                  </div>
-                </form>
-
-                {webhooksQuery.isLoading ? (
-                  <Skeleton variant="card" />
-                ) : webhooks.length > 0 ? (
-                  <div className="c-stack-xs">
-                    <div className="c-divider" />
-                    {webhooks.map((w) => (
-                      <div key={w.id} className="c-identity-card">
-                        <div>
-                          <div className="c-row">
-                            <strong>{w.label}</strong>
-                            <StatusBadge label={w.status} tone={w.status === "active" ? "success" : "warning"} />
-                          </div>
-                          <div className="c-mono c-subtle">{w.target_url}</div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          loading={deletingWhId === w.id}
-                          onClick={() => void handleDeleteWebhook(w.id)}
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                          Delete
-                        </Button>
+                    <div className="c-stack-xs">
+                      <span className="c-label">Permissions</span>
+                      <div className="c-scope-grid">
+                        {SCOPE_OPTIONS.map((opt) => (
+                          <label key={opt.scope} className="c-checkbox-row">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(selectedScopes[opt.scope])}
+                              onChange={(e) =>
+                                setSelectedScopes((prev) => ({ ...prev, [opt.scope]: e.target.checked }))
+                              }
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        ))}
                       </div>
-                    ))}
+                    </div>
+
+                    {keyErr ? <Alert tone="danger">{keyErr}</Alert> : null}
+
+                    <div>
+                      <Button type="submit" variant="primary" loading={creatingKey}>
+                        <Plus size={15} aria-hidden="true" />
+                        Create API key
+                      </Button>
+                    </div>
+                  </form>
+
+                  <div className="c-divider" />
+
+                  {apiKeysQuery.isLoading ? (
+                    <Skeleton variant="card" />
+                  ) : apiKeys.length === 0 ? (
+                    <p className="c-muted">No API keys created yet.</p>
+                  ) : (
+                    <div className="c-table-wrap">
+                      <table className="c-table">
+                        <thead>
+                          <tr>
+                            <th>Label</th>
+                            <th>Prefix</th>
+                            <th>Created</th>
+                            <th>Status</th>
+                            <th />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {apiKeys.map((k) => {
+                            const revoked = Boolean(k.revoked_at);
+                            return (
+                              <tr key={k.id}>
+                                <td data-label="Label">
+                                  <strong>{k.label}</strong>
+                                </td>
+                                <td data-label="Prefix">
+                                  <span className="c-mono">{k.key_prefix}***</span>
+                                </td>
+                                <td data-label="Created">{formatDate(k.created_at)}</td>
+                                <td data-label="Status">
+                                  <StatusBadge label={revoked ? "Revoked" : "Active"} tone={revoked ? "neutral" : "success"} />
+                                </td>
+                                <td data-no-label="true">
+                                  {!revoked ? (
+                                    <Button
+                                      size="sm"
+                                      variant="danger"
+                                      loading={revokingKeyId === k.id}
+                                      onClick={() => void handleRevokeApiKey(k.id)}
+                                    >
+                                      Revoke
+                                    </Button>
+                                  ) : null}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              {/* CLI / IDE Device Pairing */}
+              <Card>
+                <form className="c-stack-sm" onSubmit={(ev) => void handleApprovePair(ev)}>
+                  <div className="c-row">
+                    <Link2 size={16} aria-hidden="true" />
+                    <h2 className="c-section-title">Approve CLI / IDE Device Pairing</h2>
                   </div>
-                ) : null}
-              </div>
-            </Card>
+                  <p className="c-subtle">
+                    Enter the short pairing code shown in Android Studio or your terminal to grant a scoped token.
+                  </p>
+                  <div className="c-inline-form">
+                    <input
+                      type="text"
+                      className="c-input c-mono"
+                      aria-label="Device pairing code"
+                      placeholder="ABCD-1234"
+                      value={pairCode}
+                      onChange={(e) => setPairCode(e.target.value.toUpperCase())}
+                    />
+                    <Button type="submit" variant="secondary" loading={pairingBusy}>
+                      Approve
+                    </Button>
+                  </div>
+                  {pairErr ? <Alert tone="danger">{pairErr}</Alert> : null}
+                  {pairApprovedPrefix ? (
+                    <Alert tone="success">Pairing approved ({pairApprovedPrefix}). You can return to your terminal.</Alert>
+                  ) : null}
+                </form>
+              </Card>
+            </div>
 
-            {/* 1-Click CI/CD Auto-Push (GitHub Actions & Gradle) */}
-            <CiCdAutoPushCard apps={apps} />
+            {/* Right Column: 1-Click CI/CD Auto-Push + Outbound Webhooks + MCP Quickstart */}
+            <div className="c-stack">
+              {/* 1-Click CI/CD Auto-Push (GitHub Actions & Gradle) */}
+              <CiCdAutoPushCard apps={apps} />
 
-            {/* Android Studio / MCP Quickstart (dynamic window.location.origin!) */}
-            <Card>
-              <div className="c-stack-sm">
-                <h2 className="c-section-title">Android Studio &amp; MCP Quickstart</h2>
-                <p className="c-subtle">
-                  Connect your AI coding assistant or CI workflow directly to your GOOtester account.
-                </p>
-                <CopyBox value={`${origin}/api/mcp`} label="MCP endpoint URL" />
-                <pre className="c-code-block">{mcpSnippet}</pre>
-              </div>
-            </Card>
+              {/* Outbound Webhooks */}
+              <Card>
+                <div className="c-stack-sm">
+                  <div className="c-row">
+                    <BellRing size={16} aria-hidden="true" />
+                    <h2 className="c-section-title">Outbound Webhooks</h2>
+                  </div>
+
+                  <form className="c-stack-sm" onSubmit={(ev) => void handleCreateWebhook(ev)}>
+                    <div className="c-grid-2">
+                      <FormField label="Label">
+                        {(fp) => (
+                          <input
+                            {...fp}
+                            type="text"
+                            className="c-input"
+                            placeholder="e.g. Slack / Discord relay"
+                            value={whLabel}
+                            onChange={(e) => setWhLabel(e.target.value)}
+                          />
+                        )}
+                      </FormField>
+                      <FormField label="HTTPS Endpoint URL">
+                        {(fp) => (
+                          <input
+                            {...fp}
+                            type="url"
+                            className="c-input c-mono"
+                            placeholder="https://example.com/webhooks/gootester"
+                            value={whUrl}
+                            onChange={(e) => setWhUrl(e.target.value)}
+                          />
+                        )}
+                      </FormField>
+                    </div>
+
+                    <div className="c-stack-xs">
+                      <span className="c-label">Events</span>
+                      <div className="c-scope-grid">
+                        {WEBHOOK_EVENTS.map((ev) => (
+                          <label key={ev.event} className="c-checkbox-row">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(whEvents[ev.event])}
+                              onChange={(e) => setWhEvents((prev) => ({ ...prev, [ev.event]: e.target.checked }))}
+                            />
+                            <span>{ev.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    {whErr ? <Alert tone="danger">{whErr}</Alert> : null}
+
+                    <div>
+                      <Button type="submit" variant="secondary" loading={creatingWh}>
+                        Add webhook
+                      </Button>
+                    </div>
+                  </form>
+
+                  {webhooksQuery.isLoading ? (
+                    <Skeleton variant="card" />
+                  ) : webhooks.length > 0 ? (
+                    <div className="c-stack-xs">
+                      <div className="c-divider" />
+                      {webhooks.map((w) => (
+                        <div key={w.id} className="c-identity-card">
+                          <div>
+                            <div className="c-row">
+                              <strong>{w.label}</strong>
+                              <StatusBadge label={w.status} tone={w.status === "active" ? "success" : "warning"} />
+                            </div>
+                            <div className="c-mono c-subtle">{w.target_url}</div>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            loading={deletingWhId === w.id}
+                            onClick={() => void handleDeleteWebhook(w.id)}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                            Delete
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </Card>
+
+              {/* Android Studio / MCP Quickstart (dynamic window.location.origin!) */}
+              <Card>
+                <div className="c-stack-sm">
+                  <h2 className="c-section-title">Android Studio &amp; MCP Quickstart</h2>
+                  <p className="c-subtle">
+                    Connect your AI coding assistant or CI workflow directly to your GOOtester account.
+                  </p>
+                  <CopyBox value={`${origin}/api/mcp`} label="MCP endpoint URL" />
+                  <pre className="c-code-block">{mcpSnippet}</pre>
+                </div>
+              </Card>
+            </div>
           </div>
         ) : null}
 

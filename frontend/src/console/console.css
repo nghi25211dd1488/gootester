@@ -5,15 +5,15 @@
    ========================================================================== */
 
 :root {
-  --c-bg: #F7F8F6;
+  --c-bg: #F2F4F1;
   --c-surface: #FFFFFF;
-  --c-surface-subtle: #F2F4F1;
-  --c-surface-hover: #ECEFE9;
-  --c-border: #E2E7E1;
-  --c-border-strong: #CBD3C9;
+  --c-surface-subtle: #F4F6F3;
+  --c-surface-hover: #EAEFE8;
+  --c-border: #DCE2DB;
+  --c-border-strong: #C5CEC4;
   --c-ink: #111814;
-  --c-muted: #526056;
-  --c-subtle: #6E7D73;
+  --c-muted: #4D5B51;
+  --c-subtle: #59675D;
 
   --c-primary: #13251A;
   --c-primary-hover: #1D3727;
@@ -57,8 +57,8 @@
   --c-shadow-md: 0 6px 20px rgba(17, 24, 20, 0.08), 0 1px 3px rgba(17, 24, 20, 0.04);
   --c-shadow-lg: 0 18px 48px rgba(17, 24, 20, 0.16);
 
-  --c-sidebar-w: 224px;
-  --c-topbar-h: 56px;
+  --c-sidebar-w: 204px;
+  --c-topbar-h: 48px;
   --c-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --c-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
@@ -72,7 +72,7 @@ html[data-theme="dark"] {
   --c-border-strong: #374B3E;
   --c-ink: #EEF2EE;
   --c-muted: #9EB0A3;
-  --c-subtle: #7B8E80;
+  --c-subtle: #889B8D;
 
   --c-primary: #B8F53D;
   --c-primary-hover: #C8F865;
@@ -125,8 +125,8 @@ html, body {
   background: var(--c-bg);
   color: var(--c-ink);
   font-family: var(--c-font-sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
@@ -189,8 +189,8 @@ button, input, textarea, select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 16px;
+  gap: 10px;
+  padding: 0 14px;
 }
 
 .c-topbar-left {
@@ -257,9 +257,9 @@ button, input, textarea, select {
 .c-mobile-menu-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 10px 0 6px;
+  gap: 7px;
+  height: 32px;
+  padding: 0 9px 0 4px;
   border-radius: 999px;
   border: 1px solid var(--c-border);
   background: var(--c-surface);
@@ -278,14 +278,14 @@ button, input, textarea, select {
 
 .c-canvas {
   width: 100%;
-  max-width: 1080px;
+  max-width: 1380px;
   margin: 0 auto;
-  padding: 20px 16px 48px;
+  padding: 12px 14px 28px;
   flex: 1;
 }
 
 .c-canvas-focus {
-  max-width: 920px;
+  max-width: 1080px;
 }
 
 /* Focus Mode Stepper */
@@ -370,14 +370,14 @@ button, input, textarea, select {
 .c-account-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 10px 0 5px;
+  gap: 7px;
+  height: 32px;
+  padding: 0 9px 0 4px;
   border-radius: 999px;
   border: 1px solid var(--c-border);
   background: var(--c-surface);
   cursor: pointer;
-  max-width: 220px;
+  max-width: 210px;
   transition: background 120ms ease, border-color 120ms ease;
 }
 
@@ -387,8 +387,8 @@ button, input, textarea, select {
 }
 
 .c-avatar {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
   background: var(--c-primary);
   color: var(--c-primary-ink);
@@ -481,8 +481,8 @@ button, input, textarea, select {
 }
 
 .c-icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface);
@@ -504,13 +504,13 @@ button, input, textarea, select {
 .c-page-head {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 6px;
+  margin-bottom: 0;
 }
 
 .c-page-title {
   margin: 0;
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.25;
@@ -518,8 +518,8 @@ button, input, textarea, select {
 }
 
 .c-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 14px;
+  margin: 2px 0 0;
+  font-size: 13px;
   color: var(--c-muted);
 }
 
@@ -532,7 +532,7 @@ button, input, textarea, select {
 
 .c-section-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--c-ink);
@@ -549,7 +549,7 @@ button, input, textarea, select {
 
 .c-mono {
   font-family: var(--c-font-mono);
-  font-size: 12.5px;
+  font-size: 12px;
   word-break: break-all;
 }
 
@@ -558,12 +558,12 @@ button, input, textarea, select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  height: 38px;
-  padding: 0 14px;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
   border-radius: var(--c-radius-sm);
   border: 1px solid transparent;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -576,15 +576,15 @@ button, input, textarea, select {
 }
 
 .c-btn-sm {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 12.5px;
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
 }
 
 .c-btn-lg {
-  height: 44px;
-  padding: 0 18px;
-  font-size: 14.5px;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 13.5px;
 }
 
 .c-btn-block {
@@ -642,7 +642,7 @@ button, input, textarea, select {
   border: 1px solid var(--c-border);
   border-radius: var(--c-radius);
   box-shadow: var(--c-shadow-sm);
-  padding: 18px;
+  padding: 14px 16px;
 }
 
 .c-card-subtle {
@@ -651,39 +651,39 @@ button, input, textarea, select {
 }
 
 .c-card-tight {
-  padding: 14px 16px;
+  padding: 10px 12px;
 }
 
 .c-card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .c-stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .c-stack-sm {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .c-stack-xs {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .c-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -691,7 +691,7 @@ button, input, textarea, select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   flex-wrap: wrap;
 }
 
@@ -699,12 +699,12 @@ button, input, textarea, select {
 .c-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid transparent;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -750,11 +750,11 @@ button, input, textarea, select {
 .c-alert {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 10px 12px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-border);
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .c-alert-body {
@@ -800,8 +800,8 @@ button, input, textarea, select {
 .c-banner {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 10px;
+  padding: 10px 14px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-border);
   background: var(--c-surface);
@@ -821,11 +821,11 @@ button, input, textarea, select {
 .c-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .c-label {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--c-ink);
   display: flex;
@@ -840,8 +840,8 @@ button, input, textarea, select {
   border-radius: var(--c-radius-sm);
   background: var(--c-surface);
   color: var(--c-ink);
-  padding: 9px 11px;
-  font-size: 14px;
+  padding: 7px 10px;
+  font-size: 13.5px;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
@@ -858,13 +858,13 @@ button, input, textarea, select {
 }
 
 .c-textarea {
-  min-height: 92px;
+  min-height: 76px;
   resize: vertical;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .c-textarea-tall {
-  min-height: 150px;
+  min-height: 116px;
 }
 
 .c-hint {
@@ -881,15 +881,15 @@ button, input, textarea, select {
 .c-checkbox-row {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
   cursor: pointer;
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .c-checkbox-row input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   margin-top: 2px;
   accent-color: var(--c-primary);
   flex-shrink: 0;
@@ -928,8 +928,8 @@ button, input, textarea, select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: 8px;
+  padding: 6px 10px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -937,7 +937,7 @@ button, input, textarea, select {
 
 .c-copybox-code {
   font-family: var(--c-font-mono);
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--c-ink);
   overflow-x: auto;
   word-break: break-all;
@@ -945,13 +945,13 @@ button, input, textarea, select {
 
 .c-code-block {
   margin: 0;
-  padding: 12px;
+  padding: 10px 12px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
   font-family: var(--c-font-mono);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 11.5px;
+  line-height: 1.45;
   overflow-x: auto;
   white-space: pre;
 }
@@ -960,14 +960,14 @@ button, input, textarea, select {
 .c-app-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .c-app-row {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px;
+  gap: 10px;
+  padding: 12px 14px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-border);
   background: var(--c-surface);
@@ -982,14 +982,14 @@ button, input, textarea, select {
 .c-app-identity {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
 .c-monogram {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   background: var(--c-surface-subtle);
   border: 1px solid var(--c-border);
   color: var(--c-ink);
@@ -997,7 +997,7 @@ button, input, textarea, select {
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
@@ -1007,7 +1007,7 @@ button, input, textarea, select {
 }
 
 .c-app-name {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--c-ink);
   overflow: hidden;
@@ -1017,7 +1017,7 @@ button, input, textarea, select {
 
 .c-app-pkg {
   font-family: var(--c-font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--c-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1027,7 +1027,7 @@ button, input, textarea, select {
 .c-app-progress {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 170px;
 }
 
@@ -1035,20 +1035,20 @@ button, input, textarea, select {
 .c-plans-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 12px;
+  gap: 10px;
 }
 
 .c-plan-card {
   text-align: left;
   width: 100%;
-  padding: 18px;
+  padding: 14px;
   border-radius: var(--c-radius);
   border: 1.5px solid var(--c-border);
   background: var(--c-surface);
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
 }
 
@@ -1067,7 +1067,7 @@ button, input, textarea, select {
 }
 
 .c-plan-price {
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.1;
@@ -1075,19 +1075,19 @@ button, input, textarea, select {
 
 .c-plan-features {
   list-style: none;
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
+  gap: 4px;
+  font-size: 12.5px;
   color: var(--c-muted);
 }
 
 .c-plan-features li {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 /* ---------- Tabs ---------- */
@@ -1096,7 +1096,7 @@ button, input, textarea, select {
   align-items: center;
   gap: 4px;
   border-bottom: 1px solid var(--c-border);
-  margin-bottom: 20px;
+  margin-bottom: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1109,12 +1109,12 @@ button, input, textarea, select {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 10px 14px;
+  gap: 6px;
+  padding: 8px 12px;
   border: 0;
   background: transparent;
   color: var(--c-muted);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -1137,24 +1137,24 @@ button, input, textarea, select {
 .c-stats-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .c-stat-box {
-  padding: 14px;
-  border-radius: var(--c-radius);
+  padding: 10px 12px;
+  border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
-  background: var(--c-surface);
+  background: var(--c-surface-subtle);
 }
 
 .c-stat-label {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--c-muted);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .c-stat-value {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--c-ink);
@@ -1164,19 +1164,19 @@ button, input, textarea, select {
 .c-cal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
 }
 
 .c-cal-cell {
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
-  padding: 8px 4px;
+  padding: 5px 3px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
 }
 
 .c-cal-cell[data-state="observed"] {
@@ -1210,9 +1210,9 @@ button, input, textarea, select {
 .c-cal-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 10px;
-  font-size: 12px;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 11.5px;
   color: var(--c-muted);
 }
 
@@ -1248,6 +1248,7 @@ button, input, textarea, select {
 /* ---------- Responsive Tables -> Mobile Stacked Cards ---------- */
 .c-table-wrap {
   width: 100%;
+  overflow-x: auto;
 }
 
 .c-table {
@@ -1262,14 +1263,14 @@ button, input, textarea, select {
 .c-table tbody {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .c-table tr {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px;
+  gap: 6px;
+  padding: 10px 12px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-border);
   background: var(--c-surface);
@@ -1279,8 +1280,8 @@ button, input, textarea, select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  font-size: 13.5px;
+  gap: 10px;
+  font-size: 13px;
   word-break: break-word;
 }
 
@@ -1296,17 +1297,36 @@ button, input, textarea, select {
   display: none;
 }
 
-/* ---------- Grids (2-col, Support, Dropzone, Gallery) ---------- */
+/* ---------- Grids (2-col, Bento Workspace, Support, Dropzone, Gallery) ---------- */
 .c-grid-2 {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 12px;
+}
+
+.c-bento-2,
+.c-bento-wide-left {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  min-width: 0;
+}
+
+.c-bento-2 > *,
+.c-bento-wide-left > * {
+  min-width: 0;
+}
+
+.c-scope-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
 }
 
 .c-support-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 12px;
 }
 
 .c-ticket-item {
@@ -1370,7 +1390,7 @@ button, input, textarea, select {
   border: 1.5px dashed var(--c-border-strong);
   border-radius: var(--c-radius);
   background: var(--c-surface-subtle);
-  padding: 18px;
+  padding: 14px;
   text-align: center;
   cursor: pointer;
   transition: border-color 140ms ease, background 140ms ease;
@@ -1401,13 +1421,13 @@ button, input, textarea, select {
 
 .c-details-summary {
   list-style: none;
-  padding: 13px 16px;
+  padding: 9px 12px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 13.5px;
+  gap: 8px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--c-ink);
 }
@@ -1417,16 +1437,15 @@ button, input, textarea, select {
 }
 
 .c-details-body {
-  padding: 0 16px 16px;
+  padding: 10px 12px 12px;
   border-top: 1px solid var(--c-border);
-  padding-top: 14px;
 }
 
 /* Screenshots Gallery & Lightbox */
 .c-gallery {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .c-shot-card {
@@ -1473,15 +1492,15 @@ button, input, textarea, select {
 .c-identity-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 10px;
+  gap: 8px;
 }
 
 .c-identity-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px;
+  gap: 10px;
+  padding: 10px 12px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -1590,14 +1609,14 @@ button, input, textarea, select {
 /* ---------- Empty State & Skeleton ---------- */
 .c-empty {
   text-align: center;
-  padding: 40px 20px;
+  padding: 26px 18px;
   border: 1px dashed var(--c-border-strong);
   border-radius: var(--c-radius-lg);
   background: var(--c-surface);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .c-empty-icon {
@@ -1656,7 +1675,7 @@ button, input, textarea, select {
 .c-divider {
   height: 1px;
   background: var(--c-border);
-  margin: 14px 0;
+  margin: 2px 0;
 }
 
 .c-inline-form {
@@ -1675,13 +1694,13 @@ button, input, textarea, select {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .c-summary-total {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
-  padding-top: 10px;
+  padding-top: 8px;
   border-top: 1px solid var(--c-border);
 }
 
@@ -1806,14 +1825,14 @@ button, input, textarea, select {
   padding: 0;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 8px;
+  gap: 6px;
 }
 
 .c-checklist-step {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 10px 11px;
+  gap: 6px;
+  padding: 7px 9px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -1892,10 +1911,21 @@ button, input, textarea, select {
   color: var(--c-success-ink);
 }
 
+.c-live-device-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  min-width: 0;
+}
+
+.c-live-device-split > * {
+  min-width: 0;
+}
+
 .c-slot-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  gap: 5px;
 }
 
 .c-slot-pill {
@@ -1903,14 +1933,14 @@ button, input, textarea, select {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 30px;
-  padding: 4px 6px;
+  min-height: 26px;
+  padding: 3px 5px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
   color: var(--c-subtle);
   font-family: var(--c-font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   min-width: 0;
   white-space: nowrap;
@@ -1962,8 +1992,8 @@ button, input, textarea, select {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
-  padding-top: 12px;
+  gap: 8px 12px;
+  padding-top: 9px;
   border-top: 1px solid var(--c-border);
 }
 
@@ -2074,7 +2104,7 @@ button, input, textarea, select {
 
 /* ---------- Zero-Upload APK Play 2026 Policy Pre-Flight Card ---------- */
 .c-policy-card {
-  padding: 14px 16px;
+  padding: 10px 12px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-border);
   background: var(--c-surface);
@@ -2131,14 +2161,14 @@ button, input, textarea, select {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .c-policy-item {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 9px 11px;
+  gap: 8px;
+  padding: 7px 9px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -2233,8 +2263,8 @@ button, input, textarea, select {
 }
 
 .c-readiness-score-badge {
-  min-width: 68px;
-  padding: 9px 10px;
+  min-width: 58px;
+  padding: 7px 8px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -2248,8 +2278,8 @@ button, input, textarea, select {
 }
 
 .c-readiness-score-badge-sm {
-  min-width: 58px;
-  padding: 7px 8px;
+  min-width: 52px;
+  padding: 6px 7px;
 }
 
 .c-readiness-score-badge[data-band="ready"] {
@@ -2271,17 +2301,17 @@ button, input, textarea, select {
 }
 
 .c-readiness-score-num {
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 800;
   letter-spacing: -0.03em;
 }
 
 .c-readiness-score-badge-sm .c-readiness-score-num {
-  font-size: 19px;
+  font-size: 17px;
 }
 
 .c-readiness-score-den {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   opacity: 0.85;
 }
@@ -2289,7 +2319,7 @@ button, input, textarea, select {
 .c-readiness-title-block {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
   flex: 1;
 }
@@ -2303,8 +2333,8 @@ button, input, textarea, select {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
-  padding: 11px 13px;
+  gap: 6px 12px;
+  padding: 8px 11px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -2378,14 +2408,14 @@ button, input, textarea, select {
   padding: 0;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 8px;
+  gap: 6px;
 }
 
 .c-signal-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
+  gap: 3px;
+  padding: 8px 10px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -2581,10 +2611,10 @@ button, input, textarea, select {
 }
 
 .c-proof-topbar-inner {
-  max-width: 960px;
+  max-width: 1120px;
   width: 100%;
   margin: 0 auto;
-  padding: 12px 16px;
+  padding: 10px 16px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2610,9 +2640,9 @@ button, input, textarea, select {
 .c-proof-main {
   flex: 1;
   width: 100%;
-  max-width: 960px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 20px 16px 40px;
+  padding: 14px 16px 28px;
   min-width: 0;
 }
 
@@ -2714,10 +2744,10 @@ button, input, textarea, select {
 }
 
 .c-proof-footer-inner {
-  max-width: 960px;
+  max-width: 1120px;
   width: 100%;
   margin: 0 auto;
-  padding: 16px;
+  padding: 12px 16px;
   text-align: center;
 }
 
@@ -2758,10 +2788,70 @@ button, input, textarea, select {
   min-width: 0;
 }
 
+.c-wallet-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  min-width: 0;
+}
+
+.c-wallet-split > * {
+  min-width: 0;
+}
+
+.c-wallet-col-left,
+.c-wallet-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.c-wallet-col-right {
+  padding-top: 12px;
+  border-top: 1px solid var(--c-border);
+}
+
+.c-wallet-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.c-wallet-balance-pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 5px 10px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-success-border);
+  background: var(--c-success-bg);
+  color: var(--c-success-ink);
+  min-width: 0;
+}
+
+.c-wallet-balance-val {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  color: var(--c-success-ink);
+}
+
+.c-wallet-balance-meta {
+  font-size: 11.5px;
+  color: var(--c-success-ink);
+  opacity: 0.9;
+}
+
 .c-wallet-head {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -2769,19 +2859,11 @@ button, input, textarea, select {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 12px 14px;
+  padding: 10px 12px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-success-border);
   background: var(--c-success-bg);
   min-width: 0;
-}
-
-.c-wallet-balance-val {
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  color: var(--c-success-ink);
 }
 
 .c-wallet-balance-box .c-stat-label,
@@ -2789,10 +2871,16 @@ button, input, textarea, select {
   color: var(--c-success-ink);
 }
 
+.c-wallet-redeem-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .c-wallet-redeem-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 10px;
+  gap: 8px;
 }
 
 .c-wallet-tier-card {
@@ -2800,8 +2888,8 @@ button, input, textarea, select {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 8px 10px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -2813,8 +2901,16 @@ button, input, textarea, select {
   background: var(--c-surface);
 }
 
+.c-wallet-tier-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
 .c-wallet-tier-name {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--c-ink);
 }
@@ -2822,14 +2918,14 @@ button, input, textarea, select {
 .c-wallet-referral-box {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .c-wallet-code-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 9px;
+  padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--c-border-strong);
   background: var(--c-surface-subtle);
@@ -2844,18 +2940,18 @@ button, input, textarea, select {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .c-wallet-ledger-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px;
+  gap: 10px;
+  padding: 6px 9px;
   border-radius: var(--c-radius-sm);
   background: var(--c-surface-subtle);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .c-wallet-ledger-delta {
@@ -2880,8 +2976,8 @@ button, input, textarea, select {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
+  gap: 3px;
+  padding: 3px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -2893,12 +2989,12 @@ button, input, textarea, select {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 13px;
+  padding: 6px 11px;
   border: 0;
   border-radius: calc(var(--c-radius) - 3px);
   background: transparent;
   color: var(--c-muted);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
@@ -2930,7 +3026,7 @@ button, input, textarea, select {
 .c-bundle-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 12px;
+  gap: 10px;
 }
 
 .c-bundle-card {
@@ -2941,14 +3037,14 @@ button, input, textarea, select {
   display: inline-flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 7px 10px;
+  padding: 6px 9px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-success-border);
   background: var(--c-success-bg);
   color: var(--c-success-ink);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 .c-bundle-bonus-pill svg {
@@ -2963,14 +3059,14 @@ button, input, textarea, select {
 .c-bundle-owned-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .c-bundle-owned-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: 10px;
+  padding: 10px 12px;
   border-radius: var(--c-radius);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
@@ -2999,18 +3095,18 @@ button, input, textarea, select {
   padding: 0;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 8px;
+  gap: 6px;
 }
 
 .c-cicd-step {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 9px 12px;
+  gap: 8px;
+  padding: 7px 10px;
   border-radius: var(--c-radius-sm);
   border: 1px solid var(--c-border);
   background: var(--c-surface-subtle);
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--c-ink);
   min-width: 0;
   overflow-wrap: break-word;
@@ -3067,8 +3163,13 @@ button, input, textarea, select {
 @media (min-width: 640px) {
   .c-page-head {
     flex-direction: row;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
+    gap: 12px;
+  }
+
+  .c-scope-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .c-banner {
@@ -3098,14 +3199,14 @@ button, input, textarea, select {
   }
 
   .c-slot-grid {
-    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
   }
 
   .c-health-metrics {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 18px;
+    gap: 8px 16px;
   }
 
   .c-live-thumbs {
@@ -3123,7 +3224,7 @@ button, input, textarea, select {
   }
 
   .c-wallet-balance-box {
-    min-width: 220px;
+    min-width: 210px;
     text-align: right;
     align-items: flex-end;
   }
@@ -3144,7 +3245,7 @@ button, input, textarea, select {
    ========================================================================== */
 @media (min-width: 768px) {
   .c-canvas {
-    padding: 28px 24px 56px;
+    padding: 16px 20px 32px;
   }
 
   .c-plans-grid {
@@ -3160,7 +3261,7 @@ button, input, textarea, select {
   }
 
   .c-proof-main {
-    padding: 28px 24px 56px;
+    padding: 18px 20px 36px;
   }
 
   .c-grid-2 {
@@ -3216,7 +3317,7 @@ button, input, textarea, select {
   }
 
   .c-table th {
-    padding: 10px 14px;
+    padding: 8px 12px;
     text-align: left;
     font-size: 12px;
     font-weight: 600;
@@ -3226,7 +3327,7 @@ button, input, textarea, select {
 
   .c-table td {
     display: table-cell;
-    padding: 12px 14px;
+    padding: 9px 12px;
     vertical-align: middle;
   }
 
@@ -3249,7 +3350,7 @@ button, input, textarea, select {
 }
 
 /* ==========================================================================
-   Breakpoint 3: >= 1024px (Desktop Sidebar & Top Bar)
+   Breakpoint 3: >= 1024px (Desktop Sidebar & Multi-Column Bento Workspace)
    ========================================================================== */
 @media (min-width: 1024px) {
   .c-sidebar {
@@ -3262,28 +3363,28 @@ button, input, textarea, select {
     height: 100vh;
     background: var(--c-surface);
     border-right: 1px solid var(--c-border);
-    padding: 14px 12px;
-    gap: 14px;
+    padding: 12px 10px;
+    gap: 10px;
   }
 
   .c-sidebar-head {
-    padding: 4px 6px;
+    padding: 2px 6px;
   }
 
   .c-nav {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     flex: 1;
   }
 
   .c-nav-link {
     display: flex;
     align-items: center;
-    gap: 9px;
-    padding: 8px 10px;
+    gap: 8px;
+    padding: 7px 9px;
     border-radius: var(--c-radius-sm);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--c-muted);
     transition: background 120ms ease, color 120ms ease;
@@ -3301,18 +3402,18 @@ button, input, textarea, select {
   }
 
   .c-sidebar-foot {
-    padding-top: 12px;
+    padding-top: 10px;
     border-top: 1px solid var(--c-border);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
   }
 
   .c-sidebar-user {
     display: flex;
     align-items: center;
-    gap: 9px;
-    padding: 6px;
+    gap: 8px;
+    padding: 5px;
     border-radius: var(--c-radius-sm);
   }
 
@@ -3322,7 +3423,7 @@ button, input, textarea, select {
   }
 
   .c-topbar {
-    padding: 0 24px;
+    padding: 0 20px;
   }
 
   .c-breadcrumbs {
@@ -3344,14 +3445,92 @@ button, input, textarea, select {
   .c-checklist-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
+
+  .c-bento-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .c-bento-wide-left {
+    grid-template-columns: 1.25fr 1fr;
+    align-items: start;
+  }
+
+  .c-bento-2 > :only-child,
+  .c-bento-wide-left > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .c-wallet-split {
+    grid-template-columns: 1.15fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  .c-wallet-col-right {
+    padding-top: 0;
+    border-top: 0;
+    border-left: 1px solid var(--c-border);
+    padding-left: 16px;
+  }
+
+  .c-live-device-split {
+    grid-template-columns: 1.35fr 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+
+  .c-live-device-split .c-live-thumbs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-bento-2 .c-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-bento-2 .c-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .c-bento-2 .c-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-bento-2 .c-table th {
+    padding: 7px 9px;
+  }
+
+  .c-bento-2 .c-table td {
+    padding: 8px 9px;
+  }
 }
 
 /* ==========================================================================
-   Breakpoint 4: >= 1280px (Wide Desktop Comfort)
+   Breakpoint 4: >= 1280px (Wide Desktop Workspace)
    ========================================================================== */
 @media (min-width: 1280px) {
   .c-canvas {
-    padding: 32px 32px 64px;
+    padding: 18px 24px 36px;
+  }
+
+  .c-bento-2 .c-stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .c-bento-2 .c-stats-grid .c-stat-box {
+    padding: 8px 10px;
+  }
+
+  .c-bento-2 .c-stats-grid .c-stat-value {
+    font-size: 16px;
+  }
+
+  .c-bento-2 .c-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-bento-2 .c-gallery {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -3381,6 +3560,18 @@ button, input, textarea, select {
 
   .c-print-only {
     display: block !important;
+  }
+
+  .c-bento-2,
+  .c-bento-wide-left,
+  .c-wallet-split,
+  .c-live-device-split {
+    grid-template-columns: 1fr !important;
+  }
+
+  .c-wallet-col-right {
+    border-left: 0 !important;
+    padding-left: 0 !important;
   }
 
   .c-shell,

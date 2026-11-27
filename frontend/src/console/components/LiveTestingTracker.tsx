@@ -404,8 +404,8 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
     lightboxIdx !== null ? (previewShots[lightboxIdx] ?? null) : null;
 
   return (
-    <div className="c-stack">
-      {/* Card 1: Live Mission Header + 5-Step Setup & Launch Readiness Checklist */}
+    <>
+      {/* Unified Live Mission Control: Header + 5-Step Setup Checklist + Real-Time Device Testing */}
       <Card className="c-live-card">
         <div className="c-stack">
           <div className="c-live-topbar">
@@ -432,7 +432,7 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
             </div>
           </div>
 
-          <div className="c-stack-sm">
+          <div className="c-stack-xs">
             <div className="c-row-between">
               <div className="c-row">
                 <span className="c-live-subhead">Setup &amp; Launch Checklist</span>
@@ -456,13 +456,13 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
                 return (
                   <li key={step.key} className="c-checklist-step" data-status={step.status}>
                     {step.status === "done" ? (
-                      <CheckCircle2 size={15} className="c-checklist-icon" aria-hidden="true" />
+                      <CheckCircle2 size={14} className="c-checklist-icon" aria-hidden="true" />
                     ) : step.status === "active" ? (
-                      <Clock size={15} className="c-checklist-icon" aria-hidden="true" />
+                      <Clock size={14} className="c-checklist-icon" aria-hidden="true" />
                     ) : step.status === "attention" ? (
-                      <AlertCircle size={15} className="c-checklist-icon" aria-hidden="true" />
+                      <AlertCircle size={14} className="c-checklist-icon" aria-hidden="true" />
                     ) : (
-                      <Circle size={15} className="c-checklist-icon" aria-hidden="true" />
+                      <Circle size={14} className="c-checklist-icon" aria-hidden="true" />
                     )}
                     <div className="c-checklist-copy">
                       <span className="c-checklist-label">
@@ -476,197 +476,203 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
               })}
             </ol>
           </div>
-        </div>
-      </Card>
 
-      {/* Card 2: Plan-Enforced Live Account Progress + Live Device Health & Screenshots */}
-      {showProgressCard ? (
-        <Card className="c-live-card">
-          <div className="c-stack">
-            <div className="c-row-between">
-              <div>
-                <h2 className="c-section-title">Real-Time Device Testing</h2>
-                <p className="c-subtle">
-                  {liveJob
-                    ? isSmokeOnly
-                      ? "Smoke & visual check completed on a real Android device (counted separately from your real human closed testers)."
-                      : `Automatically tests up to your ${planDisplayName} limit (${liveJob.target_accounts} of ${plan.target_testers} accounts) and stops automatically when finished. Automated device checks are counted separately from your real human closed testers.`
-                    : `Automatically tests up to your ${planDisplayName} limit (${plan.effective_account_cap || plan.target_testers} of ${plan.target_testers} accounts across ${plan.service_days} days) and stops automatically when finished. Automated device checks are counted separately from your real human closed testers.`}
-                </p>
-              </div>
-              {liveJob ? (
-                <StatusBadge label={getJobBadge(liveJob).label} tone={getJobBadge(liveJob).tone} />
-              ) : (
-                <StatusBadge label="Ready to run" tone="neutral" />
-              )}
-            </div>
+          {/* Plan-Enforced Live Account Progress + Live Device Health & Screenshots */}
+          {showProgressCard ? (
+            <>
+              <div className="c-divider" />
 
-            {liveJob ? (
               <div className="c-stack-sm">
                 <div className="c-row-between">
-                  <div className="c-live-progress-meta">
-                    <strong>
-                      {liveJob.completed_accounts} of {liveJob.target_accounts} accounts completed ({safeProgressPct}%)
-                    </strong>
-                    {liveJob.stopped_by_plan_limit ? (
-                      <span className="c-live-autostop-note">
-                        {liveJob.completed_accounts}/{liveJob.target_accounts} completed — stopped automatically per plan
-                        limit
-                      </span>
-                    ) : liveJob.verified_accounts > 0 ? (
-                      <span className="c-subtle">{liveJob.verified_accounts} verified</span>
-                    ) : null}
+                  <div>
+                    <h2 className="c-section-title">Real-Time Device Testing</h2>
+                    <p className="c-subtle">
+                      {liveJob
+                        ? isSmokeOnly
+                          ? "Smoke & visual check completed on a real Android device (counted separately from your real human closed testers)."
+                          : `Automatically tests up to your ${planDisplayName} limit (${liveJob.target_accounts} of ${plan.target_testers} accounts) and stops automatically when finished. Automated device checks are counted separately from your real human closed testers.`
+                        : `Automatically tests up to your ${planDisplayName} limit (${plan.effective_account_cap || plan.target_testers} of ${plan.target_testers} accounts across ${plan.service_days} days) and stops automatically when finished. Automated device checks are counted separately from your real human closed testers.`}
+                    </p>
                   </div>
-                  <span className="c-subtle">
-                    Updated {formatDateTime(liveJob.updated_at || liveJob.completed_at || data.as_of)}
-                  </span>
+                  {liveJob ? (
+                    <StatusBadge label={getJobBadge(liveJob).label} tone={getJobBadge(liveJob).tone} />
+                  ) : (
+                    <StatusBadge label="Ready to run" tone="neutral" />
+                  )}
                 </div>
 
-                <ProgressBar
-                  value={safeProgressPct}
-                  max={100}
-                  label={`Real-time device testing progress: ${liveJob.completed_accounts} of ${liveJob.target_accounts} accounts completed (${safeProgressPct}%)`}
-                />
-
-                {liveJob.accounts.length > 0 ? (
-                  <div className="c-stack-xs">
-                    <div
-                      className="c-slot-grid"
-                      role="list"
-                      aria-label="Per-account real-time testing status"
-                    >
-                      {liveJob.accounts.map((slot) => {
-                        const tooltip = buildSlotTooltip(slot);
-                        const slotText = slot.anonymous_smoke ? "Smoke" : `#${slot.slot}`;
-                        return (
-                          <div
-                            key={`${slot.slot}-${slot.opaque_id}`}
-                            role="listitem"
-                            className="c-slot-pill"
-                            data-status={slot.status}
-                            title={tooltip}
-                            aria-label={tooltip}
-                          >
-                            {slot.status === "completed" ? (
-                              <Check size={12} aria-hidden="true" />
-                            ) : slot.status === "running" ? (
-                              <Loader2 size={12} className="c-spin" aria-hidden="true" />
-                            ) : slot.status === "blocked" ? (
-                              <Ban size={12} aria-hidden="true" />
-                            ) : slot.status === "failed" ? (
-                              <X size={12} aria-hidden="true" />
-                            ) : (
-                              <Clock size={12} aria-hidden="true" />
-                            )}
-                            <span>{slotText}</span>
+                <div className={previewShots.length > 0 ? "c-live-device-split" : "c-stack-sm"}>
+                  <div className="c-stack-sm">
+                    {liveJob ? (
+                      <div className="c-stack-sm">
+                        <div className="c-row-between">
+                          <div className="c-live-progress-meta">
+                            <strong>
+                              {liveJob.completed_accounts} of {liveJob.target_accounts} accounts completed ({safeProgressPct}%)
+                            </strong>
+                            {liveJob.stopped_by_plan_limit ? (
+                              <span className="c-live-autostop-note">
+                                {liveJob.completed_accounts}/{liveJob.target_accounts} completed — stopped automatically per plan
+                                limit
+                              </span>
+                            ) : liveJob.verified_accounts > 0 ? (
+                              <span className="c-subtle">{liveJob.verified_accounts} verified</span>
+                            ) : null}
                           </div>
-                        );
-                      })}
-                    </div>
+                          <span className="c-subtle">
+                            Updated {formatDateTime(liveJob.updated_at || liveJob.completed_at || data.as_of)}
+                          </span>
+                        </div>
 
-                    {slotCounts ? (
-                      <div className="c-live-slot-legend">
-                        {slotCounts.completed ? <span>{slotCounts.completed} completed</span> : null}
-                        {slotCounts.running ? <span>{slotCounts.running} running</span> : null}
-                        {slotCounts.queued ? <span>{slotCounts.queued} queued</span> : null}
-                        {slotCounts.blocked ? <span>{slotCounts.blocked} blocked</span> : null}
-                        {slotCounts.failed ? <span>{slotCounts.failed} failed</span> : null}
+                        <ProgressBar
+                          value={safeProgressPct}
+                          max={100}
+                          label={`Real-time device testing progress: ${liveJob.completed_accounts} of ${liveJob.target_accounts} accounts completed (${safeProgressPct}%)`}
+                        />
+
+                        {liveJob.accounts.length > 0 ? (
+                          <div className="c-stack-xs">
+                            <div
+                              className="c-slot-grid"
+                              role="list"
+                              aria-label="Per-account real-time testing status"
+                            >
+                              {liveJob.accounts.map((slot) => {
+                                const tooltip = buildSlotTooltip(slot);
+                                const slotText = slot.anonymous_smoke ? "Smoke" : `#${slot.slot}`;
+                                return (
+                                  <div
+                                    key={`${slot.slot}-${slot.opaque_id}`}
+                                    role="listitem"
+                                    className="c-slot-pill"
+                                    data-status={slot.status}
+                                    title={tooltip}
+                                    aria-label={tooltip}
+                                  >
+                                    {slot.status === "completed" ? (
+                                      <Check size={12} aria-hidden="true" />
+                                    ) : slot.status === "running" ? (
+                                      <Loader2 size={12} className="c-spin" aria-hidden="true" />
+                                    ) : slot.status === "blocked" ? (
+                                      <Ban size={12} aria-hidden="true" />
+                                    ) : slot.status === "failed" ? (
+                                      <X size={12} aria-hidden="true" />
+                                    ) : (
+                                      <Clock size={12} aria-hidden="true" />
+                                    )}
+                                    <span>{slotText}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {slotCounts ? (
+                              <div className="c-live-slot-legend">
+                                {slotCounts.completed ? <span>{slotCounts.completed} completed</span> : null}
+                                {slotCounts.running ? <span>{slotCounts.running} running</span> : null}
+                                {slotCounts.queued ? <span>{slotCounts.queued} queued</span> : null}
+                                {slotCounts.blocked ? <span>{slotCounts.blocked} blocked</span> : null}
+                                {slotCounts.failed ? <span>{slotCounts.failed} failed</span> : null}
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
+                    ) : (
+                      <p className="c-muted">
+                        No automated device check has run yet. Select Run QA Check above or upload an APK build in Play Setup to
+                        begin live verification.
+                      </p>
+                    )}
+
+                    {/* Compact Live Device Health Bar */}
+                    <div className="c-health-strip" role="region" aria-label="Live device health summary">
+                      <div className="c-health-metrics">
+                        <div className="c-health-item">
+                          <span>Device:</span>
+                          <span
+                            className="c-health-status"
+                            data-online={data.health_summary.device_online ? "true" : "false"}
+                          >
+                            <span className="c-health-dot" aria-hidden="true" />
+                            {data.health_summary.device_online ? "Online" : "Standby"}
+                          </span>
+                        </div>
+
+                        <div className="c-health-item">
+                          <span>Observed Crashes:</span>
+                          <span
+                            className="c-health-val"
+                            data-alert={data.health_summary.crashes_detected > 0 ? "true" : undefined}
+                          >
+                            {data.health_summary.crashes_detected}
+                          </span>
+                        </div>
+
+                        <div className="c-health-item">
+                          <span>Observed ANRs:</span>
+                          <span
+                            className="c-health-val"
+                            data-alert={data.health_summary.anrs_detected > 0 ? "true" : undefined}
+                          >
+                            {data.health_summary.anrs_detected}
+                          </span>
+                        </div>
+
+                        <div className="c-health-item">
+                          <span>Screenshots:</span>
+                          <span className="c-health-val">{data.health_summary.total_screenshots}</span>
+                        </div>
+                      </div>
+
+                      <Button size="sm" variant="ghost" onClick={() => onOpenTab("qa")}>
+                        View full QA &amp; screenshots
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
-                ) : null}
-              </div>
-            ) : (
-              <p className="c-muted">
-                No automated device check has run yet. Select Run QA Check above or upload an APK build in Play Setup to
-                begin live verification.
-              </p>
-            )}
 
-            {/* Compact Live Device Health Bar */}
-            <div className="c-health-strip" role="region" aria-label="Live device health summary">
-              <div className="c-health-metrics">
-                <div className="c-health-item">
-                  <span>Device:</span>
-                  <span
-                    className="c-health-status"
-                    data-online={data.health_summary.device_online ? "true" : "false"}
-                  >
-                    <span className="c-health-dot" aria-hidden="true" />
-                    {data.health_summary.device_online ? "Online" : "Standby"}
-                  </span>
-                </div>
-
-                <div className="c-health-item">
-                  <span>Observed Crashes:</span>
-                  <span
-                    className="c-health-val"
-                    data-alert={data.health_summary.crashes_detected > 0 ? "true" : undefined}
-                  >
-                    {data.health_summary.crashes_detected}
-                  </span>
-                </div>
-
-                <div className="c-health-item">
-                  <span>Observed ANRs:</span>
-                  <span
-                    className="c-health-val"
-                    data-alert={data.health_summary.anrs_detected > 0 ? "true" : undefined}
-                  >
-                    {data.health_summary.anrs_detected}
-                  </span>
-                </div>
-
-                <div className="c-health-item">
-                  <span>Screenshots:</span>
-                  <span className="c-health-val">{data.health_summary.total_screenshots}</span>
+                  {/* Auto-Refreshing Live Screenshots Thumbnail Strip (Right column on desktop >=1024px) */}
+                  {previewShots.length > 0 ? (
+                    <div className="c-stack-xs">
+                      <h3 className="c-live-subhead">Latest device screenshots</h3>
+                      <div className="c-live-thumbs">
+                        {previewShots.map((shot, idx) => {
+                          const url = blobUrls[shot.id];
+                          const shotLabel = `Open live screenshot ${idx + 1} captured ${formatDateTime(shot.created_at)}`;
+                          return (
+                            <button
+                              key={shot.id}
+                              type="button"
+                              className="c-live-thumb-btn"
+                              aria-label={shotLabel}
+                              onClick={() => setLightboxIdx(idx)}
+                            >
+                              {url ? (
+                                <img
+                                  src={url}
+                                  alt={`Live device screenshot ${idx + 1}`}
+                                  className="c-live-thumb-img"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="c-live-thumb-placeholder" aria-hidden="true">
+                                  <ImageIcon size={18} />
+                                </div>
+                              )}
+                              <span className="c-live-thumb-meta">{formatDateTime(shot.created_at)}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </div>
-
-              <Button size="sm" variant="ghost" onClick={() => onOpenTab("qa")}>
-                View full QA &amp; screenshots
-                <ArrowRight size={14} aria-hidden="true" />
-              </Button>
-            </div>
-
-            {/* Auto-Refreshing Live Screenshots Thumbnail Strip */}
-            {previewShots.length > 0 ? (
-              <div className="c-stack-xs">
-                <h3 className="c-live-subhead">Latest device screenshots</h3>
-                <div className="c-live-thumbs">
-                  {previewShots.map((shot, idx) => {
-                    const url = blobUrls[shot.id];
-                    const shotLabel = `Open live screenshot ${idx + 1} captured ${formatDateTime(shot.created_at)}`;
-                    return (
-                      <button
-                        key={shot.id}
-                        type="button"
-                        className="c-live-thumb-btn"
-                        aria-label={shotLabel}
-                        onClick={() => setLightboxIdx(idx)}
-                      >
-                        {url ? (
-                          <img
-                            src={url}
-                            alt={`Live device screenshot ${idx + 1}`}
-                            className="c-live-thumb-img"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="c-live-thumb-placeholder" aria-hidden="true">
-                            <ImageIcon size={18} />
-                          </div>
-                        )}
-                        <span className="c-live-thumb-meta">{formatDateTime(shot.created_at)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </Card>
-      ) : null}
+            </>
+          ) : null}
+        </div>
+      </Card>
 
       {/* Full-Resolution Live Screenshot Lightbox */}
       <Modal
@@ -718,6 +724,6 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
           </div>
         ) : null}
       </Modal>
-    </div>
+    </>
   );
 };

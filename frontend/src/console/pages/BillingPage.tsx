@@ -305,11 +305,11 @@ export const BillingPage: React.FC = () => {
         {/* Owned Multi-App Credit Bundles */}
         {ownedBundles.length > 0 ? (
           <Card>
-            <div className="c-stack">
+            <div className="c-stack-sm">
               <div className="c-row-between">
                 <div className="c-stack-xs">
                   <div className="c-row">
-                    <Layers size={17} aria-hidden="true" />
+                    <Layers size={16} aria-hidden="true" />
                     <h2 className="c-section-title">Owned Multi-App Credit Bundles</h2>
                   </div>
                   <p className="c-subtle">
@@ -385,171 +385,172 @@ export const BillingPage: React.FC = () => {
         {/* Credit Wallet & Refer-a-Dev ($2 Give / $2 Get) */}
         {referrals ? (
           <Card className="c-wallet-card">
-            <div className="c-stack">
-              <div className="c-wallet-head">
-                <div className="c-stack-xs">
+            <div className="c-wallet-split">
+              {/* Left Column: Credit Wallet Balance + Compact 3-Row Redeem List + Collapsible Ledger */}
+              <div className="c-wallet-col-left">
+                <div className="c-wallet-top-row">
                   <div className="c-row">
-                    <Wallet size={17} aria-hidden="true" />
+                    <Wallet size={16} aria-hidden="true" />
                     <h2 className="c-section-title">Credit Wallet &amp; Refer-a-Dev</h2>
-                    <StatusBadge label={`${rewardMajor} Give · ${rewardMajor} Get`} tone="success" />
                   </div>
-                  <p className="c-subtle">
-                    Earn credit from developer referrals and multi-app bundle cashbacks, then redeem for free testing
-                    plans.
-                  </p>
-                </div>
 
-                <div className="c-wallet-balance-box">
-                  <span className="c-stat-label">Wallet Balance</span>
-                  <span className="c-wallet-balance-val">
-                    {formatWalletMoney(referrals.wallet.balance_cents, referrals.wallet.currency)}
-                  </span>
-                  <span className="c-subtle">
-                    Earned {formatWalletMoney(referrals.wallet.total_earned_cents, referrals.wallet.currency)} · Spent{" "}
-                    {formatWalletMoney(referrals.wallet.total_spent_cents, referrals.wallet.currency)}
-                  </span>
-                </div>
-              </div>
-
-              {walletErr ? <Alert tone="danger">{walletErr}</Alert> : null}
-
-              {/* 1-Click Redeem for Free Plan */}
-              {referrals.wallet.redeemable_tiers.length > 0 ? (
-                <div className="c-stack-xs">
-                  <h3 className="c-label">Redeem for a Free Plan</h3>
-                  <div className="c-wallet-redeem-grid">
-                    {referrals.wallet.redeemable_tiers.map((tierOption) => {
-                      const canAfford =
-                        tierOption.affordable && referrals.wallet.balance_cents >= tierOption.amount_cents;
-                      const shortfallCents = Math.max(0, tierOption.amount_cents - referrals.wallet.balance_cents);
-                      return (
-                        <div
-                          key={tierOption.tier}
-                          className="c-wallet-tier-card"
-                          data-affordable={canAfford}
-                        >
-                          <div>
-                            <div className="c-wallet-tier-name">
-                              {tierOption.name || formatPlanName(tierOption.tier)} ·{" "}
-                              {formatMoney(tierOption.amount_cents, referrals.wallet.currency)}
-                            </div>
-                            <div className="c-subtle">
-                              {canAfford
-                                ? "Instant activation — $0 due"
-                                : `${formatWalletMoney(shortfallCents, referrals.wallet.currency)} more needed`}
-                            </div>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant={canAfford ? "primary" : "secondary"}
-                            disabled={!canAfford || redeemingTier !== null}
-                            loading={redeemingTier === tierOption.tier}
-                            onClick={() => void handleRedeemWalletPlan(tierOption.tier)}
-                          >
-                            <Sparkles size={14} aria-hidden="true" />
-                            Redeem {formatPlanName(tierOption.tier)}
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="c-divider" />
-
-              {/* Personal Referral Link & Stats */}
-              <div className="c-wallet-referral-box">
-                <div className="c-row-between">
-                  <div className="c-row">
-                    <Gift size={15} aria-hidden="true" />
-                    <h3 className="c-section-title">Your Referral Link</h3>
-                    <span className="c-wallet-code-pill c-mono">{referrals.referral_code}</span>
-                  </div>
-                  <div className="c-row">
-                    <StatusBadge
-                      label={`${referrals.stats.total_referrals} invited`}
-                      tone="neutral"
-                    />
-                    <StatusBadge
-                      label={`${referrals.stats.rewarded_referrals} rewarded`}
-                      tone={referrals.stats.rewarded_referrals > 0 ? "success" : "neutral"}
-                    />
-                    {referrals.stats.pending_referrals > 0 ? (
-                      <StatusBadge label={`${referrals.stats.pending_referrals} pending`} tone="info" />
-                    ) : null}
-                  </div>
-                </div>
-                <p className="c-subtle">
-                  Give fellow Android developers {rewardMajor} welcome credit and earn {rewardMajor} when they launch
-                  their first closed test.
-                </p>
-                {referralShareUrl ? <CopyBox value={referralShareUrl} label="Referral link" /> : null}
-              </div>
-
-              {/* Claim a Friend's Referral Code */}
-              {referrals.can_claim_referral ? (
-                <form className="c-stack-xs" onSubmit={(ev) => void handleClaimReferral(ev)}>
-                  <label htmlFor="billing-referral-claim-input" className="c-label">
-                    <span>Have a friend&apos;s referral code? Claim +{rewardMajor} welcome credit</span>
-                  </label>
-                  <div className="c-inline-form">
-                    <input
-                      id="billing-referral-claim-input"
-                      type="text"
-                      className="c-input c-mono"
-                      placeholder="GOO-XXXXXX"
-                      value={claimCodeInput}
-                      disabled={claimingReferral}
-                      onChange={(e) => {
-                        setClaimCodeInput(e.target.value.toUpperCase());
-                        if (claimErr) setClaimErr(null);
-                      }}
-                    />
-                    <Button type="submit" variant="secondary" loading={claimingReferral}>
-                      Claim +{rewardMajor}
-                    </Button>
-                  </div>
-                  {claimErr ? (
-                    <span className="c-error-text" role="alert">
-                      {claimErr}
+                  <div className="c-wallet-balance-pill">
+                    <span className="c-sr-only">Wallet Balance</span>
+                    <span className="c-wallet-balance-val">
+                      {formatWalletMoney(referrals.wallet.balance_cents, referrals.wallet.currency)}
                     </span>
-                  ) : null}
-                </form>
-              ) : referrals.referred_by_code ? (
-                <p className="c-subtle">
-                  Welcome credit claimed using code <strong className="c-mono">{referrals.referred_by_code}</strong>.
-                </p>
-              ) : null}
+                    <span className="c-wallet-balance-meta">
+                      Earned {formatWalletMoney(referrals.wallet.total_earned_cents, referrals.wallet.currency)} · Spent{" "}
+                      {formatWalletMoney(referrals.wallet.total_spent_cents, referrals.wallet.currency)}
+                    </span>
+                  </div>
+                </div>
 
-              {/* Collapsible Recent Wallet Ledger */}
-              {referrals.recent_entries.length > 0 ? (
-                <details className="c-details">
-                  <summary className="c-details-summary">
-                    <span>Recent wallet activity ({referrals.recent_entries.length})</span>
-                    <span className="c-subtle">Show history</span>
-                  </summary>
-                  <div className="c-details-body">
-                    <ul className="c-wallet-ledger" aria-label="Recent wallet credit entries">
-                      {referrals.recent_entries.map((entry) => {
-                        const positive = entry.delta_cents >= 0;
+                {walletErr ? <Alert tone="danger">{walletErr}</Alert> : null}
+
+                {/* 1-Click Redeem for Free Plan */}
+                {referrals.wallet.redeemable_tiers.length > 0 ? (
+                  <div className="c-stack-xs">
+                    <h3 className="c-label">Redeem for a Free Plan</h3>
+                    <div className="c-wallet-redeem-list">
+                      {referrals.wallet.redeemable_tiers.map((tierOption) => {
+                        const canAfford =
+                          tierOption.affordable && referrals.wallet.balance_cents >= tierOption.amount_cents;
+                        const shortfallCents = Math.max(0, tierOption.amount_cents - referrals.wallet.balance_cents);
                         return (
-                          <li key={entry.id} className="c-wallet-ledger-row">
-                            <div>
-                              <strong>{entry.note || entry.entry_type.replace(/_/g, " ")}</strong>
-                              <div className="c-subtle">{formatDateTime(entry.created_at)}</div>
+                          <div
+                            key={tierOption.tier}
+                            className="c-wallet-tier-card"
+                            data-affordable={canAfford}
+                          >
+                            <div className="c-wallet-tier-copy">
+                              <span className="c-wallet-tier-name">
+                                {tierOption.name || formatPlanName(tierOption.tier)} ·{" "}
+                                {formatMoney(tierOption.amount_cents, referrals.wallet.currency)}
+                              </span>
+                              <span className="c-subtle">
+                                {canAfford
+                                  ? "Instant activation — $0 due"
+                                  : `${formatWalletMoney(shortfallCents, referrals.wallet.currency)} more needed`}
+                              </span>
                             </div>
-                            <span className="c-wallet-ledger-delta" data-positive={positive}>
-                              {positive ? "+" : "-"}
-                              {formatWalletMoney(Math.abs(entry.delta_cents), referrals.wallet.currency)}
-                            </span>
-                          </li>
+                            <Button
+                              size="sm"
+                              variant={canAfford ? "primary" : "secondary"}
+                              disabled={!canAfford || redeemingTier !== null}
+                              loading={redeemingTier === tierOption.tier}
+                              onClick={() => void handleRedeemWalletPlan(tierOption.tier)}
+                            >
+                              <Sparkles size={13} aria-hidden="true" />
+                              Redeem {formatPlanName(tierOption.tier)}
+                            </Button>
+                          </div>
                         );
                       })}
-                    </ul>
+                    </div>
                   </div>
-                </details>
-              ) : null}
+                ) : null}
+
+                {/* Collapsible Recent Wallet Ledger */}
+                {referrals.recent_entries.length > 0 ? (
+                  <details className="c-details">
+                    <summary className="c-details-summary">
+                      <span>Recent wallet activity ({referrals.recent_entries.length})</span>
+                      <span className="c-subtle">Show history</span>
+                    </summary>
+                    <div className="c-details-body">
+                      <ul className="c-wallet-ledger" aria-label="Recent wallet credit entries">
+                        {referrals.recent_entries.map((entry) => {
+                          const positive = entry.delta_cents >= 0;
+                          return (
+                            <li key={entry.id} className="c-wallet-ledger-row">
+                              <div>
+                                <strong>{entry.note || entry.entry_type.replace(/_/g, " ")}</strong>
+                                <div className="c-subtle">{formatDateTime(entry.created_at)}</div>
+                              </div>
+                              <span className="c-wallet-ledger-delta" data-positive={positive}>
+                                {positive ? "+" : "-"}
+                                {formatWalletMoney(Math.abs(entry.delta_cents), referrals.wallet.currency)}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  </details>
+                ) : null}
+              </div>
+
+              {/* Right Column: Refer-a-Dev ($2 Give / $2 Get) + Referral Link + Claim Code */}
+              <div className="c-wallet-col-right">
+                <div className="c-wallet-referral-box">
+                  <div className="c-row-between">
+                    <div className="c-row">
+                      <Gift size={15} aria-hidden="true" />
+                      <h3 className="c-section-title">Refer-a-Dev</h3>
+                      <StatusBadge label={`${rewardMajor} Give · ${rewardMajor} Get`} tone="success" />
+                    </div>
+                  </div>
+
+                  <div className="c-row-between">
+                    <span className="c-wallet-code-pill c-mono">{referrals.referral_code}</span>
+                    <div className="c-row">
+                      <StatusBadge
+                        label={`${referrals.stats.total_referrals} invited`}
+                        tone="neutral"
+                      />
+                      <StatusBadge
+                        label={`${referrals.stats.rewarded_referrals} rewarded`}
+                        tone={referrals.stats.rewarded_referrals > 0 ? "success" : "neutral"}
+                      />
+                      {referrals.stats.pending_referrals > 0 ? (
+                        <StatusBadge label={`${referrals.stats.pending_referrals} pending`} tone="info" />
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <p className="c-subtle">
+                    Give fellow Android developers {rewardMajor} welcome credit and earn {rewardMajor} when they launch
+                    their first closed test.
+                  </p>
+                  {referralShareUrl ? <CopyBox value={referralShareUrl} label="Referral link" /> : null}
+                </div>
+
+                {/* Claim a Friend's Referral Code */}
+                {referrals.can_claim_referral ? (
+                  <form className="c-stack-xs" onSubmit={(ev) => void handleClaimReferral(ev)}>
+                    <label htmlFor="billing-referral-claim-input" className="c-label">
+                      <span>Have a friend&apos;s referral code? Claim +{rewardMajor} welcome credit</span>
+                    </label>
+                    <div className="c-inline-form">
+                      <input
+                        id="billing-referral-claim-input"
+                        type="text"
+                        className="c-input c-mono"
+                        placeholder="GOO-XXXXXX"
+                        value={claimCodeInput}
+                        disabled={claimingReferral}
+                        onChange={(e) => {
+                          setClaimCodeInput(e.target.value.toUpperCase());
+                          if (claimErr) setClaimErr(null);
+                        }}
+                      />
+                      <Button type="submit" variant="secondary" loading={claimingReferral}>
+                        Claim +{rewardMajor}
+                      </Button>
+                    </div>
+                    {claimErr ? (
+                      <span className="c-error-text" role="alert">
+                        {claimErr}
+                      </span>
+                    ) : null}
+                  </form>
+                ) : referrals.referred_by_code ? (
+                  <p className="c-subtle">
+                    Welcome credit claimed using code <strong className="c-mono">{referrals.referred_by_code}</strong>.
+                  </p>
+                ) : null}
+              </div>
             </div>
           </Card>
         ) : null}
@@ -592,42 +593,54 @@ export const BillingPage: React.FC = () => {
         ) : null}
 
         {!purchasesQuery.isLoading && orders.length > 0 ? (
-          <div className="c-table-wrap">
-            <table className="c-table">
-              <thead>
-                <tr>
-                  <th>Plan</th>
-                  <th>App</th>
-                  <th>Date</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map((order) => {
-                  const badge = getPlainOrderStatus(order);
-                  return (
-                    <tr key={order.id}>
-                      <td data-label="Plan">
-                        <strong>{formatPlanName(order.plan_snapshot.tier)}</strong>
-                      </td>
-                      <td data-label="App">{order.app?.name || "Not connected yet"}</td>
-                      <td data-label="Date">{formatDate(order.created_at)}</td>
-                      <td data-label="Amount">{formatMoney(order.amount_cents, order.currency)}</td>
-                      <td data-label="Status">
-                        <StatusBadge label={badge.label} tone={badge.tone} />
-                      </td>
-                      <td data-no-label="true">
-                        <Button size="sm" variant="secondary" onClick={() => openOrder(order.id)}>
-                          Details
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="c-stack-xs">
+            <div className="c-row-between">
+              <div className="c-row">
+                <h2 className="c-section-title">Order History</h2>
+                <StatusBadge
+                  label={`${orders.length} ${orders.length === 1 ? "order" : "orders"}`}
+                  tone="neutral"
+                />
+              </div>
+              <span className="c-subtle">Select any order to view receipts or request a refund.</span>
+            </div>
+            <div className="c-table-wrap">
+              <table className="c-table">
+                <thead>
+                  <tr>
+                    <th>Plan</th>
+                    <th>App</th>
+                    <th>Date</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((order) => {
+                    const badge = getPlainOrderStatus(order);
+                    return (
+                      <tr key={order.id}>
+                        <td data-label="Plan">
+                          <strong>{formatPlanName(order.plan_snapshot.tier)}</strong>
+                        </td>
+                        <td data-label="App">{order.app?.name || "Not connected yet"}</td>
+                        <td data-label="Date">{formatDate(order.created_at)}</td>
+                        <td data-label="Amount">{formatMoney(order.amount_cents, order.currency)}</td>
+                        <td data-label="Status">
+                          <StatusBadge label={badge.label} tone={badge.tone} />
+                        </td>
+                        <td data-no-label="true">
+                          <Button size="sm" variant="secondary" onClick={() => openOrder(order.id)}>
+                            Details
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : null}
       </div>
