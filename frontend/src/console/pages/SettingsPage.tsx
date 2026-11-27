@@ -15,6 +15,7 @@ import {
   Unlink
 } from "lucide-react";
 import { ConsoleShell } from "../components/ConsoleShell";
+import { CiCdAutoPushCard } from "../components/CiCdAutoPushCard";
 import {
   Alert,
   Button,
@@ -746,6 +747,9 @@ export const SettingsPage: React.FC<{ defaultTab?: SettingsTab }> = ({ defaultTa
                 ) : null}
               </div>
             </Card>
+
+            {/* 1-Click CI/CD Auto-Push (GitHub Actions & Gradle) */}
+            <CiCdAutoPushCard apps={apps} />
 
             {/* Android Studio / MCP Quickstart (dynamic window.location.origin!) */}
             <Card>

@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CreditCard, Plus } from "lucide-react";
+import { ArrowRight, CreditCard, Gift, Layers, Plus, Sparkles, Wallet } from "lucide-react";
 import { ConsoleShell } from "../components/ConsoleShell";
 import {
   Alert,
   Button,
   ButtonLink,
   Card,
+  CopyBox,
   Drawer,
   EmptyState,
   FormField,
+  ProgressBar,
   Skeleton,
   StatusBadge,
   useToast
@@ -22,10 +24,29 @@ import {
   formatDateTime,
   formatMoney,
   formatPlanName,
+  formatWalletMoney,
   getPlainOrderStatus,
-  isUnpaidPendingOrder
+  isUnpaidPendingOrder,
+  resolveShareUrl,
+  type BadgeTone
 } from "../lib/format";
-import { ConsoleApiError } from "../lib/types";
+import { ConsoleApiError, type OwnedBundleItem, type PlanTier } from "../lib/types";
+
+function getBundleStatusBadge(status: OwnedBundleItem["status"]): { label: string; tone: BadgeTone } {
+  switch (status) {
+    case "active":
+      return { label: "Active", tone: "success" };
+    case "pending_payment":
+      return { label: "Payment Pending", tone: "warning" };
+    case "exhausted":
+      return { label: "All Slots Used", tone: "neutral" };
+    case "refunded":
+      return { label: "Refunded", tone: "neutral" };
+    case "canceled":
+    default:
+      return { label: "Canceled", tone: "neutral" };
+  }
+}
 
 export const BillingPage: React.FC = () => {
   const { orderId: routeOrderId } = useParams<{ orderId?: string }>();
@@ -40,6 +61,15 @@ export const BillingPage: React.FC = () => {
   const [canceling, setCanceling] = useState(false);
   const [cancelErr, setCancelErr] = useState<string | null>(null);
 
+  // Wave V16: Credit Wallet, Referral Claim & Multi-App Bundle Slot Claim state
+  const [claimCodeInput, setClaimCodeInput] = useState("");
+  const [claimingReferral, setClaimingReferral] = useState(false);
+  const [claimErr, setClaimErr] = useState<string | null>(null);
+  const [redeemingTier, setRedeemingTier] = useState<PlanTier | null>(null);
+  const [walletErr, setWalletErr] = useState<string | null>(null);
+  const [claimingBundleId, setClaimingBundleId] = useState<string | null>(null);
+  const [bundleErr, setBundleErr] = useState<string | null>(null);
+
   useEffect(() => {
     setSelectedOrderId(routeOrderId || null);
   }, [routeOrderId]);
@@ -47,6 +77,18 @@ export const BillingPage: React.FC = () => {
   const purchasesQuery = useQuery({
     queryKey: ["console", "purchases"],
     queryFn: ({ signal }) => consoleApi.listPurchases(signal)
+  });
+
+  const referralsQuery = useQuery({
+    queryKey: ["console", "referrals"],
+    queryFn: ({ signal }) => consoleApi.getReferralsAndWallet(signal),
+    retry: false
+  });
+
+  const bundlesQuery = useQuery({
+    queryKey: ["console", "bundles"],
+    queryFn: ({ signal }) => consoleApi.getBundles(signal),
+    retry: false
   });
 
   const orderDetailQuery = useQuery({
@@ -123,10 +165,90 @@ export const BillingPage: React.FC = () => {
     }
   };
 
+  const handleClaimReferral = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    const cleaned = claimCodeInput.trim().toUpperCase();
+    if (!cleaned) {
+      setClaimErr("Enter a friend's referral code (for example, GOO-ABC123).");
+      return;
+    }
+    setClaimErr(null);
+    setClaimingReferral(true);
+    try {
+      const res = await consoleApi.claimReferralCode({ code: cleaned });
+      setClaimCodeInput("");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["console", "referrals"] }),
+        queryClient.invalidateQueries({ queryKey: ["console", "bundles"] })
+      ]);
+      pushToast({
+        title: `+${formatWalletMoney(res.bonus_cents, referralsQuery.data?.wallet.currency)} welcome credit added!`,
+        description: res.message || `Applied referral code ${res.referral_code}.`,
+        tone: "success"
+      });
+    } catch (err) {
+      setClaimErr(err instanceof ConsoleApiError ? err.message : "Could not claim this referral code.");
+    } finally {
+      setClaimingReferral(false);
+    }
+  };
+
+  const handleRedeemWalletPlan = async (tier: PlanTier) => {
+    setWalletErr(null);
+    setRedeemingTier(tier);
+    try {
+      const idem = createIdempotencyKey("wal");
+      const res = await consoleApi.redeemWalletPlan({ tier, idempotency_key: idem }, idem);
+      await queryClient.invalidateQueries({ queryKey: ["console"] });
+      pushToast({
+        title: `${formatPlanName(res.tier)} Plan activated with Wallet Credit!`,
+        description: "Now connect your Android app.",
+        tone: "success"
+      });
+      const dest =
+        res.next_url && res.next_url.startsWith("/")
+          ? res.next_url
+          : `/app/setup/${encodeURIComponent(res.entitlement_id)}`;
+      navigate(dest);
+    } catch (err) {
+      setWalletErr(err instanceof ConsoleApiError ? err.message : "Could not redeem your wallet credit right now.");
+    } finally {
+      setRedeemingTier(null);
+    }
+  };
+
+  const handleClaimBundleSlot = async (bundleId: string) => {
+    setBundleErr(null);
+    setClaimingBundleId(bundleId);
+    try {
+      const idem = createIdempotencyKey("bsl");
+      const res = await consoleApi.claimBundleSlot(bundleId, { idempotency_key: idem }, idem);
+      await queryClient.invalidateQueries({ queryKey: ["console"] });
+      pushToast({
+        title: "App plan slot claimed!",
+        description: `${res.remaining_slots} ${res.remaining_slots === 1 ? "slot" : "slots"} remaining in your bundle.`,
+        tone: "success"
+      });
+      const dest =
+        res.next_url && res.next_url.startsWith("/")
+          ? res.next_url
+          : `/app/setup/${encodeURIComponent(res.entitlement_id)}`;
+      navigate(dest);
+    } catch (err) {
+      setBundleErr(err instanceof ConsoleApiError ? err.message : "Could not claim an app slot right now.");
+    } finally {
+      setClaimingBundleId(null);
+    }
+  };
+
   const orders = purchasesQuery.data?.items ?? [];
   const readyPlans = (purchasesQuery.data?.available_entitlements ?? []).filter(
     (p) => p.can_bind && p.state === "available"
   );
+  const referrals = referralsQuery.data ?? null;
+  const ownedBundles = bundlesQuery.data?.owned_bundles ?? [];
+  const referralShareUrl = referrals ? resolveShareUrl(referrals.share_url) : "";
+  const rewardMajor = referrals ? formatWalletMoney(referrals.reward_amount_cents, referrals.wallet.currency) : "$2.00";
 
   const activeOrder = orderDetailQuery.data?.order ?? null;
   const activeBadge = activeOrder ? getPlainOrderStatus(activeOrder) : null;
@@ -178,6 +300,258 @@ export const BillingPage: React.FC = () => {
               </div>
             ))}
           </div>
+        ) : null}
+
+        {/* Owned Multi-App Credit Bundles */}
+        {ownedBundles.length > 0 ? (
+          <Card>
+            <div className="c-stack">
+              <div className="c-row-between">
+                <div className="c-stack-xs">
+                  <div className="c-row">
+                    <Layers size={17} aria-hidden="true" />
+                    <h2 className="c-section-title">Owned Multi-App Credit Bundles</h2>
+                  </div>
+                  <p className="c-subtle">
+                    Claim any available app slot whenever you&apos;re ready to launch another Android closed test.
+                  </p>
+                </div>
+                <ButtonLink to="/app/start?mode=bundles" variant="secondary" size="sm">
+                  Buy another bundle
+                </ButtonLink>
+              </div>
+
+              {bundleErr ? <Alert tone="danger">{bundleErr}</Alert> : null}
+
+              <div className="c-bundle-owned-list">
+                {ownedBundles.map((bundle) => {
+                  const statusBadge = getBundleStatusBadge(bundle.status);
+                  const usedSlots = Math.max(0, bundle.total_slots - bundle.remaining_slots);
+                  const canClaim = bundle.status === "active" && bundle.remaining_slots > 0;
+                  return (
+                    <div key={bundle.id} className="c-bundle-owned-card">
+                      <div className="c-stack-xs c-bundle-owned-info">
+                        <div className="c-row">
+                          <strong>
+                            {formatPlanName(bundle.plan_tier)} {bundle.total_slots}-App Bundle
+                          </strong>
+                          <StatusBadge label={statusBadge.label} tone={statusBadge.tone} />
+                          {bundle.wallet_bonus_cents > 0 ? (
+                            <StatusBadge
+                              label={`+${formatMoney(bundle.wallet_bonus_cents, bundle.currency)} wallet bonus`}
+                              tone="info"
+                            />
+                          ) : null}
+                        </div>
+                        <div className="c-muted">
+                          <strong>{bundle.remaining_slots}</strong> of {bundle.total_slots} app slots left · Purchased{" "}
+                          {formatDate(bundle.created_at)}
+                        </div>
+                        <ProgressBar
+                          value={usedSlots}
+                          max={Math.max(1, bundle.total_slots)}
+                          label={`${usedSlots} of ${bundle.total_slots} bundle app slots claimed`}
+                        />
+                      </div>
+
+                      <div className="c-bundle-owned-cta">
+                        {canClaim ? (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            loading={claimingBundleId === bundle.id}
+                            disabled={claimingBundleId !== null}
+                            onClick={() => void handleClaimBundleSlot(bundle.id)}
+                          >
+                            Claim 1 App Plan
+                            <ArrowRight size={14} aria-hidden="true" />
+                          </Button>
+                        ) : bundle.status === "pending_payment" &&
+                          bundle.checkout_url &&
+                          /^https?:\/\//i.test(bundle.checkout_url) ? (
+                          <a href={bundle.checkout_url} className="c-btn c-btn-secondary c-btn-sm">
+                            Resume checkout
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </Card>
+        ) : null}
+
+        {/* Credit Wallet & Refer-a-Dev ($2 Give / $2 Get) */}
+        {referrals ? (
+          <Card className="c-wallet-card">
+            <div className="c-stack">
+              <div className="c-wallet-head">
+                <div className="c-stack-xs">
+                  <div className="c-row">
+                    <Wallet size={17} aria-hidden="true" />
+                    <h2 className="c-section-title">Credit Wallet &amp; Refer-a-Dev</h2>
+                    <StatusBadge label={`${rewardMajor} Give · ${rewardMajor} Get`} tone="success" />
+                  </div>
+                  <p className="c-subtle">
+                    Earn credit from developer referrals and multi-app bundle cashbacks, then redeem for free testing
+                    plans.
+                  </p>
+                </div>
+
+                <div className="c-wallet-balance-box">
+                  <span className="c-stat-label">Wallet Balance</span>
+                  <span className="c-wallet-balance-val">
+                    {formatWalletMoney(referrals.wallet.balance_cents, referrals.wallet.currency)}
+                  </span>
+                  <span className="c-subtle">
+                    Earned {formatWalletMoney(referrals.wallet.total_earned_cents, referrals.wallet.currency)} · Spent{" "}
+                    {formatWalletMoney(referrals.wallet.total_spent_cents, referrals.wallet.currency)}
+                  </span>
+                </div>
+              </div>
+
+              {walletErr ? <Alert tone="danger">{walletErr}</Alert> : null}
+
+              {/* 1-Click Redeem for Free Plan */}
+              {referrals.wallet.redeemable_tiers.length > 0 ? (
+                <div className="c-stack-xs">
+                  <h3 className="c-label">Redeem for a Free Plan</h3>
+                  <div className="c-wallet-redeem-grid">
+                    {referrals.wallet.redeemable_tiers.map((tierOption) => {
+                      const canAfford =
+                        tierOption.affordable && referrals.wallet.balance_cents >= tierOption.amount_cents;
+                      const shortfallCents = Math.max(0, tierOption.amount_cents - referrals.wallet.balance_cents);
+                      return (
+                        <div
+                          key={tierOption.tier}
+                          className="c-wallet-tier-card"
+                          data-affordable={canAfford}
+                        >
+                          <div>
+                            <div className="c-wallet-tier-name">
+                              {tierOption.name || formatPlanName(tierOption.tier)} ·{" "}
+                              {formatMoney(tierOption.amount_cents, referrals.wallet.currency)}
+                            </div>
+                            <div className="c-subtle">
+                              {canAfford
+                                ? "Instant activation — $0 due"
+                                : `${formatWalletMoney(shortfallCents, referrals.wallet.currency)} more needed`}
+                            </div>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant={canAfford ? "primary" : "secondary"}
+                            disabled={!canAfford || redeemingTier !== null}
+                            loading={redeemingTier === tierOption.tier}
+                            onClick={() => void handleRedeemWalletPlan(tierOption.tier)}
+                          >
+                            <Sparkles size={14} aria-hidden="true" />
+                            Redeem {formatPlanName(tierOption.tier)}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="c-divider" />
+
+              {/* Personal Referral Link & Stats */}
+              <div className="c-wallet-referral-box">
+                <div className="c-row-between">
+                  <div className="c-row">
+                    <Gift size={15} aria-hidden="true" />
+                    <h3 className="c-section-title">Your Referral Link</h3>
+                    <span className="c-wallet-code-pill c-mono">{referrals.referral_code}</span>
+                  </div>
+                  <div className="c-row">
+                    <StatusBadge
+                      label={`${referrals.stats.total_referrals} invited`}
+                      tone="neutral"
+                    />
+                    <StatusBadge
+                      label={`${referrals.stats.rewarded_referrals} rewarded`}
+                      tone={referrals.stats.rewarded_referrals > 0 ? "success" : "neutral"}
+                    />
+                    {referrals.stats.pending_referrals > 0 ? (
+                      <StatusBadge label={`${referrals.stats.pending_referrals} pending`} tone="info" />
+                    ) : null}
+                  </div>
+                </div>
+                <p className="c-subtle">
+                  Give fellow Android developers {rewardMajor} welcome credit and earn {rewardMajor} when they launch
+                  their first closed test.
+                </p>
+                {referralShareUrl ? <CopyBox value={referralShareUrl} label="Referral link" /> : null}
+              </div>
+
+              {/* Claim a Friend's Referral Code */}
+              {referrals.can_claim_referral ? (
+                <form className="c-stack-xs" onSubmit={(ev) => void handleClaimReferral(ev)}>
+                  <label htmlFor="billing-referral-claim-input" className="c-label">
+                    <span>Have a friend&apos;s referral code? Claim +{rewardMajor} welcome credit</span>
+                  </label>
+                  <div className="c-inline-form">
+                    <input
+                      id="billing-referral-claim-input"
+                      type="text"
+                      className="c-input c-mono"
+                      placeholder="GOO-XXXXXX"
+                      value={claimCodeInput}
+                      disabled={claimingReferral}
+                      onChange={(e) => {
+                        setClaimCodeInput(e.target.value.toUpperCase());
+                        if (claimErr) setClaimErr(null);
+                      }}
+                    />
+                    <Button type="submit" variant="secondary" loading={claimingReferral}>
+                      Claim +{rewardMajor}
+                    </Button>
+                  </div>
+                  {claimErr ? (
+                    <span className="c-error-text" role="alert">
+                      {claimErr}
+                    </span>
+                  ) : null}
+                </form>
+              ) : referrals.referred_by_code ? (
+                <p className="c-subtle">
+                  Welcome credit claimed using code <strong className="c-mono">{referrals.referred_by_code}</strong>.
+                </p>
+              ) : null}
+
+              {/* Collapsible Recent Wallet Ledger */}
+              {referrals.recent_entries.length > 0 ? (
+                <details className="c-details">
+                  <summary className="c-details-summary">
+                    <span>Recent wallet activity ({referrals.recent_entries.length})</span>
+                    <span className="c-subtle">Show history</span>
+                  </summary>
+                  <div className="c-details-body">
+                    <ul className="c-wallet-ledger" aria-label="Recent wallet credit entries">
+                      {referrals.recent_entries.map((entry) => {
+                        const positive = entry.delta_cents >= 0;
+                        return (
+                          <li key={entry.id} className="c-wallet-ledger-row">
+                            <div>
+                              <strong>{entry.note || entry.entry_type.replace(/_/g, " ")}</strong>
+                              <div className="c-subtle">{formatDateTime(entry.created_at)}</div>
+                            </div>
+                            <span className="c-wallet-ledger-delta" data-positive={positive}>
+                              {positive ? "+" : "-"}
+                              {formatWalletMoney(Math.abs(entry.delta_cents), referrals.wallet.currency)}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                </details>
+              ) : null}
+            </div>
+          </Card>
         ) : null}
 
         {purchasesQuery.isError ? (

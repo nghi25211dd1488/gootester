@@ -21,6 +21,7 @@ import { ApkPolicyAuditCard } from "../components/ApkPolicyAuditCard";
 import { ConsoleShell } from "../components/ConsoleShell";
 import { LiveTestingTracker } from "../components/LiveTestingTracker";
 import { PlayReadinessCard } from "../components/PlayReadinessCard";
+import { ShareProofCard } from "../components/ShareProofCard";
 import {
   Alert,
   Button,
@@ -1539,6 +1540,9 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                     </div>
                   </div>
                 </Card>
+
+                {/* Shareable Read-Only Proof Link Controls */}
+                <ShareProofCard campaignId={campaignId} />
 
                 {/* ONE unified editable Google Play Answer Co-Pilot */}
                 <Card>

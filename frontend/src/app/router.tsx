@@ -157,6 +157,9 @@ const ResetPasswordRoute = createPreloadableRoute(() =>
 const StandaloneConsoleEmbeddedRoute = createPreloadableRoute(() =>
   import("../console/ConsoleApp").then((m) => m.ConsoleEmbeddedApp)
 );
+const PublicProofRoute = createPreloadableRoute(() =>
+  import("../console/pages/PublicProofPage").then((m) => m.PublicProofPage)
+);
 
 // Admin Portal routes (A01-A18) — code-split chunk
 const AdminDashboardPage = lazy(() =>
@@ -396,6 +399,10 @@ export async function preloadRouteForPathname(pathname: string): Promise<void> {
     await ResetPasswordRoute.preload();
     return;
   }
+  if (norm.startsWith("/proof/")) {
+    await PublicProofRoute.preload();
+    return;
+  }
   if (
     norm === "/app" ||
     norm.startsWith("/app/") ||
@@ -504,6 +511,9 @@ export function AppRouter() {
         <Route path="/console" element={<PreserveQueryRedirect to="/app" />} />
         <Route path="/app.html" element={<PreserveQueryRedirect to="/app" />} />
         <Route path="/admin.html" element={<PreserveQueryRedirect to="/admin" />} />
+
+        {/* PUBLIC VERIFIED PROOF CERTIFICATE */}
+        <Route path="/proof/:token" element={<PublicProofRoute.Component />} />
 
         {/* STANDALONE DEVELOPER CONSOLE */}
         <Route path="/app/*" element={<StandaloneConsoleEmbeddedRoute.Component />} />

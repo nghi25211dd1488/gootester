@@ -584,6 +584,83 @@ Call \`gootester_get_qa_hook_snippet\` to add the non-invasive \`gootester_qa_id
 }
 
 /**
+ * Generate production-ready `.github/workflows/gootester-qa.yml` for GitHub Actions CI/CD auto-push.
+ * Uses streaming binary upload (`PUT /api/v1/agent/releases/upload-binary?campaign_id=...&auto_run=1`)
+ * with SHA-256 verification and GitHub Secrets (zero hardcoded credentials).
+ */
+export function buildGithubActionsWorkflowYml({
+  origin = "https://gootester.totentung.tech",
+  campaignId = "YOUR_CAMPAIGN_ID",
+  appPackage = "com.example.app",
+  appName = "Android App"
+} = {}) {
+  const baseUrl = sanitizeOrigin(origin);
+  const campId = sanitizeCampaignId(campaignId);
+  const pkg = sanitizeAndroidPackage(appPackage);
+  const safeName = sanitizeAppName(appName);
+
+  return `# .github/workflows/gootester-qa.yml — GOOtester CI/CD Auto-Push & Physical Device QA
+# App: ${safeName} (${pkg})
+# Campaign ID: ${campId}
+# Compliance: Automated physical-device QA runs never count as human testers
+# (automated_runs_count_as_human_testers: false; production_approval_guaranteed: false).
+# Add your scoped API key as repository secret GOOTESTER_API_KEY — never commit credentials.
+
+name: "GOOtester QA - ${safeName}"
+
+on:
+  push:
+    branches:
+      - main
+      - "release/*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upload-and-verify:
+    runs-on: ubuntu-latest
+    env:
+      GOOTESTER_CAMPAIGN_ID: "${campId}"
+      GOOTESTER_APP_PACKAGE: "${pkg}"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Assemble Android APK
+        run: ./gradlew :app:assembleDebug
+
+      - name: Push APK to GOOtester & Trigger Automated Device QA
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find app/build/outputs/apk -type f -name '*.apk' | head -n 1)"
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "Error: No built APK found under app/build/outputs/apk." >&2
+            exit 1
+          fi
+          APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          echo "Uploading $APK_PATH (SHA-256: $APK_SHA256) for $GOOTESTER_APP_PACKAGE..."
+          curl -fsSL -X PUT \\
+            -H "Authorization: Bearer \${{ secrets.GOOTESTER_API_KEY }}" \\
+            -H "Content-Type: application/vnd.android.package-archive" \\
+            -H "X-Apk-Sha256: $APK_SHA256" \\
+            -H "X-App-Package: $GOOTESTER_APP_PACKAGE" \\
+            --data-binary "@$APK_PATH" \\
+            "${baseUrl}/api/v1/agent/releases/upload-binary?campaign_id=${campId}&auto_run=1"
+`;
+}
+
+/**
  * Build the complete Android Studio & AI Agent bundle payload for a campaign (or static template).
  */
 export function buildIdeBundlePayload({
@@ -610,6 +687,12 @@ export function buildIdeBundlePayload({
   const mcpObj = buildMcpConfigObject({ origin: baseUrl });
   const mcpJson = `${JSON.stringify(mcpObj, null, 2)}\n`;
   const agentGuideMd = buildAgentGuideMarkdown({
+    origin: baseUrl,
+    campaignId: campId,
+    appPackage: pkg,
+    appName
+  });
+  const githubActionsYml = buildGithubActionsWorkflowYml({
     origin: baseUrl,
     campaignId: campId,
     appPackage: pkg,
@@ -642,13 +725,15 @@ export function buildIdeBundlePayload({
     mcp_config: mcpObj,
     mcp_json: mcpJson,
     agent_guide_md: agentGuideMd,
+    github_actions_yml: githubActionsYml,
     selected_qa_hook: qaHookSnippets[selectedFw],
     qa_hook_snippets: qaHookSnippets,
     files: {
       "gradle/gootester.gradle.kts": gradleKts,
       ".idea/runConfigurations/GOOtester_Physical_P780.xml": runConfigXml,
       ".mcp.json": mcpJson,
-      ".gemini/GOOTESTER_AGENT_GUIDE.md": agentGuideMd
+      ".gemini/GOOTESTER_AGENT_GUIDE.md": agentGuideMd,
+      ".github/workflows/gootester-qa.yml": githubActionsYml
     },
     counts_toward_human_testers: false
   };

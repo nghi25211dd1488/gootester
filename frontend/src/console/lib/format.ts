@@ -26,6 +26,30 @@ export function formatMoney(amountCents: number | null | undefined, currency = "
   }
 }
 
+export function formatWalletMoney(amountCents: number | null | undefined, currency = "USD"): string {
+  const safeCents = typeof amountCents === "number" && Number.isFinite(amountCents) ? amountCents : 0;
+  const major = safeCents / 100;
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: (currency || "USD").toUpperCase(),
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(major);
+  } catch {
+    return `$${major.toFixed(2)}`;
+  }
+}
+
+export function resolveShareUrl(rawUrl: string | null | undefined): string {
+  const trimmed = (rawUrl || "").trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const origin = getConsoleOrigin();
+  if (!origin) return trimmed;
+  return `${origin}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
+}
+
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);

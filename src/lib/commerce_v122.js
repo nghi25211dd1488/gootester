@@ -51,6 +51,7 @@ import {
   getTierMeta
 } from "./v12b_routes.js";
 import { parseUtcMs } from "./evidence_qa.js";
+import { rewardReferrerOnQualifyingPurchase } from "./growth_v16.js";
 
 const VALID_TIERS = ["basic", "standard", "premium"];
 const VALID_TIER_SET = new Set(VALID_TIERS);
@@ -1610,6 +1611,18 @@ export async function verifyPurchaseV122(env, user, orderId, { fetchFn = fetch, 
   const hasActiveLegacy = isLegacyActiveEntitlement(freshOrder, entitlement, legacyEntitlement);
   const orderDto = buildOrderSummaryDto(freshOrder, { entitlement, legacyEntitlement, binding, campaign });
   const entDto = entitlement ? buildEntitlementSummaryDto(entitlement, binding, campaign) : null;
+
+  if (
+    orderDto.payment_state === "paid" &&
+    Number(freshOrder?.amount_cents || 0) > 0 &&
+    String(freshOrder?.provider || "").toLowerCase() !== "promo_100" &&
+    (Boolean(entitlement) || hasActiveLegacy)
+  ) {
+    await rewardReferrerOnQualifyingPurchase(env, user.id, freshOrder.id, {
+      clientIp,
+      requestId
+    }).catch(() => {});
+  }
 
   let nextAction = { kind: "wait", label: "Check status again", href: `/app/checkout/return?order_id=${encodeURIComponent(order.id)}`, enabled: true };
   if (orderDto.display_state === "ready_to_connect" && entDto) {
