@@ -197,6 +197,11 @@ import {
   getCampaignLiveStatusV14,
   schedulePlanCompliantQaJob
 } from "./lib/testing_orchestrator.js";
+import {
+  computePlayReadinessScore,
+  dispatchProactiveMilestoneEmails,
+  runDropoutAutoReplacementSweep
+} from "./lib/readiness_engine.js";
 
 import {
   adminDecideRefundRequestV122,
@@ -1008,6 +1013,12 @@ export default {
       if (!isFrequentWatchdogOnly) {
         await runStep("evaluate_service_windows", () =>
           evaluateAllActiveServiceWindows(env, { ctx, fetchFn })
+        );
+        await runStep("streak_shield_auto_replace", () =>
+          runDropoutAutoReplacementSweep(env)
+        );
+        await runStep("autopilot_milestone_emails", () =>
+          dispatchProactiveMilestoneEmails(env)
         );
         await runStep("prune_ephemeral_security", () =>
           pruneEphemeralSecurityTables(env)
@@ -4214,6 +4225,17 @@ export default {
           }
           const campaignId = decodeURIComponent(liveStatusMatch[1]);
           const res = await getCampaignLiveStatusV14(env, user, campaignId);
+          return mapResultToResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+        }
+
+        // V15 Play Readiness Score, Streak Shield & Iteration Coach
+        const readinessMatch = /^\/api\/app\/campaigns\/([^/]+)\/readiness$/.exec(url.pathname);
+        if (readinessMatch) {
+          if (method !== "GET") {
+            return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          }
+          const campaignId = decodeURIComponent(readinessMatch[1]);
+          const res = await computePlayReadinessScore(env, user, campaignId);
           return mapResultToResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
         }
 

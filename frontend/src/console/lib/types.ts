@@ -862,3 +862,69 @@ export interface CampaignQaRunTriggerResponse {
   job: { id: string; status: string };
   selected_accounts_count?: number;
 }
+
+export interface ReadinessSignalItem {
+  key:
+    | "human_buffer"
+    | "streak_continuity"
+    | "build_iterations"
+    | "feedback_loop"
+    | "device_stability"
+    | "setup_and_kit"
+    | string;
+  label: string;
+  score: number;
+  max_score: number;
+  status: "pass" | "warning" | "blocker" | "info" | "not_measured";
+  detail: string;
+}
+
+export interface StreakShieldSummary {
+  status: "protected" | "standby_ready" | "attention";
+  floor_testers: number;
+  target_testers: number;
+  active_testers: number;
+  opted_in_testers: number;
+  buffer_above_floor: number;
+  dropped_count: number;
+  auto_replaced_count: number;
+  unreplaced_dropouts: number;
+  standby_pool_available: number;
+  last_replacement_at: string | null;
+}
+
+export interface IterationCoachSummary {
+  releases_count: number;
+  recommended_min_releases: number;
+  latest_version_label: string | null;
+  needs_iteration_update: boolean;
+  advice: string;
+}
+
+export interface ReadinessNextAction {
+  key: string;
+  priority: "high" | "medium" | "low";
+  title: string;
+  detail: string;
+  target_tab: "overview" | "setup" | "qa" | "production";
+}
+
+export interface CampaignReadinessResponse {
+  ok: true;
+  campaign_id: string;
+  app_name: string;
+  app_package: string;
+  score: number; // 0..100
+  band: "ready" | "on_track" | "needs_attention";
+  signals: ReadinessSignalItem[];
+  streak_shield: StreakShieldSummary;
+  iteration_coach: IterationCoachSummary;
+  next_actions: ReadinessNextAction[];
+  provenance: {
+    source: string;
+    automated_runs_count_as_human_testers: false;
+    production_approval_guaranteed: false;
+    truthfulness_invariant: string;
+  };
+  as_of: string;
+}

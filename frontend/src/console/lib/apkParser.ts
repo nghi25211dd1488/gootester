@@ -3,6 +3,32 @@
  * Zero external dependencies; lazy-loaded only when the user drops or selects a file.
  */
 
+export interface ApkPolicyCheckItem {
+  id: string;
+  label: string;
+  status: "pass" | "warning" | "blocker" | "info";
+  detail: string;
+}
+
+export interface ApkPlayPolicyAudit {
+  overall_status: "pass" | "warning" | "blocker";
+  blocker_count: number;
+  warning_count: number;
+  pass_count: number;
+  restricted_permissions: string[];
+  checks: ApkPolicyCheckItem[];
+}
+
+export interface ApkPolicyAuditInput {
+  target_sdk: number | null;
+  min_sdk?: number | null;
+  debuggable: boolean | null;
+  allow_backup?: boolean | null;
+  uses_cleartext_traffic: boolean | null;
+  permissions: string[];
+  native_abis: string[];
+}
+
 export interface ParsedApkManifest {
   is_valid: boolean;
   is_aab?: boolean;
@@ -16,8 +42,30 @@ export interface ParsedApkManifest {
   apk_sha256: string;
   apk_size_bytes: number;
   source_format: "axml" | "xml" | "fallback_scan" | "invalid";
+  debuggable: boolean | null;
+  allow_backup: boolean | null;
+  uses_cleartext_traffic: boolean | null;
+  permissions: string[];
+  native_abis: string[];
+  policy_audit: ApkPlayPolicyAudit;
   error?: string;
 }
+
+export const RESTRICTED_PLAY_PERMISSIONS = [
+  "android.permission.READ_SMS",
+  "android.permission.SEND_SMS",
+  "android.permission.RECEIVE_SMS",
+  "android.permission.READ_CALL_LOG",
+  "android.permission.PROCESS_OUTGOING_CALLS",
+  "android.permission.QUERY_ALL_PACKAGES",
+  "android.permission.REQUEST_INSTALL_PACKAGES",
+  "android.permission.MANAGE_EXTERNAL_STORAGE",
+  "android.permission.ACCESS_BACKGROUND_LOCATION",
+  "android.permission.SYSTEM_ALERT_WINDOW",
+  "android.permission.USE_EXACT_ALARM"
+] as const;
+
+const RESTRICTED_PLAY_PERMISSION_SET = new Set<string>(RESTRICTED_PLAY_PERMISSIONS);
 
 const ZIP_LOCAL_HEADER_SIG = 0x04034b50;
 const ZIP_CD_HEADER_SIG = 0x02014b50;
@@ -29,14 +77,154 @@ const RES_XML_RESOURCE_MAP_TYPE = 0x0180;
 const RES_XML_START_ELEMENT_TYPE = 0x0102;
 
 const ATTR_RES_ID_LABEL = 0x01010001;
+const ATTR_RES_ID_NAME = 0x01010003;
+const ATTR_RES_ID_DEBUGGABLE = 0x0101000f;
 const ATTR_RES_ID_MIN_SDK = 0x0101020c;
 const ATTR_RES_ID_VERSION_CODE = 0x0101021b;
 const ATTR_RES_ID_VERSION_NAME = 0x0101021c;
 const ATTR_RES_ID_TARGET_SDK = 0x01010270;
+const ATTR_RES_ID_ALLOW_BACKUP = 0x01010280;
+const ATTR_RES_ID_USES_CLEARTEXT_TRAFFIC = 0x010104ec;
 
 const TYPE_STRING = 0x03;
 const TYPE_INT_DEC = 0x10;
 const TYPE_INT_HEX = 0x11;
+const TYPE_INT_BOOLEAN = 0x12;
+
+export function evaluateApkPlayPolicyAudit(input: ApkPolicyAuditInput): ApkPlayPolicyAudit {
+  const permissions = Array.from(new Set((input.permissions ?? []).filter(Boolean))).sort();
+  const nativeAbis = Array.from(new Set((input.native_abis ?? []).filter(Boolean))).sort();
+  const restricted = permissions.filter((perm) => RESTRICTED_PLAY_PERMISSION_SET.has(perm));
+  const checks: ApkPolicyCheckItem[] = [];
+
+  // 1. Target SDK (2026 Play Mandate)
+  if (input.target_sdk !== null && input.target_sdk >= 36) {
+    checks.push({
+      id: "target_sdk_2026",
+      label: "Target SDK (2026 Play Mandate)",
+      status: "pass",
+      detail: `Targets API ${input.target_sdk} (Android 16+), meeting Google Play's August 31, 2026 submission requirement.`
+    });
+  } else if (input.target_sdk === 35) {
+    checks.push({
+      id: "target_sdk_2026",
+      label: "Target SDK (2026 Play Mandate)",
+      status: "warning",
+      detail:
+        "Targets API 35 (Android 15). Meets the existing app floor, but new apps and updates after August 31, 2026 must target API 36 (Android 16)."
+    });
+  } else if (input.target_sdk !== null && input.target_sdk < 35) {
+    checks.push({
+      id: "target_sdk_2026",
+      label: "Target SDK (2026 Play Mandate)",
+      status: "blocker",
+      detail: `Targets API ${input.target_sdk}, which is below Google Play's minimum targetSdkVersion floor (API 35+ required now, API 36+ for 2026 updates).`
+    });
+  } else {
+    checks.push({
+      id: "target_sdk_2026",
+      label: "Target SDK (2026 Play Mandate)",
+      status: "info",
+      detail: "targetSdkVersion was not declared in AndroidManifest.xml. Verify your build.gradle targets API 36+."
+    });
+  }
+
+  // 2. Release Build Mode (android:debuggable)
+  if (input.debuggable === true) {
+    checks.push({
+      id: "release_build_mode",
+      label: "Release Build Mode (android:debuggable)",
+      status: "blocker",
+      detail:
+        'android:debuggable="true" is enabled. Google Play Console blocks debuggable APKs — generate a signed release build with debuggable disabled.'
+    });
+  } else {
+    checks.push({
+      id: "release_build_mode",
+      label: "Release Build Mode (android:debuggable)",
+      status: "pass",
+      detail: "Build is configured in release mode (android:debuggable is not enabled)."
+    });
+  }
+
+  // 3. Restricted Permissions
+  if (restricted.length > 0) {
+    const shortNames = restricted.map((p) => p.replace(/^android\.permission\./, ""));
+    checks.push({
+      id: "restricted_permissions",
+      label: "Restricted Permissions",
+      status: "warning",
+      detail: `Declares ${restricted.length} high-risk permission${restricted.length === 1 ? "" : "s"} (${shortNames.join(", ")}). Complete the Google Play App Content declaration before submitting for review.`
+    });
+  } else {
+    checks.push({
+      id: "restricted_permissions",
+      label: "Restricted Permissions",
+      status: "pass",
+      detail:
+        permissions.length > 0
+          ? `No restricted Play policy permissions found across ${permissions.length} declared permission${permissions.length === 1 ? "" : "s"}.`
+          : "No restricted Play policy permissions declared in the manifest."
+    });
+  }
+
+  // 4. 64-Bit Native ABI Support
+  if (nativeAbis.length > 0 && !nativeAbis.includes("arm64-v8a")) {
+    checks.push({
+      id: "abi_64bit_support",
+      label: "64-Bit Native ABI Support",
+      status: "blocker",
+      detail: `Native libraries found (${nativeAbis.join(", ")}) without 64-bit arm64-v8a. Google Play requires 64-bit native libraries for all APKs shipping .so binaries.`
+    });
+  } else if (nativeAbis.includes("arm64-v8a")) {
+    checks.push({
+      id: "abi_64bit_support",
+      label: "64-Bit Native ABI Support",
+      status: "pass",
+      detail: `Includes 64-bit arm64-v8a native libraries (${nativeAbis.join(", ")}).`
+    });
+  } else {
+    checks.push({
+      id: "abi_64bit_support",
+      label: "64-Bit Native ABI Support",
+      status: "pass",
+      detail: "No native .so libraries detected (pure bytecode / architecture-independent)."
+    });
+  }
+
+  // 5. Network Security (usesCleartextTraffic)
+  if (input.uses_cleartext_traffic === true) {
+    checks.push({
+      id: "network_security_cleartext",
+      label: "Network Security (usesCleartextTraffic)",
+      status: "warning",
+      detail:
+        'android:usesCleartextTraffic="true" permits unencrypted HTTP connections. Use HTTPS endpoints and a strict Network Security Config for production.'
+    });
+  } else {
+    checks.push({
+      id: "network_security_cleartext",
+      label: "Network Security (usesCleartextTraffic)",
+      status: "pass",
+      detail: "Cleartext HTTP traffic is not globally enabled in AndroidManifest.xml."
+    });
+  }
+
+  const blockerCount = checks.filter((c) => c.status === "blocker").length;
+  const warningCount = checks.filter((c) => c.status === "warning").length;
+  const passCount = checks.filter((c) => c.status === "pass").length;
+  const overallStatus: ApkPlayPolicyAudit["overall_status"] =
+    blockerCount > 0 ? "blocker" : warningCount > 0 ? "warning" : "pass";
+
+  return {
+    overall_status: overallStatus,
+    blocker_count: blockerCount,
+    warning_count: warningCount,
+    pass_count: passCount,
+    restricted_permissions: restricted,
+    checks
+  };
+}
 
 const PACKAGE_ID_RE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
 const UTF8_DECODER = new TextDecoder("utf-8", { fatal: false });
@@ -143,6 +331,72 @@ function findZipEntryFromLocalHeaders(bytes: Uint8Array, view: DataView, targetN
   return null;
 }
 
+function extractNativeAbisFromCentralDirectory(bytes: Uint8Array, view: DataView): string[] | null {
+  const minEocdOffset = Math.max(0, bytes.byteLength - 65557);
+  let eocdOffset = -1;
+  for (let i = bytes.byteLength - 22; i >= minEocdOffset; i--) {
+    if (view.getUint32(i, true) === ZIP_EOCD_SIG) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) return null;
+
+  const cdSize = view.getUint32(eocdOffset + 12, true);
+  const cdOffset = view.getUint32(eocdOffset + 16, true);
+  if (cdOffset + cdSize > bytes.byteLength) return null;
+
+  const abis = new Set<string>();
+  let pos = cdOffset;
+  const cdEnd = cdOffset + cdSize;
+  while (pos + 46 <= cdEnd) {
+    if (view.getUint32(pos, true) !== ZIP_CD_HEADER_SIG) break;
+    const fileNameLen = view.getUint16(pos + 28, true);
+    const extraLen = view.getUint16(pos + 30, true);
+    const commentLen = view.getUint16(pos + 32, true);
+    if (pos + 46 + fileNameLen > cdEnd) break;
+
+    const entryName = UTF8_DECODER.decode(bytes.subarray(pos + 46, pos + 46 + fileNameLen));
+    const match = /^lib\/([^/]+)\//.exec(entryName);
+    if (match?.[1]) {
+      abis.add(match[1]);
+    }
+    pos += 46 + fileNameLen + extraLen + commentLen;
+  }
+
+  return Array.from(abis).sort();
+}
+
+function extractNativeAbisFromLocalHeaders(bytes: Uint8Array, view: DataView): string[] {
+  const abis = new Set<string>();
+  let pos = 0;
+  while (pos + 30 <= bytes.byteLength) {
+    if (view.getUint32(pos, true) !== ZIP_LOCAL_HEADER_SIG) break;
+    const compressionMethod = view.getUint16(pos + 8, true);
+    const compressedSize = view.getUint32(pos + 18, true);
+    const fileNameLen = view.getUint16(pos + 26, true);
+    const extraLen = view.getUint16(pos + 28, true);
+    const nameStart = pos + 30;
+    const dataOffset = nameStart + fileNameLen + extraLen;
+    if (dataOffset + compressedSize > bytes.byteLength) break;
+
+    const entryName = UTF8_DECODER.decode(bytes.subarray(nameStart, nameStart + fileNameLen));
+    const match = /^lib\/([^/]+)\//.exec(entryName);
+    if (match?.[1]) {
+      abis.add(match[1]);
+    }
+    if (compressedSize === 0 && compressionMethod !== 0) break;
+    pos = dataOffset + compressedSize;
+  }
+  return Array.from(abis).sort();
+}
+
+function extractNativeAbisFromZip(bytes: Uint8Array, view: DataView): string[] {
+  const fromCd = extractNativeAbisFromCentralDirectory(bytes, view);
+  if (fromCd !== null) return fromCd;
+  return extractNativeAbisFromLocalHeaders(bytes, view);
+}
+
 async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream === "undefined") {
     throw new Error("Browser DecompressionStream('deflate-raw') is unavailable.");
@@ -242,6 +496,10 @@ interface DecodedManifestFields {
   version_code: number | null;
   min_sdk: number | null;
   target_sdk: number | null;
+  debuggable: boolean | null;
+  allow_backup: boolean | null;
+  uses_cleartext_traffic: boolean | null;
+  permissions: string[];
   has_gootester_qa_hook: boolean;
   source_format: "axml" | "xml" | "fallback_scan" | "invalid";
 }
@@ -260,6 +518,10 @@ function decodeAndroidBinaryXml(manifestBytes: Uint8Array): DecodedManifestField
   let versionCode: number | null = null;
   let minSdk: number | null = null;
   let targetSdk: number | null = null;
+  let debuggable: boolean | null = null;
+  let allowBackup: boolean | null = null;
+  let usesCleartextTraffic: boolean | null = null;
+  const permissionSet = new Set<string>();
   let hasQaHook = false;
 
   let pos = 8;
@@ -311,6 +573,15 @@ function decodeAndroidBinaryXml(manifestBytes: Uint8Array): DecodedManifestField
             : strVal && /^\d+$/.test(strVal.trim())
               ? Number(strVal.trim())
               : null;
+        const trimmedLower = strVal.trim().toLowerCase();
+        const boolVal: boolean | null =
+          valType === TYPE_INT_BOOLEAN || valType === TYPE_INT_DEC || valType === TYPE_INT_HEX
+            ? valData !== 0
+            : trimmedLower === "true"
+              ? true
+              : trimmedLower === "false"
+                ? false
+                : null;
 
         if (strVal.includes("gootester_qa_identity")) {
           hasQaHook = true;
@@ -330,11 +601,22 @@ function decodeAndroidBinaryXml(manifestBytes: Uint8Array): DecodedManifestField
           } else if (attrName === "targetSdkVersion" || attrResId === ATTR_RES_ID_TARGET_SDK) {
             if (intVal !== null && intVal > 0) targetSdk = intVal;
           }
+        } else if (elemName === "uses-permission" || elemName === "uses-permission-sdk-23") {
+          if (attrName === "name" || attrResId === ATTR_RES_ID_NAME) {
+            const perm = strVal.trim();
+            if (perm) permissionSet.add(perm);
+          }
         } else if (elemName === "application") {
           if (attrName === "label" || attrResId === ATTR_RES_ID_LABEL) {
             if (strVal.trim() && !strVal.trim().startsWith("@")) {
               appName = strVal.trim();
             }
+          } else if (attrName === "debuggable" || attrResId === ATTR_RES_ID_DEBUGGABLE) {
+            if (boolVal !== null) debuggable = boolVal;
+          } else if (attrName === "allowBackup" || attrResId === ATTR_RES_ID_ALLOW_BACKUP) {
+            if (boolVal !== null) allowBackup = boolVal;
+          } else if (attrName === "usesCleartextTraffic" || attrResId === ATTR_RES_ID_USES_CLEARTEXT_TRAFFIC) {
+            if (boolVal !== null) usesCleartextTraffic = boolVal;
           }
         }
       }
@@ -350,9 +632,20 @@ function decodeAndroidBinaryXml(manifestBytes: Uint8Array): DecodedManifestField
     version_code: versionCode,
     min_sdk: minSdk,
     target_sdk: targetSdk,
+    debuggable,
+    allow_backup: allowBackup,
+    uses_cleartext_traffic: usesCleartextTraffic,
+    permissions: Array.from(permissionSet).sort(),
     has_gootester_qa_hook: hasQaHook,
     source_format: "axml"
   };
+}
+
+function parseOptionalXmlBool(xml: string, attr: string): boolean | null {
+  const appScoped = new RegExp(`<application\\b[^>]*android:${attr}\\s*=\\s*["'](true|false)["']`, "i").exec(xml);
+  const fallback = appScoped ?? new RegExp(`android:${attr}\\s*=\\s*["'](true|false)["']`, "i").exec(xml);
+  if (!fallback?.[1]) return null;
+  return fallback[1].toLowerCase() === "true";
 }
 
 function decodePlaintextOrFallbackManifest(manifestBytes: Uint8Array): DecodedManifestFields {
@@ -372,6 +665,19 @@ function decodePlaintextOrFallbackManifest(manifestBytes: Uint8Array): DecodedMa
   const targetSdkMatch = utf8Text.match(/android:targetSdkVersion\s*=\s*["'](\d+)["']/);
   const labelMatch = utf8Text.match(/<application\b[^>]*android:label\s*=\s*["']([^"@'][^"']*)["']/);
 
+  const debuggable = parseOptionalXmlBool(utf8Text, "debuggable");
+  const allowBackup = parseOptionalXmlBool(utf8Text, "allowBackup");
+  const usesCleartextTraffic = parseOptionalXmlBool(utf8Text, "usesCleartextTraffic");
+
+  const permissionSet = new Set<string>();
+  const permRe = /<uses-permission(?:-sdk-23)?\b[^>]*android:name\s*=\s*["']([^"']+)["']/gi;
+  let permMatch: RegExpExecArray | null = permRe.exec(utf8Text);
+  while (permMatch) {
+    const perm = permMatch[1]?.trim();
+    if (perm) permissionSet.add(perm);
+    permMatch = permRe.exec(utf8Text);
+  }
+
   return {
     app_package: PACKAGE_ID_RE.test(appPackage) ? appPackage : "",
     app_name: labelMatch?.[1]?.trim() || deriveAppNameFromPackage(appPackage),
@@ -379,6 +685,10 @@ function decodePlaintextOrFallbackManifest(manifestBytes: Uint8Array): DecodedMa
     version_code: vCodeMatch ? Number(vCodeMatch[1]) : null,
     min_sdk: minSdkMatch ? Number(minSdkMatch[1]) : null,
     target_sdk: targetSdkMatch ? Number(targetSdkMatch[1]) : null,
+    debuggable,
+    allow_backup: allowBackup,
+    uses_cleartext_traffic: usesCleartextTraffic,
+    permissions: Array.from(permissionSet).sort(),
     has_gootester_qa_hook: combined.includes("gootester_qa_identity"),
     source_format: isXml ? "xml" : PACKAGE_ID_RE.test(appPackage) ? "fallback_scan" : "invalid"
   };
@@ -411,6 +721,16 @@ export async function parseApkBytesLocally(input: Uint8Array | ArrayBuffer): Pro
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const apkSha256 = await computeSha256Hex(bytes);
 
+  const emptyPolicyAudit = evaluateApkPlayPolicyAudit({
+    target_sdk: null,
+    min_sdk: null,
+    debuggable: null,
+    allow_backup: null,
+    uses_cleartext_traffic: null,
+    permissions: [],
+    native_abis: []
+  });
+
   const invalidResult = (error: string, isAab = false): ParsedApkManifest => ({
     is_valid: false,
     is_aab: isAab,
@@ -424,6 +744,12 @@ export async function parseApkBytesLocally(input: Uint8Array | ArrayBuffer): Pro
     apk_sha256: apkSha256,
     apk_size_bytes: bytes.byteLength,
     source_format: "invalid",
+    debuggable: null,
+    allow_backup: null,
+    uses_cleartext_traffic: null,
+    permissions: [],
+    native_abis: [],
+    policy_audit: emptyPolicyAudit,
     error
   });
 
@@ -499,6 +825,17 @@ export async function parseApkBytesLocally(input: Uint8Array | ArrayBuffer): Pro
     }
   }
 
+  const nativeAbis = extractNativeAbisFromZip(bytes, view);
+  const policyAudit = evaluateApkPlayPolicyAudit({
+    target_sdk: decoded.target_sdk,
+    min_sdk: decoded.min_sdk,
+    debuggable: decoded.debuggable,
+    allow_backup: decoded.allow_backup,
+    uses_cleartext_traffic: decoded.uses_cleartext_traffic,
+    permissions: decoded.permissions,
+    native_abis: nativeAbis
+  });
+
   const isValid = PACKAGE_ID_RE.test(decoded.app_package);
   return {
     is_valid: isValid,
@@ -513,6 +850,12 @@ export async function parseApkBytesLocally(input: Uint8Array | ArrayBuffer): Pro
     apk_sha256: apkSha256,
     apk_size_bytes: bytes.byteLength,
     source_format: isValid ? decoded.source_format : "invalid",
+    debuggable: decoded.debuggable,
+    allow_backup: decoded.allow_backup,
+    uses_cleartext_traffic: decoded.uses_cleartext_traffic,
+    permissions: decoded.permissions,
+    native_abis: nativeAbis,
+    policy_audit: policyAudit,
     error: isValid ? undefined : "Could not extract a valid Android package ID from AndroidManifest.xml."
   };
 }

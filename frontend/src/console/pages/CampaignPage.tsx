@@ -17,8 +17,10 @@ import {
   Sparkles,
   Upload
 } from "lucide-react";
+import { ApkPolicyAuditCard } from "../components/ApkPolicyAuditCard";
 import { ConsoleShell } from "../components/ConsoleShell";
 import { LiveTestingTracker } from "../components/LiveTestingTracker";
+import { PlayReadinessCard } from "../components/PlayReadinessCard";
 import {
   Alert,
   Button,
@@ -36,6 +38,7 @@ import {
   useToast
 } from "../components/Primitives";
 import { consoleApi, createTrackedObjectUrl, revokeTrackedObjectUrl } from "../lib/api";
+import type { ApkPlayPolicyAudit } from "../lib/apkParser";
 import { useConsoleAuth } from "../lib/auth";
 import {
   buildMarkdownReport,
@@ -359,6 +362,14 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
   // --- APK Upload state (with explicit Retry + Clear Error — zero deadlock!) ---
   const [selectedApk, setSelectedApk] = useState<File | null>(null);
   const [apkMeta, setApkMeta] = useState<{ versionName: string; versionCode?: number; sha256?: string } | null>(null);
+  const [apkScan, setApkScan] = useState<{
+    audit: ApkPlayPolicyAudit;
+    targetSdk: number | null;
+    minSdk: number | null;
+    permissionsCount: number;
+    nativeAbis: string[];
+    fileName: string;
+  } | null>(null);
   const [autoRunQa, setAutoRunQa] = useState(true);
   const [uploadingApk, setUploadingApk] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
@@ -435,7 +446,8 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
       );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] }),
-        queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] })
+        queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] }),
+        queryClient.invalidateQueries({ queryKey: ["console", "readiness", campaignId] })
       ]);
       pushToast({ title: "Play Console setup saved", tone: "success" });
     } catch (err) {
@@ -470,6 +482,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
 
   const handlePickApk = async (file: File | null | undefined) => {
     setUploadErr(null);
+    setApkScan(null);
     if (!file) {
       setSelectedApk(null);
       setApkMeta(null);
@@ -489,6 +502,16 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
         versionCode: parsed.version_code ?? undefined,
         sha256: parsed.apk_sha256
       });
+      if (parsed.is_valid) {
+        setApkScan({
+          audit: parsed.policy_audit,
+          targetSdk: parsed.target_sdk,
+          minSdk: parsed.min_sdk,
+          permissionsCount: parsed.permissions.length,
+          nativeAbis: parsed.native_abis,
+          fileName: file.name
+        });
+      }
     } catch {
       setApkMeta({ versionName: "" });
     }
@@ -509,12 +532,14 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
       });
       setSelectedApk(null);
       setApkMeta(null);
+      setApkScan(null);
       setUploadPct(0);
       if (apkInputRef.current) apkInputRef.current.value = "";
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] }),
         queryClient.invalidateQueries({ queryKey: ["console", "artifacts", campaignId] }),
-        queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] })
+        queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] }),
+        queryClient.invalidateQueries({ queryKey: ["console", "readiness", campaignId] })
       ]);
       pushToast({
         title: "Build uploaded",
@@ -532,6 +557,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
     setUploadErr(null);
     setSelectedApk(null);
     setApkMeta(null);
+    setApkScan(null);
     setUploadPct(0);
     if (apkInputRef.current) apkInputRef.current.value = "";
   };
@@ -556,7 +582,8 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
       setSyncModalOpen(false);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] }),
-        queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] })
+        queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] }),
+        queryClient.invalidateQueries({ queryKey: ["console", "readiness", campaignId] })
       ]);
       pushToast({ title: "Google Play track synced", tone: "success" });
     } catch (err) {
@@ -581,7 +608,8 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["console", "feedback", campaignId] }),
-        queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] })
+        queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] }),
+        queryClient.invalidateQueries({ queryKey: ["console", "readiness", campaignId] })
       ]);
       pushToast({
         title: status === "resolved" ? "Marked as resolved" : "Feedback acknowledged",
@@ -605,7 +633,10 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
         google_reported_consecutive_days: parsedDays !== null && Number.isFinite(parsedDays) ? parsedDays : null,
         notes: decisionNotes.trim() || undefined
       });
-      await queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["console", "campaign", campaignId] }),
+        queryClient.invalidateQueries({ queryKey: ["console", "readiness", campaignId] })
+      ]);
       pushToast({ title: "Google Play outcome saved", tone: "success" });
     } catch (err) {
       setDecisionErr(err instanceof ConsoleApiError ? err.message : "Could not save Google Play status.");
@@ -786,7 +817,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
         {detail && campaign ? (
           <>
             {/* Crisp App Header */}
-            <div className="c-page-head">
+            <div className={activeTab === "production" ? "c-page-head c-print-hide" : "c-page-head"}>
               <div className="c-app-identity">
                 <span className="c-monogram" aria-hidden="true">
                   {getAppMonogram(campaign.app_name, campaign.app_package)}
@@ -808,6 +839,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                   onClick={() => {
                     void detailQuery.refetch();
                     void queryClient.invalidateQueries({ queryKey: ["console", "live-status", campaignId] });
+                    void queryClient.invalidateQueries({ queryKey: ["console", "readiness", campaignId] });
                   }}
                   aria-label="Refresh app status"
                 >
@@ -845,6 +877,9 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
               <div className="c-stack">
                 {/* Real-Time Live Testing Mission Control */}
                 <LiveTestingTracker campaignId={campaignId} onOpenTab={(tab) => setTab(tab)} />
+
+                {/* Google Play Readiness Score & 14-Day Streak Shield */}
+                <PlayReadinessCard campaignId={campaignId} onOpenTab={(tab) => setTab(tab)} />
 
                 {/* Progress & 14-day calendar */}
                 <Card>
@@ -1172,6 +1207,26 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                       </div>
                     </div>
 
+                    {apkScan ? (
+                      <ApkPolicyAuditCard
+                        audit={apkScan.audit}
+                        targetSdk={apkScan.targetSdk}
+                        minSdk={apkScan.minSdk}
+                        permissionsCount={apkScan.permissionsCount}
+                        nativeAbis={apkScan.nativeAbis}
+                        fileName={apkScan.fileName}
+                      />
+                    ) : null}
+
+                    {apkScan?.audit.overall_status === "blocker" ? (
+                      <Alert tone="danger" title="Google Play policy blocker detected">
+                        This APK has {apkScan.audit.blocker_count}{" "}
+                        {apkScan.audit.blocker_count === 1 ? "blocker" : "blockers"} (such as a debuggable build, an
+                        unsupported targetSdkVersion, or missing 64-bit arm64-v8a libraries) that Google Play Console
+                        will reject. Fix the highlighted issues before publishing to Play Console.
+                      </Alert>
+                    ) : null}
+
                     <label className="c-checkbox-row">
                       <input
                         type="checkbox"
@@ -1435,13 +1490,34 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
             {/* ==================== TAB 4: PRODUCTION KIT ==================== */}
             {activeTab === "production" ? (
               <div className="c-stack">
-                <Alert tone="info" title="Prepare your Google Play Production Access application">
-                  Use these evidence-backed drafts to answer Google Play&apos;s Production Access questionnaire in your
-                  own words. Google Play makes final approval decisions independently.
-                </Alert>
+                {/* Print-Only Executive Report Header */}
+                <div className="c-print-only c-print-header">
+                  <div className="c-print-brand">GOOtester · Closed Testing Executive Report</div>
+                  <div className="c-print-title">{campaign.app_name}</div>
+                  <div className="c-print-meta">
+                    <span className="c-mono">{campaign.app_package}</span> · {formatPlanName(campaign.tier)} Plan (
+                    {targetDays} days) · Generated {formatDateTime(detail.as_of)}
+                  </div>
+                  <div className="c-print-meta">
+                    Real Human Testers: {detail.human_testing.confirmed_opt_in_count ?? 0} /{" "}
+                    {detail.human_testing.target_testers} ({detail.human_testing.observed_days ?? 0} of {targetDays}{" "}
+                    observed days) · Automated Device QA Checks (separate): {detail.qa_summary.run_count ?? 0} runs (
+                    {detail.qa_summary.passed_count} passed)
+                  </div>
+                </div>
+
+                <div className="c-print-hide">
+                  <Alert tone="info" title="Prepare your Google Play Production Access application">
+                    Use these evidence-backed drafts to answer Google Play&apos;s Production Access questionnaire in
+                    your own words. Google Play makes final approval decisions independently.
+                  </Alert>
+                </div>
+
+                {/* Compact Executive Readiness Summary (visible on screen + print/PDF) */}
+                <PlayReadinessCard campaignId={campaignId} onOpenTab={(tab) => setTab(tab)} compact />
 
                 {/* Export Toolbar */}
-                <Card tight>
+                <Card tight className="c-print-hide">
                   <div className="c-row-between">
                     <div>
                       <h2 className="c-section-title">Export closed testing report</h2>
@@ -1469,7 +1545,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                   <div className="c-stack">
                     <div>
                       <h2 className="c-section-title">Google Play Answer Co-Pilot</h2>
-                      <p className="c-subtle">
+                      <p className="c-subtle c-print-hide">
                         Edit any draft below to match your app&apos;s exact updates, then copy straight into Play Console.
                       </p>
                     </div>
@@ -1493,6 +1569,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                                 <Button
                                   size="sm"
                                   variant="secondary"
+                                  className="c-print-hide"
                                   onClick={() => void handleCopyAnswer(sec.key, value)}
                                 >
                                   {copiedKey === sec.key ? (
@@ -1505,13 +1582,14 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                               </div>
                               <textarea
                                 id={`ans-${sec.key}`}
-                                className="c-textarea c-textarea-tall"
+                                className="c-textarea c-textarea-tall c-print-hide"
                                 value={value}
                                 onChange={(e) =>
                                   setEditedAnswers((prev) => ({ ...prev, [sec.key]: e.target.value }))
                                 }
                               />
-                              <div className="c-subtle">
+                              <div className="c-print-only c-print-answer">{value}</div>
+                              <div className="c-subtle c-print-hide">
                                 {words} words · {value.length} characters
                               </div>
                             </div>
@@ -1532,6 +1610,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                                 <Button
                                   size="sm"
                                   variant="secondary"
+                                  className="c-print-hide"
                                   onClick={() => void handleCopyAnswer(key, value)}
                                 >
                                   {copiedKey === key ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
@@ -1540,12 +1619,13 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                               </div>
                               <textarea
                                 id={`ans-${key}`}
-                                className="c-textarea"
+                                className="c-textarea c-print-hide"
                                 value={value}
                                 onChange={(e) =>
                                   setEditedAnswers((prev) => ({ ...prev, [key]: e.target.value }))
                                 }
                               />
+                              <div className="c-print-only c-print-answer">{value}</div>
                             </div>
                           );
                         })}
@@ -1561,7 +1641,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                 </Card>
 
                 {/* Google Play Submission Outcome Tracker + Retest/Refund */}
-                <Card>
+                <Card className="c-print-hide">
                   <form className="c-stack" onSubmit={(ev) => void handleSaveDecision(ev)}>
                     <div className="c-row-between">
                       <div>
@@ -1632,6 +1712,12 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                     </div>
                   </form>
                 </Card>
+
+                {/* Print-Only Honest Disclosure Footer */}
+                <div className="c-print-only c-print-footer">
+                  Prepared by GOOtester. Automated real-device QA checks are tracked separately from real human closed
+                  testers. Google Play makes all final Production Access approval decisions independently.
+                </div>
               </div>
             ) : null}
           </>

@@ -6,12 +6,16 @@ import axe from "axe-core";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ConsoleApp } from "../console/ConsoleApp";
+import { ApkPolicyAuditCard } from "../console/components/ApkPolicyAuditCard";
+import { PlayReadinessCard } from "../console/components/PlayReadinessCard";
 import { consoleApi } from "../console/lib/api";
+import { evaluateApkPlayPolicyAudit, parseApkBytesLocally } from "../console/lib/apkParser";
 import { clearBootPromise } from "../console/lib/boot";
 import {
   ConsoleApiError,
   type CampaignDetailResponse,
   type CampaignLiveStatusResponse,
+  type CampaignReadinessResponse,
   type ConsoleBootResponse,
   type CustomerOverviewResponse,
   type CustomerPlansResponse,
@@ -623,10 +627,177 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
+function makeReadiness(overrides: Partial<CampaignReadinessResponse> = {}): CampaignReadinessResponse {
+  return {
+    ok: true,
+    campaign_id: "camp_01",
+    app_name: "Focus Timer 1",
+    app_package: "com.indie.focustimer1",
+    score: 84,
+    band: "on_track",
+    signals: [
+      {
+        key: "human_buffer",
+        label: "Human Tester Buffer",
+        score: 20,
+        max_score: 20,
+        status: "pass",
+        detail: "15 active human testers (+3 above Google Play's 12-tester floor)."
+      },
+      {
+        key: "streak_continuity",
+        label: "14-Day Streak Continuity",
+        score: 16,
+        max_score: 20,
+        status: "pass",
+        detail: "9 consecutive days observed with zero drop below 12 testers."
+      },
+      {
+        key: "build_iterations",
+        label: "Build Iterations",
+        score: 8,
+        max_score: 15,
+        status: "warning",
+        detail: "1 build recorded so far. Ship a v2 update during closed testing to show iteration."
+      },
+      {
+        key: "feedback_loop",
+        label: "Tester Feedback Loop",
+        score: 12,
+        max_score: 15,
+        status: "warning",
+        detail: "1 open feedback item awaiting resolution note."
+      },
+      {
+        key: "device_stability",
+        label: "Device QA Stability",
+        score: 13,
+        max_score: 15,
+        status: "pass",
+        detail: "0 observed crashes and 0 ANRs across 3 real-device smoke checks."
+      },
+      {
+        key: "setup_and_kit",
+        label: "Play Setup & Kit",
+        score: 15,
+        max_score: 15,
+        status: "pass",
+        detail: "Closed track opt-in link verified and Production Access answers ready."
+      }
+    ],
+    streak_shield: {
+      status: "protected",
+      floor_testers: 12,
+      target_testers: 15,
+      active_testers: 15,
+      opted_in_testers: 15,
+      buffer_above_floor: 3,
+      dropped_count: 2,
+      auto_replaced_count: 2,
+      unreplaced_dropouts: 0,
+      standby_pool_available: 6,
+      last_replacement_at: "2026-11-24T09:30:00Z"
+    },
+    iteration_coach: {
+      releases_count: 1,
+      recommended_min_releases: 2,
+      latest_version_label: "v1.4.0 (14)",
+      needs_iteration_update: true,
+      advice: 'Push at least one v2 update addressing tester feedback during your 14-day window to prevent Google Play\'s "More testing required" rejection.'
+    },
+    next_actions: [
+      {
+        key: "ship_v2_update",
+        priority: "high",
+        title: "Upload an iterated v2 build",
+        detail: "Shipping a follow-up build based on tester feedback strengthens your Production Access application.",
+        target_tab: "setup"
+      },
+      {
+        key: "resolve_feedback",
+        priority: "medium",
+        title: "Resolve open tester feedback",
+        detail: "Document what changed in response to tester notes.",
+        target_tab: "qa"
+      }
+    ],
+    provenance: {
+      source: "gootester_readiness_v15",
+      automated_runs_count_as_human_testers: false,
+      production_approval_guaranteed: false,
+      truthfulness_invariant: "Final Production Access approval is always Google Play's independent decision."
+    },
+    as_of: "2026-11-26T12:05:00Z",
+    ...overrides
+  };
+}
+
+function buildStoredZip(entries: Array<{ name: string; data: Uint8Array }>): Uint8Array<ArrayBuffer> {
+  const enc = new TextEncoder();
+  const localChunks: Uint8Array[] = [];
+  const cdChunks: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const entry of entries) {
+    const nameBytes = enc.encode(entry.name);
+    const local = new Uint8Array(30 + nameBytes.length + entry.data.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 0, true); // stored
+    lv.setUint32(18, entry.data.length, true);
+    lv.setUint32(22, entry.data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
+    local.set(entry.data, 30 + nameBytes.length);
+    localChunks.push(local);
+
+    const cd = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cd.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint32(20, entry.data.length, true);
+    cv.setUint32(24, entry.data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    cd.set(nameBytes, 46);
+    cdChunks.push(cd);
+
+    offset += local.length;
+  }
+
+  const cdStart = offset;
+  const cdSize = cdChunks.reduce((acc, c) => acc + c.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, cdStart, true);
+
+  const total = cdStart + cdSize + eocd.length;
+  const out = new Uint8Array(new ArrayBuffer(total));
+  let pos = 0;
+  for (const c of localChunks) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  for (const c of cdChunks) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  out.set(eocd, pos);
+  return out;
+}
+
 function mockBootFetch(
   bootPayload: ConsoleBootResponse,
   opts?: {
     liveStatus?: CampaignLiveStatusResponse | (() => CampaignLiveStatusResponse);
+    readiness?: CampaignReadinessResponse | null | (() => CampaignReadinessResponse | null);
     onQaRun?: (campaignId: string) => unknown;
   }
 ) {
@@ -642,6 +813,17 @@ function mockBootFetch(
         typeof opts?.liveStatus === "function"
           ? opts.liveStatus()
           : opts?.liveStatus ?? makeLiveStatus({ campaign_id: decodeURIComponent(liveMatch[1]!) });
+      return jsonResponse(payload, 200);
+    }
+    const readinessMatch = url.match(/\/api\/app\/campaigns\/([^/]+)\/readiness/);
+    if (readinessMatch && method === "GET") {
+      if (opts?.readiness === undefined) {
+        return jsonResponse({ ok: false, error: { code: "NOT_FOUND", message: "Not available" } }, 404);
+      }
+      const payload = typeof opts.readiness === "function" ? opts.readiness() : opts.readiness;
+      if (!payload) {
+        return jsonResponse({ ok: false, error: { code: "NOT_FOUND", message: "Not available" } }, 404);
+      }
       return jsonResponse(payload, 200);
     }
     const qaRunMatch = url.match(/\/api\/app\/campaigns\/([^/]+)\/qa-run/);
@@ -1932,5 +2114,425 @@ describe("Standalone Developer Console E2E UX, Auth & WCAG 2.2 AA", () => {
       URL.createObjectURL = origCreateObjectUrl;
       URL.revokeObjectURL = origRevokeObjectUrl;
     }
+  });
+
+  it("9. evaluateApkPlayPolicyAudit & parseApkBytesLocally: evaluates 2026 Play policy checks (API 36 pass, API 35 warning, API 34 blocker, debuggable blocker, restricted permissions warning, missing arm64-v8a blocker, cleartext warning) and parses ZIP/Manifest fields locally", async () => {
+    // 1. Clean API 36 release APK -> overall pass
+    const cleanAudit = evaluateApkPlayPolicyAudit({
+      target_sdk: 36,
+      debuggable: false,
+      uses_cleartext_traffic: false,
+      permissions: ["android.permission.INTERNET"],
+      native_abis: ["arm64-v8a", "armeabi-v7a"]
+    });
+    expect(cleanAudit.overall_status).toBe("pass");
+    expect(cleanAudit.blocker_count).toBe(0);
+    expect(cleanAudit.warning_count).toBe(0);
+    expect(cleanAudit.pass_count).toBe(5);
+    expect(cleanAudit.restricted_permissions).toEqual([]);
+    expect(cleanAudit.checks.find((c) => c.id === "target_sdk_2026")?.status).toBe("pass");
+
+    // 2. API 35 -> warning (meets existing floor, warns for Aug 31, 2026 API 36 mandate)
+    const api35Audit = evaluateApkPlayPolicyAudit({
+      target_sdk: 35,
+      debuggable: false,
+      uses_cleartext_traffic: false,
+      permissions: [],
+      native_abis: []
+    });
+    expect(api35Audit.overall_status).toBe("warning");
+    expect(api35Audit.warning_count).toBe(1);
+    expect(api35Audit.blocker_count).toBe(0);
+    expect(api35Audit.checks.find((c) => c.id === "target_sdk_2026")?.status).toBe("warning");
+    expect(api35Audit.checks.find((c) => c.id === "abi_64bit_support")?.status).toBe("pass");
+
+    // 3. API 34 -> blocker
+    const api34Audit = evaluateApkPlayPolicyAudit({
+      target_sdk: 34,
+      debuggable: null,
+      uses_cleartext_traffic: null,
+      permissions: [],
+      native_abis: []
+    });
+    expect(api34Audit.overall_status).toBe("blocker");
+    expect(api34Audit.blocker_count).toBe(1);
+    expect(api34Audit.checks.find((c) => c.id === "target_sdk_2026")?.status).toBe("blocker");
+
+    // 4. Null target_sdk -> info
+    const nullSdkAudit = evaluateApkPlayPolicyAudit({
+      target_sdk: null,
+      debuggable: false,
+      uses_cleartext_traffic: false,
+      permissions: [],
+      native_abis: []
+    });
+    expect(nullSdkAudit.checks.find((c) => c.id === "target_sdk_2026")?.status).toBe("info");
+    expect(nullSdkAudit.overall_status).toBe("pass");
+
+    // 5. Debuggable APK -> blocker
+    const debugAudit = evaluateApkPlayPolicyAudit({
+      target_sdk: 36,
+      debuggable: true,
+      uses_cleartext_traffic: false,
+      permissions: [],
+      native_abis: ["arm64-v8a"]
+    });
+    expect(debugAudit.overall_status).toBe("blocker");
+    expect(debugAudit.checks.find((c) => c.id === "release_build_mode")?.status).toBe("blocker");
+
+    // 6. Restricted permissions -> warning listing short names & App Content declaration
+    const restrictedAudit = evaluateApkPlayPolicyAudit({
+      target_sdk: 36,
+      debuggable: false,
+      uses_cleartext_traffic: false,
+      permissions: [
+        "android.permission.INTERNET",
+        "android.permission.READ_SMS",
+        "android.permission.QUERY_ALL_PACKAGES"
+      ],
+      native_abis: ["arm64-v8a"]
+    });
+    expect(restrictedAudit.overall_status).toBe("warning");
+    expect(restrictedAudit.restricted_permissions).toEqual([
+      "android.permission.QUERY_ALL_PACKAGES",
+      "android.permission.READ_SMS"
+    ]);
+    const permCheck = restrictedAudit.checks.find((c) => c.id === "restricted_permissions");
+    expect(permCheck?.status).toBe("warning");
+    expect(permCheck?.detail).toContain("READ_SMS");
+    expect(permCheck?.detail).toContain("QUERY_ALL_PACKAGES");
+    expect(permCheck?.detail).toMatch(/App Content/i);
+
+    // 7. Missing arm64-v8a when native libs exist -> blocker
+    const missing64Audit = evaluateApkPlayPolicyAudit({
+      target_sdk: 36,
+      debuggable: false,
+      uses_cleartext_traffic: false,
+      permissions: [],
+      native_abis: ["armeabi-v7a"]
+    });
+    expect(missing64Audit.overall_status).toBe("blocker");
+    expect(missing64Audit.checks.find((c) => c.id === "abi_64bit_support")?.status).toBe("blocker");
+
+    // 8. usesCleartextTraffic=true -> warning
+    const cleartextAudit = evaluateApkPlayPolicyAudit({
+      target_sdk: 36,
+      debuggable: false,
+      uses_cleartext_traffic: true,
+      permissions: [],
+      native_abis: ["arm64-v8a"]
+    });
+    expect(cleartextAudit.overall_status).toBe("warning");
+    expect(cleartextAudit.checks.find((c) => c.id === "network_security_cleartext")?.status).toBe("warning");
+
+    // 9. End-to-end parseApkBytesLocally on synthetic stored ZIP with manifest + native ABI
+    const xmlManifest = `<?xml version="1.0" encoding="utf-8"?>
+      <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+        package="com.indie.policytest"
+        android:versionCode="7"
+        android:versionName="2.1.0">
+        <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
+        <uses-permission android:name="android.permission.INTERNET" />
+        <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+        <application android:label="Policy Test App" android:debuggable="true" android:allowBackup="false" android:usesCleartextTraffic="true" />
+      </manifest>`;
+    const zipBytes = buildStoredZip([
+      { name: "AndroidManifest.xml", data: new TextEncoder().encode(xmlManifest) },
+      { name: "lib/armeabi-v7a/libcore.so", data: new Uint8Array([0x7f, 0x45, 0x4c, 0x46]) }
+    ]);
+    const parsed = await parseApkBytesLocally(zipBytes);
+    expect(parsed.is_valid).toBe(true);
+    expect(parsed.app_package).toBe("com.indie.policytest");
+    expect(parsed.target_sdk).toBe(35);
+    expect(parsed.min_sdk).toBe(24);
+    expect(parsed.debuggable).toBe(true);
+    expect(parsed.allow_backup).toBe(false);
+    expect(parsed.uses_cleartext_traffic).toBe(true);
+    expect(parsed.permissions).toEqual([
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+      "android.permission.INTERNET"
+    ]);
+    expect(parsed.native_abis).toEqual(["armeabi-v7a"]);
+    expect(parsed.policy_audit.overall_status).toBe("blocker");
+    expect(parsed.policy_audit.blocker_count).toBe(2); // debuggable + missing arm64-v8a
+    expect(parsed.policy_audit.warning_count).toBe(3); // API 35 + restricted perm + cleartext
+
+    // 10. Binary AXML manifest decoding (TYPE_INT_BOOLEAN 0x12 + resource map IDs + <uses-permission>)
+    const axmlStrings = [
+      "name",
+      "debuggable",
+      "allowBackup",
+      "usesCleartextTraffic",
+      "targetSdkVersion",
+      "manifest",
+      "package",
+      "com.indie.axmlok",
+      "uses-sdk",
+      "uses-permission",
+      "android.permission.READ_SMS",
+      "application"
+    ];
+    const axmlResIds = [
+      0x01010003,
+      0x0101000f,
+      0x01010280,
+      0x010104ec,
+      0x01010270
+    ];
+    const enc = new TextEncoder();
+    const encodedStrs = axmlStrings.map((s) => {
+      const b = enc.encode(s);
+      const out = new Uint8Array(2 + b.length + 1);
+      out[0] = s.length;
+      out[1] = b.length;
+      out.set(b, 2);
+      out[2 + b.length] = 0;
+      return out;
+    });
+    const strDataLen = encodedStrs.reduce((sum, b) => sum + b.length, 0);
+    const strHeaderSize = 28;
+    const strOffsetsLen = axmlStrings.length * 4;
+    const stringsStart = strHeaderSize + strOffsetsLen;
+    const rawStrChunkLen = stringsStart + strDataLen;
+    const strChunkSize = (rawStrChunkLen + 3) & ~3;
+    const strChunk = new Uint8Array(strChunkSize);
+    const sv = new DataView(strChunk.buffer);
+    sv.setUint16(0, 0x0001, true); // RES_STRING_POOL_TYPE
+    sv.setUint16(2, strHeaderSize, true);
+    sv.setUint32(4, strChunkSize, true);
+    sv.setUint32(8, axmlStrings.length, true);
+    sv.setUint32(16, 0x00000100, true); // UTF-8 flag
+    sv.setUint32(20, stringsStart, true);
+    let curOff = 0;
+    for (let i = 0; i < encodedStrs.length; i++) {
+      sv.setUint32(strHeaderSize + i * 4, curOff, true);
+      strChunk.set(encodedStrs[i]!, stringsStart + curOff);
+      curOff += encodedStrs[i]!.length;
+    }
+
+    const resMapSize = 8 + axmlResIds.length * 4;
+    const resMapChunk = new Uint8Array(resMapSize);
+    const rv = new DataView(resMapChunk.buffer);
+    rv.setUint16(0, 0x0180, true); // RES_XML_RESOURCE_MAP_TYPE
+    rv.setUint16(2, 8, true);
+    rv.setUint32(4, resMapSize, true);
+    for (let i = 0; i < axmlResIds.length; i++) {
+      rv.setUint32(8 + i * 4, axmlResIds[i]!, true);
+    }
+
+    const makeStartElem = (
+      elemIdx: number,
+      attrs: Array<{ nameIdx: number; rawValIdx: number; valType: number; valData: number }>
+    ) => {
+      const chunkSize = 36 + attrs.length * 20;
+      const buf = new Uint8Array(chunkSize);
+      const dv = new DataView(buf.buffer);
+      dv.setUint16(0, 0x0102, true); // RES_XML_START_ELEMENT_TYPE
+      dv.setUint16(2, 16, true);
+      dv.setUint32(4, chunkSize, true);
+      dv.setInt32(16, -1, true);
+      dv.setInt32(20, elemIdx, true);
+      dv.setUint16(24, 20, true); // attrStart
+      dv.setUint16(26, 20, true); // attrSize
+      dv.setUint16(28, attrs.length, true);
+      for (let i = 0; i < attrs.length; i++) {
+        const a = attrs[i]!;
+        const base = 36 + i * 20;
+        dv.setInt32(base, -1, true);
+        dv.setInt32(base + 4, a.nameIdx, true);
+        dv.setInt32(base + 8, a.rawValIdx, true);
+        dv.setUint16(base + 12, 8, true);
+        buf[base + 15] = a.valType;
+        dv.setInt32(base + 16, a.valData, true);
+      }
+      return buf;
+    };
+
+    const elemManifest = makeStartElem(5, [{ nameIdx: 6, rawValIdx: 7, valType: 0x03, valData: 7 }]);
+    const elemSdk = makeStartElem(8, [{ nameIdx: 4, rawValIdx: -1, valType: 0x10, valData: 36 }]);
+    const elemPerm = makeStartElem(9, [{ nameIdx: 0, rawValIdx: 10, valType: 0x03, valData: 10 }]);
+    const elemApp = makeStartElem(11, [
+      { nameIdx: 1, rawValIdx: -1, valType: 0x12, valData: 0 }, // debuggable=false
+      { nameIdx: 2, rawValIdx: -1, valType: 0x12, valData: -1 }, // allowBackup=true
+      { nameIdx: 3, rawValIdx: -1, valType: 0x12, valData: 0 } // usesCleartextTraffic=false
+    ]);
+
+    const axmlTotal =
+      8 + strChunk.length + resMapChunk.length + elemManifest.length + elemSdk.length + elemPerm.length + elemApp.length;
+    const axmlBytes = new Uint8Array(axmlTotal);
+    const av = new DataView(axmlBytes.buffer);
+    av.setUint32(0, 0x00080003, true);
+    av.setUint32(4, axmlTotal, true);
+    let p = 8;
+    for (const chunk of [strChunk, resMapChunk, elemManifest, elemSdk, elemPerm, elemApp]) {
+      axmlBytes.set(chunk, p);
+      p += chunk.length;
+    }
+
+    const axmlZip = buildStoredZip([
+      { name: "AndroidManifest.xml", data: axmlBytes },
+      { name: "lib/arm64-v8a/libapp.so", data: new Uint8Array([0x7f, 0x45, 0x4c, 0x46]) }
+    ]);
+    const parsedAxml = await parseApkBytesLocally(axmlZip);
+    expect(parsedAxml.is_valid).toBe(true);
+    expect(parsedAxml.source_format).toBe("axml");
+    expect(parsedAxml.app_package).toBe("com.indie.axmlok");
+    expect(parsedAxml.target_sdk).toBe(36);
+    expect(parsedAxml.debuggable).toBe(false);
+    expect(parsedAxml.allow_backup).toBe(true);
+    expect(parsedAxml.uses_cleartext_traffic).toBe(false);
+    expect(parsedAxml.permissions).toEqual(["android.permission.READ_SMS"]);
+    expect(parsedAxml.native_abis).toEqual(["arm64-v8a"]);
+    expect(parsedAxml.policy_audit.overall_status).toBe("warning");
+    expect(parsedAxml.policy_audit.blocker_count).toBe(0);
+    expect(parsedAxml.policy_audit.warning_count).toBe(1);
+    expect(parsedAxml.policy_audit.pass_count).toBe(4);
+  });
+
+  it("10. ApkPolicyAuditCard: renders local Play 2026 pre-flight scan cleanly with zero axe-core WCAG violations and integrates into SetupPage & CampaignPage Play Setup", async () => {
+    const user = userEvent.setup();
+    const blockerAudit = evaluateApkPlayPolicyAudit({
+      target_sdk: 34,
+      debuggable: true,
+      uses_cleartext_traffic: true,
+      permissions: ["android.permission.INTERNET", "android.permission.READ_SMS"],
+      native_abis: ["armeabi-v7a"]
+    });
+
+    const { container, unmount } = render(
+      <main>
+        <h1>APK Policy Audit</h1>
+        <h2>Build Pre-Flight</h2>
+        <ApkPolicyAuditCard
+          audit={blockerAudit}
+          targetSdk={34}
+          minSdk={24}
+          permissionsCount={2}
+          nativeAbis={["armeabi-v7a"]}
+          fileName="app-debug.apk"
+        />
+      </main>
+    );
+
+    expect(screen.getByText("Google Play 2026 Pre-Flight Scan")).toBeInTheDocument();
+    expect(screen.getByText("Blockers found")).toBeInTheDocument();
+    expect(screen.getByText("API 34")).toBeInTheDocument();
+    expect(screen.getByText("2 permissions")).toBeInTheDocument();
+    expect(screen.getByText("100% local scan")).toBeInTheDocument();
+    expect(screen.getByText(/Release Build Mode/i)).toBeInTheDocument();
+    expect(screen.getByText(/READ_SMS/i)).toBeInTheDocument();
+    await runAxeCheck(container);
+    unmount();
+
+    // Verify Play Setup tab shows ApkPolicyAuditCard + blocker alert before Upload
+    const debugXml = `<?xml version="1.0" encoding="utf-8"?>
+      <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+        package="com.indie.focustimer1"
+        android:versionCode="15"
+        android:versionName="1.5.0">
+        <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
+        <application android:label="Focus Timer 1" android:debuggable="true" />
+      </manifest>`;
+    const debugZip = buildStoredZip([
+      { name: "AndroidManifest.xml", data: new TextEncoder().encode(debugXml) },
+      { name: "lib/arm64-v8a/libtimer.so", data: new Uint8Array([1, 2, 3, 4]) }
+    ]);
+    const debugApkFile = new File([debugZip], "focus-debug.apk", {
+      type: "application/vnd.android.package-archive"
+    });
+    Object.defineProperty(debugApkFile, "arrayBuffer", {
+      value: () => Promise.resolve(debugZip.buffer.slice(debugZip.byteOffset, debugZip.byteOffset + debugZip.byteLength))
+    });
+
+    clearBootPromise();
+    mockBootFetch(makeBoot());
+    vi.spyOn(consoleApi, "getCampaignDetail").mockResolvedValue(makeCampaignDetail());
+    vi.spyOn(consoleApi, "getTesterBrief").mockResolvedValue({ ok: true, tester_brief: null });
+
+    const setupTabView = renderConsole(["/app/campaigns/camp_01?tab=setup"]);
+    const apkInput = await screen.findByLabelText(/Choose an APK file to upload/i);
+    await user.upload(apkInput, debugApkFile);
+
+    await screen.findByText("Google Play 2026 Pre-Flight Scan");
+    expect(screen.getByText("Blockers found")).toBeInTheDocument();
+    expect(screen.getByText(/Google Play policy blocker detected/i)).toBeInTheDocument();
+    await runAxeCheck(setupTabView.container);
+    setupTabView.unmount();
+  });
+
+  it("11. PlayReadinessCard: renders score, 6 signals, 14-Day Streak Shield (with auto-replaced testers), Build Iteration Coach, compact Executive Readiness Summary on Production Kit, and zero axe-core WCAG violations", async () => {
+    const user = userEvent.setup();
+    const readiness = makeReadiness();
+
+    mockBootFetch(makeBoot(), { readiness });
+    vi.spyOn(consoleApi, "getCampaignDetail").mockResolvedValue(makeCampaignDetail());
+    vi.spyOn(consoleApi, "getTesterBrief").mockResolvedValue({ ok: true, tester_brief: null });
+    vi.spyOn(consoleApi, "getProductionAnswers").mockResolvedValue(makeProductionAnswers());
+    vi.spyOn(consoleApi, "getRetestRefunds").mockResolvedValue({
+      ok: true,
+      items: [],
+      policy_version: "2026-01",
+      owner_approved_policy: true,
+      eligibility_summary: "Eligible for retest review."
+    });
+
+    const view = renderConsole(["/app/campaigns/camp_01"]);
+
+    // Full mode on Overview tab
+    await screen.findByRole("heading", { name: /Google Play Readiness Score/i });
+    expect(screen.getByLabelText(/Google Play Readiness Score: 84 out of 100/i)).toBeInTheDocument();
+    expect(screen.getByText("On Track")).toBeInTheDocument();
+    expect(screen.getByText(/Final approval is always Google Play's decision/i)).toBeInTheDocument();
+
+    // 14-Day Streak Shield
+    const shieldRegion = screen.getByRole("region", { name: /14-Day Streak Shield status/i });
+    expect(within(shieldRegion).getByText(/14-Day Streak Shield · Protected/i)).toBeInTheDocument();
+    expect(within(shieldRegion).getByText(/Auto-replaced 2 dropped testers/i)).toBeInTheDocument();
+    expect(within(shieldRegion).getByText(/6/)).toBeInTheDocument();
+
+    // All 6 readiness signals
+    const signalsList = screen.getByRole("list", { name: /Google Play readiness signals/i });
+    expect(within(signalsList).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(signalsList).getByText("Human Tester Buffer")).toBeInTheDocument();
+    expect(within(signalsList).getByText("20/20")).toBeInTheDocument();
+    expect(within(signalsList).getByText("Device QA Stability")).toBeInTheDocument();
+
+    // Build Iteration Coach
+    expect(screen.getByText(/Build Iteration Coach/i)).toBeInTheDocument();
+    expect(screen.getByText(/More testing required/i)).toBeInTheDocument();
+
+    // Zero internal jargon
+    const overviewText = view.container.textContent || "";
+    expect(overviewText).not.toMatch(/\bD1\b|\bR2\b|\bP780\b|\bentitlement\b|\bprovenance\b|\battestation\b/i);
+
+    // Zero WCAG axe violations on Overview with PlayReadinessCard
+    await runAxeCheck(view.container);
+
+    // Clicking Build Iteration Coach CTA navigates cleanly to Play Setup tab
+    await user.click(screen.getByRole("button", { name: /Upload update/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Play Setup" })).toHaveAttribute("aria-selected", "true");
+    });
+
+    // Switch to Production Kit -> compact Executive Readiness Summary + print-ready executive report
+    await user.click(screen.getByRole("tab", { name: "Production Kit" }));
+    await screen.findByRole("heading", { name: /Executive Readiness Summary/i });
+    expect(screen.getByText(/1 build tested/i)).toBeInTheDocument();
+    expect(screen.getByText(/GOOtester · Closed Testing Executive Report/i)).toBeInTheDocument();
+    await runAxeCheck(view.container);
+    view.unmount();
+
+    // Standalone PlayReadinessCard gracefully returns null on 404
+    vi.spyOn(consoleApi, "getCampaignReadiness").mockResolvedValueOnce(null);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const nullView = render(
+      <QueryClientProvider client={qc}>
+        <PlayReadinessCard campaignId="camp_missing" onOpenTab={() => {}} />
+      </QueryClientProvider>
+    );
+    await waitFor(() => {
+      expect(nullView.container.textContent).toBe("");
+    });
+    nullView.unmount();
   });
 });

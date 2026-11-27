@@ -294,7 +294,13 @@ export async function composeProductionAccessAnswers(env, campaignId) {
   );
   const observedDeviceLabel = observedDeviceModels.join(", ") || "registered physical Android device(s)";
 
-  // Release version summary
+  // Release version summary & lookup map
+  const releaseById = new Map();
+  for (const r of releases) {
+    if (r?.id) {
+      releaseById.set(r.id, r);
+    }
+  }
   const releaseSummaryList = releases.map((r) => `v${r.version_name} (versionCode ${r.version_code})`);
   const latestRelease = releases.length > 0 ? releases[releases.length - 1] : null;
 
@@ -308,6 +314,13 @@ export async function composeProductionAccessAnswers(env, campaignId) {
   if (elapsedServiceDays < 14) {
     missingEvidenceWarnings.push(
       `Observed service window elapsed days (${elapsedServiceDays}/${targetServiceDays}) is below 14 continuous days.`
+    );
+  }
+  if (releases.length < 2 && elapsedServiceDays >= 5) {
+    missingEvidenceWarnings.push(
+      releases.length === 0
+        ? "No release builds have been recorded during closed testing yet; shipping at least one updated build addressing tester feedback strengthens your Google Play production access application."
+        : "Only 1 release build has been recorded during closed testing; shipping at least one updated build addressing tester feedback strengthens your Google Play production access application."
     );
   }
   if (feedbackItems.length === 0) {
@@ -353,11 +366,22 @@ export async function composeProductionAccessAnswers(env, campaignId) {
   if (feedbackItems.length > 0) {
     const highlights = feedbackItems
       .slice(0, 5)
-      .map(
-        (f, idx) =>
-          `(${idx + 1}) [${f.severity}/${f.category}, status: ${f.status}] ${f.summary}` +
+      .map((f, idx) => {
+        const reportedRel = f.release_id ? releaseById.get(f.release_id) : null;
+        const fixRel = f.fix_release_id ? releaseById.get(f.fix_release_id) : null;
+        const releaseParts = [];
+        if (reportedRel && (!fixRel || fixRel.id !== reportedRel.id)) {
+          releaseParts.push(`Reported on v${reportedRel.version_name}`);
+        }
+        if (fixRel) {
+          releaseParts.push(`Fixed in v${fixRel.version_name} (versionCode ${fixRel.version_code})`);
+        }
+        const releaseCitation = releaseParts.length > 0 ? ` (${releaseParts.join("; ")})` : "";
+        return (
+          `(${idx + 1}) [${f.severity}/${f.category}, status: ${f.status}] ${f.summary}${releaseCitation}` +
           (f.developer_note ? ` — Resolution note: ${f.developer_note}` : "")
-      )
+        );
+      })
       .join(" ");
     const iterClause =
       releases.length > 1

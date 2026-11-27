@@ -2072,6 +2072,502 @@ button, input, textarea, select {
   white-space: nowrap;
 }
 
+/* ---------- Zero-Upload APK Play 2026 Policy Pre-Flight Card ---------- */
+.c-policy-card {
+  padding: 14px 16px;
+  border-radius: var(--c-radius);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  min-width: 0;
+}
+
+.c-policy-card[data-status="pass"] {
+  border-color: var(--c-success-border);
+}
+
+.c-policy-card[data-status="warning"] {
+  border-color: var(--c-warning-border);
+}
+
+.c-policy-card[data-status="blocker"] {
+  border-color: var(--c-danger-border);
+}
+
+.c-policy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.c-policy-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.c-policy-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  color: var(--c-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.c-policy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.c-policy-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  min-width: 0;
+}
+
+.c-policy-item[data-status="pass"] {
+  background: var(--c-success-bg);
+  border-color: var(--c-success-border);
+}
+
+.c-policy-item[data-status="warning"] {
+  background: var(--c-warning-bg);
+  border-color: var(--c-warning-border);
+}
+
+.c-policy-item[data-status="blocker"] {
+  background: var(--c-danger-bg);
+  border-color: var(--c-danger-border);
+}
+
+.c-policy-item[data-status="info"] {
+  background: var(--c-info-bg);
+  border-color: var(--c-info-border);
+}
+
+.c-policy-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--c-muted);
+}
+
+.c-policy-item[data-status="pass"] .c-policy-icon {
+  color: var(--c-success-ink);
+}
+
+.c-policy-item[data-status="warning"] .c-policy-icon {
+  color: var(--c-warning-ink);
+}
+
+.c-policy-item[data-status="blocker"] .c-policy-icon {
+  color: var(--c-danger-ink);
+}
+
+.c-policy-item[data-status="info"] .c-policy-icon {
+  color: var(--c-info-ink);
+}
+
+.c-policy-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.c-policy-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-ink);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.c-policy-detail {
+  font-size: 12px;
+  color: var(--c-muted);
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+/* ---------- Google Play Readiness Score & 14-Day Streak Shield Card ---------- */
+.c-readiness-card {
+  min-width: 0;
+}
+
+.c-readiness-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.c-readiness-score-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.c-readiness-score-badge {
+  min-width: 68px;
+  padding: 9px 10px;
+  border-radius: var(--c-radius);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  color: var(--c-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1.1;
+}
+
+.c-readiness-score-badge-sm {
+  min-width: 58px;
+  padding: 7px 8px;
+}
+
+.c-readiness-score-badge[data-band="ready"] {
+  background: var(--c-success-bg);
+  border-color: var(--c-success-border);
+  color: var(--c-success-ink);
+}
+
+.c-readiness-score-badge[data-band="on_track"] {
+  background: var(--c-info-bg);
+  border-color: var(--c-info-border);
+  color: var(--c-info-ink);
+}
+
+.c-readiness-score-badge[data-band="needs_attention"] {
+  background: var(--c-warning-bg);
+  border-color: var(--c-warning-border);
+  color: var(--c-warning-ink);
+}
+
+.c-readiness-score-num {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.c-readiness-score-badge-sm .c-readiness-score-num {
+  font-size: 19px;
+}
+
+.c-readiness-score-den {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.c-readiness-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.c-readiness-title-block p {
+  margin: 0;
+}
+
+.c-shield-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 11px 13px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  color: var(--c-ink);
+  min-width: 0;
+}
+
+.c-shield-bar[data-status="protected"] {
+  background: var(--c-success-bg);
+  border-color: var(--c-success-border);
+  color: var(--c-success-ink);
+}
+
+.c-shield-bar[data-status="standby_ready"] {
+  background: var(--c-info-bg);
+  border-color: var(--c-info-border);
+  color: var(--c-info-ink);
+}
+
+.c-shield-bar[data-status="attention"] {
+  background: var(--c-warning-bg);
+  border-color: var(--c-warning-border);
+  color: var(--c-warning-ink);
+}
+
+.c-shield-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.c-shield-icon {
+  flex-shrink: 0;
+}
+
+.c-shield-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.c-shield-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.c-shield-pill[data-tone="warning"] {
+  background: var(--c-warning-bg);
+  border-color: var(--c-warning-border);
+  color: var(--c-warning-ink);
+}
+
+.c-signal-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.c-signal-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  min-width: 0;
+}
+
+.c-signal-item[data-status="blocker"] {
+  border-color: var(--c-danger-border);
+  background: var(--c-danger-bg);
+}
+
+.c-signal-item[data-status="warning"] {
+  border-color: var(--c-warning-border);
+}
+
+.c-signal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.c-signal-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.c-signal-icon {
+  flex-shrink: 0;
+  color: var(--c-subtle);
+}
+
+.c-signal-item[data-status="pass"] .c-signal-icon {
+  color: var(--c-success-ink);
+}
+
+.c-signal-item[data-status="warning"] .c-signal-icon {
+  color: var(--c-warning-ink);
+}
+
+.c-signal-item[data-status="blocker"] .c-signal-icon {
+  color: var(--c-danger-ink);
+}
+
+.c-signal-item[data-status="info"] .c-signal-icon {
+  color: var(--c-info-ink);
+}
+
+.c-signal-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-ink);
+  overflow-wrap: break-word;
+}
+
+.c-signal-score {
+  font-family: var(--c-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-ink);
+  flex-shrink: 0;
+}
+
+.c-signal-detail {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-muted);
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+.c-coach-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-warning-border);
+  background: var(--c-warning-bg);
+  color: var(--c-warning-ink);
+  min-width: 0;
+}
+
+.c-coach-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.c-coach-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.c-coach-detail {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+.c-coach-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.c-readiness-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 11px 13px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  min-width: 0;
+}
+
+.c-readiness-action-copy {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.c-readiness-action-copy p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+}
+
+.c-readiness-compact-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.c-readiness-compact-cell {
+  padding: 10px 12px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  min-width: 0;
+}
+
+.c-readiness-compact-cell[data-status="protected"] {
+  background: var(--c-success-bg);
+  border-color: var(--c-success-border);
+}
+
+.c-readiness-compact-cell[data-status="standby_ready"] {
+  background: var(--c-info-bg);
+  border-color: var(--c-info-border);
+}
+
+.c-readiness-compact-cell[data-status="attention"] {
+  background: var(--c-warning-bg);
+  border-color: var(--c-warning-border);
+}
+
+.c-readiness-compact-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--c-ink);
+  margin-bottom: 2px;
+}
+
+/* ---------- Print-Only Executive Report Helpers ---------- */
+.c-print-only {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .c-live-dot[data-state="live"],
   .c-live-dot[data-state="queued"],
@@ -2107,6 +2603,14 @@ button, input, textarea, select {
 
   .c-checklist-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-signal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-readiness-compact-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .c-slot-grid {
@@ -2326,5 +2830,105 @@ button, input, textarea, select {
 @media (min-width: 1280px) {
   .c-canvas {
     padding: 32px 32px 64px;
+  }
+}
+
+/* ==========================================================================
+   Executive Print / PDF Report Styles
+   ========================================================================== */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html, body {
+    background: #FFFFFF !important;
+    color: #111814 !important;
+    font-size: 12px;
+  }
+
+  .c-sidebar,
+  .c-topbar,
+  .c-stepper-mobile,
+  .c-tabs,
+  .c-page-actions,
+  .c-toast-region,
+  .c-print-hide {
+    display: none !important;
+  }
+
+  .c-print-only {
+    display: block !important;
+  }
+
+  .c-shell,
+  .c-main-wrap {
+    display: block;
+    min-height: auto;
+    background: #FFFFFF !important;
+    color: #111814 !important;
+  }
+
+  .c-canvas {
+    max-width: 100%;
+    padding: 0;
+    margin: 0;
+  }
+
+  .c-card {
+    background: #FFFFFF !important;
+    color: #111814 !important;
+    border-color: #CBD3C9 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .c-print-header {
+    border-bottom: 2px solid #13251A;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+  }
+
+  .c-print-brand {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #526056;
+    margin-bottom: 4px;
+  }
+
+  .c-print-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #111814;
+    margin: 0 0 4px;
+  }
+
+  .c-print-meta {
+    font-size: 12px;
+    color: #526056;
+    line-height: 1.45;
+  }
+
+  .c-print-answer {
+    white-space: pre-wrap;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #111814;
+    padding-top: 4px;
+  }
+
+  .c-print-footer {
+    border-top: 1px solid #CBD3C9;
+    padding-top: 10px;
+    margin-top: 12px;
+    font-size: 11px;
+    color: #526056;
+  }
+
+  .c-readiness-compact-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

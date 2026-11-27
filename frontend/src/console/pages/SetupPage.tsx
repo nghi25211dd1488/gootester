@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, ChevronDown, FileArchive, Sparkles, Upload } from "lucide-react";
+import { ApkPolicyAuditCard } from "../components/ApkPolicyAuditCard";
 import { ConsoleShell } from "../components/ConsoleShell";
 import {
   Alert,
@@ -16,6 +17,7 @@ import {
   useToast
 } from "../components/Primitives";
 import { consoleApi } from "../lib/api";
+import type { ApkPlayPolicyAudit } from "../lib/apkParser";
 import { useConsoleAuth } from "../lib/auth";
 import {
   createIdempotencyKey,
@@ -102,6 +104,14 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
   const [versionName, setVersionName] = useState("");
   const [versionCode, setVersionCode] = useState<number | undefined>(undefined);
   const [apkMessage, setApkMessage] = useState<{ tone: "success" | "warning"; text: string } | null>(null);
+  const [apkScan, setApkScan] = useState<{
+    audit: ApkPlayPolicyAudit;
+    targetSdk: number | null;
+    minSdk: number | null;
+    permissionsCount: number;
+    nativeAbis: string[];
+    fileName: string;
+  } | null>(null);
   const [draggingApk, setDraggingApk] = useState(false);
 
   // Form state — Section 2 (Play Console Setup)
@@ -174,6 +184,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
   const handleApkFile = async (file: File | null | undefined) => {
     if (!file) return;
     setApkMessage(null);
+    setApkScan(null);
     try {
       const { parseApkFileLocally } = await import("../lib/apkParser");
       const parsed = await parseApkFileLocally(file);
@@ -195,6 +206,14 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
       if (parsed.version_name) setVersionName(parsed.version_name);
       if (parsed.version_code) setVersionCode(parsed.version_code);
       setNameError(null);
+      setApkScan({
+        audit: parsed.policy_audit,
+        targetSdk: parsed.target_sdk,
+        minSdk: parsed.min_sdk,
+        permissionsCount: parsed.permissions.length,
+        nativeAbis: parsed.native_abis,
+        fileName: file.name
+      });
       setApkMessage({
         tone: "success",
         text: `Auto-filled ${parsed.app_name || parsed.app_package} (${parsed.app_package}${parsed.version_name ? ` v${parsed.version_name}` : ""}) locally in your browser.`
@@ -479,6 +498,17 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
                     </div>
 
                     {apkMessage ? <Alert tone={apkMessage.tone}>{apkMessage.text}</Alert> : null}
+
+                    {apkScan ? (
+                      <ApkPolicyAuditCard
+                        audit={apkScan.audit}
+                        targetSdk={apkScan.targetSdk}
+                        minSdk={apkScan.minSdk}
+                        permissionsCount={apkScan.permissionsCount}
+                        nativeAbis={apkScan.nativeAbis}
+                        fileName={apkScan.fileName}
+                      />
+                    ) : null}
 
                     <div className="c-grid-2">
                       <FormField label="App name" error={nameError} hint="Shown to testers and in your console.">

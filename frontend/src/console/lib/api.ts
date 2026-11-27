@@ -6,6 +6,7 @@ import {
   type CampaignDetailResponse,
   type CampaignLiveStatusResponse,
   type CampaignQaRunTriggerResponse,
+  type CampaignReadinessResponse,
   type CampaignTesterBrief,
   type CustomerOverviewResponse,
   type CustomerPlansResponse,
@@ -514,6 +515,20 @@ export const consoleApi = {
     try {
       return await consoleFetch<CampaignLiveStatusResponse>(
         `/api/app/campaigns/${encodeURIComponent(campaignId)}/live-status`,
+        { signal }
+      );
+    } catch (err) {
+      if (err instanceof ConsoleApiError && (err.status === 404 || err.status === 405)) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  async getCampaignReadiness(campaignId: string, signal?: AbortSignal): Promise<CampaignReadinessResponse | null> {
+    try {
+      return await consoleFetch<CampaignReadinessResponse>(
+        `/api/app/campaigns/${encodeURIComponent(campaignId)}/readiness`,
         { signal }
       );
     } catch (err) {
