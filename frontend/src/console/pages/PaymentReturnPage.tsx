@@ -1,17 +1,30 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { ArrowRight, CheckCircle2, Layers, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { ConsoleShell } from "../components/ConsoleShell";
 import { Alert, Button, ButtonLink, Card, StatusBadge, useToast } from "../components/Primitives";
 import { consoleApi } from "../lib/api";
 import { useConsoleAuth } from "../lib/auth";
-import { formatMoney, formatPlanName, getPlainOrderStatus } from "../lib/format";
-import { ConsoleApiError, type OrderSummary, type ReadyPlanCredit } from "../lib/types";
+import {
+  createIdempotencyKey,
+  formatMoney,
+  formatPlanName,
+  formatWalletMoney,
+  getPlainOrderStatus
+} from "../lib/format";
+import { ConsoleApiError, type OrderSummary, type OwnedBundleItem, type ReadyPlanCredit } from "../lib/types";
 
 const POLL_BACKOFF_MS = [1500, 2500, 4000, 6000, 10000, 15000];
-const PENDING_STATES = new Set(["pending", "awaiting_payment", "checkout_pending", "created", "grant_pending"]);
-const FAILED_STATES = new Set(["failed", "canceled", "cancelled", "expired"]);
+const PENDING_STATES = new Set([
+  "pending",
+  "pending_payment",
+  "awaiting_payment",
+  "checkout_pending",
+  "created",
+  "grant_pending"
+]);
+const FAILED_STATES = new Set(["failed", "canceled", "cancelled", "expired", "refunded"]);
 
 export const PaymentReturnPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -22,14 +35,20 @@ export const PaymentReturnPage: React.FC = () => {
   const { pushToast } = useToast();
 
   const orderId = (searchParams.get("order_id") || "").trim();
+  const bundleId = (searchParams.get("bundle_id") || "").trim();
   const sessionId = (searchParams.get("session_id") || "").trim();
   const paymentId = (searchParams.get("payment_id") || "").trim();
-  const hasParams = Boolean(orderId || sessionId || paymentId);
+  const hasParams = Boolean(orderId || bundleId || sessionId || paymentId);
 
   const [state, setState] = useState<string>(hasParams ? "pending" : "missing");
   const [order, setOrder] = useState<OrderSummary | null>(null);
   const [readyPlan, setReadyPlan] = useState<ReadyPlanCredit | null>(null);
   const [campaignId, setCampaignId] = useState<string | null>(null);
+  const [bundle, setBundle] = useState<OwnedBundleItem | null>(null);
+  const [walletBonusCredited, setWalletBonusCredited] = useState<number>(0);
+  const [walletBalanceAfter, setWalletBalanceAfter] = useState<number | null>(null);
+  const [claimingSlot, setClaimingSlot] = useState(false);
+  const [claimErr, setClaimErr] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [pollStep, setPollStep] = useState(0);
   const [canceling, setCanceling] = useState(false);
@@ -65,6 +84,21 @@ export const PaymentReturnPage: React.FC = () => {
     setChecking(true);
     setError(null);
     try {
+      if (bundleId) {
+        const res = await consoleApi.verifyBundlePurchase(bundleId);
+        setBundle(res.bundle);
+        setWalletBonusCredited(res.wallet_bonus_credited_cents || res.bundle.wallet_bonus_cents || 0);
+        setWalletBalanceAfter(typeof res.wallet_balance_cents === "number" ? res.wallet_balance_cents : null);
+        const nextStatus = String(res.status || res.bundle?.status || "pending_payment").toLowerCase();
+        if (res.verified || nextStatus === "active") {
+          setState("bundle_active");
+          await queryClient.invalidateQueries({ queryKey: ["console"] });
+        } else {
+          setState(nextStatus);
+        }
+        return;
+      }
+
       if (orderId) {
         const res = await consoleApi.verifyPurchase(orderId);
         setOrder(res.order);
@@ -106,7 +140,7 @@ export const PaymentReturnPage: React.FC = () => {
     } finally {
       setChecking(false);
     }
-  }, [hasParams, orderId, sessionId, paymentId, advanceIfReady]);
+  }, [hasParams, bundleId, orderId, sessionId, paymentId, advanceIfReady, queryClient]);
 
   useEffect(() => {
     void verifyNow();
@@ -156,6 +190,30 @@ export const PaymentReturnPage: React.FC = () => {
     if (!res.ok) {
       setSwitching(false);
       pushToast({ title: "Could not switch account", description: res.error, tone: "danger" });
+    }
+  };
+
+  const handleClaimFirstBundleSlot = async () => {
+    if (!bundle) return;
+    setClaimErr(null);
+    setClaimingSlot(true);
+    try {
+      const idem = createIdempotencyKey("bsl");
+      const res = await consoleApi.claimBundleSlot(bundle.id, { idempotency_key: idem }, idem);
+      await queryClient.invalidateQueries({ queryKey: ["console"] });
+      pushToast({
+        title: "Slot #1 claimed!",
+        description: "Now connect your Android app to begin closed testing.",
+        tone: "success"
+      });
+      const dest =
+        res.next_url && res.next_url.startsWith("/")
+          ? res.next_url
+          : `/app/setup/${encodeURIComponent(res.entitlement_id)}`;
+      navigate(dest, { replace: true });
+    } catch (err) {
+      setClaimErr(err instanceof ConsoleApiError ? err.message : "Could not claim a bundle slot right now.");
+      setClaimingSlot(false);
     }
   };
 
@@ -253,6 +311,72 @@ export const PaymentReturnPage: React.FC = () => {
                 ) : null}
                 <ButtonLink to="/app/start" variant="ghost">
                   Choose another plan
+                </ButtonLink>
+              </div>
+            </div>
+          </Card>
+        ) : null}
+
+        {/* Multi-App Bundle Verified & Activated */}
+        {state === "bundle_active" && bundle ? (
+          <Card>
+            <div className="c-stack">
+              <div className="c-row">
+                <CheckCircle2 size={22} aria-hidden="true" />
+                <h1 className="c-page-title">Multi-App Bundle activated!</h1>
+              </div>
+              <p className="c-muted">
+                Your <strong>{formatPlanName(bundle.plan_tier)} {bundle.total_slots}-App Bundle</strong> is active and
+                ready to claim whenever you launch each Android app.
+              </p>
+
+              <div className="c-card c-card-subtle c-card-tight c-stack-xs">
+                <div className="c-summary-line">
+                  <span className="c-row">
+                    <Layers size={15} aria-hidden="true" />
+                    <span className="c-muted">Activated app slots</span>
+                  </span>
+                  <strong>
+                    {bundle.remaining_slots} of {bundle.total_slots} slots ready
+                  </strong>
+                </div>
+
+                {walletBonusCredited > 0 ? (
+                  <div className="c-summary-line">
+                    <span className="c-row">
+                      <Sparkles size={15} aria-hidden="true" />
+                      <span className="c-muted">Instant Credit Wallet bonus credited</span>
+                    </span>
+                    <strong className="c-bundle-credit-highlight">
+                      +{formatWalletMoney(walletBonusCredited, bundle.currency)}
+                    </strong>
+                  </div>
+                ) : null}
+
+                {walletBalanceAfter !== null ? (
+                  <div className="c-summary-line">
+                    <span className="c-muted">Updated Credit Wallet balance</span>
+                    <strong>{formatWalletMoney(walletBalanceAfter, bundle.currency)}</strong>
+                  </div>
+                ) : null}
+              </div>
+
+              {claimErr ? <Alert tone="danger">{claimErr}</Alert> : null}
+
+              <div className="c-row">
+                {bundle.remaining_slots > 0 ? (
+                  <Button
+                    variant="primary"
+                    loading={claimingSlot}
+                    disabled={claimingSlot}
+                    onClick={() => void handleClaimFirstBundleSlot()}
+                  >
+                    Claim Slot #1 &amp; Connect App
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </Button>
+                ) : null}
+                <ButtonLink to="/app/billing" variant="secondary">
+                  View in Billing
                 </ButtonLink>
               </div>
             </div>

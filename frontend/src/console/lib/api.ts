@@ -2,11 +2,18 @@ import {
   ConsoleApiError,
   type AgentPairApproveResponse,
   type ApiKeyItem,
+  type BundleCatalogItem,
+  type BundleCheckoutResponse,
+  type BundleClaimSlotResponse,
+  type BundlesResponse,
+  type BundleVerifyResponse,
   type CampaignArtifactsResponse,
   type CampaignDetailResponse,
   type CampaignLiveStatusResponse,
   type CampaignQaRunTriggerResponse,
   type CampaignReadinessResponse,
+  type CampaignShareLinkCreateResponse,
+  type CampaignShareLinksResponse,
   type CampaignTesterBrief,
   type CustomerOverviewResponse,
   type CustomerPlansResponse,
@@ -17,12 +24,18 @@ import {
   type OrderSummary,
   type PlanTier,
   type ProductionAccessAnswersResponse,
+  type PublicProofResponse,
   type PurchaseIntent,
   type ReadyPlanCredit,
+  type ReferralClaimResponse,
+  type ReferralsAndWalletResponse,
   type RetestRefundRequest,
   type SupportTicket,
   type TesterFeedbackItem,
-  type UserProfile
+  type UserProfile,
+  type WalletLedgerEntry,
+  type WalletRedeemableTier,
+  type WalletRedeemPlanResponse
 } from "./types";
 
 const trackedObjectUrls = new Set<string>();
@@ -941,5 +954,442 @@ export const consoleApi = {
       method: "POST",
       body: payload
     });
+  },
+
+  // ---------------- SHAREABLE PROOF LINKS ----------------
+  async getCampaignShareLinks(campaignId: string, signal?: AbortSignal): Promise<CampaignShareLinksResponse | null> {
+    try {
+      return await consoleFetch<CampaignShareLinksResponse>(
+        `/api/app/campaigns/${encodeURIComponent(campaignId)}/share-link`,
+        { signal }
+      );
+    } catch (err) {
+      if (err instanceof ConsoleApiError && (err.status === 404 || err.status === 405)) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  createCampaignShareLink(
+    campaignId: string,
+    payload: {
+      label?: string;
+      include_screenshots?: boolean;
+      expires_in_days?: number;
+      regenerate?: boolean;
+    } = {}
+  ): Promise<CampaignShareLinkCreateResponse> {
+    return consoleFetch<CampaignShareLinkCreateResponse>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/share-link`,
+      {
+        method: "POST",
+        body: payload
+      }
+    ).then((res) => ({
+      ...res,
+      share_url: res.share_url || res.link?.share_url || ""
+    }));
+  },
+
+  revokeCampaignShareLink(campaignId: string, linkId: string) {
+    return consoleFetch<{ ok: true; revoked: true; link_id: string }>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/share-link/${encodeURIComponent(linkId)}`,
+      {
+        method: "DELETE"
+      }
+    );
+  },
+
+  async getPublicProof(token: string, signal?: AbortSignal): Promise<PublicProofResponse | null> {
+    try {
+      const raw = await consoleFetch<Record<string, unknown>>(`/api/public/proof/${encodeURIComponent(token)}`, {
+        signal
+      });
+      return normalizePublicProofResponse(raw);
+    } catch (err) {
+      if (err instanceof ConsoleApiError && (err.status === 404 || err.status === 405 || err.status === 410)) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  // ---------------- REFERRALS & CREDIT WALLET ----------------
+  async getReferralsAndWallet(signal?: AbortSignal): Promise<ReferralsAndWalletResponse | null> {
+    try {
+      const raw = await consoleFetch<Record<string, unknown>>("/api/app/referrals", { signal });
+      return normalizeReferralsResponse(raw);
+    } catch (err) {
+      if (err instanceof ConsoleApiError && (err.status === 404 || err.status === 405)) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  async claimReferralCode(payload: { code: string }): Promise<ReferralClaimResponse> {
+    const raw = await consoleFetch<Record<string, unknown>>("/api/app/referrals/claim", {
+      method: "POST",
+      body: payload
+    });
+    const bonusCents =
+      typeof raw.bonus_cents === "number"
+        ? raw.bonus_cents
+        : typeof raw.welcome_bonus_cents === "number"
+          ? raw.welcome_bonus_cents
+          : 200;
+    return {
+      ok: true,
+      referral_code: typeof raw.referral_code === "string" ? raw.referral_code : payload.code,
+      bonus_cents: bonusCents,
+      wallet_balance_cents: typeof raw.wallet_balance_cents === "number" ? raw.wallet_balance_cents : bonusCents,
+      message:
+        typeof raw.message === "string" && raw.message.trim()
+          ? raw.message
+          : "Welcome credit added to your Credit Wallet."
+    };
+  },
+
+  redeemWalletPlan(payload: { tier: PlanTier; idempotency_key?: string }, idempotencyKey?: string) {
+    return consoleFetch<WalletRedeemPlanResponse>("/api/app/wallet/redeem-plan", {
+      method: "POST",
+      body: payload,
+      idempotencyKey: idempotencyKey ?? payload.idempotency_key
+    });
+  },
+
+  // ---------------- MULTI-APP INDIE CREDIT BUNDLES ----------------
+  async getBundles(signal?: AbortSignal): Promise<BundlesResponse | null> {
+    try {
+      const raw = await consoleFetch<Record<string, unknown>>("/api/app/bundles", { signal });
+      return normalizeBundlesResponse(raw);
+    } catch (err) {
+      if (err instanceof ConsoleApiError && (err.status === 404 || err.status === 405)) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  createBundleCheckout(
+    payload: { bundle_code: string; accepted_terms: true; idempotency_key?: string },
+    idempotencyKey?: string
+  ) {
+    return consoleFetch<BundleCheckoutResponse>("/api/app/bundles/checkout", {
+      method: "POST",
+      body: payload,
+      idempotencyKey: idempotencyKey ?? payload.idempotency_key
+    });
+  },
+
+  verifyBundlePurchase(bundleId: string) {
+    return consoleFetch<BundleVerifyResponse>(`/api/app/bundles/${encodeURIComponent(bundleId)}/verify`, {
+      method: "POST",
+      body: {}
+    });
+  },
+
+  claimBundleSlot(bundleId: string, payload: { idempotency_key?: string } = {}, idempotencyKey?: string) {
+    return consoleFetch<BundleClaimSlotResponse>(`/api/app/bundles/${encodeURIComponent(bundleId)}/claim-slot`, {
+      method: "POST",
+      body: payload,
+      idempotencyKey: idempotencyKey ?? payload.idempotency_key
+    });
   }
 };
+
+/* ==========================================================================
+   Wave V16 Response Normalizers (supports both canonical & growth_v16 shapes)
+   ========================================================================== */
+
+function asObj(val: unknown): Record<string, unknown> {
+  return val && typeof val === "object" && !Array.isArray(val) ? (val as Record<string, unknown>) : {};
+}
+
+function asNum(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function asNullableNum(val: unknown): number | null {
+  if (val === null || val === undefined) return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+function asPlanTier(val: unknown): PlanTier {
+  const s = String(val || "standard").toLowerCase();
+  if (s === "basic" || s === "premium") return s;
+  return "standard";
+}
+
+function normalizePublicProofResponse(raw: Record<string, unknown>): PublicProofResponse {
+  const proofLink = asObj(raw.proof_link);
+  const appSrc = raw.app ? asObj(raw.app) : asObj(raw.campaign);
+  const readinessSrc = asObj(raw.readiness);
+  const shieldSrc = asObj(readinessSrc.streak_shield);
+  const coachSrc = asObj(readinessSrc.iteration_coach);
+  const humanSrc = raw.human_testing ? asObj(raw.human_testing) : null;
+  const qaSrc = raw.qa_summary ? asObj(raw.qa_summary) : null;
+  const qaVitals = asObj(raw.qa_vitals);
+  const recentRuns = Array.isArray(qaVitals.recent_runs)
+    ? (qaVitals.recent_runs as Array<Record<string, unknown>>)
+    : [];
+  const fbSrc = asObj(raw.feedback_summary);
+  const provSrc = asObj(raw.provenance);
+
+  // Derive QA summary metrics from qa_summary or qa_vitals.recent_runs
+  let qaSummary: PublicProofResponse["qa_summary"];
+  if (qaSrc) {
+    qaSummary = {
+      verified_runs: asNum(qaSrc.verified_runs, 0),
+      passed_runs: asNum(qaSrc.passed_runs, 0),
+      failed_runs: asNum(qaSrc.failed_runs, 0),
+      crashes_detected: asNum(qaSrc.crashes_detected, 0),
+      anrs_detected: asNum(qaSrc.anrs_detected, 0),
+      avg_ram_pss_mb: asNullableNum(qaSrc.avg_ram_pss_mb),
+      avg_jank_pct: asNullableNum(qaSrc.avg_jank_pct)
+    };
+  } else {
+    const passed = recentRuns.filter((r) => String(r.outcome) === "passed").length;
+    const failed = recentRuns.filter((r) => String(r.outcome) === "failed").length;
+    const crashes = recentRuns.reduce((sum, r) => sum + (r.crash_status === "measured" ? asNum(r.crash_count, 0) : 0), 0);
+    const anrs = recentRuns.reduce((sum, r) => sum + (r.anr_status === "measured" ? asNum(r.anr_count, 0) : 0), 0);
+    const ramVals = recentRuns
+      .filter((r) => r.ram_status === "measured" && r.ram_pss_mb != null)
+      .map((r) => asNum(r.ram_pss_mb, 0));
+    const jankVals = recentRuns
+      .filter((r) => r.jank_status === "measured" && r.jank_pct != null)
+      .map((r) => asNum(r.jank_pct, 0));
+    qaSummary = {
+      verified_runs: asNum(qaVitals.verified_runs_count, recentRuns.length),
+      passed_runs: passed,
+      failed_runs: failed,
+      crashes_detected: crashes,
+      anrs_detected: anrs,
+      avg_ram_pss_mb:
+        ramVals.length > 0 ? Math.round((ramVals.reduce((a, b) => a + b, 0) / ramVals.length) * 10) / 10 : null,
+      avg_jank_pct:
+        jankVals.length > 0 ? Math.round((jankVals.reduce((a, b) => a + b, 0) / jankVals.length) * 10) / 10 : null
+    };
+  }
+
+  const targetDays = asNum(humanSrc?.target_days ?? appSrc.target_days, 14);
+  const totalWindowDays = asNum(appSrc.total_window_days, targetDays);
+  const bufferDays = asNum(humanSrc?.buffer_days, Math.max(0, totalWindowDays - targetDays));
+
+  const rawShots = Array.isArray(raw.screenshots) ? (raw.screenshots as Array<Record<string, unknown>>) : [];
+  const screenshots = rawShots.map((s) => ({
+    id: String(s.id || ""),
+    case_id:
+      typeof s.case_id === "string"
+        ? s.case_id
+        : typeof s.version_name === "string" && s.version_name
+          ? `v${s.version_name}`
+          : null,
+    created_at: String(s.created_at || ""),
+    raw_url: String(s.raw_url || s.url || "")
+  }));
+
+  const rawReleases = Array.isArray(raw.releases) ? (raw.releases as Array<Record<string, unknown>>) : [];
+  const releases = rawReleases.map((r) => ({
+    version_name: String(r.version_name || ""),
+    version_code: asNum(r.version_code, 0),
+    created_at: String(r.created_at || "")
+  }));
+
+  const bandRaw = String(readinessSrc.band || "needs_attention");
+  const band: PublicProofResponse["readiness"]["band"] =
+    bandRaw === "ready" || bandRaw === "on_track" ? bandRaw : "needs_attention";
+
+  return {
+    ok: true,
+    token_label:
+      typeof raw.token_label === "string"
+        ? raw.token_label
+        : typeof proofLink.label === "string"
+          ? proofLink.label
+          : null,
+    expires_at:
+      typeof raw.expires_at === "string"
+        ? raw.expires_at
+        : typeof proofLink.expires_at === "string"
+          ? proofLink.expires_at
+          : null,
+    view_count: asNum(raw.view_count ?? proofLink.view_count, 0),
+    generated_at: String(raw.generated_at || readinessSrc.as_of || proofLink.last_viewed_at || new Date().toISOString()),
+    app: {
+      app_name: String(appSrc.app_name || "Android App"),
+      app_package: String(appSrc.app_package || ""),
+      plan_tier: asPlanTier(appSrc.plan_tier),
+      version_name: typeof appSrc.version_name === "string" ? appSrc.version_name : null,
+      version_code: asNullableNum(appSrc.version_code),
+      service_state: String(appSrc.service_state || appSrc.campaign_status || "active_testing")
+    },
+    readiness: {
+      score: asNum(readinessSrc.score, 0),
+      band,
+      signals: Array.isArray(readinessSrc.signals)
+        ? (readinessSrc.signals as PublicProofResponse["readiness"]["signals"])
+        : [],
+      streak_shield: {
+        status:
+          shieldSrc.status === "protected" || shieldSrc.status === "standby_ready" ? shieldSrc.status : "attention",
+        floor_testers: asNum(shieldSrc.floor_testers, 12),
+        target_testers: asNum(shieldSrc.target_testers, 12),
+        active_testers: asNum(shieldSrc.active_testers, 0),
+        opted_in_testers: asNum(shieldSrc.opted_in_testers, 0),
+        buffer_above_floor: asNum(shieldSrc.buffer_above_floor, 0),
+        dropped_count: asNum(shieldSrc.dropped_count, 0),
+        auto_replaced_count: asNum(shieldSrc.auto_replaced_count, 0),
+        unreplaced_dropouts: asNum(shieldSrc.unreplaced_dropouts, 0),
+        standby_pool_available: asNum(shieldSrc.standby_pool_available, 0),
+        last_replacement_at: typeof shieldSrc.last_replacement_at === "string" ? shieldSrc.last_replacement_at : null
+      },
+      iteration_coach: {
+        releases_count: asNum(coachSrc.releases_count, releases.length),
+        recommended_min_releases: asNum(coachSrc.recommended_min_releases, 2),
+        latest_version_label: typeof coachSrc.latest_version_label === "string" ? coachSrc.latest_version_label : null,
+        needs_iteration_update: Boolean(coachSrc.needs_iteration_update),
+        advice: typeof coachSrc.advice === "string" ? coachSrc.advice : ""
+      }
+    },
+    human_testing: {
+      target_testers: asNum(humanSrc?.target_testers ?? shieldSrc.target_testers, 12),
+      assigned_count: asNum(humanSrc?.assigned_count ?? shieldSrc.active_testers, 0),
+      opted_in_count: asNum(humanSrc?.opted_in_count ?? shieldSrc.opted_in_testers ?? shieldSrc.active_testers, 0),
+      elapsed_days: asNum(humanSrc?.elapsed_days ?? appSrc.elapsed_days, 0),
+      target_days: targetDays,
+      buffer_days: bufferDays
+    },
+    qa_summary: qaSummary,
+    releases,
+    feedback_summary: {
+      total: asNum(fbSrc.total ?? fbSrc.total_count, 0),
+      resolved: asNum(fbSrc.resolved ?? fbSrc.resolved_count, 0),
+      open: asNum(fbSrc.open ?? fbSrc.open_count, 0)
+    },
+    screenshots,
+    provenance: {
+      source: typeof provSrc.source === "string" ? provSrc.source : "gootester_public_proof_v16",
+      automated_runs_count_as_human_testers: false,
+      production_approval_guaranteed: false,
+      pii_redacted: true
+    }
+  };
+}
+
+function normalizeReferralsResponse(raw: Record<string, unknown>): ReferralsAndWalletResponse {
+  const walletSrc = asObj(raw.wallet);
+  const statsSrc = asObj(raw.stats);
+  const rewardModel = asObj(raw.reward_model);
+  const referredByObj = raw.referred_by && typeof raw.referred_by === "object" ? asObj(raw.referred_by) : null;
+
+  const balanceCents = asNum(walletSrc.balance_cents ?? raw.balance_cents, 0);
+  const rawTiers = Array.isArray(walletSrc.redeemable_tiers)
+    ? walletSrc.redeemable_tiers
+    : Array.isArray(raw.redeemable_tiers)
+      ? raw.redeemable_tiers
+      : [];
+  const redeemableTiers: WalletRedeemableTier[] = (rawTiers as Array<Record<string, unknown>>).map((t) => {
+    const amountCents = asNum(t.amount_cents, 0);
+    return {
+      tier: asPlanTier(t.tier),
+      name: typeof t.name === "string" ? t.name : String(t.tier || "Standard"),
+      amount_cents: amountCents,
+      affordable: typeof t.affordable === "boolean" ? t.affordable : balanceCents >= amountCents
+    };
+  });
+
+  const rawEntries = Array.isArray(raw.recent_entries)
+    ? raw.recent_entries
+    : Array.isArray(raw.ledger)
+      ? raw.ledger
+      : [];
+  const recentEntries: WalletLedgerEntry[] = (rawEntries as Array<Record<string, unknown>>).map((e) => ({
+    id: String(e.id || ""),
+    delta_cents: asNum(e.delta_cents, 0),
+    entry_type: String(e.entry_type || "credit"),
+    note: typeof e.note === "string" ? e.note : null,
+    created_at: String(e.created_at || "")
+  }));
+
+  return {
+    ok: true,
+    referral_code: String(raw.referral_code || ""),
+    share_url: String(raw.share_url || ""),
+    reward_amount_cents: asNum(raw.reward_amount_cents ?? rewardModel.give_cents ?? rewardModel.get_cents, 200),
+    stats: {
+      total_referrals: asNum(statsSrc.total_referrals, 0),
+      rewarded_referrals: asNum(statsSrc.rewarded_referrals, 0),
+      pending_referrals: asNum(statsSrc.pending_referrals, 0)
+    },
+    referred_by_code:
+      typeof raw.referred_by_code === "string"
+        ? raw.referred_by_code
+        : referredByObj && typeof referredByObj.code === "string"
+          ? referredByObj.code
+          : null,
+    can_claim_referral: Boolean(raw.can_claim_referral),
+    wallet: {
+      balance_cents: balanceCents,
+      total_earned_cents: asNum(walletSrc.total_earned_cents ?? raw.total_earned_cents, 0),
+      total_spent_cents: asNum(walletSrc.total_spent_cents ?? raw.total_spent_cents, 0),
+      currency: String(walletSrc.currency || rewardModel.currency || "USD").toUpperCase(),
+      redeemable_tiers: redeemableTiers
+    },
+    recent_entries: recentEntries
+  };
+}
+
+function normalizeBundlesResponse(raw: Record<string, unknown>): BundlesResponse {
+  const rawCatalog = Array.isArray(raw.catalog) ? (raw.catalog as Array<Record<string, unknown>>) : [];
+  const catalog: BundleCatalogItem[] = rawCatalog.map((b) => {
+    const packSize: 3 | 5 = asNum(b.pack_size ?? b.total_slots, 3) >= 5 ? 5 : 3;
+    const bonusPct: 15 | 20 = asNum(b.bonus_pct ?? b.discount_pct, packSize === 5 ? 20 : 15) >= 20 ? 20 : 15;
+    const totalAmountCents = asNum(b.total_amount_cents, 0);
+    const walletBonusCents = asNum(b.wallet_bonus_cents, 0);
+    const unitPriceCents = asNum(b.unit_price_cents, Math.round(totalAmountCents / packSize));
+    const effectivePerAppCents =
+      typeof b.effective_per_app_cents === "number"
+        ? b.effective_per_app_cents
+        : Math.max(0, Math.round((totalAmountCents - walletBonusCents) / packSize));
+    const code = String(b.bundle_code || "");
+    const highlightBadge =
+      b.highlight_badge !== undefined
+        ? typeof b.highlight_badge === "string"
+          ? b.highlight_badge
+          : null
+        : code === "pack_5_standard"
+          ? "Best Value"
+          : null;
+
+    return {
+      bundle_code: code,
+      pack_size: packSize,
+      plan_tier: asPlanTier(b.plan_tier),
+      name: String(b.name || code),
+      unit_price_cents: unitPriceCents,
+      total_amount_cents: totalAmountCents,
+      bonus_pct: bonusPct,
+      wallet_bonus_cents: walletBonusCents,
+      effective_per_app_cents: effectivePerAppCents,
+      currency: String(b.currency || "USD").toUpperCase(),
+      highlight_badge: highlightBadge
+    };
+  });
+
+  const owned = Array.isArray(raw.owned_bundles)
+    ? (raw.owned_bundles as BundlesResponse["owned_bundles"])
+    : Array.isArray(raw.bundles)
+      ? (raw.bundles as BundlesResponse["owned_bundles"])
+      : [];
+
+  return {
+    ok: true,
+    catalog,
+    owned_bundles: owned,
+    wallet_balance_cents: asNum(raw.wallet_balance_cents, 0)
+  };
+}

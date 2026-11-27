@@ -202,6 +202,21 @@ import {
   dispatchProactiveMilestoneEmails,
   runDropoutAutoReplacementSweep
 } from "./lib/readiness_engine.js";
+import {
+  claimBundleSlot,
+  claimReferralCode,
+  createBundleCheckout,
+  createOrUpdateCampaignShareLink,
+  getBundlesAndOwned,
+  getPublicProofByToken,
+  getPublicProofScreenshot,
+  getUserReferralAndWallet,
+  listCampaignShareLinks,
+  redeemWalletCreditForPlan,
+  revokeCampaignShareLink,
+  rewardReferrerOnQualifyingPurchase,
+  verifyBundlePurchase
+} from "./lib/growth_v16.js";
 
 import {
   adminDecideRefundRequestV122,
@@ -429,6 +444,28 @@ function mapAgentEnvelopeResponse(request, res, requestId, corsHeaders) {
     delete payload.status;
   }
   return jsonEnvelope(request, payload, httpStatus, requestId, corsHeaders);
+}
+
+function mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, extraHeaders = {}) {
+  if (!res || !res.ok) {
+    const normalizedErr = {
+      ...res,
+      status: Number.isInteger(res?.http_status) ? res.http_status : res?.status || 500
+    };
+    return mapResultToResponse(request, normalizedErr, requestId, corsHeaders, extraHeaders);
+  }
+  const httpStatus = Number.isInteger(res.http_status)
+    ? res.http_status
+    : Number.isInteger(res.status)
+      ? res.status
+      : 200;
+  const payload = { ...res };
+  delete payload.ok;
+  delete payload.http_status;
+  if (typeof payload.status === "number") {
+    delete payload.status;
+  }
+  return jsonEnvelope(request, payload, httpStatus, requestId, { ...corsHeaders, ...extraHeaders });
 }
 
 function methodNotAllowed(request, allowedMethods, requestId, corsHeaders) {
@@ -1417,6 +1454,28 @@ export default {
           }
         }
 
+        // V16 Public Shareable Read-Only Proof Page (GET /proof/:token) — unauthenticated, noindex, no-store, no-referrer
+        if (/^\/proof\/[^/]+$/.test(normPath)) {
+          if (method !== "GET" && method !== "HEAD") {
+            return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+          }
+          const resp = await serveProtectedStaticHtml(env, request, "/app.html", {
+            noStore: true,
+            noIndex: true,
+            normPath,
+            hostInfo,
+            preferAssetPath: "/console.html"
+          });
+          const headers = new Headers(resp.headers);
+          headers.set("Cache-Control", "no-store");
+          headers.set("X-Robots-Tag", "noindex, nofollow");
+          headers.set("Referrer-Policy", "no-referrer");
+          return new Response(method === "HEAD" ? null : resp.body, {
+            status: resp.status,
+            headers
+          });
+        }
+
         if (isAdminRoutePath(normPath)) {
           if (method !== "GET" && method !== "HEAD") {
             return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
@@ -1841,6 +1900,89 @@ export default {
           );
         }
         return jsonEnvelope(request, { article }, 200, requestId, corsHeaders);
+      }
+
+      // =====================================================================
+      // 1C. WAVE V16 PUBLIC SHAREABLE READ-ONLY PROOF API (/api/public/proof/*)
+      // =====================================================================
+      const publicProofShotMatch = /^\/api\/public\/proof\/([^/]+)\/screenshot\/([^/]+)$/.exec(url.pathname);
+      if (publicProofShotMatch) {
+        const proofHeaders = {
+          "Cache-Control": "no-store",
+          "X-Robots-Tag": "noindex, nofollow",
+          "Referrer-Policy": "no-referrer"
+        };
+        if (method !== "GET") {
+          return errorEnvelope(
+            request,
+            405,
+            "METHOD_NOT_ALLOWED",
+            `Method ${request.method} is not allowed for this endpoint. Allowed: GET.`,
+            requestId,
+            { ...corsHeaders, ...proofHeaders, Allow: "GET" }
+          );
+        }
+        const rl = await enforceRateLimit(env, `public_proof_shot:${clientIp}`, 120, 60, true);
+        if (!rl.allowed) {
+          return errorEnvelope(
+            request,
+            rl.status || 429,
+            rl.code || "RATE_LIMIT_EXCEEDED",
+            rl.message || "Too many proof screenshot requests. Please try again shortly.",
+            requestId,
+            { ...corsHeaders, ...proofHeaders }
+          );
+        }
+        const token = decodeURIComponent(publicProofShotMatch[1]);
+        const artifactId = decodeURIComponent(publicProofShotMatch[2]);
+        const res = await getPublicProofScreenshot(env, token, artifactId);
+        if (!res.ok) {
+          return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, proofHeaders);
+        }
+        return new Response(res.body, {
+          status: 200,
+          headers: {
+            ...SECURITY_HEADERS,
+            ...corsHeaders,
+            ...proofHeaders,
+            "Content-Type": res.contentType,
+            "Content-Length": String(res.byteSize),
+            "X-Request-Id": requestId
+          }
+        });
+      }
+
+      const publicProofMatch = /^\/api\/public\/proof\/([^/]+)$/.exec(url.pathname);
+      if (publicProofMatch) {
+        const proofHeaders = {
+          "Cache-Control": "no-store",
+          "X-Robots-Tag": "noindex, nofollow",
+          "Referrer-Policy": "no-referrer"
+        };
+        if (method !== "GET") {
+          return errorEnvelope(
+            request,
+            405,
+            "METHOD_NOT_ALLOWED",
+            `Method ${request.method} is not allowed for this endpoint. Allowed: GET.`,
+            requestId,
+            { ...corsHeaders, ...proofHeaders, Allow: "GET" }
+          );
+        }
+        const rl = await enforceRateLimit(env, `public_proof:${clientIp}`, 60, 60, true);
+        if (!rl.allowed) {
+          return errorEnvelope(
+            request,
+            rl.status || 429,
+            rl.code || "RATE_LIMIT_EXCEEDED",
+            rl.message || "Too many proof link requests. Please try again shortly.",
+            requestId,
+            { ...corsHeaders, ...proofHeaders }
+          );
+        }
+        const token = decodeURIComponent(publicProofMatch[1]);
+        const res = await getPublicProofByToken(env, token);
+        return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, proofHeaders);
       }
 
       // =====================================================================
@@ -2288,13 +2430,19 @@ export default {
               ctx,
               (async () => {
                 const ord = await env.DB.prepare(
-                  `SELECT o.id, o.plan_tier, o.amount_cents, o.currency, u.email, u.name
+                  `SELECT o.id, o.user_id, o.plan_tier, o.amount_cents, o.currency, o.provider, u.email, u.name
                    FROM payment_orders o INNER JOIN users u ON u.id = o.user_id
                    WHERE o.id = ? LIMIT 1`
                 )
                   .bind(String(res.order_id))
                   .first()
                   .catch(() => null);
+                if (ord?.user_id && Number(ord.amount_cents || 0) > 0 && String(ord.provider || "").toLowerCase() !== "promo_100") {
+                  await rewardReferrerOnQualifyingPurchase(env, ord.user_id, ord.id, {
+                    clientIp,
+                    requestId
+                  }).catch(() => {});
+                }
                 if (!ord?.email) return;
                 const priceDisplay = `$${(Number(ord.amount_cents || 0) / 100).toFixed(2)} ${ord.currency || "USD"}`;
                 await sendTransactionalEmail(env, {
@@ -2496,7 +2644,7 @@ export default {
 
         if (url.pathname === "/api/v1/agent/releases/upload-binary") {
           if (method !== "PUT") return methodNotAllowed(request, ["PUT"], requestId, corsHeaders);
-          const runQaParam = (url.searchParams.get("run_qa") || "").trim().toLowerCase();
+          const runQaParam = (url.searchParams.get("run_qa") || url.searchParams.get("auto_run") || "").trim().toLowerCase();
           const wantsQa = runQaParam === "1" || runQaParam === "true";
           const authRes = await authenticateApiKeyV12(request, env, {
             requiredScopes: wantsQa ? ["agent:release:write", "agent:qa:trigger"] : ["agent:release:write"]
@@ -4237,6 +4385,145 @@ export default {
           const campaignId = decodeURIComponent(readinessMatch[1]);
           const res = await computePlayReadinessScore(env, user, campaignId);
           return mapResultToResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+        }
+
+        // ===================================================================
+        // Wave V16: Shareable Proof Links, Referrals, Wallet & Credit Bundles
+        // ===================================================================
+        const shareLinkDeleteMatch = /^\/api\/app\/campaigns\/([^/]+)\/share-link\/([^/]+)$/.exec(url.pathname);
+        if (shareLinkDeleteMatch) {
+          if (method !== "DELETE") {
+            return methodNotAllowed(request, ["DELETE"], requestId, corsHeaders);
+          }
+          const rl = await enforceRateLimit(env, `share_link:${user.id}:${clientIp}`, 30, 300, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          const campaignId = decodeURIComponent(shareLinkDeleteMatch[1]);
+          const linkId = decodeURIComponent(shareLinkDeleteMatch[2]);
+          const res = await revokeCampaignShareLink(env, user, campaignId, linkId, { clientIp, requestId });
+          return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+        }
+
+        const shareLinkMatch = /^\/api\/app\/campaigns\/([^/]+)\/share-link$/.exec(url.pathname);
+        if (shareLinkMatch) {
+          const campaignId = decodeURIComponent(shareLinkMatch[1]);
+          const shareOrigin = hostInfo.isGootesterFamily ? publicOrigin : url.origin;
+          if (method === "GET") {
+            const res = await listCampaignShareLinks(env, user, campaignId, { origin: shareOrigin });
+            return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+          }
+          if (method === "POST") {
+            const rl = await enforceRateLimit(env, `share_link:${user.id}:${clientIp}`, 30, 300, true);
+            if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+            let parsedBody = { ok: true, data: {} };
+            const hasContentType = Boolean((request.headers.get("Content-Type") || "").trim());
+            if (hasContentType) {
+              parsedBody = await readValidatedJson(request, 4096, { allowEmpty: true });
+              if (!parsedBody.ok) {
+                return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+              }
+            }
+            const res = await createOrUpdateCampaignShareLink(env, user, campaignId, parsedBody.data || {}, {
+              origin: shareOrigin,
+              clientIp,
+              requestId
+            });
+            return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/app/referrals") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getUserReferralAndWallet(env, user, {
+            dashboardOrigin: hostInfo.isGootesterFamily ? dashboardOrigin : url.origin
+          });
+          return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+        }
+
+        if (url.pathname === "/api/app/referrals/claim") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `referral_claim:${user.id}:${clientIp}`, 12, 300, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 4096);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await claimReferralCode(env, user, parsedBody.data, { clientIp, requestId });
+          return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+        }
+
+        if (url.pathname === "/api/app/wallet/redeem-plan") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `wallet_redeem:${user.id}:${clientIp}`, 12, 300, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 4096);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await redeemWalletCreditForPlan(env, user, parsedBody.data, {
+            idempotencyKey: headerIdem,
+            clientIp,
+            requestId
+          });
+          return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+        }
+
+        if (url.pathname === "/api/app/bundles") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const res = await getBundlesAndOwned(env, user);
+          return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+        }
+
+        if (url.pathname === "/api/app/bundles/checkout") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const rl = await enforceRateLimit(env, `bundle_checkout:${user.id}:${clientIp}`, 20, 300, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const res = await createBundleCheckout(env, user, parsedBody.data, {
+            origin: hostInfo.isGootesterFamily ? dashboardOrigin : url.origin,
+            fetchFn,
+            clientIp,
+            requestId
+          });
+          return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+        }
+
+        const bundleActionMatch = /^\/api\/app\/bundles\/([A-Za-z0-9_-]{4,80})\/(verify|claim-slot)$/.exec(url.pathname);
+        if (bundleActionMatch) {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const targetBundleId = bundleActionMatch[1];
+          const action = bundleActionMatch[2];
+          if (action === "verify") {
+            const rl = await enforceRateLimit(env, `bundle_verify:${user.id}:${clientIp}`, 30, 300, true);
+            if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+            const res = await verifyBundlePurchase(env, user, targetBundleId, {
+              fetchFn,
+              clientIp,
+              requestId
+            });
+            return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
+          }
+          const rl = await enforceRateLimit(env, `bundle_claim:${user.id}:${clientIp}`, 20, 300, true);
+          if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
+          let parsedBody = { ok: true, data: {} };
+          const hasContentType = Boolean((request.headers.get("Content-Type") || "").trim());
+          if (hasContentType) {
+            parsedBody = await readValidatedJson(request, 4096, { allowEmpty: true });
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+          }
+          const headerIdem = (request.headers.get("Idempotency-Key") || "").trim();
+          const res = await claimBundleSlot(env, user, targetBundleId, parsedBody.data || {}, {
+            idempotencyKey: headerIdem,
+            clientIp,
+            requestId
+          });
+          return mapGrowthEnvelopeResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
         }
 
         const custQaRunMatch = /^\/api\/app\/campaigns\/([^/]+)\/qa-run$/.exec(url.pathname);

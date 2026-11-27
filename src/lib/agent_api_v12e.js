@@ -1749,7 +1749,7 @@ function arrayBufferToHex(buf) {
 
 export async function agentUploadReleaseBinary(env, apiKeyCtx, request, ctx = {}) {
   const url = new URL(request.url);
-  const runQaParam = (url.searchParams.get("run_qa") || "").trim().toLowerCase();
+  const runQaParam = (url.searchParams.get("run_qa") || url.searchParams.get("auto_run") || "").trim().toLowerCase();
   const shouldRunQa = runQaParam === "1" || runQaParam === "true";
 
   const reqScopes = shouldRunQa ? ["agent:release:write", "agent:qa:trigger"] : ["agent:release:write"];

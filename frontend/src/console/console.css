@@ -2563,6 +2563,490 @@ button, input, textarea, select {
   margin-bottom: 2px;
 }
 
+/* ---------- Wave V16: Public Shareable Verified Proof Page ---------- */
+.c-proof-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--c-bg);
+  color: var(--c-ink);
+}
+
+.c-proof-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--c-surface);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.c-proof-topbar-inner {
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.c-proof-brand-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.c-proof-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.c-proof-main {
+  flex: 1;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  min-width: 0;
+}
+
+.c-proof-invalid-card {
+  margin-top: 24px;
+}
+
+.c-proof-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.c-proof-app-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.c-proof-app-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.c-proof-pkg {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.c-proof-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--c-border);
+  font-size: 12.5px;
+  color: var(--c-muted);
+}
+
+.c-proof-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-proof-stats {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.c-proof-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 12px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  min-width: 0;
+}
+
+.c-proof-releases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.c-proof-release-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  font-size: 13px;
+}
+
+.c-proof-footer {
+  border-top: 1px solid var(--c-border);
+  background: var(--c-surface);
+}
+
+.c-proof-footer-inner {
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 16px;
+  text-align: center;
+}
+
+.c-proof-footer-inner p {
+  margin: 0;
+}
+
+/* ---------- Wave V16: Shareable Proof Link Controls ---------- */
+.c-share-card {
+  min-width: 0;
+}
+
+.c-share-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 12.5px;
+  color: var(--c-muted);
+}
+
+.c-share-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--c-ink);
+}
+
+.c-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Wave V16: Credit Wallet & Refer-a-Dev ---------- */
+.c-wallet-card {
+  min-width: 0;
+}
+
+.c-wallet-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.c-wallet-balance-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--c-radius);
+  border: 1px solid var(--c-success-border);
+  background: var(--c-success-bg);
+  min-width: 0;
+}
+
+.c-wallet-balance-val {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--c-success-ink);
+}
+
+.c-wallet-balance-box .c-stat-label,
+.c-wallet-balance-box .c-subtle {
+  color: var(--c-success-ink);
+}
+
+.c-wallet-redeem-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.c-wallet-tier-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  min-width: 0;
+}
+
+.c-wallet-tier-card[data-affordable="true"] {
+  border-color: var(--c-success-border);
+  background: var(--c-surface);
+}
+
+.c-wallet-tier-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--c-ink);
+}
+
+.c-wallet-referral-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.c-wallet-code-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--c-border-strong);
+  background: var(--c-surface-subtle);
+  color: var(--c-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.c-wallet-ledger {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.c-wallet-ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--c-radius-sm);
+  background: var(--c-surface-subtle);
+  font-size: 13px;
+}
+
+.c-wallet-ledger-delta {
+  font-family: var(--c-font-mono);
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--c-muted);
+}
+
+.c-wallet-ledger-delta[data-positive="true"] {
+  color: var(--c-success-ink);
+}
+
+/* ---------- Wave V16: Segmented Control & Multi-App Bundles ---------- */
+.c-segmented-wrap {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.c-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--c-radius);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  max-width: 100%;
+}
+
+.c-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border: 0;
+  border-radius: calc(var(--c-radius) - 3px);
+  background: transparent;
+  color: var(--c-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.c-segmented-btn:hover {
+  color: var(--c-ink);
+}
+
+.c-segmented-btn[aria-selected="true"] {
+  background: var(--c-surface);
+  color: var(--c-ink);
+  box-shadow: var(--c-shadow-sm);
+}
+
+.c-segmented-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--c-success-bg);
+  border: 1px solid var(--c-success-border);
+  color: var(--c-success-ink);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.c-bundle-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.c-bundle-card {
+  min-width: 0;
+}
+
+.c-bundle-bonus-pill {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-success-border);
+  background: var(--c-success-bg);
+  color: var(--c-success-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.c-bundle-bonus-pill svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.c-bundle-credit-highlight {
+  color: var(--c-success-ink);
+}
+
+.c-bundle-owned-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.c-bundle-owned-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--c-radius);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  min-width: 0;
+}
+
+.c-bundle-owned-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.c-bundle-owned-cta {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* ---------- Wave V16: CI/CD Auto-Push Panel ---------- */
+.c-cicd-card {
+  min-width: 0;
+}
+
+.c-cicd-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.c-cicd-step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  font-size: 12.5px;
+  color: var(--c-ink);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.c-cicd-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--c-primary);
+  color: var(--c-primary-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.c-cicd-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.c-cicd-filename {
+  font-family: var(--c-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-muted);
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Print-Only Executive Report Helpers ---------- */
 .c-print-only {
   display: none;
@@ -2627,6 +3111,32 @@ button, input, textarea, select {
   .c-live-thumbs {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
+
+  .c-proof-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-wallet-head {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .c-wallet-balance-box {
+    min-width: 220px;
+    text-align: right;
+    align-items: flex-end;
+  }
+
+  .c-bundle-owned-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .c-cicd-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ==========================================================================
@@ -2639,6 +3149,18 @@ button, input, textarea, select {
 
   .c-plans-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-bundle-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-wallet-redeem-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-proof-main {
+    padding: 28px 24px 56px;
   }
 
   .c-grid-2 {
@@ -2869,10 +3391,24 @@ button, input, textarea, select {
     color: #111814 !important;
   }
 
-  .c-canvas {
+  .c-canvas,
+  .c-proof-main {
     max-width: 100%;
     padding: 0;
     margin: 0;
+  }
+
+  .c-proof-topbar {
+    position: static;
+    border-bottom: 2px solid #13251A;
+    margin-bottom: 12px;
+  }
+
+  .c-proof-topbar-inner,
+  .c-proof-footer-inner {
+    max-width: 100%;
+    padding-left: 0;
+    padding-right: 0;
   }
 
   .c-card {

@@ -79,6 +79,12 @@ export const MIGRATION_FILES = [
     filePath: path.join(MIGRATIONS_DIR, '0012_v12_wave2_hardening.sql'),
     afterBackfill: true,
   },
+  {
+    version: '0013_v16_growth_and_proof',
+    filename: '0013_v16_growth_and_proof.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0013_v16_growth_and_proof.sql'),
+    afterBackfill: true,
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -167,6 +173,11 @@ export const V12_TABLES = [
   'workspace_drafts',
   'workspace_preferences',
   'campaign_tester_briefs',
+  'campaign_share_links',
+  'referral_profiles',
+  'referral_redemptions',
+  'credit_wallet_ledger',
+  'app_credit_bundles',
 ];
 
 const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({

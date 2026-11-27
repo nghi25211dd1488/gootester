@@ -741,6 +741,7 @@ export interface IdeBundleResponse {
   pairing_start_endpoint: string;
   gradle_tasks: string[];
   gradle_kts: string;
+  github_actions_yml?: string;
   android_studio_run_config_xml: string;
   mcp_json: string;
   agent_guide_md: string;
@@ -927,4 +928,220 @@ export interface CampaignReadinessResponse {
     truthfulness_invariant: string;
   };
   as_of: string;
+}
+
+/* ==========================================================================
+   Wave V16: Shareable Proof Links, Referrals & Credit Wallet, Multi-App Bundles
+   ========================================================================== */
+
+export interface CampaignShareLinkItem {
+  id: string;
+  campaign_id: string;
+  public_slug: string;
+  share_url: string;
+  label: string | null;
+  status: "active" | "revoked";
+  include_screenshots: boolean;
+  expires_at: string | null;
+  view_count: number;
+  last_viewed_at: string | null;
+  created_at: string;
+}
+
+export interface CampaignShareLinksResponse {
+  ok: true;
+  campaign_id: string;
+  active_link: CampaignShareLinkItem | null;
+  links: CampaignShareLinkItem[];
+}
+
+export interface CampaignShareLinkCreateResponse {
+  ok: true;
+  link: CampaignShareLinkItem;
+  share_url: string;
+}
+
+export interface PublicProofReleaseItem {
+  version_name: string;
+  version_code: number;
+  created_at: string;
+}
+
+export interface PublicProofScreenshotItem {
+  id: string;
+  case_id: string | null;
+  created_at: string;
+  raw_url: string;
+}
+
+export interface PublicProofResponse {
+  ok: true;
+  token_label: string | null;
+  expires_at: string | null;
+  view_count: number;
+  generated_at: string;
+  app: {
+    app_name: string;
+    app_package: string;
+    plan_tier: PlanTier;
+    version_name: string | null;
+    version_code: number | null;
+    service_state: string;
+  };
+  readiness: {
+    score: number;
+    band: "ready" | "on_track" | "needs_attention";
+    signals: ReadinessSignalItem[];
+    streak_shield: StreakShieldSummary;
+    iteration_coach: IterationCoachSummary;
+  };
+  human_testing: {
+    target_testers: number;
+    assigned_count: number;
+    opted_in_count: number;
+    elapsed_days: number;
+    target_days: number;
+    buffer_days: number;
+  };
+  qa_summary: {
+    verified_runs: number;
+    passed_runs: number;
+    failed_runs: number;
+    crashes_detected: number;
+    anrs_detected: number;
+    avg_ram_pss_mb: number | null;
+    avg_jank_pct: number | null;
+  };
+  releases: PublicProofReleaseItem[];
+  feedback_summary: {
+    total: number;
+    resolved: number;
+    open: number;
+  };
+  screenshots: PublicProofScreenshotItem[];
+  provenance: {
+    source: string;
+    automated_runs_count_as_human_testers: false;
+    production_approval_guaranteed: false;
+    pii_redacted: true;
+  };
+}
+
+export interface WalletRedeemableTier {
+  tier: PlanTier;
+  name: string;
+  amount_cents: number;
+  affordable: boolean;
+}
+
+export interface WalletLedgerEntry {
+  id: string;
+  delta_cents: number;
+  entry_type: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface ReferralsAndWalletResponse {
+  ok: true;
+  referral_code: string;
+  share_url: string;
+  reward_amount_cents: number;
+  stats: {
+    total_referrals: number;
+    rewarded_referrals: number;
+    pending_referrals: number;
+  };
+  referred_by_code: string | null;
+  can_claim_referral: boolean;
+  wallet: {
+    balance_cents: number;
+    total_earned_cents: number;
+    total_spent_cents: number;
+    currency: string;
+    redeemable_tiers: WalletRedeemableTier[];
+  };
+  recent_entries: WalletLedgerEntry[];
+}
+
+export interface ReferralClaimResponse {
+  ok: true;
+  referral_code: string;
+  bonus_cents: number;
+  wallet_balance_cents: number;
+  message: string;
+}
+
+export interface WalletRedeemPlanResponse {
+  ok: true;
+  order_id: string;
+  entitlement_id: string;
+  tier: PlanTier;
+  spent_cents: number;
+  remaining_balance_cents: number;
+  next_url: string;
+}
+
+export interface BundleCatalogItem {
+  bundle_code: string;
+  pack_size: 3 | 5;
+  plan_tier: PlanTier;
+  name: string;
+  unit_price_cents: number;
+  total_amount_cents: number;
+  bonus_pct: 15 | 20;
+  wallet_bonus_cents: number;
+  effective_per_app_cents: number;
+  currency: string;
+  highlight_badge: string | null;
+}
+
+export interface OwnedBundleItem {
+  id: string;
+  bundle_code: string;
+  plan_tier: PlanTier;
+  total_slots: number;
+  remaining_slots: number;
+  discount_pct: number;
+  total_amount_cents: number;
+  wallet_bonus_cents: number;
+  currency: string;
+  status: "pending_payment" | "active" | "exhausted" | "canceled" | "refunded";
+  checkout_url: string | null;
+  created_at: string;
+  activated_at: string | null;
+}
+
+export interface BundlesResponse {
+  ok: true;
+  catalog: BundleCatalogItem[];
+  owned_bundles: OwnedBundleItem[];
+  wallet_balance_cents: number;
+}
+
+export interface BundleCheckoutResponse {
+  ok: true;
+  bundle_id: string;
+  status: string;
+  checkout_url: string | null;
+  total_amount_cents: number;
+  wallet_bonus_cents: number;
+}
+
+export interface BundleVerifyResponse {
+  ok: true;
+  verified: boolean;
+  status: string;
+  bundle: OwnedBundleItem;
+  wallet_bonus_credited_cents: number;
+  wallet_balance_cents: number;
+}
+
+export interface BundleClaimSlotResponse {
+  ok: true;
+  bundle_id: string;
+  remaining_slots: number;
+  order_id: string;
+  entitlement_id: string;
+  next_url: string;
 }

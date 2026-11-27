@@ -13,19 +13,26 @@ import { evaluateApkPlayPolicyAudit, parseApkBytesLocally } from "../console/lib
 import { clearBootPromise } from "../console/lib/boot";
 import {
   ConsoleApiError,
+  type BundleCatalogItem,
   type CampaignDetailResponse,
   type CampaignLiveStatusResponse,
   type CampaignReadinessResponse,
+  type CampaignShareLinkItem,
+  type CampaignShareLinksResponse,
   type ConsoleBootResponse,
   type CustomerOverviewResponse,
   type CustomerPlansResponse,
+  type IdeBundleResponse,
   type LiveAccountSlot,
   type OrderSummary,
   type OverviewAppSummary,
+  type OwnedBundleItem,
   type PlanQuote,
   type ProductionAccessAnswersResponse,
+  type PublicProofResponse,
   type PurchaseIntent,
   type ReadyPlanCredit,
+  type ReferralsAndWalletResponse,
   type SupportTicket,
   type UserProfile as ConsoleUserProfile
 } from "../console/lib/types";
@@ -840,6 +847,15 @@ function mockBootFetch(
         status: 200,
         headers: { "Content-Type": "image/png" }
       });
+    }
+    if (
+      (/\/api\/app\/campaigns\/[^/]+\/share-link/.test(url) ||
+        url.includes("/api/app/referrals") ||
+        url.includes("/api/app/bundles") ||
+        /\/api\/app\/campaigns\/[^/]+\/ide-bundle/.test(url)) &&
+      method === "GET"
+    ) {
+      return jsonResponse({ ok: false, error: { code: "NOT_FOUND", message: "Not mocked" } }, 404);
     }
     return jsonResponse({ ok: false, error: { code: "UNMOCKED", message: `Unmocked fetch: ${url}` } }, 500);
   });
@@ -2534,5 +2550,781 @@ describe("Standalone Developer Console E2E UX, Auth & WCAG 2.2 AA", () => {
       expect(nullView.container.textContent).toBe("");
     });
     nullView.unmount();
+  });
+
+  it("12. PublicProofPage (/proof/:token): renders unauthenticated Verified Closed Testing Proof Report with Lightbox, honest human vs automated separation, revoked/expired state card, and 0 axe-core WCAG violations", async () => {
+    const user = userEvent.setup();
+    const readiness = makeReadiness({ score: 91, band: "ready" });
+    const proofPayload: PublicProofResponse = {
+      ok: true,
+      token_label: "Investor & Co-Founder Review",
+      expires_at: "2026-12-31T00:00:00Z",
+      view_count: 14,
+      generated_at: "2026-11-26T12:30:00Z",
+      app: {
+        app_name: "Focus Timer Pro",
+        app_package: "com.indie.focustimerpro",
+        plan_tier: "standard",
+        version_name: "1.5.0",
+        version_code: 15,
+        service_state: "ready_for_play_apply"
+      },
+      readiness: {
+        score: readiness.score,
+        band: readiness.band,
+        signals: readiness.signals,
+        streak_shield: readiness.streak_shield,
+        iteration_coach: {
+          ...readiness.iteration_coach,
+          releases_count: 2,
+          latest_version_label: "v1.5.0 (15)",
+          needs_iteration_update: false
+        }
+      },
+      human_testing: {
+        target_testers: 15,
+        assigned_count: 17,
+        opted_in_count: 15,
+        elapsed_days: 14,
+        target_days: 14,
+        buffer_days: 2
+      },
+      qa_summary: {
+        verified_runs: 18,
+        passed_runs: 18,
+        failed_runs: 0,
+        crashes_detected: 0,
+        anrs_detected: 0,
+        avg_ram_pss_mb: 118,
+        avg_jank_pct: 1.4
+      },
+      releases: [
+        { version_name: "1.5.0", version_code: 15, created_at: "2026-11-20T09:00:00Z" },
+        { version_name: "1.4.0", version_code: 14, created_at: "2026-11-12T09:00:00Z" }
+      ],
+      feedback_summary: {
+        total: 6,
+        resolved: 5,
+        open: 1
+      },
+      screenshots: [
+        {
+          id: "shot_pub_01",
+          case_id: "home_timer_screen",
+          created_at: "2026-11-25T15:00:00Z",
+          raw_url: "/api/public/proof/prf_valid_01/screenshots/shot_pub_01"
+        }
+      ],
+      provenance: {
+        source: "gootester_public_proof_v16",
+        automated_runs_count_as_human_testers: false,
+        production_approval_guaranteed: false,
+        pii_redacted: true
+      }
+    };
+
+    // Unauthenticated boot — MUST NOT redirect /proof/:token to /login!
+    clearBootPromise();
+    mockBootFetch({
+      ok: true,
+      authenticated: false,
+      user: null,
+      overview: null,
+      default_google_group: null,
+      plans: null
+    });
+    const proofSpy = vi.spyOn(consoleApi, "getPublicProof").mockResolvedValueOnce(proofPayload);
+
+    const view = renderConsole(["/proof/prf_valid_01"]);
+    await screen.findByRole("heading", { level: 1, name: "Focus Timer Pro" });
+    expect(proofSpy).toHaveBeenCalledWith("prf_valid_01", expect.anything());
+    expect(screen.getByText("Verified Read-Only Proof")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Print \/ Save PDF/i })).toBeInTheDocument();
+    expect(screen.getByText("com.indie.focustimerpro")).toBeInTheDocument();
+    expect(screen.getByText(/14 views/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Google Play Readiness Score: 91 out of 100/i)).toBeInTheDocument();
+    expect(screen.getByText(/14-Day Streak Shield · Protected/i)).toBeInTheDocument();
+    expect(screen.getByText("Real Human Closed Testing")).toBeInTheDocument();
+    expect(screen.getByText("Automated Physical Device Stability")).toBeInTheDocument();
+    expect(screen.getByText("Separate from Human Testers")).toBeInTheDocument();
+    expect(screen.getByText("15 / 15")).toBeInTheDocument();
+    expect(screen.getByText("118 MB")).toBeInTheDocument();
+    const releaseTimeline = screen.getByRole("list", { name: /Release iteration timeline/i });
+    expect(within(releaseTimeline).getByText("v1.5.0")).toBeInTheDocument();
+    expect(within(releaseTimeline).getByText(/versionCode 14/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/PII redacted · Automated checks do not count as human testers · Final Production Access decision rests solely with Google Play/i)
+    ).toBeInTheDocument();
+
+    // Screenshot lightbox opens cleanly
+    const shotBtn = screen.getByRole("button", { name: /Inspect screenshot: Capture home_timer_screen/i });
+    await user.click(shotBtn);
+    const lightbox = await screen.findByRole("dialog", { name: /Device Screenshot — home_timer_screen/i });
+    expect(within(lightbox).getByRole("img")).toHaveAttribute(
+      "src",
+      "/api/public/proof/prf_valid_01/screenshots/shot_pub_01"
+    );
+    await user.click(within(lightbox).getByRole("button", { name: /^Close$/i }));
+
+    // Zero internal jargon & 0 axe-core violations
+    expect(view.container.textContent || "").not.toMatch(/\bD1\b|\bR2\b|\bP780\b|\bentitlement\b|\bprovenance\b/i);
+    await runAxeCheck(view.container);
+    view.unmount();
+
+    // Revoked / expired token (returns null on 404/410) -> clean unavailable state + 0 axe violations
+    vi.spyOn(consoleApi, "getPublicProof").mockResolvedValueOnce(null);
+    const revokedView = renderConsole(["/proof/prf_revoked_99"]);
+    await screen.findByRole("heading", { level: 1, name: /This proof link is unavailable/i });
+    expect(screen.getByText(/revoked, expired, or mistyped/i)).toBeInTheDocument();
+    await runAxeCheck(revokedView.container);
+    revokedView.unmount();
+  });
+
+  it("13. ShareProofCard in CampaignPage Production Kit: generate link, copy URL, view count, open link with rel=noopener noreferrer, regenerate, revoke, and 0 axe-core WCAG violations", async () => {
+    const user = userEvent.setup();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: writeTextMock }
+    });
+
+    let currentActive: CampaignShareLinkItem | null = null;
+    vi.spyOn(consoleApi, "getCampaignShareLinks").mockImplementation(async (cid): Promise<CampaignShareLinksResponse> => ({
+      ok: true,
+      campaign_id: cid,
+      active_link: currentActive,
+      links: currentActive ? [currentActive] : []
+    }));
+
+    const createShareSpy = vi.spyOn(consoleApi, "createCampaignShareLink").mockImplementation(async (cid, payload) => {
+      const slug = payload?.regenerate ? "prf_regen_22" : "prf_live_11";
+      currentActive = {
+        id: payload?.regenerate ? "sh_02" : "sh_01",
+        campaign_id: cid,
+        public_slug: slug,
+        share_url: `/proof/${slug}`,
+        label: payload?.label ?? null,
+        status: "active",
+        include_screenshots: Boolean(payload?.include_screenshots),
+        expires_at: null,
+        view_count: payload?.regenerate ? 0 : 7,
+        last_viewed_at: null,
+        created_at: "2026-11-26T12:00:00Z"
+      };
+      return { ok: true, link: currentActive, share_url: currentActive.share_url };
+    });
+
+    const revokeShareSpy = vi.spyOn(consoleApi, "revokeCampaignShareLink").mockImplementation(async (_cid, linkId) => {
+      currentActive = null;
+      return { ok: true, revoked: true, link_id: linkId };
+    });
+
+    clearBootPromise();
+    mockBootFetch(makeBoot());
+    vi.spyOn(consoleApi, "getCampaignDetail").mockResolvedValue(makeCampaignDetail());
+    vi.spyOn(consoleApi, "getTesterBrief").mockResolvedValue({ ok: true, tester_brief: null });
+    vi.spyOn(consoleApi, "getProductionAnswers").mockResolvedValue(makeProductionAnswers());
+    vi.spyOn(consoleApi, "getRetestRefunds").mockResolvedValue({
+      ok: true,
+      items: [],
+      policy_version: "2026-01",
+      owner_approved_policy: true,
+      eligibility_summary: "Eligible."
+    });
+
+    const view = renderConsole(["/app/campaigns/camp_01?tab=production"]);
+    await screen.findByRole("heading", { name: /Shareable Read-Only Proof Link/i });
+    expect(screen.getByText("Not shared")).toBeInTheDocument();
+
+    // Generate link
+    await user.click(screen.getByRole("button", { name: /Generate Shareable Proof Link/i }));
+    await waitFor(() => {
+      expect(createShareSpy).toHaveBeenCalledWith("camp_01", { include_screenshots: true, regenerate: false });
+    });
+
+    await screen.findByText(/Active link/i);
+    const shareSection = screen.getByRole("heading", { name: /Shareable Read-Only Proof Link/i }).closest("section")!;
+    expect(within(shareSection).getByText("7")).toBeInTheDocument();
+    expect(within(shareSection).getByText(/views/i)).toBeInTheDocument();
+
+    const openLink = screen.getByRole("link", { name: /Open Proof Page/i });
+    expect(openLink).toHaveAttribute("target", "_blank");
+    expect(openLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(openLink.getAttribute("href")).toContain("/proof/prf_live_11");
+
+    // Copy URL
+    await user.click(screen.getByRole("button", { name: /Copy Shareable proof link/i }));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining("/proof/prf_live_11"));
+    });
+
+    // 0 axe-core WCAG violations with active link rendered
+    await runAxeCheck(view.container);
+
+    // Regenerate link
+    await user.click(screen.getByRole("button", { name: /^Regenerate$/i }));
+    await waitFor(() => {
+      expect(createShareSpy).toHaveBeenCalledWith("camp_01", { include_screenshots: true, regenerate: true });
+    });
+    await screen.findByText(/prf_regen_22/i);
+
+    // Revoke link
+    await user.click(screen.getByRole("button", { name: /^Revoke$/i }));
+    await waitFor(() => {
+      expect(revokeShareSpy).toHaveBeenCalledWith("camp_01", "sh_02");
+    });
+    await screen.findByText("Not shared");
+    view.unmount();
+  });
+
+  it("14. BillingPage Credit Wallet, Refer-a-Dev ($2 Give / $2 Get) claim & plan redemption, Owned Multi-App Bundle slot claim, and 0 axe-core WCAG violations", async () => {
+    const user = userEvent.setup();
+
+    let referralsState: ReferralsAndWalletResponse = {
+      ok: true,
+      referral_code: "GOO-INDIE99",
+      share_url: "https://console.gootester.com/register?ref=GOO-INDIE99",
+      reward_amount_cents: 200,
+      stats: {
+        total_referrals: 3,
+        rewarded_referrals: 2,
+        pending_referrals: 1
+      },
+      referred_by_code: null,
+      can_claim_referral: true,
+      wallet: {
+        balance_cents: 1200,
+        total_earned_cents: 1400,
+        total_spent_cents: 200,
+        currency: "USD",
+        redeemable_tiers: [
+          { tier: "basic", name: "Basic", amount_cents: 600, affordable: true },
+          { tier: "standard", name: "Standard", amount_cents: 1200, affordable: true },
+          { tier: "premium", name: "Premium", amount_cents: 2000, affordable: false }
+        ]
+      },
+      recent_entries: [
+        {
+          id: "wle_01",
+          delta_cents: 1200,
+          entry_type: "bundle_cashback",
+          note: "5-Pack Standard +20% Credit Bonus",
+          created_at: "2026-11-25T10:00:00Z"
+        }
+      ]
+    };
+
+    const ownedBundle: OwnedBundleItem = {
+      id: "bnd_owned_01",
+      bundle_code: "STANDARD_5PACK",
+      plan_tier: "standard",
+      total_slots: 5,
+      remaining_slots: 4,
+      discount_pct: 20,
+      total_amount_cents: 6000,
+      wallet_bonus_cents: 1200,
+      currency: "USD",
+      status: "active",
+      checkout_url: null,
+      created_at: "2026-11-24T08:00:00Z",
+      activated_at: "2026-11-24T08:01:00Z"
+    };
+
+    clearBootPromise();
+    mockBootFetch(makeBoot());
+    vi.spyOn(consoleApi, "listPurchases").mockResolvedValue({
+      ok: true,
+      items: [],
+      available_entitlements: [],
+      pagination: { limit: 50, offset: 0, total: 0, next_cursor: null },
+      as_of: "2026-11-26T12:00:00Z"
+    });
+    vi.spyOn(consoleApi, "getReferralsAndWallet").mockImplementation(async () => referralsState);
+    vi.spyOn(consoleApi, "getBundles").mockResolvedValue({
+      ok: true,
+      catalog: [],
+      owned_bundles: [ownedBundle],
+      wallet_balance_cents: 1200
+    });
+
+    const claimRefSpy = vi.spyOn(consoleApi, "claimReferralCode").mockImplementation(async ({ code }) => {
+      referralsState = {
+        ...referralsState,
+        can_claim_referral: false,
+        referred_by_code: code,
+        wallet: {
+          ...referralsState.wallet,
+          balance_cents: 1400,
+          total_earned_cents: 1600
+        }
+      };
+      return {
+        ok: true,
+        referral_code: code,
+        bonus_cents: 200,
+        wallet_balance_cents: 1400,
+        message: "Welcome credit added."
+      };
+    });
+
+    const redeemSpy = vi.spyOn(consoleApi, "redeemWalletPlan").mockResolvedValue({
+      ok: true,
+      order_id: "ord_wal_01",
+      entitlement_id: "ent_wal_01",
+      tier: "standard",
+      spent_cents: 1200,
+      remaining_balance_cents: 200,
+      next_url: "/app/setup/ent_wal_01"
+    });
+
+    const claimSlotSpy = vi.spyOn(consoleApi, "claimBundleSlot").mockResolvedValue({
+      ok: true,
+      bundle_id: "bnd_owned_01",
+      remaining_slots: 3,
+      order_id: "ord_bnd_slot_01",
+      entitlement_id: "ent_bnd_slot_01",
+      next_url: "/app/setup/ent_bnd_slot_01"
+    });
+
+    const view1 = renderConsole(["/app/billing"]);
+    await screen.findByRole("heading", { name: /Credit Wallet & Refer-a-Dev/i });
+    expect(screen.getByText("$12.00")).toBeInTheDocument();
+    expect(screen.getByText("GOO-INDIE99")).toBeInTheDocument();
+    expect(screen.getByText(/3 invited/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 rewarded/i)).toBeInTheDocument();
+    expect(screen.getByText(/Standard 5-App Bundle/i)).toBeInTheDocument();
+    expect(screen.getByText(/of 5 app slots left/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Redeem Premium/i })).toBeDisabled();
+
+    // Claim friend's referral code (+$2.00)
+    await user.type(screen.getByLabelText(/Have a friend's referral code/i), "GOO-FRIEND2");
+    await user.click(screen.getByRole("button", { name: /Claim \+\$2\.00/i }));
+    await waitFor(() => {
+      expect(claimRefSpy).toHaveBeenCalledWith({ code: "GOO-FRIEND2" });
+    });
+    await screen.findByText("$14.00");
+
+    // 0 axe-core WCAG violations
+    await runAxeCheck(view1.container);
+
+    // Redeem Standard Plan from Wallet -> navigates to /app/setup/ent_wal_01
+    await user.click(screen.getByRole("button", { name: /Redeem Standard/i }));
+    await waitFor(() => {
+      expect(redeemSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ tier: "standard" }),
+        expect.any(String)
+      );
+      expect(screen.getByTestId("location-probe")).toHaveTextContent("/app/setup/ent_wal_01");
+    });
+    view1.unmount();
+
+    // Claim 1 App Plan slot from Owned Multi-App Bundle -> navigates to /app/setup/ent_bnd_slot_01
+    clearBootPromise();
+    mockBootFetch(makeBoot());
+    const view2 = renderConsole(["/app/billing"]);
+    const claimSlotBtn = await screen.findByRole("button", { name: /Claim 1 App Plan/i });
+    await user.click(claimSlotBtn);
+    await waitFor(() => {
+      expect(claimSlotSpy).toHaveBeenCalledWith(
+        "bnd_owned_01",
+        expect.objectContaining({ idempotency_key: expect.any(String) }),
+        expect.any(String)
+      );
+      expect(screen.getByTestId("location-probe")).toHaveTextContent("/app/setup/ent_bnd_slot_01");
+    });
+    view2.unmount();
+  });
+
+  it("15. CheckoutPage Single App <-> Multi-App Bundles toggle + Wallet Credit Ready banner + PaymentReturnPage ?bundle_id= verify & Claim Slot #1 + CiCdAutoPushCard GitHub Actions YAML & Gradle copy/download", async () => {
+    const user = userEvent.setup();
+
+    const bundleCatalog: BundleCatalogItem[] = [
+      {
+        bundle_code: "STANDARD_3PACK",
+        pack_size: 3,
+        plan_tier: "standard",
+        name: "3-Pack Standard",
+        unit_price_cents: 1200,
+        total_amount_cents: 3600,
+        bonus_pct: 15,
+        wallet_bonus_cents: 540,
+        effective_per_app_cents: 1020,
+        currency: "USD",
+        highlight_badge: null
+      },
+      {
+        bundle_code: "STANDARD_5PACK",
+        pack_size: 5,
+        plan_tier: "standard",
+        name: "5-Pack Standard",
+        unit_price_cents: 1200,
+        total_amount_cents: 6000,
+        bonus_pct: 20,
+        wallet_bonus_cents: 1200,
+        effective_per_app_cents: 1000,
+        currency: "USD",
+        highlight_badge: "Best Value"
+      }
+    ];
+
+    clearBootPromise();
+    mockBootFetch(makeBoot());
+    vi.spyOn(consoleApi, "getReferralsAndWallet").mockResolvedValue({
+      ok: true,
+      referral_code: "GOO-CHK01",
+      share_url: "/register?ref=GOO-CHK01",
+      reward_amount_cents: 200,
+      stats: { total_referrals: 0, rewarded_referrals: 0, pending_referrals: 0 },
+      referred_by_code: null,
+      can_claim_referral: false,
+      wallet: {
+        balance_cents: 1200,
+        total_earned_cents: 1200,
+        total_spent_cents: 0,
+        currency: "USD",
+        redeemable_tiers: [
+          { tier: "basic", name: "Basic", amount_cents: 600, affordable: true },
+          { tier: "standard", name: "Standard", amount_cents: 1200, affordable: true }
+        ]
+      },
+      recent_entries: []
+    });
+    vi.spyOn(consoleApi, "getBundles").mockResolvedValue({
+      ok: true,
+      catalog: bundleCatalog,
+      owned_bundles: [],
+      wallet_balance_cents: 1200
+    });
+    const bundleCheckoutSpy = vi.spyOn(consoleApi, "createBundleCheckout").mockResolvedValue({
+      ok: true,
+      bundle_id: "bnd_new_55",
+      status: "pending_payment",
+      checkout_url: null,
+      total_amount_cents: 6000,
+      wallet_bonus_cents: 1200
+    });
+    const bundleVerifySpy = vi.spyOn(consoleApi, "verifyBundlePurchase").mockResolvedValue({
+      ok: true,
+      verified: true,
+      status: "active",
+      bundle: {
+        id: "bnd_new_55",
+        bundle_code: "STANDARD_5PACK",
+        plan_tier: "standard",
+        total_slots: 5,
+        remaining_slots: 5,
+        discount_pct: 20,
+        total_amount_cents: 6000,
+        wallet_bonus_cents: 1200,
+        currency: "USD",
+        status: "active",
+        checkout_url: null,
+        created_at: "2026-11-26T12:00:00Z",
+        activated_at: "2026-11-26T12:01:00Z"
+      },
+      wallet_bonus_credited_cents: 1200,
+      wallet_balance_cents: 2400
+    });
+    const claimSlotSpy = vi.spyOn(consoleApi, "claimBundleSlot").mockResolvedValue({
+      ok: true,
+      bundle_id: "bnd_new_55",
+      remaining_slots: 4,
+      order_id: "ord_slot1",
+      entitlement_id: "ent_slot1",
+      next_url: "/app/setup/ent_slot1"
+    });
+
+    // (a) CheckoutPage: Wallet Credit Ready banner + toggle to Multi-App Bundles + Checkout
+    const chkView = renderConsole(["/app/start"]);
+    await screen.findByText(/Wallet Credit Ready — \$12\.00 available/i);
+    const bundlesTab = await screen.findByRole("tab", { name: /Multi-App Bundles/i });
+    await user.click(bundlesTab);
+
+    await screen.findByText("5-Pack Standard");
+    expect(screen.getByText(/\+\$12 instant wallet credit \(\+20%\) \(= 1 extra Standard app free!\)/i)).toBeInTheDocument();
+    expect(screen.getByText("3-Pack Standard")).toBeInTheDocument();
+    await runAxeCheck(chkView.container);
+
+    // Accept terms & checkout 5-Pack Standard -> routes to /app/checkout/return?bundle_id=bnd_new_55
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: /Checkout Bundle — \$60/i }));
+    await waitFor(() => {
+      expect(bundleCheckoutSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ bundle_code: "STANDARD_5PACK", accepted_terms: true }),
+        expect.any(String)
+      );
+      expect(bundleVerifySpy).toHaveBeenCalledWith("bnd_new_55");
+    });
+
+    // PaymentReturnPage verifies bundle_id and displays activated slots + bonus credited + Claim Slot #1
+    await screen.findByRole("heading", { level: 1, name: /Multi-App Bundle activated!/i });
+    expect(screen.getByText(/5 of 5 slots ready/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+\$12\.00/)).toBeInTheDocument();
+    await runAxeCheck(chkView.container);
+
+    await user.click(screen.getByRole("button", { name: /Claim Slot #1 & Connect App/i }));
+    await waitFor(() => {
+      expect(claimSlotSpy).toHaveBeenCalledWith(
+        "bnd_new_55",
+        expect.objectContaining({ idempotency_key: expect.any(String) }),
+        expect.any(String)
+      );
+      expect(screen.getByTestId("location-probe")).toHaveTextContent("/app/setup/ent_slot1");
+    });
+    chkView.unmount();
+
+    // (b) CiCdAutoPushCard in SettingsPage (API & CI tab): GitHub Actions YAML & Gradle Task copy + download
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: writeTextMock }
+    });
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    const createObjectUrlMock = vi.fn().mockReturnValue("blob:mock-cicd-download");
+    URL.createObjectURL = createObjectUrlMock;
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      clearBootPromise();
+      mockBootFetch(makeBoot());
+      vi.spyOn(consoleApi, "listApiKeys").mockResolvedValue({ ok: true, items: [] });
+      vi.spyOn(consoleApi, "listWebhooks").mockResolvedValue({
+        ok: true,
+        supported_events: ["testing.daily_milestone"],
+        webhooks: []
+      });
+      const mockIdeBundle: IdeBundleResponse = {
+        ok: true,
+        campaign_id: "camp_01",
+        app_package: "com.indie.focustimer1",
+        app_name: "Focus Timer 1",
+        version_code: 14,
+        version_name: "1.4.0",
+        mcp_endpoint: "https://console.gootester.com/api/mcp",
+        pairing_start_endpoint: "https://console.gootester.com/api/app/agent-pair/start",
+        gradle_tasks: ["gootesterUploadRelease"],
+        gradle_kts: 'tasks.register("gootesterUploadRelease") { doLast { println("Uploaded!") } }',
+        github_actions_yml:
+          "name: GOOtester QA Auto-Push\non: [push]\njobs:\n  qa:\n    steps:\n      - run: ./gradlew assembleRelease",
+        android_studio_run_config_xml: "<component />",
+        mcp_json: "{}",
+        agent_guide_md: "# Guide",
+        files: {
+          ".github/workflows/gootester-qa.yml":
+            "name: GOOtester QA Auto-Push\non: [push]\njobs:\n  qa:\n    steps:\n      - run: ./gradlew assembleRelease",
+          "gradle/gootester.gradle.kts": 'tasks.register("gootesterUploadRelease") { doLast { println("Uploaded!") } }'
+        }
+      };
+      const ideSpy = vi.spyOn(consoleApi, "getIdeBundle").mockResolvedValue(mockIdeBundle);
+
+      const ciView = renderConsole(["/app/settings?tab=api"]);
+      await screen.findByRole("heading", { name: /1-Click CI\/CD Auto-Push/i });
+      await waitFor(() => {
+        expect(ideSpy).toHaveBeenCalledWith("camp_01", "kotlin_compose", expect.anything());
+      });
+      await screen.findByText(/name: GOOtester QA Auto-Push/i);
+      const cicdSection = screen.getByRole("heading", { name: /1-Click CI\/CD Auto-Push/i }).closest("section")!;
+      expect(within(cicdSection).getByText(/in GitHub Secrets/i)).toBeInTheDocument();
+      expect(within(cicdSection).getByText(/GOOTESTER_API_KEY/)).toBeInTheDocument();
+
+      // Copy & Download GitHub Actions YAML
+      await user.click(within(cicdSection).getByRole("button", { name: /^Copy$/i }));
+      await waitFor(() => {
+        expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining("GOOtester QA Auto-Push"));
+      });
+      await user.click(
+        within(cicdSection).getByRole("button", { name: /Download \.github\/workflows\/gootester-qa\.yml/i })
+      );
+      expect(createObjectUrlMock).toHaveBeenCalled();
+
+      // Switch to Gradle Task tab & Download
+      await user.click(within(cicdSection).getByRole("tab", { name: /Gradle Task/i }));
+      await within(cicdSection).findByText(/gootesterUploadRelease/i);
+      await user.click(within(cicdSection).getByRole("button", { name: /Download gradle\/gootester\.gradle\.kts/i }));
+      expect(createObjectUrlMock).toHaveBeenCalledTimes(2);
+
+      await runAxeCheck(ciView.container);
+      ciView.unmount();
+    } finally {
+      URL.createObjectURL = origCreateObjectUrl;
+      URL.revokeObjectURL = origRevokeObjectUrl;
+    }
+  });
+
+  it("16. Wave V16 API Normalizers: seamlessly adapt live growth_v16.js payloads (proof_link/campaign/qa_vitals/screenshots.url, top-level redeemable_tiers/ledger/reward_model, welcome_bonus_cents, discount_pct)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/public/proof/gtp_live_tok")) {
+        return jsonResponse({
+          ok: true,
+          pii_redacted: true,
+          production_approval_guaranteed: false,
+          automated_runs_count_as_human_testers: false,
+          proof_link: {
+            label: "Agency Client",
+            include_screenshots: true,
+            expires_at: "2026-12-31T00:00:00Z",
+            view_count: 9,
+            last_viewed_at: "2026-11-26T12:00:00Z",
+            created_at: "2026-11-20T00:00:00Z"
+          },
+          campaign: {
+            id: "camp_v16",
+            app_name: "Live Proof App",
+            app_package: "com.studio.liveproof",
+            version_name: "2.1.0",
+            version_code: 21,
+            plan_tier: "standard",
+            campaign_status: "active_testing",
+            elapsed_days: 11,
+            target_days: 14,
+            total_window_days: 16
+          },
+          readiness: {
+            score: 88,
+            max_score: 100,
+            band: "on_track",
+            signals: [],
+            streak_shield: {
+              status: "protected",
+              floor_testers: 12,
+              target_testers: 15,
+              active_testers: 15,
+              opted_in_testers: 15,
+              buffer_above_floor: 3,
+              dropped_count: 0,
+              auto_replaced_count: 0,
+              unreplaced_dropouts: 0,
+              standby_pool_available: 4,
+              last_replacement_at: null
+            },
+            iteration_coach: {
+              releases_count: 2,
+              recommended_min_releases: 2,
+              latest_version_label: "v2.1.0",
+              needs_iteration_update: false,
+              advice: "Great iteration cadence."
+            },
+            as_of: "2026-11-26T12:00:00Z"
+          },
+          releases: [{ version_name: "2.1.0", version_code: 21, created_at: "2026-11-22T00:00:00Z" }],
+          feedback_summary: { total_count: 4, resolved_count: 3, open_count: 1 },
+          qa_vitals: {
+            verified_runs_count: 2,
+            recent_runs: [
+              {
+                id: "run_1",
+                outcome: "passed",
+                ram_status: "measured",
+                ram_pss_mb: 100,
+                jank_status: "measured",
+                jank_pct: 1.0,
+                crash_status: "measured",
+                crash_count: 0,
+                anr_status: "measured",
+                anr_count: 0
+              },
+              {
+                id: "run_2",
+                outcome: "passed",
+                ram_status: "measured",
+                ram_pss_mb: 120,
+                jank_status: "measured",
+                jank_pct: 2.0,
+                crash_status: "measured",
+                crash_count: 0,
+                anr_status: "measured",
+                anr_count: 0
+              }
+            ]
+          },
+          screenshots: [
+            {
+              id: "art_1",
+              version_name: "2.1.0",
+              created_at: "2026-11-25T10:00:00Z",
+              url: "/api/public/proof/gtp_live_tok/screenshot/art_1"
+            }
+          ]
+        });
+      }
+      if (url.endsWith("/api/app/referrals")) {
+        return jsonResponse({
+          ok: true,
+          referral_code: "GOO-LIVE01",
+          share_url: "https://console.gootester.com/signup?ref=GOO-LIVE01",
+          reward_model: { give_cents: 200, get_cents: 200, currency: "USD" },
+          referred_by: { code: "GOO-PEER02", status: "claimed", welcome_bonus_cents: 200 },
+          can_claim_referral: false,
+          stats: { total_referrals: 2, rewarded_referrals: 1, pending_referrals: 1 },
+          wallet: { balance_cents: 800, total_earned_cents: 800, total_spent_cents: 0, currency: "USD" },
+          redeemable_tiers: [{ tier: "basic", name: "Basic", amount_cents: 600, affordable: true }],
+          ledger: [{ id: "cwl_1", delta_cents: 200, entry_type: "referral_welcome", note: "Welcome", created_at: "2026-11-25T00:00:00Z" }]
+        });
+      }
+      if (url.endsWith("/api/app/referrals/claim")) {
+        return jsonResponse({
+          ok: true,
+          claimed: true,
+          referral_code: "GOO-PEER02",
+          welcome_bonus_cents: 200,
+          wallet_balance_cents: 200
+        });
+      }
+      if (url.endsWith("/api/app/bundles")) {
+        return jsonResponse({
+          ok: true,
+          catalog: [
+            {
+              bundle_code: "pack_5_standard",
+              name: "Studio 5-Pack · Standard",
+              plan_tier: "standard",
+              pack_size: 5,
+              total_slots: 5,
+              discount_pct: 20,
+              unit_price_cents: 1200,
+              total_amount_cents: 6000,
+              wallet_bonus_cents: 1200,
+              currency: "USD"
+            }
+          ],
+          owned_bundles: [],
+          wallet_balance_cents: 800
+        });
+      }
+      return jsonResponse({ ok: false }, 404);
+    });
+
+    const proof = await consoleApi.getPublicProof("gtp_live_tok");
+    expect(proof).not.toBeNull();
+    expect(proof!.app.app_name).toBe("Live Proof App");
+    expect(proof!.token_label).toBe("Agency Client");
+    expect(proof!.view_count).toBe(9);
+    expect(proof!.human_testing.opted_in_count).toBe(15);
+    expect(proof!.human_testing.buffer_days).toBe(2);
+    expect(proof!.qa_summary.verified_runs).toBe(2);
+    expect(proof!.qa_summary.passed_runs).toBe(2);
+    expect(proof!.qa_summary.avg_ram_pss_mb).toBe(110);
+    expect(proof!.qa_summary.avg_jank_pct).toBe(1.5);
+    expect(proof!.feedback_summary).toEqual({ total: 4, resolved: 3, open: 1 });
+    expect(proof!.screenshots[0]?.raw_url).toBe("/api/public/proof/gtp_live_tok/screenshot/art_1");
+
+    const refData = await consoleApi.getReferralsAndWallet();
+    expect(refData).not.toBeNull();
+    expect(refData!.reward_amount_cents).toBe(200);
+    expect(refData!.referred_by_code).toBe("GOO-PEER02");
+    expect(refData!.wallet.redeemable_tiers).toHaveLength(1);
+    expect(refData!.recent_entries).toHaveLength(1);
+
+    const claimed = await consoleApi.claimReferralCode({ code: "GOO-PEER02" });
+    expect(claimed.bonus_cents).toBe(200);
+    expect(claimed.message).toMatch(/Welcome credit/i);
+
+    const bundles = await consoleApi.getBundles();
+    expect(bundles).not.toBeNull();
+    expect(bundles!.catalog[0]?.bonus_pct).toBe(20);
+    expect(bundles!.catalog[0]?.effective_per_app_cents).toBe(960);
+    expect(bundles!.catalog[0]?.highlight_badge).toBe("Best Value");
   });
 });

@@ -106,6 +106,9 @@ import {
 const StandaloneConsoleEmbedded = lazy(() =>
   import("../console/ConsoleApp").then((m) => ({ default: m.ConsoleEmbeddedApp }))
 );
+const PublicProofPage = lazy(() =>
+  import("../console/pages/PublicProofPage").then((m) => ({ default: m.PublicProofPage }))
+);
 
 // Admin Portal routes (A01-A18) — code-split chunk
 const AdminDashboardPage = lazy(() =>
@@ -259,6 +262,9 @@ export function AppRouter() {
         <Route path="/console" element={<PreserveQueryRedirect to="/app" />} />
         <Route path="/app.html" element={<PreserveQueryRedirect to="/app" />} />
         <Route path="/admin.html" element={<PreserveQueryRedirect to="/admin" />} />
+
+        {/* PUBLIC VERIFIED PROOF CERTIFICATE */}
+        <Route path="/proof/:token" element={<PublicProofPage />} />
 
         {/* STANDALONE DEVELOPER CONSOLE */}
         <Route path="/app/*" element={<StandaloneConsoleEmbedded />} />
