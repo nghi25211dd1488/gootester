@@ -1,36 +1,31 @@
 import React, { useMemo, useState } from "react";
-import { ArrowRight, BookOpen, CheckCircle2, Clock, FileText, Search, Sparkles, Tag } from "lucide-react";
-import { Card, PublicLayout, SafeLink } from "../../components";
+import { useSearchParams } from "react-router-dom";
+import { ArrowLeft, ArrowRight, BookOpen, Clock, FileText, Search, Sparkles, Tag } from "lucide-react";
+import { Card, PublicLayout, SafeInlineText, SafeLink } from "../../components";
 import { resolveBlogArticlePngCover } from "../../assets";
-import {
-  BLOG_ARTICLES,
-  BLOG_CATEGORIES,
-  type BlogArticle,
-  type BlogCategoryId
-} from "../../../../src/lib/blog_articles.js";
+import { BLOG_CATEGORIES, BLOG_INDEX_ITEMS, type BlogIndexItem } from "../../lib/blogLoader";
+import type { BlogCategoryId } from "../../../../src/lib/blog_articles.js";
 import { useAuth } from "../../hooks/useAuth";
 import "../../styles/site.css";
+
+const PAGE_SIZE = 12;
 
 export const BlogIndexPage: React.FC = () => {
   const { isAuthenticated, isVerified } = useAuth();
   const startHref = isAuthenticated && isVerified ? "/app/new" : "/register?plan=standard";
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [selectedCategory, setSelectedCategory] = useState<BlogCategoryId | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   const totalWords = useMemo(
-    () => BLOG_ARTICLES.reduce((acc, art) => acc + (art.wordCount || 1250), 0),
-    []
-  );
-
-  const featuredArticles = useMemo(
-    () => BLOG_ARTICLES.filter((art) => art.featured),
+    () => BLOG_INDEX_ITEMS.reduce((acc, art) => acc + (art.wordCount || 1250), 0),
     []
   );
 
   const filteredArticles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return BLOG_ARTICLES.filter((art) => {
+    return BLOG_INDEX_ITEMS.filter((art) => {
       if (selectedCategory !== "all" && art.category !== selectedCategory) {
         return false;
       }
@@ -40,8 +35,7 @@ export const BlogIndexPage: React.FC = () => {
         art.subtitle,
         art.metaDescription,
         art.categoryLabel,
-        ...(art.tags || []),
-        ...(art.keyTakeaways || [])
+        ...(art.tags || [])
       ]
         .join(" ")
         .toLowerCase();
@@ -49,13 +43,58 @@ export const BlogIndexPage: React.FC = () => {
     });
   }, [selectedCategory, searchQuery]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredArticles.length / PAGE_SIZE));
+  const rawPage = Number.parseInt(searchParams.get("page") || "1", 10);
+  const currentPage = Number.isFinite(rawPage) ? Math.min(totalPages, Math.max(1, rawPage)) : 1;
+
+  const paginatedArticles = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredArticles.slice(start, start + PAGE_SIZE);
+  }, [filteredArticles, currentPage]);
+
   const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: BLOG_ARTICLES.length };
+    const counts: Record<string, number> = { all: BLOG_INDEX_ITEMS.length };
     for (const cat of BLOG_CATEGORIES) {
-      counts[cat.id] = BLOG_ARTICLES.filter((a) => a.category === cat.id).length;
+      counts[cat.id] = BLOG_INDEX_ITEMS.filter((a) => a.category === cat.id).length;
     }
     return counts;
   }, []);
+
+  const isFiltered = selectedCategory !== "all" || Boolean(searchQuery.trim());
+
+  const handlePageChange = (nextPage: number) => {
+    const clamped = Math.min(totalPages, Math.max(1, nextPage));
+    if (clamped <= 1) {
+      setSearchParams({}, { replace: false });
+    } else {
+      setSearchParams({ page: String(clamped) }, { replace: false });
+    }
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const handleCategoryChange = (cat: BlogCategoryId | "all") => {
+    setSelectedCategory(cat);
+    if (currentPage !== 1) {
+      setSearchParams({}, { replace: true });
+    }
+  };
+
+  const handleSearchChange = (val: string) => {
+    setSearchQuery(val);
+    if (currentPage !== 1) {
+      setSearchParams({}, { replace: true });
+    }
+  };
+
+  const pageNumbers = useMemo(() => {
+    const pages: number[] = [];
+    for (let i = 1; i <= totalPages; i++) {
+      pages.push(i);
+    }
+    return pages;
+  }, [totalPages]);
 
   return (
     <PublicLayout currentPath="/blog">
@@ -66,7 +105,7 @@ export const BlogIndexPage: React.FC = () => {
             <span className="gt-hero-eyebrow">
               <BookOpen size={15} aria-hidden="true" />
               <span>
-                {BLOG_ARTICLES.length} In-Depth Engineering Guides · {totalWords.toLocaleString("en-US")}+ Words · 2026 Play Console Mandate
+                {BLOG_INDEX_ITEMS.length} In-Depth Engineering Guides · {totalWords.toLocaleString("en-US")}+ Words · 2026 Play Console Mandate
               </span>
             </span>
             <h1 id="blog-hero-heading" className="gt-hero-h1">
@@ -99,8 +138,8 @@ export const BlogIndexPage: React.FC = () => {
                   <input
                     type="search"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={`Search ${BLOG_ARTICLES.length} guides by keyword (e.g. 'Item not found 404', '12 testers vs 20', 'SHA-1', 'API 36', 'Expo', 'Flutter')...`}
+                    onChange={(e) => handleSearchChange(e.target.value)}
+                    placeholder={`Search ${BLOG_INDEX_ITEMS.length} guides by keyword (e.g. 'Item not found 404', '12 testers vs 20', 'SHA-1', 'API 36', 'Expo', 'Flutter')...`}
                     aria-label="Search engineering blog guides"
                     className="gt-input gt-blog-search-input"
                   />
@@ -109,7 +148,7 @@ export const BlogIndexPage: React.FC = () => {
                   <button
                     type="button"
                     className="gt-btn gt-btn--secondary gt-btn--sm"
-                    onClick={() => setSearchQuery("")}
+                    onClick={() => handleSearchChange("")}
                   >
                     Clear search
                   </button>
@@ -121,7 +160,7 @@ export const BlogIndexPage: React.FC = () => {
                   type="button"
                   className="gt-filter-chip"
                   aria-pressed={selectedCategory === "all"}
-                  onClick={() => setSelectedCategory("all")}
+                  onClick={() => handleCategoryChange("all")}
                 >
                   All Guides ({categoryCounts.all})
                 </button>
@@ -131,7 +170,7 @@ export const BlogIndexPage: React.FC = () => {
                     type="button"
                     className="gt-filter-chip"
                     aria-pressed={selectedCategory === cat.id}
-                    onClick={() => setSelectedCategory(cat.id)}
+                    onClick={() => handleCategoryChange(cat.id)}
                   >
                     {cat.shortLabel} ({categoryCounts[cat.id] || 0})
                   </button>
@@ -140,35 +179,13 @@ export const BlogIndexPage: React.FC = () => {
             </div>
           </Card>
 
-          {/* FEATURED PILLAR GUIDES (When showing All with no search filter) */}
-          {selectedCategory === "all" && !searchQuery.trim() ? (
-            <section aria-labelledby="featured-pillar-heading" className="gt-stack-md">
-              <div className="gt-row-between">
-                <div>
-                  <h2 id="featured-pillar-heading" className="gt-section-title">
-                    Core Pillar Playbooks (6 Topic Clusters)
-                  </h2>
-                  <p className="gt-small gt-muted gt-m-0">
-                    Start with the flagship cornerstone guide for each Google Play closed testing &amp; Android QA domain.
-                  </p>
-                </div>
-              </div>
-
-              <div className="gt-grid-3">
-                {featuredArticles.map((art) => (
-                  <BlogCard key={art.slug} article={art} isPillar />
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          {/* ALL MATCHING ARTICLES DIRECTORY */}
+          {/* PAGINATED ARTICLES DIRECTORY (12 PER PAGE) */}
           <section aria-labelledby="all-guides-heading" className="gt-stack-md">
             <div className="gt-row-between">
               <div>
                 <h2 id="all-guides-heading" className="gt-section-title">
                   {selectedCategory === "all"
-                    ? `Complete Engineering Library (${filteredArticles.length} Guides)`
+                    ? `Engineering Guides Library (${filteredArticles.length} Guides · Page ${currentPage} of ${totalPages})`
                     : `${BLOG_CATEGORIES.find((c) => c.id === selectedCategory)?.label || "Topic Cluster"} (${filteredArticles.length} Guides)`}
                 </h2>
                 {selectedCategory !== "all" ? (
@@ -183,32 +200,101 @@ export const BlogIndexPage: React.FC = () => {
               <Card title="No matching guides found">
                 <div className="gt-stack-sm">
                   <p className="gt-muted gt-m-0">
-                    No engineering articles matched &ldquo;{searchQuery}&rdquo;. Try clearing the search filter or browsing all 6 topic clusters.
+                    No engineering articles matched &ldquo;{searchQuery}&rdquo;. Try clearing the search filter or browsing all {BLOG_CATEGORIES.length} topic clusters.
                   </p>
                   <div className="gt-row">
                     <button
                       type="button"
                       className="gt-btn gt-btn--primary gt-btn--sm"
                       onClick={() => {
-                        setSearchQuery("");
-                        setSelectedCategory("all");
+                        handleSearchChange("");
+                        handleCategoryChange("all");
                       }}
                     >
-                      Show all {BLOG_ARTICLES.length} guides
+                      Show all {BLOG_INDEX_ITEMS.length} guides
                     </button>
                   </div>
                 </div>
               </Card>
             ) : (
-              <div className="gt-grid-3">
-                {filteredArticles.map((art) => (
-                  <BlogCard key={art.slug} article={art} />
-                ))}
-              </div>
+              <>
+                <div className="gt-grid-3">
+                  {paginatedArticles.map((art, idx) => (
+                    <BlogCard key={art.slug} article={art} isPillar={art.featured} eager={idx === 0 && currentPage === 1} />
+                  ))}
+                </div>
+
+                {totalPages > 1 ? (
+                  <nav aria-label="Blog pagination" className="gt-blog-pagination">
+                    {!isFiltered && currentPage > 1 ? (
+                      <SafeLink
+                        to={currentPage === 2 ? "/blog" : `/blog?page=${currentPage - 1}`}
+                        className="gt-blog-page-btn"
+                      >
+                        <ArrowLeft size={14} aria-hidden="true" />
+                        <span>Previous</span>
+                      </SafeLink>
+                    ) : (
+                      <button
+                        type="button"
+                        className="gt-blog-page-btn"
+                        disabled={currentPage <= 1}
+                        onClick={() => handlePageChange(currentPage - 1)}
+                      >
+                        <ArrowLeft size={14} aria-hidden="true" />
+                        <span>Previous</span>
+                      </button>
+                    )}
+
+                    {pageNumbers.map((pageNum) =>
+                      !isFiltered ? (
+                        <SafeLink
+                          key={pageNum}
+                          to={pageNum === 1 ? "/blog" : `/blog?page=${pageNum}`}
+                          aria-current={pageNum === currentPage ? "page" : undefined}
+                          className={`gt-blog-page-btn ${pageNum === currentPage ? "gt-blog-page-btn--active" : ""}`}
+                        >
+                          {pageNum}
+                        </SafeLink>
+                      ) : (
+                        <button
+                          key={pageNum}
+                          type="button"
+                          aria-current={pageNum === currentPage ? "page" : undefined}
+                          className={`gt-blog-page-btn ${pageNum === currentPage ? "gt-blog-page-btn--active" : ""}`}
+                          onClick={() => handlePageChange(pageNum)}
+                        >
+                          {pageNum}
+                        </button>
+                      )
+                    )}
+
+                    {!isFiltered && currentPage < totalPages ? (
+                      <SafeLink
+                        to={`/blog?page=${currentPage + 1}`}
+                        className="gt-blog-page-btn"
+                      >
+                        <span>Next</span>
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </SafeLink>
+                    ) : (
+                      <button
+                        type="button"
+                        className="gt-blog-page-btn"
+                        disabled={currentPage >= totalPages}
+                        onClick={() => handlePageChange(currentPage + 1)}
+                      >
+                        <span>Next</span>
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </nav>
+                ) : null}
+              </>
             )}
           </section>
 
-          {/* TOPIC CLUSTER ARCHITECTURE OVERVIEW */}
+          {/* CONCISE TOPIC CLUSTER HUBS (6 LINKS, NO 80-LINK DUPLICATE DUMP) */}
           <section className="gt-public-section" aria-labelledby="cluster-map-heading">
             <div className="gt-stack-md">
               <div>
@@ -216,33 +302,25 @@ export const BlogIndexPage: React.FC = () => {
                   Explore by Google Play Engineering Topic Cluster
                 </h2>
                 <p className="gt-muted gt-m-0">
-                  Every guide in our library includes verifiable Play Console setup steps, real configuration snippets, custom architectural diagrams, and citation-ready takeaways.
+                  Browse focused pillar hubs covering verifiable Play Console setup steps, configuration snippets, and Android release engineering workflows.
                 </p>
               </div>
-              <div className="gt-grid-2">
-                {BLOG_CATEGORIES.map((cat) => {
-                  const clusterArts = BLOG_ARTICLES.filter((a) => a.category === cat.id);
-                  return (
-                    <Card key={cat.id} title={cat.label} subtitle={cat.description}>
-                      <div className="gt-stack-sm">
-                        <ul className="gt-feature-list">
-                          {clusterArts.map((a) => (
-                            <li key={a.slug}>
-                              <CheckCircle2 size={15} className="gt-pill-icon" aria-hidden="true" />
-                              <SafeLink to={`/blog/${a.slug}`} className="gt-blog-cluster-link">
-                                <span className="gt-mono gt-small">#{String(a.guideNumber).padStart(2, "0")}</span>{" "}
-                                {a.title}
-                              </SafeLink>
-                            </li>
-                          ))}
-                        </ul>
-                        <SafeLink to={`/blog/topic/${cat.id}`} className="gt-small gt-blog-cluster-link">
-                          Open {cat.shortLabel} Pillar Hub ({clusterArts.length} guides) &rarr;
-                        </SafeLink>
-                      </div>
-                    </Card>
-                  );
-                })}
+              <div className="gt-grid-3">
+                {BLOG_CATEGORIES.map((cat) => (
+                  <Card
+                    key={cat.id}
+                    title={cat.label}
+                    subtitle={`${categoryCounts[cat.id] || 0} technical guides`}
+                  >
+                    <div className="gt-stack-sm">
+                      <p className="gt-small gt-muted gt-m-0">{cat.description}</p>
+                      <SafeLink to={`/blog/topic/${cat.id}`} className="gt-cta-link gt-cta-secondary gt-cta-full">
+                        <span>Open {cat.shortLabel} Hub</span>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </SafeLink>
+                    </div>
+                  </Card>
+                ))}
               </div>
             </div>
           </section>
@@ -253,11 +331,12 @@ export const BlogIndexPage: React.FC = () => {
 };
 
 interface BlogCardProps {
-  article: BlogArticle;
+  article: BlogIndexItem;
   isPillar?: boolean;
+  eager?: boolean;
 }
 
-const BlogCard: React.FC<BlogCardProps> = ({ article, isPillar = false }) => {
+const BlogCard: React.FC<BlogCardProps> = ({ article, isPillar = false, eager = false }) => {
   const pngCover = resolveBlogArticlePngCover(article.slug, article.category);
   const imgSrc = pngCover.src;
   const imgAlt = article.title;
@@ -273,7 +352,8 @@ const BlogCard: React.FC<BlogCardProps> = ({ article, isPillar = false }) => {
             alt={imgAlt}
             width={imgW}
             height={imgH}
-            loading="lazy"
+            loading={eager ? "eager" : "lazy"}
+            fetchPriority={eager ? "high" : undefined}
             decoding="async"
             className="gt-blog-card-img"
           />
@@ -292,7 +372,9 @@ const BlogCard: React.FC<BlogCardProps> = ({ article, isPillar = false }) => {
           </SafeLink>
         </h3>
 
-        <p className="gt-small gt-muted gt-m-0">{article.subtitle}</p>
+        <p className="gt-small gt-muted gt-m-0">
+          <SafeInlineText text={article.subtitle} />
+        </p>
       </div>
 
       <div className="gt-stack-sm">

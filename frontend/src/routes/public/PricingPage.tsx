@@ -27,7 +27,7 @@ export const PricingPage: React.FC = () => {
   const policyUnapproved = summaryQuery.data?.policy_versions?.owner_approved === false;
 
   return (
-    <PublicLayout>
+    <PublicLayout currentPath="/pricing">
       <section className="gt-public-hero" aria-labelledby="pricing-page-heading">
         <div className="gt-container-public gt-stack-lg">
           <div className="gt-section-header">
@@ -54,9 +54,9 @@ export const PricingPage: React.FC = () => {
 
           {summaryQuery.isLoading ? (
             <div className="gt-grid-3">
-              <Card><Skeleton lines={6} /></Card>
-              <Card><Skeleton lines={6} /></Card>
-              <Card><Skeleton lines={6} /></Card>
+              <div className="gt-plan-card gt-plan-card--skeleton"><Skeleton lines={8} /></div>
+              <div className="gt-plan-card gt-plan-card--skeleton"><Skeleton lines={8} /></div>
+              <div className="gt-plan-card gt-plan-card--skeleton"><Skeleton lines={8} /></div>
             </div>
           ) : summaryQuery.isError ? (
             <AlertBanner
@@ -153,7 +153,15 @@ export const PricingPage: React.FC = () => {
           )}
 
           {/* COMPARISON TABLE */}
-          {tiers.length > 0 ? (
+          {summaryQuery.isLoading ? (
+            <Card
+              title="Plan comparison"
+              subtitle="All plans include Play Console setup guidance, pseudonymous tester tracking, and honest evidence reports."
+              className="gt-plan-table-skeleton"
+            >
+              <Skeleton lines={6} />
+            </Card>
+          ) : tiers.length > 0 ? (
             <Card
               title="Plan comparison"
               subtitle="All plans include Play Console setup guidance, pseudonymous tester tracking, and honest evidence reports."
@@ -233,7 +241,7 @@ export const PricingPage: React.FC = () => {
                 <CheckCircle2 size={16} className="gt-pill-icon" aria-hidden="true" />
                 <span>
                   <strong>Retest &amp; refund policy:</strong> Retest and refund eligibility depends on the active service terms. Read our{" "}
-                  <Link to="/legal/refunds">Retest &amp; Refund Policy</Link>,{" "}
+                  <Link to="/legal/refund">Retest &amp; Refund Policy</Link>,{" "}
                   <Link to="/legal/terms">Terms of Service</Link>, and{" "}
                   <Link to="/legal/privacy">Privacy Policy</Link>.
                 </span>

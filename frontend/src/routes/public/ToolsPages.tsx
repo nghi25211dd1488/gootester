@@ -8,16 +8,19 @@ import {
   CheckCircle2,
   Copy,
   HelpCircle,
-  ShieldAlert,
-  Sparkles,
-  Wrench
+  ShieldAlert
 } from "lucide-react";
-import { AlertBanner, Card, PublicLayout, SafeLink } from "../../components";
-import { LANDING_STUDIO_ASSETS } from "../../assets";
 import {
   FREE_TOOLS_CATALOG,
   getToolBySlug
-} from "../../../../src/lib/seo_hubs_data.js";
+} from "virtual:seo-tools-data";
+import { AlertBanner, Card, PublicLayout, SafeInlineText, SafeLink } from "../../components";
+import {
+  CANONICAL_GOOGLE_GROUP,
+  formatDetailSeoTitle,
+  formatSeoDescription
+} from "../../../../src/lib/seo_titles.js";
+import { applySeoHead } from "../../lib/seoHead";
 import { useAuth } from "../../hooks/useAuth";
 import "../../styles/site.css";
 
@@ -68,78 +71,6 @@ function extractAndroidPackageFromSnippet(raw: string): string | null {
   return null;
 }
 
-export const ToolsIndexPage: React.FC = () => {
-  const { isAuthenticated, isVerified } = useAuth();
-  const startHref = isAuthenticated && isVerified ? "/app/new" : "/register?plan=standard";
-
-  return (
-    <PublicLayout currentPath="/tools">
-      <section className="gt-public-hero" aria-labelledby="tools-hub-heading">
-        <div className="gt-container-public gt-stack-lg">
-          <div className="gt-vibe-showcase">
-            <div className="gt-stack-md">
-              <span className="gt-hero-eyebrow gt-m-0">
-                <Wrench size={15} aria-hidden="true" />
-                <span>{FREE_TOOLS_CATALOG.length} Free Android Release Utilities · 100% Browser-Based · Zero Login Required</span>
-              </span>
-              <h1 id="tools-hub-heading" className="gt-hero-h1 gt-m-0">
-                Free Google Play Closed Testing{" "}
-                <span className="gt-hero-highlight">Developer Tools</span>
-              </h1>
-              <p className="gt-hero-sub gt-m-0">
-                Calculate your 14-day closed testing timeline and dropout risk, check whether the 12-tester rule applies to your Play Console account, validate opt-in URLs, format 500-character release notes, and audit Android 15/16 (API 35/36) + 16 KB page readiness.
-              </p>
-              <div className="gt-row">
-                <SafeLink to={startHref} className="gt-cta-link gt-cta-primary">
-                  <span>Need 12–25 real testers? ($6–$20 / app)</span>
-                  <ArrowRight size={16} aria-hidden="true" />
-                </SafeLink>
-                <SafeLink to="/blog" className="gt-cta-link gt-cta-secondary">
-                  <span>Explore 54 engineering guides</span>
-                </SafeLink>
-              </div>
-            </div>
-            <div>
-              <img
-                src={LANDING_STUDIO_ASSETS.hubTools3d.src}
-                alt={LANDING_STUDIO_ASSETS.hubTools3d.alt}
-                width={LANDING_STUDIO_ASSETS.hubTools3d.width}
-                height={LANDING_STUDIO_ASSETS.hubTools3d.height}
-                loading="eager"
-                decoding="async"
-                className="gt-vibe-img"
-              />
-            </div>
-          </div>
-
-          <div className="gt-grid-3">
-            {FREE_TOOLS_CATALOG.map((tool, idx) => (
-              <article key={tool.slug} className="gt-plan-card gt-blog-card">
-                <div className="gt-stack-sm">
-                  <span className="gt-preview-badge">
-                    <Sparkles size={12} aria-hidden="true" />
-                    <span>Tool #{String(idx + 1).padStart(2, "0")} · {tool.badge}</span>
-                  </span>
-                  <h2 className="gt-card-title">
-                    <SafeLink to={`/tools/${tool.slug}`} className="gt-blog-card-title-link">
-                      {tool.title}
-                    </SafeLink>
-                  </h2>
-                  <p className="gt-small gt-muted gt-m-0">{tool.subtitle}</p>
-                </div>
-                <SafeLink to={`/tools/${tool.slug}`} className="gt-cta-link gt-cta-primary gt-cta-full">
-                  <span>Open free tool</span>
-                  <ArrowRight size={15} aria-hidden="true" />
-                </SafeLink>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-    </PublicLayout>
-  );
-};
-
 export const ToolDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const { isAuthenticated, isVerified } = useAuth();
@@ -147,17 +78,12 @@ export const ToolDetailPage: React.FC = () => {
   const tool = getToolBySlug(slug);
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
-    if (tool) {
-      document.title = tool.metaTitle;
-      let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-      if (!canonical) {
-        canonical = document.createElement("link");
-        canonical.setAttribute("rel", "canonical");
-        document.head.appendChild(canonical);
-      }
-      canonical.setAttribute("href", `https://gootester.com/tools/${tool.slug}`);
-    }
+    if (!tool) return;
+    applySeoHead({
+      title: formatDetailSeoTitle(tool.metaTitle || tool.title),
+      description: formatSeoDescription(tool.metaDescription || tool.subtitle),
+      canonicalPath: `/tools/${tool.slug}`
+    });
   }, [tool]);
 
   if (!tool) {
@@ -168,7 +94,7 @@ export const ToolDetailPage: React.FC = () => {
             <AlertBanner
               tone="warning"
               title="Developer tool not found"
-              message="Choose one of the 6 free Google Play Closed Testing tools below."
+              message={`Choose one of the ${FREE_TOOLS_CATALOG.length} free Google Play Closed Testing tools below.`}
             />
             <SafeLink to="/tools" className="gt-cta-link gt-cta-primary">
               <ArrowLeft size={16} aria-hidden="true" />
@@ -200,11 +126,15 @@ export const ToolDetailPage: React.FC = () => {
             <h1 id="tool-detail-heading" className="gt-page-title gt-blog-h1">
               {tool.title}
             </h1>
-            <p className="gt-hero-sub gt-m-0">{tool.subtitle}</p>
-            {"directAnswer" in tool && typeof (tool as { directAnswer?: string }).directAnswer === "string" ? (
+            <p className="gt-hero-sub gt-m-0">
+              <SafeInlineText text={tool.subtitle} />
+            </p>
+            {tool.directAnswer ? (
               <aside className="gt-blog-takeaways-box gt-mt-sm">
                 <strong className="gt-small">Direct Answer Summary: </strong>
-                <span className="gt-small">{(tool as { directAnswer: string }).directAnswer}</span>
+                <span className="gt-small">
+                  <SafeInlineText text={tool.directAnswer} />
+                </span>
               </aside>
             ) : null}
           </header>
@@ -219,8 +149,12 @@ export const ToolDetailPage: React.FC = () => {
                 <li key={idx} className="gt-blog-step-item">
                   <span className="gt-blog-step-badge">{idx + 1}</span>
                   <div className="gt-stack-xs">
-                    <strong>{st.title}</strong>
-                    <p className="gt-small gt-muted gt-m-0">{st.detail}</p>
+                    <strong>
+                      <SafeInlineText text={st.title} />
+                    </strong>
+                    <p className="gt-small gt-muted gt-m-0">
+                      <SafeInlineText text={st.detail} />
+                    </p>
                   </div>
                 </li>
               ))}
@@ -236,7 +170,7 @@ export const ToolDetailPage: React.FC = () => {
                     <h2 className="gt-section-title">{sec.heading}</h2>
                     {sec.paragraphs.map((p, pIdx) => (
                       <p key={pIdx} className="gt-blog-p">
-                        {p}
+                        <SafeInlineText text={p} />
                       </p>
                     ))}
                     {sec.bullets && sec.bullets.length > 0 ? (
@@ -244,7 +178,9 @@ export const ToolDetailPage: React.FC = () => {
                         {sec.bullets.map((b, bIdx) => (
                           <li key={bIdx}>
                             <CheckCircle2 size={16} className="gt-pill-icon" aria-hidden="true" />
-                            <span>{b}</span>
+                            <span>
+                              <SafeInlineText text={b} />
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -257,8 +193,12 @@ export const ToolDetailPage: React.FC = () => {
                 <div className="gt-stack-md">
                   {tool.faqs.map((f, fIdx) => (
                     <div key={fIdx} className="gt-stack-xs">
-                      <h3 className="gt-card-title">{f.question}</h3>
-                      <p className="gt-small gt-muted gt-m-0">{f.answer}</p>
+                      <h3 className="gt-card-title">
+                        <SafeInlineText text={f.question} />
+                      </h3>
+                      <p className="gt-small gt-muted gt-m-0">
+                        <SafeInlineText text={f.answer} />
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -705,7 +645,7 @@ const OptInLinkValidatorWidget: React.FC = () => {
               </li>
               <li>
                 <HelpCircle size={15} className="gt-pill-icon" aria-hidden="true" />
-                <span>Is <span className="gt-mono">testers@gootester.com</span> saved and checked under Closed Testing &rarr; Testers?</span>
+                <span>Is <span className="gt-mono">{CANONICAL_GOOGLE_GROUP}</span> saved and checked under Closed Testing &rarr; Testers?</span>
               </li>
               <li>
                 <HelpCircle size={15} className="gt-pill-icon" aria-hidden="true" />

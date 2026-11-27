@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CheckCircle2, ExternalLink, ShieldAlert, Terminal } from "lucide-react";
-import { AlertBanner, Card, PublicLayout } from "../../components";
+import { AlertBanner, Card, PublicLayout, SafeInlineText } from "../../components";
 import { BRAND_ASSETS } from "../../assets";
 import {
   BRAND_COPY,
@@ -21,7 +21,7 @@ export const HowItWorksPage: React.FC = () => {
       : `/register?plan=standard&next=${encodeURIComponent("/app/plans?tier=standard&start=1")}`;
 
   return (
-    <PublicLayout>
+    <PublicLayout currentPath="/how-it-works">
       <section className="gt-public-hero" aria-labelledby="how-page-heading">
         <div className="gt-container-public gt-stack-lg">
           <div className="gt-section-header">
@@ -103,13 +103,13 @@ export const HowItWorksPage: React.FC = () => {
               {VIBE_CODER_FRAMEWORK_GUIDES.map((guide) => (
                 <Card key={guide.id} title={guide.stack} subtitle={`Config file: ${guide.configFile}`}>
                   <div className="gt-stack-sm">
-                    <p className="gt-small">{guide.packageHint}</p>
+                    <p className="gt-small"><SafeInlineText text={guide.packageHint} /></p>
                     <div className="gt-row">
                       <Terminal size={14} aria-hidden="true" />
                       <span className="gt-small gt-muted">Release bundle command:</span>
                     </div>
                     <pre className="gt-code-pre"><code>{guide.aabCommand}</code></pre>
-                    <p className="gt-small gt-muted">{guide.tip}</p>
+                    <p className="gt-small gt-muted"><SafeInlineText text={guide.tip} /></p>
                   </div>
                 </Card>
               ))}

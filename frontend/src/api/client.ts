@@ -1,4 +1,4 @@
-import { extractSafeApiError } from "./schemas";
+import { extractSafeApiError } from "./safeError";
 import {
   AdminAnalyticsResponse,
   AdminOrdersBacklogSummary,

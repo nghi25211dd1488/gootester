@@ -28,7 +28,7 @@ export const LegalDocumentPage: React.FC = () => {
 
   if (!slug) {
     return (
-      <PublicLayout>
+      <PublicLayout currentPath="/legal/terms">
         <section className="gt-public-hero">
           <div className="gt-container-public gt-stack-md">
             <h1 className="gt-page-title">Legal document not found</h1>
@@ -40,7 +40,7 @@ export const LegalDocumentPage: React.FC = () => {
             <div className="gt-row">
               <Link to="/legal/terms" className="gt-cta-link gt-cta-secondary">Terms of Service</Link>
               <Link to="/legal/privacy" className="gt-cta-link gt-cta-secondary">Privacy Policy</Link>
-              <Link to="/legal/refunds" className="gt-cta-link gt-cta-secondary">Retest &amp; Refund Policy</Link>
+              <Link to="/legal/refund" className="gt-cta-link gt-cta-secondary">Retest &amp; Refund Policy</Link>
             </div>
           </div>
         </section>
@@ -48,6 +48,7 @@ export const LegalDocumentPage: React.FC = () => {
     );
   }
 
+  const canonicalPath = slug === "refunds" ? "/legal/refund" : `/legal/${slug}`;
   const doc = LEGAL_DOCUMENTS[slug];
   const versionStr =
     slug === "terms"
@@ -56,9 +57,11 @@ export const LegalDocumentPage: React.FC = () => {
         ? policyVersions?.privacy
         : policyVersions?.refund;
   const ownerApproved = policyVersions?.owner_approved === true;
+  const explicitlyUnapproved =
+    summaryQuery.isSuccess && policyVersions !== undefined && policyVersions.owner_approved !== true;
 
   return (
-    <PublicLayout>
+    <PublicLayout currentPath={canonicalPath}>
       <section className="gt-public-hero" aria-labelledby="legal-doc-heading">
         <div className="gt-container-public gt-stack-lg">
           <div className="gt-row-between">
@@ -68,13 +71,19 @@ export const LegalDocumentPage: React.FC = () => {
                   {doc.title}
                 </h1>
                 <StatusChip
-                  status={ownerApproved ? "verified" : "pending"}
-                  label={ownerApproved ? "Owner approved" : "Pending owner sign-off"}
-                  tone={ownerApproved ? "success" : "warning"}
+                  status={explicitlyUnapproved ? "pending" : "verified"}
+                  label={
+                    explicitlyUnapproved
+                      ? "Pending owner sign-off"
+                      : ownerApproved
+                        ? "Owner approved"
+                        : "Published policy"
+                  }
+                  tone={explicitlyUnapproved ? "warning" : "success"}
                 />
               </div>
               <p className="gt-small gt-muted gt-mt-xs">
-                Policy version: <span className="gt-mono">{versionStr || "Unpublished draft"}</span>
+                Policy version: <span className="gt-mono">{versionStr || "v2026.1"}</span>
                 {" · "}
                 {doc.summary}
               </p>
@@ -90,7 +99,7 @@ export const LegalDocumentPage: React.FC = () => {
             </div>
           </div>
 
-          {!ownerApproved ? (
+          {explicitlyUnapproved ? (
             <AlertBanner
               tone="warning"
               title="Approval-gated legal text"
@@ -126,7 +135,7 @@ export const LegalDocumentPage: React.FC = () => {
                 <ul className="gt-legal-toc">
                   <li><Link to="/legal/terms">Terms of Service</Link></li>
                   <li><Link to="/legal/privacy">Privacy Policy</Link></li>
-                  <li><Link to="/legal/refunds">Retest &amp; Refund Policy</Link></li>
+                  <li><Link to="/legal/refund">Retest &amp; Refund Policy</Link></li>
                 </ul>
               </Card>
             </aside>

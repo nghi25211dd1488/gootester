@@ -22,4 +22,5 @@ export { Skeleton } from "./Skeleton";
 export { CopyBlock } from "./CopyBlock";
 export { EmptyState } from "./EmptyState";
 export { EvidenceProgress, DayCalendar, AccessibleBarChart } from "./EvidenceProgress";
+export { SafeInlineText, renderSafeInlineText } from "./SafeInlineText";
 export { SafeLink } from "./utils";

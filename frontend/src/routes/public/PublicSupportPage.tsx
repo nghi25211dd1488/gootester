@@ -39,7 +39,7 @@ export const PublicSupportPage: React.FC = () => {
   const supportEmail = channel?.email || "";
 
   return (
-    <PublicLayout>
+    <PublicLayout currentPath="/support">
       <section className="gt-public-hero" aria-labelledby="public-support-heading">
         <div className="gt-container-public gt-stack-lg">
           <div className="gt-section-header">
@@ -57,38 +57,38 @@ export const PublicSupportPage: React.FC = () => {
             message="GOOtester support will NEVER ask for your Google Play Console password, 2FA codes, signing keystore, or raw API keys."
           />
 
-          {summaryQuery.isLoading ? (
-            <Card><Skeleton lines={4} /></Card>
-          ) : (
-            <div className="gt-grid-2">
-              <Card
-                title="Signed-in campaign support"
-                subtitle="Fastest path for existing orders, setup checks, and retest reviews."
-              >
-                <div className="gt-stack-md">
-                  <p className="gt-small gt-muted">
-                    Authenticated developers can open campaign-linked tickets, track replies, and review order status inside the customer console.
-                  </p>
-                  {isAuthenticated && isVerified ? (
-                    <Link to="/app/support" className="gt-cta-link gt-cta-primary">
-                      <MessageSquare size={16} aria-hidden="true" />
-                      <span>Open Customer Support Inbox</span>
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </Link>
-                  ) : (
-                    <Link to="/login?next=%2Fapp%2Fsupport" className="gt-cta-link gt-cta-primary">
-                      <span>Sign in to open a campaign ticket</span>
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </Link>
-                  )}
-                </div>
-              </Card>
+          <div className="gt-grid-2">
+            <Card
+              title="Signed-in campaign support"
+              subtitle="Fastest path for existing orders, setup checks, and retest reviews."
+            >
+              <div className="gt-stack-md gt-support-contact-slot">
+                <p className="gt-small gt-muted">
+                  Authenticated developers can open campaign-linked tickets, track replies, and review order status inside the customer console.
+                </p>
+                {isAuthenticated && isVerified ? (
+                  <Link to="/app/support" className="gt-cta-link gt-cta-primary">
+                    <MessageSquare size={16} aria-hidden="true" />
+                    <span>Open Customer Support Inbox</span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <Link to="/login?next=%2Fapp%2Fsupport" className="gt-cta-link gt-cta-primary">
+                    <span>Sign in to open a campaign ticket</span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
+            </Card>
 
-              <Card
-                title="Direct pre-sales & guest contact"
-                subtitle="Verified channel status loaded from server configuration."
-              >
-                {summaryQuery.isError || !channelEnabled || !supportEmail ? (
+            <Card
+              title="Direct pre-sales & guest contact"
+              subtitle="Verified channel status loaded from server configuration."
+            >
+              <div className="gt-support-contact-slot">
+                {summaryQuery.isLoading ? (
+                  <Skeleton lines={4} />
+                ) : summaryQuery.isError || !channelEnabled || !supportEmail ? (
                   <AlertBanner
                     tone="warning"
                     title="Public guest contact channel unavailable"
@@ -106,9 +106,9 @@ export const PublicSupportPage: React.FC = () => {
                     </a>
                   </div>
                 )}
-              </Card>
-            </div>
-          )}
+              </div>
+            </Card>
+          </div>
 
           <Card title="Common support topics">
             <div className="gt-grid-2">

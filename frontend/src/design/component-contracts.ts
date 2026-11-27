@@ -72,7 +72,7 @@ export interface StepTrackerProps {
 export interface AlertBannerProps {
   tone: "info" | "success" | "warning" | "error";
   title?: string;
-  message: string;
+  message: React.ReactNode;
   requestId?: string | null;
   action?: React.ReactNode;
   onDismiss?: () => void;

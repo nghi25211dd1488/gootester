@@ -53,7 +53,7 @@ export const CLUSTER_13_GLOBAL_MARKETS_MONETIZATION_ARTICLES = [
       "Wrapping your compiled `dist/` directory locally via **Capacitor** beats thin remote URL wrappers because local assets survive Airplane Mode inspections without `ERR_INTERNET_DISCONNECTED` screens.",
       "AI coding prompts frequently leak `VITE_*` secret keys into client JavaScript bundles; move LLM and admin database credentials behind Supabase Edge Functions or Cloudflare Workers before building.",
       "Leaving web Stripe or Lemon Squeezy upgrade buttons visible inside an Android app for digital SaaS unlocks triggers instant Google Play **Payments Policy** rejections.",
-      "Personal Play Console accounts still require 12+ opted-in testers across 14 consecutive days (`testers@gootester.com`), optionally synced from GitHub Actions using `gt_live_example_token_12345`."
+      "Personal Play Console accounts still require 12+ opted-in testers across 14 consecutive days (`gootester-community@googlegroups.com`), optionally synced from GitHub Actions using `gt_live_example_token_12345`."
     ],
     sections: [
       {
@@ -116,7 +116,7 @@ cd android && ./gradlew clean bundleRelease
           },
           {
             title: "Configure Closed Testing Countries, App Access & Google Group",
-            detail: "Provide a working `reviewer@example.com` test login in App Access, enable all 170+ countries on your Closed Testing track, and bind `testers@gootester.com`."
+            detail: "Provide a working `reviewer@example.com` test login in App Access, enable all 170+ countries on your Closed Testing track, and bind `gootester-community@googlegroups.com`."
           },
           {
             title: "Ship One Mid-Cycle Polish Release During Your 14-Day Window",
@@ -129,7 +129,7 @@ cd android && ./gradlew clean bundleRelease
         heading: "Testing Vibe-Coded Layouts on Real Android Screens & ADB QA",
         paragraphs: [
           "AI code generators preview layouts inside a clean desktop Chrome iframe—they never see how Samsung One UI font scaling at `130%`, punch-hole camera cutouts, or Android System WebView memory pressure affect your CSS flexboxes on a 4 GB RAM handset.",
-          "Running your 14-day Closed Testing window on GOOtester ($6 Basic for 12 human testers/14d, $12 Standard for 15 testers/16d, $20 Premium for 25 testers/24d) puts real consented humans onto your Play-signed app via `testers@gootester.com`, while Standard and Premium tiers also run strictly separate ARM64 physical-device ADB QA to catch startup crashes and ANRs. Google Play alone decides Production Access, and GOOtester's clock starts only after verified Closed Testing track setup."
+          "Running your 14-day Closed Testing window on GOOtester ($6 Basic for 12 human testers/14d, $12 Standard for 15 testers/16d, $20 Premium for 25 testers/24d) puts real consented humans onto your Play-signed app via `gootester-community@googlegroups.com`, while Standard and Premium tiers also run strictly separate ARM64 physical-device ADB QA to catch startup crashes and ANRs. Google Play alone decides Production Access, and GOOtester's clock starts only after verified Closed Testing track setup."
         ],
         callout: {
           tone: "info",
@@ -150,7 +150,7 @@ cd android && ./gradlew clean bundleRelease
       "Remove or replace web Stripe digital-subscription links inside the Android client to pass Payments Policy.",
       "Add safe-area CSS insets (`env(safe-area-inset-top/bottom)`) and Android back-gesture routing.",
       "Register Play Console's cloud App Signing SHA-1/SHA-256 certificates in Google OAuth and `assetlinks.json`.",
-      "Bind `testers@gootester.com` with All Countries enabled and wait for setup verification to start your 14-day clock."
+      "Bind `gootester-community@googlegroups.com` with All Countries enabled and wait for setup verification to start your 14-day clock."
     ],
     faqs: [
       {
@@ -223,7 +223,7 @@ cd android && ./gradlew clean bundleRelease
       "Brazil, Indonesia, Singapore, and Thailand are Google's Phase-1 enforcement territories (since September 30, 2026) for **Certified Android Developer Verification** and Play Protect signing checks.",
       "Budget 3 GB–4 GB RAM handsets running heavy OEM skins (One UI Core, HyperOS, ColorOS, Funtouch) amplify main-thread I/O stalls, pushing unoptimized apps past Google's **0.47% ANR** bad-behavior threshold.",
       "Configuring localized purchasing-power Play Billing price points—plus frictionless **PIX** (Brazil), **UPI** (India), and **GoPay/Dana/TrueMoney** rails—unlocks conversion once Production goes live.",
-      "Enabling all 170+ countries during Closed Testing (`testers@gootester.com`) while profiling memory PSS via separate ARM64 physical-device ADB QA ($12 Standard / $20 Premium) prevents launch-week vitals collapses."
+      "Enabling all 170+ countries during Closed Testing (`gootester-community@googlegroups.com`) while profiling memory PSS via separate ARM64 physical-device ADB QA ($12 Standard / $20 Premium) prevents launch-week vitals collapses."
     ],
     sections: [
       {
@@ -285,7 +285,7 @@ cd android && ./gradlew clean bundleRelease
         numberedSteps: [
           {
             title: "Unlock All 170+ Countries Inside Your Closed Testing Track",
-            detail: "Open Closed testing > Manage track > Countries / regions and add all territories so `testers@gootester.com` participants never hit country-lock 404s."
+            detail: "Open Closed testing > Manage track > Countries / regions and add all territories so `gootester-community@googlegroups.com` participants never hit country-lock 404s."
           },
           {
             title: "Verify APK Download Size Under 25 MB & Cold Start Under 2s",
@@ -306,7 +306,7 @@ cd android && ./gradlew clean bundleRelease
         heading: "Pairing Consented Human Testers With Separate ARM64 ADB Profiling",
         paragraphs: [
           "Local developer communities in emerging markets frequently organize WhatsApp or Telegram 'test-for-test' groups—only to suffer 40% tester uninstallation around Day 9 when busy founders run out of phone storage, resetting the 14-day Play Console counter.",
-          "GOOtester eliminates Day-9 dropouts with structured per-app campaigns ($6 Basic = 12 human testers/14d, $12 Standard = 15 testers/16d, $20 Premium = 25 testers/24d) starting only after verified `testers@gootester.com` setup, while keeping automated ARM64 physical-device ADB QA ($12 Standard / $20 Premium) strictly separated to measure real RAM PSS and logcat stack traces. Google Play alone decides Production Access."
+          "GOOtester eliminates Day-9 dropouts with structured per-app campaigns ($6 Basic = 12 human testers/14d, $12 Standard = 15 testers/16d, $20 Premium = 25 testers/24d) starting only after verified `gootester-community@googlegroups.com` setup, while keeping automated ARM64 physical-device ADB QA ($12 Standard / $20 Premium) strictly separated to measure real RAM PSS and logcat stack traces. Google Play alone decides Production Access."
         ],
         callout: {
           tone: "warning",
@@ -323,7 +323,7 @@ cd android && ./gradlew clean bundleRelease
     ],
     checklist: [
       "Complete Play Console KYC early to satisfy Sept 30, 2026 verification in Brazil, Indonesia, Singapore, and Thailand.",
-      "Enable all 170+ countries/regions inside your Closed Testing track (`testers@gootester.com`).",
+      "Enable all 170+ countries/regions inside your Closed Testing track (`gootester-community@googlegroups.com`).",
       "Enable R8 shrinking, resource shrinking, and AAB density/ABI splits to keep downloads lean on metered 4G.",
       "Handle `PurchaseState.PENDING` in Play Billing for delayed voucher/bank-transfer payment methods.",
       "Verify tall line-height scripts (Thai, Hindi, Vietnamese) do not clip inside Material 3 chips and buttons.",
@@ -400,7 +400,7 @@ cd android && ./gradlew clean bundleRelease
       "In **South Korea**, IARC age ratings sync with **GRAC** rules; simulated casino/gambling or 18+/adult game mechanics face automatic Korean storefront blocks without formal local rating clearance.",
       "In **Japan**, commercial apps selling subscriptions or virtual coins must respect **Specified Commercial Transactions Act (Tokushoho)** transparency and test multi-byte Japanese UI wrapping.",
       "In **EU / DACH (EEA, UK, CH)**, monetized apps require verified **EU DSA Trader status**, German *Impressum* accessibility where applicable, and a Google-certified **TCF v2.2 CMP (Google UMP SDK)** before serving personalized or non-personalized ads.",
-      "Validating localized layouts and UMP consent modals during your 14-day Closed Testing window (`testers@gootester.com`) prevents region-specific rejections at Production launch."
+      "Validating localized layouts and UMP consent modals during your 14-day Closed Testing window (`gootester-community@googlegroups.com`) prevents region-specific rejections at Production launch."
     ],
     sections: [
       {
@@ -472,7 +472,7 @@ fun requestConsentThenInitAds(activity: Activity, onAdsAllowed: () -> Unit) {
             detail: "Switch a test device to `de-DE`, `ja-JP`, and `ko-KR` (or Android pseudolocales `en-XA`) to fix clipped Material buttons before Production."
           },
           {
-            title: "Keep All Countries Open on Closed Testing (`testers@gootester.com`)",
+            title: "Keep All Countries Open on Closed Testing (`gootester-community@googlegroups.com`)",
             detail: "Run your 14-day closed test with global country availability enabled so all 12–25 external human testers install smoothly."
           }
         ]
@@ -573,7 +573,7 @@ fun requestConsentThenInitAds(activity: Activity, onAdsAllowed: () -> Unit) {
     },
     keyTakeaways: [
       "Locking 100% of your Android app behind an unskippable hard paywall during 14-day Closed Testing causes external human testers to bounce in seconds—leading directly to **'More testing required'** rejections.",
-      "Play Console **Setup > License testing** unlocks Google's fake `Test card, always approves` *only* for explicit individual email addresses—it does **not** automatically cover opaque external Google Group rosters like `testers@gootester.com`.",
+      "Play Console **Setup > License testing** unlocks Google's fake `Test card, always approves` *only* for explicit individual email addresses—it does **not** automatically cover opaque external Google Group rosters like `gootester-community@googlegroups.com`.",
       "For external closed testers, pair a **dismissible soft paywall / generous free tier** (or RevenueCat promotional entitlements / Play Promo Codes) so real testers exercise deep features safely with zero real charges.",
       "Every RevenueCat base plan and offer must be marked **Active** in Play Console, and your `.aab` must be installed via Google Play App Signing before `Purchases.getOfferings()` returns non-empty packages.",
       "Always supply a pre-unlocked `reviewer@example.com` demo account in **App content > App access** so Google Play reviewers inspect subscriber-only screens effortlessly."
@@ -584,14 +584,14 @@ fun requestConsentThenInitAds(activity: Activity, onAdsAllowed: () -> Unit) {
         heading: "Why Hard Paywalls Sabotage External 12-Tester Engagement",
         paragraphs: [
           "Consumer subscription growth blogs often preach putting an unskippable onboarding paywall (`$9.99/week with 3-day trial`) before the home screen. In public Production, you can A/B test paywalls freely—but shipping a **hard, non-dismissible credit-card paywall** into a 14-day Closed Testing campaign is a recipe for disaster.",
-          "Here is why: Play Console's **Setup > License testing** table requires typing explicit individual emails (`dev@example.com`) to enable Google's sandbox test card. External privacy-preserving Google Group testers (`testers@gootester.com`) are *not* on your internal License Testing list—so tapping Subscribe prompts them to charge their **real personal Visa or UPI account**! Naturally, rational testers close the app immediately, leaving you with 4-second session durations and a Day-15 **'More testing required'** rejection."
+          "Here is why: Play Console's **Setup > License testing** table requires typing explicit individual emails (`dev@example.com`) to enable Google's sandbox test card. External privacy-preserving Google Group testers (`gootester-community@googlegroups.com`) are *not* on your internal License Testing list—so tapping Subscribe prompts them to charge their **real personal Visa or UPI account**! Naturally, rational testers close the app immediately, leaving you with 4-second session durations and a Day-15 **'More testing required'** rejection."
         ],
         table: {
           caption: "3-Cohort Entitlement Architecture for RevenueCat Closed Testing",
           headers: ["Cohort", "How They Install", "Billing / Entitlement Mechanism", "Real Money Charged?"],
           rows: [
             ["Developer & QA (`dev@example.com`)", "Internal or Closed Track", "Play Console `Setup > License testing` (`Test card, always approves`)", "No — 5-min accelerated sandbox"],
-            ["12–25 External Testers (`testers@gootester.com`)", "Closed Testing Google Group", "Dismissible soft paywall + free tier OR RevenueCat promotional grant", "No — full feature QA without card"],
+            ["12–25 External Testers (`gootester-community@googlegroups.com`)", "Closed Testing Google Group", "Dismissible soft paywall + free tier OR RevenueCat promotional grant", "No — full feature QA without card"],
             ["Google Play Reviewer (`reviewer@example.com`)", "Play Review Harness", "Pre-granted `pro` entitlement on demo login in `App access`", "No — instant premium screen audit"]
           ]
         }
@@ -643,7 +643,7 @@ export async function configureBilling(appUserId: string): Promise<void> {
           },
           {
             title: "Enable Soft-Paywall Dismiss (`X`) or Beta Entitlements for Testers",
-            detail: "Ensure `testers@gootester.com` participants can dismiss any paywall (or unlock beta features via a RevenueCat Remote Config flag / Promo Code) to test core screens deeply."
+            detail: "Ensure `gootester-community@googlegroups.com` participants can dismiss any paywall (or unlock beta features via a RevenueCat Remote Config flag / Promo Code) to test core screens deeply."
           },
           {
             title: "Grant Permanent `pro` Entitlement to `reviewer@example.com`",
@@ -656,7 +656,7 @@ export async function configureBilling(appUserId: string): Promise<void> {
         heading: "Subscriptions Policy UI Rules Google Reviewers Audit on Paywalls",
         paragraphs: [
           "Even when your technical integration is flawless, Google Play's **Subscriptions policy** rejects paywalls with deceptive visual hierarchy—such as hiding the recurring billing price (`$49.99/year after 7-day free trial`) in tiny low-contrast grey text while screaming **`FREE`** in 32pt bold type, or omitting a working **Restore Purchases** button.",
-          "Display billing frequency, exact post-trial price, and cancellation instructions (`Cancel anytime in Google Play Subscriptions`) prominently on the paywall, validate across 12–25 real human testers via GOOtester ($6 Basic / $12 Standard / $20 Premium), and use separate ARM64 physical-device ADB QA ($12 Standard / $20 Premium) to verify zero `BillingClient` deadlocks. Google Play alone decides Production Access, and GOOtester's clock starts only after verified `testers@gootester.com` track setup."
+          "Display billing frequency, exact post-trial price, and cancellation instructions (`Cancel anytime in Google Play Subscriptions`) prominently on the paywall, validate across 12–25 real human testers via GOOtester ($6 Basic / $12 Standard / $20 Premium), and use separate ARM64 physical-device ADB QA ($12 Standard / $20 Premium) to verify zero `BillingClient` deadlocks. Google Play alone decides Production Access, and GOOtester's clock starts only after verified `gootester-community@googlegroups.com` track setup."
         ],
         callout: {
           tone: "warning",
@@ -674,7 +674,7 @@ export async function configureBilling(appUserId: string): Promise<void> {
     checklist: [
       "Activate at least one Subscription + Base Plan in Play Console and verify Google Cloud Pub/Sub RTDN delivery.",
       "Add your own `dev@example.com` login to `Setup > License testing` to test `Test card, always approves`.",
-      "Keep your paywall dismissible (or provide generous free/promotional access) so `testers@gootester.com` never hit a credit-card wall.",
+      "Keep your paywall dismissible (or provide generous free/promotional access) so `gootester-community@googlegroups.com` never hit a credit-card wall.",
       "Grant a promotional `pro` entitlement to `reviewer@example.com` in RevenueCat and document it in App Access.",
       "Render localized `priceString` values, clear post-trial renewal terms, and a working Restore Purchases button.",
       "Confirm zero RevenueCat secret v2 REST keys (`sk_...`) exist anywhere inside your mobile repository."
@@ -837,7 +837,7 @@ export async function configureBilling(appUserId: string): Promise<void> {
         heading: "Using Clean Vitals & Separate ADB Logcat to Ace Day-15 Review",
         paragraphs: [
           "When Day 15 arrives and Play Console prompts *'What changes did you make to your app based on what you learned during your closed test?'*, citing specific, symbolicated root causes (*'Fixed NullPointerException in SyncWorker.kt:84 on Android 14 background wake and eliminated 620ms main-thread Room query in HomeViewModel'*) is vastly more credible than writing *'Everything worked fine, no bugs found.'*",
-          "At GOOtester, our $12 Standard (15 human testers / 16d) and $20 Premium (25 human testers / 24d) plans pair real consented human Play Store testers (`testers@gootester.com`) with **strictly separated** automated ARM64 physical-device ADB QA—capturing real-device `adb logcat` crash buffers, ANR traces, and memory PSS before they ever dent your user-perceived Android Vitals thresholds (`1.09%` crash / `0.47%` ANR). Google Play alone decides Production Access, and our service clock begins only after verified Play Console track setup."
+          "At GOOtester, our $12 Standard (15 human testers / 16d) and $20 Premium (25 human testers / 24d) plans pair real consented human Play Store testers (`gootester-community@googlegroups.com`) with **strictly separated** automated ARM64 physical-device ADB QA—capturing real-device `adb logcat` crash buffers, ANR traces, and memory PSS before they ever dent your user-perceived Android Vitals thresholds (`1.09%` crash / `0.47%` ANR). Google Play alone decides Production Access, and our service clock begins only after verified Play Console track setup."
         ],
         callout: {
           tone: "info",
@@ -931,7 +931,7 @@ export async function configureBilling(appUserId: string): Promise<void> {
       "Digital goods consumed inside your app—SaaS Pro tiers, AI token packs, cloud sync, ad removal, and game items—must use **Google Play Billing** unless your app follows strict **consumption-only** rules or enrolls in an official regional program.",
       "Google's **User Choice Billing (UCB)** and **External Offers** programs require Play Console program enrollment, mandatory UX information screens where applicable, and real-time `externalTransactionToken` server reporting.",
       "Apps selling **physical goods or real-world services** (e-commerce apparel, food delivery, tutoring appointments, ride-sharing) **must** use external processors like Stripe rather than Play Billing!",
-      "For solo indie builders running 14-day Closed Testing (`testers@gootester.com`), shipping standard **Google Play Billing v7/v8** (at Google's 15% reduced $1M developer tier) is dramatically faster and lower-risk."
+      "For solo indie builders running 14-day Closed Testing (`gootester-community@googlegroups.com`), shipping standard **Google Play Billing v7/v8** (at Google's 15% reduced $1M developer tier) is dramatically faster and lower-risk."
     ],
     sections: [
       {
@@ -1000,7 +1000,7 @@ fun resolveUpgradeAction(mode: MonetizationMode, onLaunchPlayBilling: () -> Unit
           },
           {
             title: "Supply Pre-Entitled Credentials in App Access & Soft-Gate Beta",
-            detail: "Provide a `reviewer@example.com` login in App Access and keep Closed Testing accessible to `testers@gootester.com` without real-money paywall blocks."
+            detail: "Provide a `reviewer@example.com` login in App Access and keep Closed Testing accessible to `gootester-community@googlegroups.com` without real-money paywall blocks."
           }
         ]
       },
@@ -1103,7 +1103,7 @@ fun resolveUpgradeAction(mode: MonetizationMode, onLaunchPlayBilling: () -> Unit
       "Every single Android app—even an offline game—must explicitly submit **Government apps**, **Financial features**, and **Health apps** (selecting *'No'* / *'Does not provide...'* when inapplicable).",
       "Casually selecting under-18 brackets (`13–15` or `16–17`) in **Target audience** drags your app under Families / child-protection ad restrictions; select **`18 and over`** unless intentionally engineered for minors.",
       "Uploading your signed `.aab` as a draft *early* is critical because Play Console parses your merged `AndroidManifest.xml` to surface conditional forms (`AD_ID`, `FOREGROUND_SERVICE_*`, `READ_MEDIA_IMAGES`).",
-      "Finishing all App Content declarations + Store Listing + Closed Testing Countries *before* binding `testers@gootester.com` prevents multi-day review delays before your 14-day clock can begin."
+      "Finishing all App Content declarations + Store Listing + Closed Testing Countries *before* binding `gootester-community@googlegroups.com` prevents multi-day review delays before your 14-day clock can begin."
     ],
     sections: [
       {
@@ -1175,8 +1175,8 @@ fun resolveUpgradeAction(mode: MonetizationMode, onLaunchPlayBilling: () -> Unit
             detail: "Upload compliant 512x512 icon, 1024x500 feature graphic, and real phone UI screenshots, then add all 170+ countries inside Closed Testing."
           },
           {
-            title: "Bind `testers@gootester.com` & Submit Release for Initial Review",
-            detail: "Select Google Groups (`testers@gootester.com`), click Save, roll out your Closed Testing release, and publish any queued items in Publishing Overview."
+            title: "Bind `gootester-community@googlegroups.com` & Submit Release for Initial Review",
+            detail: "Select Google Groups (`gootester-community@googlegroups.com`), click Save, roll out your Closed Testing release, and publish any queued items in Publishing Overview."
           }
         ]
       },
@@ -1206,7 +1206,7 @@ fun resolveUpgradeAction(mode: MonetizationMode, onLaunchPlayBilling: () -> Unit
       "Select `18 and over` in Target Audience unless your app intentionally complies with Families Policy rules.",
       "Submit mandatory 'No / Does not have' answers for Government, News, Financial Features, and Health Apps if inapplicable.",
       "Strip unused `AD_ID` and `READ_MEDIA_IMAGES`/`VIDEO` permissions (use Android Photo Picker for one-off uploads).",
-      "Confirm App Content shows `Needs attention (0)` and Publishing Overview is clear before inviting `testers@gootester.com`."
+      "Confirm App Content shows `Needs attention (0)` and Publishing Overview is clear before inviting `gootester-community@googlegroups.com`."
     ],
     faqs: [
       {

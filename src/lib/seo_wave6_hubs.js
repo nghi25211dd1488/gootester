@@ -13,7 +13,7 @@
  * - Zero fake customer testimonials, zero fabricated reviews, zero fabricated customer claim stats,
  *   and zero Production Access guarantees. Google Play alone decides Production Access.
  * - Service clock starts ONLY after server-verified Dodo Payments checkout AND verified Play Console
- *   Google Group (testers@gootester.com) configuration — never at checkout.
+ *   Google Group (gootester-community@googlegroups.com) configuration — never at checkout.
  * - Automated physical-device ARM64 ADB QA diagnostics (RAM PSS, UI frame jank, crash/ANR counts)
  *   are strictly separated from human testers and never count toward the 12-to-25 human target.
  * - One-time USD pricing per app: Basic ($6, 12 testers / 14d), Standard ($12, 15 testers / 16d +
@@ -109,7 +109,7 @@ export const WAVE6_FREE_TOOLS = deepFreeze([
         heading: "Preventing Mid-Campaign Policy Stalls During Your 14-Day Closed Test",
         paragraphs: [
           "Updating App Content URLs or fixing a rejected Data Safety declaration submits a new change into Google Play Console's `Publishing overview` queue. If Managed Publishing is active — or if an App Content rejection blocks track updates while you revise a broken `/delete-account` page — new testers clicking your opt-in URL or receiving `versionCode` bug-fix updates can be stalled until Google approves the policy revision.",
-          "Verifying both HTTPS URLs with `curl -IL` prior to adding `testers@gootester.com` ensures your initial Closed Testing track release clears Google review cleanly on the first pass. Remember that GOOtester's service clock starts only after your Play Console Closed Testing Google Group setup is verified, protecting your campaign window while you finalize preflight compliance."
+          "Verifying both HTTPS URLs with `curl -IL` prior to adding `gootester-community@googlegroups.com` ensures your initial Closed Testing track release clears Google review cleanly on the first pass. Remember that GOOtester's service clock starts only after your Play Console Closed Testing Google Group setup is verified, protecting your campaign window while you finalize preflight compliance."
         ],
         bullets: [
           "Test both URLs in an incognito browser and via `curl -IL` to confirm zero `403`/`404` or redirect loops.",
@@ -508,7 +508,7 @@ export const WAVE6_FREE_TOOLS = deepFreeze([
           "Always factor operational safety into your cost comparison: never share Play Console credentials, never buy fake public Play Store reviews, and remember that Google Play alone evaluates apps and decides Production Access."
         ],
         bullets: [
-          "Zero-Credential Boundary: GOOtester uses only Google Play's native Google Group (`testers@gootester.com`) workflow.",
+          "Zero-Credential Boundary: GOOtester uses only Google Play's native Google Group (`gootester-community@googlegroups.com`) workflow.",
           "Honest Clock Start: Your paid service window begins only after Google Group setup verification — never burning days during initial Google review.",
           "No Recurring Traps: One-time Dodo Payments checkout per `applicationId` with zero auto-renewing subscriptions."
         ]
@@ -528,7 +528,7 @@ export const WAVE6_FREE_TOOLS = deepFreeze([
       {
         question: "What if Google's initial Closed Testing review takes 5 days after I pay on GOOtester?",
         answer:
-          "You lose zero paid testing days. GOOtester's local service clock starts ONLY after your Closed Testing release is live, your `testers@gootester.com` Google Group setup is verified, and real human recruitment begins — never at payment checkout."
+          "You lose zero paid testing days. GOOtester's local service clock starts ONLY after your Closed Testing release is live, your `gootester-community@googlegroups.com` Google Group setup is verified, and real human recruitment begins — never at payment checkout."
       }
     ],
     relatedBlogSlugs: [
@@ -672,7 +672,7 @@ export const WAVE6_PLAY_ERRORS = deepFreeze([
       {
         title: "Pending track or tester-list changes trapped in Publishing Overview",
         detail:
-          "Saving your Google Group (`testers@gootester.com`) or country selection inside Closed Testing without sending pending changes for review in `Publishing overview` (or leaving Managed Publishing un-released) keeps the track invisible."
+          "Saving your Google Group (`gootester-community@googlegroups.com`) or country selection inside Closed Testing without sending pending changes for review in `Publishing overview` (or leaving Managed Publishing un-released) keeps the track invisible."
       },
       {
         title: "Normal 24-to-48-hour Play Console UTC batch telemetry delay",
@@ -694,7 +694,7 @@ export const WAVE6_PLAY_ERRORS = deepFreeze([
       {
         title: "Verify opted-in count >= 12 inside Closed Testing track statistics",
         detail:
-          "Open `Closed testing -> Manage track -> Testers` and verify that your Google Group (`testers@gootester.com`) is checked, saved, and that at least 12 real users have completed the web opt-in consent step."
+          "Open `Closed testing -> Manage track -> Testers` and verify that your Google Group (`gootester-community@googlegroups.com`) is checked, saved, and that at least 12 real users have completed the web opt-in consent step."
       },
       {
         title: "Enable all target regions under Closed Testing `Countries / regions`",
@@ -722,7 +722,7 @@ echo "Observed unauthenticated status for \${OPT_IN_URL}: HTTP \${HTTP_CODE}"
 
 echo "[2/2] Play Console Manual Checklist:"
 echo "  - Track: Test and release -> Testing -> Closed testing (NOT Internal testing)"
-echo "  - Testers tab: Google Groups -> testers@gootester.com (checked & saved)"
+echo "  - Testers tab: Google Groups -> gootester-community@googlegroups.com (checked & saved)"
 echo "  - Countries / regions tab: 170+ countries enabled on Closed track"
 echo "  - Publishing overview: 0 unsubmitted / held Managed Publishing changes"`
     },
@@ -732,7 +732,7 @@ echo "  - Publishing overview: 0 unsubmitted / held Managed Publishing changes"`
         paragraphs: [
           "The Production readiness checklist on Google Play Console's main **Dashboard** (`12 testers have been opted-in for 14 days continuously`) is driven by an asynchronous daily batch job inside Google Play's backend — NOT a live real-time counter. When your 12th human tester clicks `Become a tester` at `15:40 UTC` on Tuesday, the Dashboard widget will still read `0 of 14 days` on Tuesday evening and frequently throughout Wednesday until the first complete UTC evaluation cycle finalizes and propagates to the UI.",
           "Because Google evaluates continuous quorum across consecutive UTC windows, hovering right on the knife-edge of `12` opted-in accounts is extraordinarily fragile. If Tester #12 opts out at `22:10 UTC` on Day 8 and a replacement Tester #13 does not opt in until `04:30 UTC` on Day 9, the batch snapshot sees `11` opted-in testers for that window — halting or resetting consecutive continuity.",
-          "Notice also that GOOtester strictly separates **GOOtester Local Service Days** (which start only after your `testers@gootester.com` setup is verified and human recruitment begins) from **Google Play Console's Authoritative Counter**. We never pretend our local campaign timer overrides Google's server-side clock."
+          "Notice also that GOOtester strictly separates **GOOtester Local Service Days** (which start only after your `gootester-community@googlegroups.com` setup is verified and human recruitment begins) from **Google Play Console's Authoritative Counter**. We never pretend our local campaign timer overrides Google's server-side clock."
         ]
       },
       {
@@ -1100,7 +1100,7 @@ echo "  - Publishing overview: 0 unsubmitted / held Managed Publishing changes"`
       {
         title: "Start a compliant 12-tester, 14-day Closed Testing campaign toward Production launch",
         detail:
-          "Once your Closed Testing track transitions to `Available to selected testers`, enroll consented human testers (`testers@gootester.com`) to advance your app into active Production distribution well ahead of the closure deadline."
+          "Once your Closed Testing track transitions to `Available to selected testers`, enroll consented human testers (`gootester-community@googlegroups.com`) to advance your app into active Production distribution well ahead of the closure deadline."
       }
     ],
     diagnosticSnippet: {
@@ -1468,7 +1468,7 @@ export const WAVE6_BOFU_SOLUTIONS = deepFreeze([
     heroBullets: [
       "$25 USD lifetime Google Play Console fee + $6, $12, or $20 one-time per app via Dodo Payments",
       "Zero monthly recurring SaaS subscriptions — never get billed again during Google review delays",
-      "Honest clock guarantee: paid service days start ONLY after `testers@gootester.com` setup verification",
+      "Honest clock guarantee: paid service days start ONLY after `gootester-community@googlegroups.com` setup verification",
       "Avoid $200–$950/yr premature LLC + registered agent overhead until your portfolio earns real revenue"
     ],
     sections: [
@@ -1496,7 +1496,7 @@ export const WAVE6_BOFU_SOLUTIONS = deepFreeze([
               "GOOtester Basic (12 Testers / 14d)",
               "$6 USD one-time / app",
               "~15 mins setup",
-              "12 consented human testers, 0 buffer days, zero-credential Google Group (`testers@gootester.com`)"
+              "12 consented human testers, 0 buffer days, zero-credential Google Group (`gootester-community@googlegroups.com`)"
             ],
             [
               "GOOtester Standard (15 Testers / 16d + QA)",
@@ -1536,7 +1536,7 @@ export const WAVE6_BOFU_SOLUTIONS = deepFreeze([
         paragraphs: [
           "Even though Google Play's consecutive closed-testing counter itself spans **14 days**, the end-to-end calendar journey from uploading `versionCode 1` to receiving public Production Access routinely spans **22 to 34 calendar days**: 2–7 days for initial Closed Testing track approval, 14–16 days for continuous opted-in human testing, and another 2–7 days for Google Play's human Production Access evaluation.",
           "Vendors charging monthly subscriptions know that calendar math pushes most solo developers past a 30-day billing cycle — quietly doubling a '$25/mo' price tag into $50+ for a single utility app. Worse, if you pause coding for two months before shipping your next app, forgotten subscriptions drain indie runway.",
-          "GOOtester bills strictly **one-time per Android `applicationId`** via Dodo Payments ($6, $12, or $20 USD), locked immutably at checkout with zero recurring charges. And because our service clock starts ONLY after your `testers@gootester.com` Google Group setup is verified on a live Closed Testing track, slow initial Google reviews never eat into your paid testing days."
+          "GOOtester bills strictly **one-time per Android `applicationId`** via Dodo Payments ($6, $12, or $20 USD), locked immutably at checkout with zero recurring charges. And because our service clock starts ONLY after your `gootester-community@googlegroups.com` Google Group setup is verified on a live Closed Testing track, slow initial Google reviews never eat into your paid testing days."
         ],
         bullets: [
           "App #1 All-In Launch Budget (Standard): $25 Play Console lifetime registration + $12 GOOtester Standard = $37 USD.",
@@ -1593,10 +1593,10 @@ export const WAVE6_BOFU_SOLUTIONS = deepFreeze([
     metaDescription:
       "Coordinate 14-day Google Play closed testing for freelance and agency client apps with zero password sharing, zero account contagion, and $6–$20 per-app billing.",
     directAnswer:
-      "Mobile agencies and freelance Android contractors face severe Google Play Associated Account contagion risk whenever they log into multiple clients' personal Play Console accounts or add agency emails under Users and permissions. GOOtester coordinates 12–25 consented human testers via Google Groups (`testers@gootester.com`) with zero credential sharing and exportable client QA reports.",
+      "Mobile agencies and freelance Android contractors face severe Google Play Associated Account contagion risk whenever they log into multiple clients' personal Play Console accounts or add agency emails under Users and permissions. GOOtester coordinates 12–25 consented human testers via Google Groups (`gootester-community@googlegroups.com`) with zero credential sharing and exportable client QA reports.",
     heroBullets: [
       "Zero Play Console Admin invites — protect your agency & every other client from Associated Account contagion",
-      "Client simply adds `testers@gootester.com` to Closed Testing Google Groups in 60 seconds",
+      "Client simply adds `gootester-community@googlegroups.com` to Closed Testing Google Groups in 60 seconds",
       "Predictable $12 Standard / $20 Premium fixed COGS per client milestone with clean invoice receipts",
       "Exportable versioned human feedback + SHA-256 ARM64 ADB QA evidence for client handoff sign-off"
     ],
@@ -1606,7 +1606,7 @@ export const WAVE6_BOFU_SOLUTIONS = deepFreeze([
         paragraphs: [
           "If you build Flutter, React Native, Kotlin, or Capacitor apps for non-technical founders on Upwork, Toptal, or fixed-bid agency retainers, you hit the same bottleneck on almost every engagement: your client has not formed a D-U-N-S verified corporation yet, so they open a **Personal Google Play Console account** — triggering the mandatory 12-tester, 14-consecutive-day closed testing requirement before you can collect your final 'Published on Google Play' milestone payment.",
           "Never solve that bottleneck by asking 12 agency employees to test every client app from the same office Wi-Fi, and be extraordinarily cautious about linking a single freelancer Gmail across dozens of strangers' Play Console `Users and permissions` rosters. Under Google Play's **Associated Developer Account** enforcement graph, if Client #4 uploads a policy-violating crypto or gambling update six months after your contract ends, every Play Console linked by shared login credentials, Admin permission grants, or signing artifacts risks catastrophic termination.",
-          "GOOtester isolates every client engagement cleanly. Your client retains 100% sole ownership of their Google login and signing keys; they simply paste `testers@gootester.com` into their Closed Testing track's Google Groups field and hand you the public `https://play.google.com/apps/testing/<package_id>` URL."
+          "GOOtester isolates every client engagement cleanly. Your client retains 100% sole ownership of their Google login and signing keys; they simply paste `gootester-community@googlegroups.com` into their Closed Testing track's Google Groups field and hand you the public `https://play.google.com/apps/testing/<package_id>` URL."
         ],
         table: {
           headers: [
@@ -1618,7 +1618,7 @@ export const WAVE6_BOFU_SOLUTIONS = deepFreeze([
             [
               "Play Console Access Boundary",
               "Shared client password or permanent `Users & permissions` link",
-              "Zero credentials shared; client adds `testers@gootester.com` Google Group only"
+              "Zero credentials shared; client adds `gootester-community@googlegroups.com` Google Group only"
             ],
             [
               "Tester Recruitment Burden",
@@ -1667,7 +1667,7 @@ export const WAVE6_BOFU_SOLUTIONS = deepFreeze([
       {
         question: "Does my client need to create a GOOtester login, or can our agency run the campaign for them?",
         answer:
-          "Your agency can create and fund the campaign directly in GOOtester. The only step your client performs inside their own Google Play Console is adding `testers@gootester.com` under `Closed testing -> Testers -> Google Groups`, enabling countries, and publishing pending changes in `Publishing overview`."
+          "Your agency can create and fund the campaign directly in GOOtester. The only step your client performs inside their own Google Play Console is adding `gootester-community@googlegroups.com` under `Closed testing -> Testers -> Google Groups`, enabling countries, and publishing pending changes in `Publishing overview`."
       },
       {
         question: "What if a client has a verified D-U-N-S Organization Play Console account?",
@@ -1817,7 +1817,7 @@ export const WAVE6_BOFU_SOLUTIONS = deepFreeze([
         heading: "Closing the 'Last-Mile Human Gap' in Autonomous Android App Shipping",
         paragraphs: [
           "In 2026, a single engineer pairing **Google Antigravity**, **Claude Code**, or **Cursor** with Fastlane or GitHub Actions can go from an empty repository to a compiled, R8-minified, 16 KB-aligned Android App Bundle (`app-release.aab`) before lunch. Yet every autonomous coding pipeline hits an immovable human checkpoint at Google Play Console: an LLM agent cannot legally or technically impersonate 12 consented human Play Store testers across 14 consecutive days.",
-          "Attempting to 'automate away' Google's human requirement with headless emulator scripts violates Google Play Developer Program Policies and risks permanent developer identity termination. Instead, modern agentic release engineering automates **everything machine-verifiable** (version increments, 16 KB ELF checks, `assetlinks.json`, Data Safety mapping, `.aab` track uploads, and release-bridge version registration) while routing **real human usability testing** through GOOtester's consented human cohort (`testers@gootester.com`)."
+          "Attempting to 'automate away' Google's human requirement with headless emulator scripts violates Google Play Developer Program Policies and risks permanent developer identity termination. Instead, modern agentic release engineering automates **everything machine-verifiable** (version increments, 16 KB ELF checks, `assetlinks.json`, Data Safety mapping, `.aab` track uploads, and release-bridge version registration) while routing **real human usability testing** through GOOtester's consented human cohort (`gootester-community@googlegroups.com`)."
         ],
         table: {
           headers: [

@@ -2,109 +2,160 @@ import React, { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 
-// Core Public Landing & Pricing routes — eager for fast LCP
-import { LandingPage } from "../routes/public/LandingPage";
-import { PricingPage } from "../routes/public/PricingPage";
-
-// Secondary Public marketing & legal routes — lazy-loaded to keep main.js lean
-const HowItWorksPage = lazy(() =>
-  import("../routes/public/HowItWorksPage").then((m) => ({ default: m.HowItWorksPage }))
-);
-const FaqPage = lazy(() =>
-  import("../routes/public/FaqPage").then((m) => ({ default: m.FaqPage }))
-);
-const PublicSupportPage = lazy(() =>
-  import("../routes/public/PublicSupportPage").then((m) => ({ default: m.PublicSupportPage }))
-);
-const LegalDocumentPage = lazy(() =>
-  import("../routes/public/LegalDocumentPage").then((m) => ({ default: m.LegalDocumentPage }))
-);
-
-// Blog & SEO Hub routes (P07-P16) — code-split chunks
-const BlogIndexPage = lazy(() =>
-  import("../routes/public/BlogIndexPage").then((m) => ({ default: m.BlogIndexPage }))
-);
-const BlogPostPage = lazy(() =>
-  import("../routes/public/BlogPostPage").then((m) => ({ default: m.BlogPostPage }))
-);
-const ToolsIndexPage = lazy(() =>
-  import("../routes/public/ToolsPages").then((m) => ({ default: m.ToolsIndexPage }))
-);
-const ToolDetailPage = lazy(() =>
-  import("../routes/public/ToolsPages").then((m) => ({ default: m.ToolDetailPage }))
-);
-const CompareIndexPage = lazy(() =>
-  import("../routes/public/CompareAndSolutionPages").then((m) => ({ default: m.CompareIndexPage }))
-);
-const CompareDetailPage = lazy(() =>
-  import("../routes/public/CompareAndSolutionPages").then((m) => ({ default: m.CompareDetailPage }))
-);
-const BofuSolutionPage = lazy(() =>
-  import("../routes/public/CompareAndSolutionPages").then((m) => ({ default: m.BofuSolutionPage }))
-);
-const SampleReportsPage = lazy(() =>
-  import("../routes/public/SampleReportsAndGlossaryPages").then((m) => ({ default: m.SampleReportsPage }))
-);
-const GlossaryPage = lazy(() =>
-  import("../routes/public/SampleReportsAndGlossaryPages").then((m) => ({ default: m.GlossaryPage }))
-);
-const LocalizedLandingPage = lazy(() =>
-  import("../routes/public/LocalizedLandingPage").then((m) => ({ default: m.LocalizedLandingPage }))
-);
-const BlogTopicHubPage = lazy(() =>
-  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.BlogTopicHubPage }))
-);
-const FrameworksIndexPage = lazy(() =>
-  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.FrameworksIndexPage }))
-);
-const FrameworkDetailPage = lazy(() =>
-  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.FrameworkDetailPage }))
-);
-const ErrorsIndexPage = lazy(() =>
-  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.ErrorsIndexPage }))
-);
-const ErrorDetailPage = lazy(() =>
-  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.ErrorDetailPage }))
-);
-const MethodologyPage = lazy(() =>
-  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.MethodologyPage }))
-);
-const IntegrationsHubPage = lazy(() =>
-  import("../routes/public/Wave3SeoPages").then((m) => ({ default: m.IntegrationsHubPage }))
-);
-const Benchmarks2026Page = lazy(() =>
-  import("../routes/public/Wave6Pages").then((m) => ({ default: m.Benchmarks2026Page }))
-);
-const LocalizedPillarGuidePage = lazy(() =>
-  import("../routes/public/Wave6Pages").then((m) => ({ default: m.LocalizedPillarGuidePage }))
-);
-const DeclarationsIndexPage = lazy(() =>
-  import("../routes/public/Wave6Pages").then((m) => ({ default: m.DeclarationsIndexPage }))
-);
-const DeclarationDetailPage = lazy(() =>
-  import("../routes/public/Wave6Pages").then((m) => ({ default: m.DeclarationDetailPage }))
-);
-
-// Auth routes (U01-U04)
-import {
-  LoginPage,
-  RegisterPage,
-  VerifyEmailPage,
-  ForgotPasswordPage,
-  ResetPasswordPage
-} from "../routes/auth";
-
-// System routes (X01)
+// System routes (X01) — tiny, always available synchronously
 import {
   AccessDeniedPage,
   NotFoundPage,
   GenericErrorPage
 } from "../routes/system";
 
+interface PreloadableRoute {
+  Component: React.FC;
+  preload: () => Promise<React.ComponentType>;
+}
+
+/**
+ * Wraps a dynamically imported route component so that once `preload()` resolves
+ * (before ReactDOM.createRoot().render in main.tsx), the component renders
+ * synchronously with ZERO <Suspense> throw and ZERO "Loading..." blanking frame.
+ */
+function createPreloadableRoute(
+  loader: () => Promise<React.ComponentType>
+): PreloadableRoute {
+  let ResolvedComponent: React.ComponentType | null = null;
+  let inflight: Promise<React.ComponentType> | null = null;
+
+  const preload = (): Promise<React.ComponentType> => {
+    if (ResolvedComponent) return Promise.resolve(ResolvedComponent);
+    if (!inflight) {
+      inflight = loader().then((Comp) => {
+        ResolvedComponent = Comp;
+        return Comp;
+      });
+    }
+    return inflight;
+  };
+
+  const LazyComponent = lazy(() => preload().then((Comp) => ({ default: Comp })));
+
+  const Wrapper: React.FC = () => {
+    if (ResolvedComponent) {
+      const Comp = ResolvedComponent;
+      return <Comp />;
+    }
+    return <LazyComponent />;
+  };
+  Wrapper.displayName = "PreloadableRoute";
+
+  return { Component: Wrapper, preload };
+}
+
+// Core Public marketing & legal routes — code-split & preloaded synchronously before hydration
+const LandingRoute = createPreloadableRoute(() =>
+  import("../routes/public/LandingPage").then((m) => m.LandingPage)
+);
+const PricingRoute = createPreloadableRoute(() =>
+  import("../routes/public/PricingPage").then((m) => m.PricingPage)
+);
+const HowItWorksRoute = createPreloadableRoute(() =>
+  import("../routes/public/HowItWorksPage").then((m) => m.HowItWorksPage)
+);
+const FaqRoute = createPreloadableRoute(() =>
+  import("../routes/public/FaqPage").then((m) => m.FaqPage)
+);
+const PublicSupportRoute = createPreloadableRoute(() =>
+  import("../routes/public/PublicSupportPage").then((m) => m.PublicSupportPage)
+);
+const LegalDocumentRoute = createPreloadableRoute(() =>
+  import("../routes/public/LegalDocumentPage").then((m) => m.LegalDocumentPage)
+);
+
+// Blog & SEO Hub routes — cleanly isolated per-hub chunks (zero cross-imported 1.2 MB blog / 500 KB i18n drag!)
+const BlogIndexRoute = createPreloadableRoute(() =>
+  import("../routes/public/BlogIndexPage").then((m) => m.BlogIndexPage)
+);
+const BlogPostRoute = createPreloadableRoute(() =>
+  import("../routes/public/BlogPostPage").then((m) => m.BlogPostPage)
+);
+const BlogTopicHubRoute = createPreloadableRoute(() =>
+  import("../routes/public/BlogTopicHubPage").then((m) => m.BlogTopicHubPage)
+);
+const ToolsIndexRoute = createPreloadableRoute(() =>
+  import("../routes/public/ToolsIndexPage").then((m) => m.ToolsIndexPage)
+);
+const ToolDetailRoute = createPreloadableRoute(() =>
+  import("../routes/public/ToolsPages").then((m) => m.ToolDetailPage)
+);
+const CompareIndexRoute = createPreloadableRoute(() =>
+  import("../routes/public/ComparePages").then((m) => m.CompareIndexPage)
+);
+const CompareDetailRoute = createPreloadableRoute(() =>
+  import("../routes/public/ComparePages").then((m) => m.CompareDetailPage)
+);
+const BofuSolutionRoute = createPreloadableRoute(() =>
+  import("../routes/public/BofuSolutionPage").then((m) => m.BofuSolutionPage)
+);
+const SampleReportsRoute = createPreloadableRoute(() =>
+  import("../routes/public/SampleReportsPage").then((m) => m.SampleReportsPage)
+);
+const GlossaryRoute = createPreloadableRoute(() =>
+  import("../routes/public/GlossaryPage").then((m) => m.GlossaryPage)
+);
+const LocalizedLandingRoute = createPreloadableRoute(() =>
+  import("../routes/public/LocalizedLandingPage").then((m) => m.LocalizedLandingPage)
+);
+const LocalizedPillarGuideRoute = createPreloadableRoute(() =>
+  import("../routes/public/LocalizedPillarGuidePage").then((m) => m.LocalizedPillarGuidePage)
+);
+const FrameworksIndexRoute = createPreloadableRoute(() =>
+  import("../routes/public/FrameworksIndexPage").then((m) => m.FrameworksIndexPage)
+);
+const FrameworkDetailRoute = createPreloadableRoute(() =>
+  import("../routes/public/FrameworkDetailPage").then((m) => m.FrameworkDetailPage)
+);
+const ErrorsIndexRoute = createPreloadableRoute(() =>
+  import("../routes/public/ErrorsIndexPage").then((m) => m.ErrorsIndexPage)
+);
+const ErrorDetailRoute = createPreloadableRoute(() =>
+  import("../routes/public/ErrorDetailPage").then((m) => m.ErrorDetailPage)
+);
+const DeclarationsIndexRoute = createPreloadableRoute(() =>
+  import("../routes/public/DeclarationsPages").then((m) => m.DeclarationsIndexPage)
+);
+const DeclarationDetailRoute = createPreloadableRoute(() =>
+  import("../routes/public/DeclarationsPages").then((m) => m.DeclarationDetailPage)
+);
+const MethodologyRoute = createPreloadableRoute(() =>
+  import("../routes/public/MethodologyPage").then((m) => m.MethodologyPage)
+);
+const IntegrationsHubRoute = createPreloadableRoute(() =>
+  import("../routes/public/IntegrationsHubPage").then((m) => m.IntegrationsHubPage)
+);
+const Benchmarks2026Route = createPreloadableRoute(() =>
+  import("../routes/public/Benchmarks2026Page").then((m) => m.Benchmarks2026Page)
+);
+
+// Auth routes (U01-U04) — lazy-loaded so public SEO routes never download vendor-zod!
+const LoginRoute = createPreloadableRoute(() =>
+  import("../routes/auth/LoginPage").then((m) => m.LoginPage)
+);
+const RegisterRoute = createPreloadableRoute(() =>
+  import("../routes/auth/RegisterPage").then((m) => m.RegisterPage)
+);
+const VerifyEmailRoute = createPreloadableRoute(() =>
+  import("../routes/auth/VerifyEmailPage").then((m) => m.VerifyEmailPage)
+);
+const ForgotPasswordRoute = createPreloadableRoute(() =>
+  import("../routes/auth/RecoveryPages").then((m) => m.ForgotPasswordPage)
+);
+const ResetPasswordRoute = createPreloadableRoute(() =>
+  import("../routes/auth/RecoveryPages").then((m) => m.ResetPasswordPage)
+);
+
 // Standalone Developer Console (served directly via dist/console.html on /app* in production;
 // lazy-embedded here so SPA links and <AppRouter /> tests work seamlessly)
-const StandaloneConsoleEmbedded = lazy(() =>
-  import("../console/ConsoleApp").then((m) => ({ default: m.ConsoleEmbeddedApp }))
+const StandaloneConsoleEmbeddedRoute = createPreloadableRoute(() =>
+  import("../console/ConsoleApp").then((m) => m.ConsoleEmbeddedApp)
 );
 
 // Admin Portal routes (A01-A18) — code-split chunk
@@ -163,6 +214,200 @@ const AdminSettingsPage = lazy(() =>
   import("../routes/admin").then((m) => ({ default: m.AdminSettingsPage }))
 );
 
+const BOFU_ROOT_SLUGS = new Set([
+  "google-play-12-testers",
+  "google-play-closed-testing-service",
+  "production-access-rejection-recovery",
+  "physical-device-android-qa",
+  "vibe-coding-android-publishing",
+  "google-play-closed-testing-cost",
+  "for-agencies-and-freelancers",
+  "for-indie-game-studios",
+  "for-ai-agent-and-mcp-workflows"
+]);
+
+const I18N_LANG_SLUGS = new Set([
+  "vi",
+  "pt",
+  "es",
+  "id",
+  "tr",
+  "ko",
+  "ja",
+  "de",
+  "fr",
+  "hi",
+  "pl",
+  "it",
+  "nl",
+  "th",
+  "zh"
+]);
+
+/**
+ * Preloads the exact route component (and per-cluster blog / per-lang i18n slice)
+ * matching `pathname` BEFORE React mounts, keeping Edge SSR HTML 100% intact
+ * until synchronous rendering is ready.
+ */
+export async function preloadRouteForPathname(pathname: string): Promise<void> {
+  const raw = (pathname || "/").split(/[?#]/)[0] || "/";
+  const norm = raw === "/index.html" ? "/" : raw.replace(/\/+$/, "") || "/";
+
+  if (norm === "/") {
+    await LandingRoute.preload();
+    return;
+  }
+  if (norm === "/pricing") {
+    await PricingRoute.preload();
+    return;
+  }
+  if (norm === "/how-it-works") {
+    await HowItWorksRoute.preload();
+    return;
+  }
+  if (norm === "/faq") {
+    await FaqRoute.preload();
+    return;
+  }
+  if (norm === "/support") {
+    await PublicSupportRoute.preload();
+    return;
+  }
+  if (norm.startsWith("/legal/")) {
+    await LegalDocumentRoute.preload();
+    return;
+  }
+  if (norm === "/blog") {
+    await BlogIndexRoute.preload();
+    return;
+  }
+  if (norm.startsWith("/blog/topic/")) {
+    await BlogTopicHubRoute.preload();
+    return;
+  }
+  if (norm.startsWith("/blog/")) {
+    const slug = decodeURIComponent(norm.slice("/blog/".length));
+    await Promise.all([
+      BlogPostRoute.preload(),
+      import("../lib/blogLoader").then((m) => m.preloadBlogArticleBySlug(slug))
+    ]);
+    return;
+  }
+  if (norm === "/tools") {
+    await ToolsIndexRoute.preload();
+    return;
+  }
+  if (norm.startsWith("/tools/")) {
+    await ToolDetailRoute.preload();
+    return;
+  }
+  if (norm === "/frameworks") {
+    await FrameworksIndexRoute.preload();
+    return;
+  }
+  if (norm.startsWith("/frameworks/")) {
+    await FrameworkDetailRoute.preload();
+    return;
+  }
+  if (norm === "/errors") {
+    await ErrorsIndexRoute.preload();
+    return;
+  }
+  if (norm.startsWith("/errors/")) {
+    await ErrorDetailRoute.preload();
+    return;
+  }
+  if (norm === "/declarations") {
+    await DeclarationsIndexRoute.preload();
+    return;
+  }
+  if (norm.startsWith("/declarations/")) {
+    await DeclarationDetailRoute.preload();
+    return;
+  }
+  if (norm === "/compare") {
+    await CompareIndexRoute.preload();
+    return;
+  }
+  if (norm.startsWith("/compare/")) {
+    await CompareDetailRoute.preload();
+    return;
+  }
+  if (norm === "/sample-reports") {
+    await SampleReportsRoute.preload();
+    return;
+  }
+  if (norm === "/glossary") {
+    await GlossaryRoute.preload();
+    return;
+  }
+  if (norm === "/methodology") {
+    await MethodologyRoute.preload();
+    return;
+  }
+  if (norm === "/integrations") {
+    await IntegrationsHubRoute.preload();
+    return;
+  }
+  if (norm === "/benchmarks/google-play-closed-testing-2026") {
+    await Benchmarks2026Route.preload();
+    return;
+  }
+
+  const segments = norm.slice(1).split("/");
+  const firstSeg = (segments[0] || "").toLowerCase();
+
+  if (segments.length === 1 && BOFU_ROOT_SLUGS.has(firstSeg)) {
+    await BofuSolutionRoute.preload();
+    return;
+  }
+  if (segments.length === 1 && I18N_LANG_SLUGS.has(firstSeg)) {
+    await Promise.all([
+      LocalizedLandingRoute.preload(),
+      import("../lib/i18nLoader").then((m) => m.preloadI18nLang(firstSeg))
+    ]);
+    return;
+  }
+  if (segments.length === 3 && segments[1] === "guides" && I18N_LANG_SLUGS.has(firstSeg)) {
+    await Promise.all([
+      LocalizedPillarGuideRoute.preload(),
+      import("../lib/i18nLoader").then((m) => m.preloadI18nLang(firstSeg))
+    ]);
+    return;
+  }
+
+  if (norm === "/login" || norm === "/login.html") {
+    await LoginRoute.preload();
+    return;
+  }
+  if (norm === "/register" || norm === "/register.html") {
+    await RegisterRoute.preload();
+    return;
+  }
+  if (norm === "/verify-email") {
+    await VerifyEmailRoute.preload();
+    return;
+  }
+  if (norm === "/forgot-password") {
+    await ForgotPasswordRoute.preload();
+    return;
+  }
+  if (norm === "/reset-password") {
+    await ResetPasswordRoute.preload();
+    return;
+  }
+  if (
+    norm === "/app" ||
+    norm.startsWith("/app/") ||
+    norm === "/dashboard" ||
+    norm === "/console" ||
+    norm === "/app.html"
+  ) {
+    await StandaloneConsoleEmbeddedRoute.preload();
+    return;
+  }
+}
+
 function RouteLoadingFallback() {
   return (
     <div className="gt-container-workspace" role="status" aria-live="polite">
@@ -195,64 +440,64 @@ export function AppRouter() {
     <Suspense fallback={<RouteLoadingFallback />}>
       <Routes>
         {/* PUBLIC ROUTES (P01-P16) */}
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/pricing" element={<PricingPage />} />
-        <Route path="/how-it-works" element={<HowItWorksPage />} />
-        <Route path="/faq" element={<FaqPage />} />
-        <Route path="/blog" element={<BlogIndexPage />} />
-        <Route path="/blog/topic/:category" element={<BlogTopicHubPage />} />
-        <Route path="/blog/:slug" element={<BlogPostPage />} />
-        <Route path="/tools" element={<ToolsIndexPage />} />
-        <Route path="/tools/:slug" element={<ToolDetailPage />} />
-        <Route path="/frameworks" element={<FrameworksIndexPage />} />
-        <Route path="/frameworks/:slug" element={<FrameworkDetailPage />} />
-        <Route path="/errors" element={<ErrorsIndexPage />} />
-        <Route path="/errors/:slug" element={<ErrorDetailPage />} />
-        <Route path="/declarations" element={<DeclarationsIndexPage />} />
-        <Route path="/declarations/:slug" element={<DeclarationDetailPage />} />
-        <Route path="/methodology" element={<MethodologyPage />} />
-        <Route path="/integrations" element={<IntegrationsHubPage />} />
-        <Route path="/benchmarks/google-play-closed-testing-2026" element={<Benchmarks2026Page />} />
-        <Route path="/compare" element={<CompareIndexPage />} />
-        <Route path="/compare/:slug" element={<CompareDetailPage />} />
-        <Route path="/sample-reports" element={<SampleReportsPage />} />
-        <Route path="/glossary" element={<GlossaryPage />} />
-        <Route path="/google-play-12-testers" element={<BofuSolutionPage />} />
-        <Route path="/google-play-closed-testing-service" element={<BofuSolutionPage />} />
-        <Route path="/production-access-rejection-recovery" element={<BofuSolutionPage />} />
-        <Route path="/physical-device-android-qa" element={<BofuSolutionPage />} />
-        <Route path="/vibe-coding-android-publishing" element={<BofuSolutionPage />} />
-        <Route path="/google-play-closed-testing-cost" element={<BofuSolutionPage />} />
-        <Route path="/for-agencies-and-freelancers" element={<BofuSolutionPage />} />
-        <Route path="/for-indie-game-studios" element={<BofuSolutionPage />} />
-        <Route path="/for-ai-agent-and-mcp-workflows" element={<BofuSolutionPage />} />
-        <Route path="/vi" element={<LocalizedLandingPage />} />
-        <Route path="/pt" element={<LocalizedLandingPage />} />
-        <Route path="/es" element={<LocalizedLandingPage />} />
-        <Route path="/id" element={<LocalizedLandingPage />} />
-        <Route path="/tr" element={<LocalizedLandingPage />} />
-        <Route path="/ko" element={<LocalizedLandingPage />} />
-        <Route path="/ja" element={<LocalizedLandingPage />} />
-        <Route path="/de" element={<LocalizedLandingPage />} />
-        <Route path="/fr" element={<LocalizedLandingPage />} />
-        <Route path="/hi" element={<LocalizedLandingPage />} />
-        <Route path="/pl" element={<LocalizedLandingPage />} />
-        <Route path="/it" element={<LocalizedLandingPage />} />
-        <Route path="/nl" element={<LocalizedLandingPage />} />
-        <Route path="/th" element={<LocalizedLandingPage />} />
-        <Route path="/zh" element={<LocalizedLandingPage />} />
-        <Route path="/:lang/guides/:topicSlug" element={<LocalizedPillarGuidePage />} />
-        <Route path="/support" element={<PublicSupportPage />} />
-        <Route path="/legal/:document" element={<LegalDocumentPage />} />
+        <Route path="/" element={<LandingRoute.Component />} />
+        <Route path="/pricing" element={<PricingRoute.Component />} />
+        <Route path="/how-it-works" element={<HowItWorksRoute.Component />} />
+        <Route path="/faq" element={<FaqRoute.Component />} />
+        <Route path="/blog" element={<BlogIndexRoute.Component />} />
+        <Route path="/blog/topic/:category" element={<BlogTopicHubRoute.Component />} />
+        <Route path="/blog/:slug" element={<BlogPostRoute.Component />} />
+        <Route path="/tools" element={<ToolsIndexRoute.Component />} />
+        <Route path="/tools/:slug" element={<ToolDetailRoute.Component />} />
+        <Route path="/frameworks" element={<FrameworksIndexRoute.Component />} />
+        <Route path="/frameworks/:slug" element={<FrameworkDetailRoute.Component />} />
+        <Route path="/errors" element={<ErrorsIndexRoute.Component />} />
+        <Route path="/errors/:slug" element={<ErrorDetailRoute.Component />} />
+        <Route path="/declarations" element={<DeclarationsIndexRoute.Component />} />
+        <Route path="/declarations/:slug" element={<DeclarationDetailRoute.Component />} />
+        <Route path="/methodology" element={<MethodologyRoute.Component />} />
+        <Route path="/integrations" element={<IntegrationsHubRoute.Component />} />
+        <Route path="/benchmarks/google-play-closed-testing-2026" element={<Benchmarks2026Route.Component />} />
+        <Route path="/compare" element={<CompareIndexRoute.Component />} />
+        <Route path="/compare/:slug" element={<CompareDetailRoute.Component />} />
+        <Route path="/sample-reports" element={<SampleReportsRoute.Component />} />
+        <Route path="/glossary" element={<GlossaryRoute.Component />} />
+        <Route path="/google-play-12-testers" element={<BofuSolutionRoute.Component />} />
+        <Route path="/google-play-closed-testing-service" element={<BofuSolutionRoute.Component />} />
+        <Route path="/production-access-rejection-recovery" element={<BofuSolutionRoute.Component />} />
+        <Route path="/physical-device-android-qa" element={<BofuSolutionRoute.Component />} />
+        <Route path="/vibe-coding-android-publishing" element={<BofuSolutionRoute.Component />} />
+        <Route path="/google-play-closed-testing-cost" element={<BofuSolutionRoute.Component />} />
+        <Route path="/for-agencies-and-freelancers" element={<BofuSolutionRoute.Component />} />
+        <Route path="/for-indie-game-studios" element={<BofuSolutionRoute.Component />} />
+        <Route path="/for-ai-agent-and-mcp-workflows" element={<BofuSolutionRoute.Component />} />
+        <Route path="/vi" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/pt" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/es" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/id" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/tr" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/ko" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/ja" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/de" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/fr" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/hi" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/pl" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/it" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/nl" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/th" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/zh" element={<LocalizedLandingRoute.Component />} />
+        <Route path="/:lang/guides/:topicSlug" element={<LocalizedPillarGuideRoute.Component />} />
+        <Route path="/support" element={<PublicSupportRoute.Component />} />
+        <Route path="/legal/:document" element={<LegalDocumentRoute.Component />} />
 
         {/* AUTH ROUTES (U01-U04) */}
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/login" element={<LoginRoute.Component />} />
         <Route path="/login.html" element={<PreserveQueryRedirect to="/login" />} />
-        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/register" element={<RegisterRoute.Component />} />
         <Route path="/register.html" element={<PreserveQueryRedirect to="/register" />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailRoute.Component />} />
+        <Route path="/forgot-password" element={<ForgotPasswordRoute.Component />} />
+        <Route path="/reset-password" element={<ResetPasswordRoute.Component />} />
 
         {/* LEGACY ENTRY ALIASES (preserve query params e.g. ?checkout=return&order_id=...) */}
         <Route path="/dashboard" element={<PreserveQueryRedirect to="/app" />} />
@@ -261,7 +506,7 @@ export function AppRouter() {
         <Route path="/admin.html" element={<PreserveQueryRedirect to="/admin" />} />
 
         {/* STANDALONE DEVELOPER CONSOLE */}
-        <Route path="/app/*" element={<StandaloneConsoleEmbedded />} />
+        <Route path="/app/*" element={<StandaloneConsoleEmbeddedRoute.Component />} />
 
         {/* ADMIN OPERATIONS PORTAL ROUTES (A01-A18) */}
         <Route path="/admin" element={<RequireAdmin><AdminDashboardPage /></RequireAdmin>} />

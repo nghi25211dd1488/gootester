@@ -85,7 +85,7 @@ export const CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES = [
   "packageName": "com.example.indiehabit",
   "developerSanityDevice": "excluded_from_compliance_minimum",
   "externalHumanTarget": 15,
-  "authorizedGoogleGroup": "testers@gootester.com",
+  "authorizedGoogleGroup": "gootester-community@googlegroups.com",
   "minimumDistinctOems": ["Samsung", "Google", "Xiaomi", "Motorola", "OnePlus"],
   "networkDistribution": "MULTI_CARRIER_AND_RESIDENTIAL_ASN"
 }`
@@ -105,7 +105,7 @@ export const CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES = [
           },
           {
             title: "Promote a Stable Build to Closed Testing",
-            detail: "Once startup crashes and login flows are verified, promote the signed AAB to Closed Testing and bind testers@gootester.com via Google Groups."
+            detail: "Once startup crashes and login flows are verified, promote the signed AAB to Closed Testing and bind gootester-community@googlegroups.com via Google Groups."
           },
           {
             title: "Verify Your Web Opt-In Link as Tester #0",
@@ -122,7 +122,7 @@ export const CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES = [
         heading: "Keeping Automated Hardware QA Separate from Human Opt-In Counts",
         paragraphs: [
           "A closely related mistake is running automated UI crawlers or local USB test scripts signed into secondary Google accounts and hoping those scripted runs satisfy the 12-tester human mandate. Mixing robotic traffic into your Closed Testing opt-in pool creates unnatural, robotic tap cadences that undermine credibility during manual Production Access review.",
-          "At GOOtester, we enforce a strict architectural boundary: real consented human testers opt in via `testers@gootester.com` on their own personal smartphones, while automated ARM64 physical-device ADB QA sweeps (included in our $12 Standard and $20 Premium tiers) run completely separately to capture logcat stack traces, memory PSS spikes, and cold-start regressions without ever impersonating human Play Console testers."
+          "At GOOtester, we enforce a strict architectural boundary: real consented human testers opt in via `gootester-community@googlegroups.com` on their own personal smartphones, while automated ARM64 physical-device ADB QA sweeps (included in our $12 Standard and $20 Premium tiers) run completely separately to capture logcat stack traces, memory PSS spikes, and cold-start regressions without ever impersonating human Play Console testers."
         ],
         callout: {
           tone: "warning",
@@ -141,7 +141,7 @@ export const CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES = [
       "Test initial Play App Signing delivery on your own phone using Internal Testing before starting Closed Testing.",
       "Treat your personal account and household Wi-Fi relatives strictly as Tester #0 rather than part of your 12-tester minimum.",
       "Never switch multiple Google accounts on a single handset or Android emulator to inflate opt-in headcounts.",
-      "Bind testers@gootester.com in Closed Testing > Testers > Google Groups with All Countries enabled.",
+      "Bind gootester-community@googlegroups.com in Closed Testing > Testers > Google Groups with All Countries enabled.",
       "Select 15 testers ($12 Standard) or 25 testers ($20 Premium) to maintain a safe diversity buffer above 12.",
       "Keep automated physical-device ADB crash diagnostics strictly separate from human Play Store opt-ins."
     ],
@@ -160,7 +160,7 @@ export const CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES = [
       },
       {
         question: "When does GOOtester start counting my 14-day testing window?",
-        answer: "GOOtester never starts your service clock at payment. Your 14-, 16-, or 24-day window begins only after we verify that your Play Console Closed Testing track is approved by Google and accessible to testers@gootester.com."
+        answer: "GOOtester never starts your service clock at payment. Your 14-, 16-, or 24-day window begins only after we verify that your Play Console Closed Testing track is approved by Google and accessible to gootester-community@googlegroups.com."
       }
     ],
     relatedSlugs: [
@@ -211,7 +211,7 @@ export const CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES = [
     },
     keyTakeaways: [
       "Once Google Play approves Production Access and your promoted Production release status reaches Available on Google Play, clicking Pause track inside your Closed Testing track safely migrates existing testers onto public updates, removes the Beta store badge, and unlocks public star ratings.",
-      "Never pause your Closed Testing track or delete testers@gootester.com on Day 14 while your Production Access application or initial Production release is still sitting in Google review.",
+      "Never pause your Closed Testing track or delete gootester-community@googlegroups.com on Day 14 while your Production Access application or initial Production release is still sitting in Google review.",
       "While an active Closed Testing track remains unpaused, any opted-in user who rates your app submits private 'Testing feedback' visible only inside Play Console rather than a public Play Store rating.",
       "Promoting your Closed Testing AAB directly to Production ensures Production's versionCode equals or exceeds Closed Testing's versionCode, preventing stranded beta binaries.",
       "Developers planning frequent major rewrites can leave Closed Testing paused between milestones and unpause it later as a pre-production staging canary."
@@ -221,7 +221,7 @@ export const CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES = [
         id: "critical-timing-rule-never-pause-during-review",
         heading: "The Golden Timing Rule: Never Pause Before Production Is Live",
         paragraphs: [
-          "Crossing Day 14 on Play Console's dashboard unlocks the Apply for production button, tempting many developers to immediately clean house by pausing their Closed Testing track or deleting `testers@gootester.com`. Doing so prematurely is a costly mistake: Production Access applications undergo human review that typically takes 24 hours to 7 days, during which reviewers inspect your live Closed Testing track state.",
+          "Crossing Day 14 on Play Console's dashboard unlocks the Apply for production button, tempting many developers to immediately clean house by pausing their Closed Testing track or deleting `gootester-community@googlegroups.com`. Doing so prematurely is a costly mistake: Production Access applications undergo human review that typically takes 24 hours to 7 days, during which reviewers inspect your live Closed Testing track state.",
           "Wait until two distinct milestones complete in order: first, Google Play formally grants **Production access**; second, you promote or upload a release to the **Production** track and its status turns green (`Available on Google Play`). That exact review buffer is why GOOtester's Standard ($12 for 16 days) and Premium ($20 for 24 days) plans include extra continuity days past Day 14."
         ],
         table: {
@@ -296,7 +296,7 @@ Production Track             : versionCode 108  [Promoted from Alpha, 100% Rollo
         bullets: [
           "Keep your Closed Testing track untouched until Production status is officially live on Google Play.",
           "Check Publishing Overview so a paused track change does not sit uncommitted under Managed Publishing.",
-          "Detach `testers@gootester.com` after pausing if you want your future resumed track restricted to VIP users.",
+          "Detach `gootester-community@googlegroups.com` after pausing if you want your future resumed track restricted to VIP users.",
           "Use Internal Testing (up to 100 emails, instant rollout) for everyday post-launch developer hotfix checks."
         ]
       }
@@ -319,7 +319,7 @@ Production Track             : versionCode 108  [Promoted from Alpha, 100% Rollo
         answer: "Their installed app is not uninstalled or wiped. Provided your Production versionCode is equal to or greater than their installed Closed Testing versionCode, they seamlessly transition onto your public Production update stream."
       },
       {
-        question: "Should I remove testers@gootester.com on Day 14 right before applying for Production?",
+        question: "Should I remove gootester-community@googlegroups.com on Day 14 right before applying for Production?",
         answer: "Never! Removing your tester group or pausing the track before Production Access is reviewed and approved can invalidate your active testing state during manual review. Wait until Production is approved and live."
       },
       {
@@ -420,7 +420,7 @@ Production Track             : versionCode 108  [Promoted from Alpha, 100% Rollo
         id: "step-by-step-dsa-configuration-before-closed-testing",
         heading: "Configuring Trader Declarations Cleanly Before Starting Closed Testing",
         paragraphs: [
-          "Unresolved Account Verification or EU Trader verification banners inside Play Console can block new app releases—including your Closed Testing track—from going live in European regions. Resolve your declaration cleanly *before* binding `testers@gootester.com` so European testers in your cohort never hit regional unavailability walls.",
+          "Unresolved Account Verification or EU Trader verification banners inside Play Console can block new app releases—including your Closed Testing track—from going live in European regions. Resolve your declaration cleanly *before* binding `gootester-community@googlegroups.com` so European testers in your cohort never hit regional unavailability walls.",
           "Follow these four verification checkpoints to ensure your Developer Profile, Payment Profile, and Closed Testing Country Availability stay 100% aligned."
         ],
         numberedSteps: [
@@ -477,7 +477,7 @@ Production Track             : versionCode 108  [Promoted from Alpha, 100% Rollo
       },
       {
         question: "Can I exclude EU/EEA countries if I refuse to display an address publicly?",
-        answer: "DSA public trader disclosures apply specifically to apps distributed in the EEA. However, verify your regional strategy carefully before closed testing so global testers in testers@gootester.com can still access enabled regions."
+        answer: "DSA public trader disclosures apply specifically to apps distributed in the EEA. However, verify your regional strategy carefully before closed testing so global testers in gootester-community@googlegroups.com can still access enabled regions."
       },
       {
         question: "Does a standard USPS PO Box pass Google Play street address verification?",
@@ -618,7 +618,7 @@ bundletool get-size total --apks=/tmp/release-device.apks`
         heading: "From Local Desk Testing to Multi-OEM Closed Testing Validation",
         paragraphs: [
           "Validating your `.aab` on the single Pixel or Samsung phone sitting on your desk eliminates 80% of packaging defects, yet OEM-specific GPU drivers, Samsung One UI / Xiaomi HyperOS background restrictions, and Play App Signing certificate swaps (remember: Play Store re-signs your upload key with Google's App Signing key!) still require cloud-delivered validation.",
-          "Run one quick Play Console **Internal Testing** install to confirm production Play App Signing SHA-1 fingerprints, then promote that verified `.aab` to Closed Testing with `testers@gootester.com`. Choosing GOOtester's Standard ($12: 15 human testers / 16 days) or Premium ($20: 25 human testers / 24 days) plan adds standalone physical-device ARM64 ADB QA diagnostics—tracked strictly separately from human opt-ins—so every release enters Production review with clean Vitals."
+          "Run one quick Play Console **Internal Testing** install to confirm production Play App Signing SHA-1 fingerprints, then promote that verified `.aab` to Closed Testing with `gootester-community@googlegroups.com`. Choosing GOOtester's Standard ($12: 15 human testers / 16 days) or Premium ($20: 25 human testers / 24 days) plan adds standalone physical-device ARM64 ADB QA diagnostics—tracked strictly separately from human opt-ins—so every release enters Production review with clean Vitals."
         ],
         callout: {
           tone: "info",
@@ -656,7 +656,7 @@ bundletool get-size total --apks=/tmp/release-device.apks`
       },
       {
         question: "How does GOOtester's physical-device ADB QA relate to my 12 human testers?",
-        answer: "They are 100% separate. GOOtester's human testers opt in via testers@gootester.com on their own phones, while our standalone ARM64 ADB QA diagnostics test binary stability without touching Play Console opt-in counts."
+        answer: "They are 100% separate. GOOtester's human testers opt in via gootester-community@googlegroups.com on their own phones, while our standalone ARM64 ADB QA diagnostics test binary stability without touching Play Console opt-in counts."
       }
     ],
     relatedSlugs: [
@@ -706,7 +706,7 @@ bundletool get-size total --apks=/tmp/release-device.apks`
       caption: "End-to-end sandbox purchase lifecycle including accelerated 5-minute monthly renewals and mandatory acknowledgment."
     },
     keyTakeaways: [
-      "Binding `testers@gootester.com` to a Google Play Closed Testing track authorizes Play Store binary installation only, whereas testing zero-charge simulated subscriptions and in-app purchases with Play Billing Library v7 or v8 requires explicitly enrolling internal QA Google accounts under Setup > License testing.",
+      "Binding `gootester-community@googlegroups.com` to a Google Play Closed Testing track authorizes Play Store binary installation only, whereas testing zero-charge simulated subscriptions and in-app purchases with Play Billing Library v7 or v8 requires explicitly enrolling internal QA Google accounts under Setup > License testing.",
       "Never require external closed testers to enter personal credit cards or spend real money on live IAPs—unlock core flows via a free tier, promo codes, or demo credentials (`reviewer-demo@example.com`).",
       "Google Play Billing Library v7 and v8 require explicit `PendingPurchasesParams` configuration and enforce Play's target SDK billing deadline on all new Closed Testing and Production uploads.",
       "Every non-consumed purchase—including sandbox test subscriptions—must call `acknowledgePurchase` (client or Play Developer API) within three days, or Google automatically refunds and revokes the entitlement.",
@@ -717,7 +717,7 @@ bundletool get-size total --apks=/tmp/release-device.apks`
         id: "closed-testing-groups-vs-play-console-license-testers",
         heading: "Closed Testing Groups vs. License Testing: Solving the Real-Money Trap",
         paragraphs: [
-          "One of the most expensive misunderstandings in Play Console happens when a developer activates a $9.99/month subscription, adds `testers@gootester.com` to their Closed Testing track, and assumes every tester automatically gets Google's sandbox test card. **They do not.** Closed Testing track membership only authorizes downloading the app binary; anyone *not* listed individually under **Setup > License testing** is prompted by Google Play to charge their real personal credit card!",
+          "One of the most expensive misunderstandings in Play Console happens when a developer activates a $9.99/month subscription, adds `gootester-community@googlegroups.com` to their Closed Testing track, and assumes every tester automatically gets Google's sandbox test card. **They do not.** Closed Testing track membership only authorizes downloading the app binary; anyone *not* listed individually under **Setup > License testing** is prompted by Google Play to charge their real personal credit card!",
           "External human testers will understandably exit a hard paywall rather than paying real money to test an unreleased app—hurting your session depth during your 14-day window. Keep your app free to download during Closed Testing, add your own internal QA email (`developer@example.com`) to **License testing** to exercise `Test card, always approves`, and provide a generous free tier, Play Promo Codes, or an unlocked demo login (`reviewer-demo@example.com`) so external closed testers and Google reviewers can explore premium screens without payment friction."
         ],
         table: {
@@ -819,7 +819,7 @@ suspend fun verifyAndAcknowledgeOnBackend(purchase: Purchase) {
         answer: "Google Play Billing requires your package name and signing certificate to match an uploaded Internal or Closed Testing release on Play Console, with Active products/base plans and an opted-in Google account signed into the device's Play Store."
       },
       {
-        question: "Do members of testers@gootester.com automatically get free test credit cards?",
+        question: "Do members of gootester-community@googlegroups.com automatically get free test credit cards?",
         answer: "No. Closed Testing Google Groups only unlock downloading the app from Google Play. Sandbox test cards require explicit inclusion in Setup > License testing, so always offer free features or demo access for external testers."
       },
       {
@@ -963,7 +963,7 @@ export async function verifyEmailOtp(email: string, submittedCode: string, env: 
         heading: "Keeping App Access Credentials Alive Permanently Post-Approval",
         paragraphs: [
           "A classic Day-16 heartbreak occurs when a developer creates a temporary demo login to pass Closed Testing review on Day 0, deletes or rotates the demo user during week two of development, and then gets rejected during Day-15 Production Access review because the stored **App access** credentials now return `401 Unauthorized`.",
-          "Treat your Play Console **App access** credentials as permanent production infrastructure: every future `versionCode` hotfix and Store Listing update can re-trigger automated or manual login verification. Meanwhile, let real human testers in your GOOtester cohort ($6 Basic 12 testers, $12 Standard 15 testers + ADB QA, $20 Premium 25 testers + ADB QA) test your normal public sign-up flow via `testers@gootester.com` so both reviewer paths and real user paths are battle-tested."
+          "Treat your Play Console **App access** credentials as permanent production infrastructure: every future `versionCode` hotfix and Store Listing update can re-trigger automated or manual login verification. Meanwhile, let real human testers in your GOOtester cohort ($6 Basic 12 testers, $12 Standard 15 testers + ADB QA, $20 Premium 25 testers + ADB QA) test your normal public sign-up flow via `gootester-community@googlegroups.com` so both reviewer paths and real user paths are battle-tested."
         ],
         callout: {
           tone: "warning",

@@ -157,7 +157,7 @@ android {
           "Automatically detects Capacitor, Expo/React Native, Flutter, and native Gradle configurations from raw config text.",
           "Flags reserved or non-routable package identifiers (such as com.example.* or localhost debug suffixes) before campaign launch.",
           "Constructs verified Play Store and Web Opt-In URLs bound to your exact production applicationId.",
-          "Generates pre-flight instructions for linking testers@gootester.com to your Google Play Closed Testing track."
+          "Generates pre-flight instructions for linking gootester-community@googlegroups.com to your Google Play Closed Testing track."
         ]
       },
       {
@@ -394,7 +394,7 @@ android {
         heading: "6. Syncing EAS Submit Releases with GOOtester's 12-Tester Cohort",
         paragraphs: [
           "Once your signed .aab finishes compiling on EAS Build, you can automate delivery to your Closed Testing track using eas submit --platform android --profile closed-testing. Configure your eas.json submit profile with track: 'alpha' (or your custom closed track name) and releaseStatus: 'completed' soopted-in testers receive the update immediately via the Play Store.",
-          "Inside GOOtester, import your app.json using the Smart Config Importer to bind your campaign to your exact expo.android.package value. Add testers@gootester.com to your Google Play Closed Testing email group and save the changes in Play Console so all 12+ assigned testers can opt in without friction.",
+          "Inside GOOtester, import your app.json using the Smart Config Importer to bind your campaign to your exact expo.android.package value. Add gootester-community@googlegroups.com to your Google Play Closed Testing email group and save the changes in Play Console so all 12+ assigned testers can opt in without friction.",
           "Whenever you ship a new EAS Build during the 14-day window, trigger GOOtester's CI Release Bridge or log the new versionCode in your dashboard. Our testing cohort and physical device verification harness will pull the updated bundle from Google Play, verify cold-boot stability, and append fresh verification evidence to your Production Readiness Report."
         ],
         numberedSteps: [
@@ -629,7 +629,7 @@ android {
         id: "completing-14-day-flutter-closed-testing",
         heading: "6. Executing the 14-Day Closed Testing Loop and Production Readiness Review",
         paragraphs: [
-          "With your signed app-release.aab uploaded to Google Play Console's Closed Testing track, assign your testing group (including testers@gootester.com) and publish the release for review. Once Google approves the track, GOOtester distributes your opt-in URL to 12+ real testers across distinct devices and networks.",
+          "With your signed app-release.aab uploaded to Google Play Console's Closed Testing track, assign your testing group (including gootester-community@googlegroups.com) and publish the release for review. Once Google approves the track, GOOtester distributes your opt-in URL to 12+ real testers across distinct devices and networks.",
           "Monitor both Google Play Console's Android Vitals dashboard and GOOtester's structured feedback portal throughout the 14-day window. When testers report layout overflows on small viewports (RenderFlex overflowed by X pixels) or localization issues, patch the widget tree, increment the +build_number in pubspec.yaml, and push an updated AAB.",
           "At the end of the 14 consecutive days, export your GOOtester Evidence Pack containing version-by-version release logs, physical device ADB telemetry (RAM PSS, frame jank, cold startup timing), and tester feedback resolutions to support your Production Access submission."
         ],

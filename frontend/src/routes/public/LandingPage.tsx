@@ -21,9 +21,12 @@ import {
   AlertBanner,
   Card,
   PublicLayout,
+  SafeInlineText,
   Skeleton,
   StatusChip
 } from "../../components";
+import { SEO_COUNTS } from "virtual:seo-counts";
+import { CANONICAL_GOOGLE_GROUP } from "../../../../src/lib/seo_titles.js";
 import { BLOG_CLUSTER_PNG_COVERS, LANDING_STUDIO_ASSETS } from "../../assets";
 import {
   BRAND_COPY,
@@ -229,7 +232,7 @@ export const LandingPage: React.FC = () => {
               </span>
             </h1>
             <p className="gt-hero-sub">
-              Coordinate <strong>12 to 25 real consented human testers</strong> via Google Groups (<span className="gt-mono">testers@gootester.com</span>), run separate <strong>physical-device ARM64 ADB diagnostics</strong>, and compile an evidence-backed <strong>Google Play Production Access</strong> submission — for a one-time per-app fee.
+              Coordinate <strong>12 to 25 real consented human testers</strong> via Google Groups (<span className="gt-mono">{CANONICAL_GOOGLE_GROUP}</span>), run separate <strong>physical-device ARM64 ADB diagnostics</strong>, and compile an evidence-backed <strong>Google Play Production Access</strong> submission — for a one-time per-app fee.
             </p>
 
             <ul className="gt-pill-list" aria-label="Core service highlights">
@@ -318,7 +321,7 @@ export const LandingPage: React.FC = () => {
                   <StatusChip status="paid_verified" label="Step 2" tone="success" />
                 </li>
                 <li>
-                  <span>3. Google Group (testers@gootester.com) verified</span>
+                  <span>3. Google Group ({CANONICAL_GOOGLE_GROUP}) verified</span>
                   <StatusChip status="attested" label="Step 3" tone="info" />
                 </li>
                 <li>
@@ -569,7 +572,7 @@ export const LandingPage: React.FC = () => {
               </p>
             </div>
             <Link to="/compare" className="gt-cta-link gt-cta-secondary">
-              <span>All 6 model comparisons</span>
+              <span>All {SEO_COUNTS.compareCount} model comparisons</span>
             </Link>
           </div>
 
@@ -670,7 +673,7 @@ export const LandingPage: React.FC = () => {
             <div className="gt-stack-md">
               <span className="gt-preview-badge">
                 <Code2 size={13} aria-hidden="true" />
-                <span>12 Stack-Specific Android .aab Playbooks</span>
+                <span>{SEO_COUNTS.frameworksCount} Stack-Specific Android .aab Playbooks</span>
               </span>
               <h3 className="gt-section-title">
                 Built for Flutter, Expo, Kotlin Compose &amp; AI Vibe-Coded Apps
@@ -688,7 +691,7 @@ export const LandingPage: React.FC = () => {
               <div className="gt-row">
                 <Link to="/frameworks" className="gt-cta-link gt-cta-secondary">
                   <Layers size={15} aria-hidden="true" />
-                  <span>Browse all 12 framework playbooks</span>
+                  <span>Browse all {SEO_COUNTS.frameworksCount} framework playbooks</span>
                 </Link>
                 <Link to="/vibe-coding-android-publishing" className="gt-small">
                   Vibe-coding publishing hub →
@@ -718,9 +721,9 @@ export const LandingPage: React.FC = () => {
 
           {summaryQuery.isLoading ? (
             <div className="gt-grid-3">
-              <Card><Skeleton lines={5} /></Card>
-              <Card><Skeleton lines={5} /></Card>
-              <Card><Skeleton lines={5} /></Card>
+              <div className="gt-plan-card gt-plan-card--skeleton"><Skeleton lines={8} /></div>
+              <div className="gt-plan-card gt-plan-card--skeleton"><Skeleton lines={8} /></div>
+              <div className="gt-plan-card gt-plan-card--skeleton"><Skeleton lines={8} /></div>
             </div>
           ) : summaryQuery.isError || tiers.length === 0 ? (
             <AlertBanner
@@ -831,11 +834,11 @@ export const LandingPage: React.FC = () => {
             <div className="gt-row">
               <Link to="/tools" className="gt-cta-link gt-cta-secondary">
                 <Wrench size={15} aria-hidden="true" />
-                <span>All 6 Free Tools</span>
+                <span>All {SEO_COUNTS.toolsCount} Free Tools</span>
               </Link>
               <Link to="/errors" className="gt-cta-link gt-cta-secondary">
                 <AlertTriangle size={15} aria-hidden="true" />
-                <span>All 12 Error Guides</span>
+                <span>All {SEO_COUNTS.errorsCount} Error Guides</span>
               </Link>
             </div>
           </div>
@@ -899,7 +902,7 @@ export const LandingPage: React.FC = () => {
                 <p className="gt-small gt-muted">
                   GOOtester displays observed service days separately from Google Play Console&apos;s consecutive day counter. Read our full{" "}
                   <Link to="/methodology">E-E-A-T Verification Methodology</Link> and{" "}
-                  <Link to="/glossary">45-term Play Console Glossary</Link>.
+                  <Link to="/glossary">{SEO_COUNTS.glossaryCount}-term Play Console Glossary</Link>.
                 </p>
               </div>
             </div>
@@ -913,7 +916,7 @@ export const LandingPage: React.FC = () => {
           <div className="gt-row-between gt-section-header">
             <div>
               <h2 id="blog-preview-heading" className="gt-section-title">
-                Google Play Closed Testing &amp; Release Engineering Library (54 Guides)
+                Google Play Closed Testing &amp; Release Engineering Library ({SEO_COUNTS.blogCount} Guides)
               </h2>
               <p className="gt-muted">
                 Deep long-form blueprints across 6 engineering topic clusters — from the 12-tester policy mandate and SHA-1 debugging to rejection recovery and Android Vitals stability.
@@ -921,7 +924,7 @@ export const LandingPage: React.FC = () => {
             </div>
             <Link to="/blog" className="gt-cta-link gt-cta-secondary">
               <BookOpen size={15} aria-hidden="true" />
-              <span>Explore all 54 guides</span>
+              <span>Explore all {SEO_COUNTS.blogCount} guides</span>
             </Link>
           </div>
 
@@ -941,7 +944,7 @@ export const LandingPage: React.FC = () => {
                 category: "Play Console Policy",
                 title: "Google Play 12 Testers for 14 Days: Complete 2026 Compliance Blueprint",
                 summary:
-                  "How the 14-consecutive-day opt-in counter works, setting up testers@gootester.com safely, and preparing your Production Access application.",
+                  `How the 14-consecutive-day opt-in counter works, setting up ${CANONICAL_GOOGLE_GROUP} safely, and preparing your Production Access application.`,
                 cover: BLOG_CLUSTER_PNG_COVERS["policy-compliance"]!
               },
               {
@@ -1030,7 +1033,7 @@ export const LandingPage: React.FC = () => {
                   </button>
                   {isOpen ? (
                     <div id={`landing-faq-panel-${item.id}`} className="gt-faq-panel">
-                      <p>{item.answer}</p>
+                      <p><SafeInlineText text={item.answer} /></p>
                     </div>
                   ) : null}
                 </div>
@@ -1045,7 +1048,7 @@ export const LandingPage: React.FC = () => {
                 Ready to start your 14-day Google Play Closed Testing campaign?
               </h2>
               <p className="gt-dark-cta-sub">
-                Import your Android package ID in seconds, add <span className="gt-mono">testers@gootester.com</span> to your Closed Testing track, and coordinate 12 to 25 consented human testers with one-time per-app pricing.
+                Import your Android package ID in seconds, add <span className="gt-mono">{CANONICAL_GOOGLE_GROUP}</span> to your Closed Testing track, and coordinate 12 to 25 consented human testers with one-time per-app pricing.
               </p>
               <div className="gt-row gt-small">
                 <Globe size={14} aria-hidden="true" />

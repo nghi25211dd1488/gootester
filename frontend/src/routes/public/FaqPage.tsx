@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
-import { Button, Card, EmptyState, PublicLayout } from "../../components";
+import { Button, Card, EmptyState, PublicLayout, SafeInlineText } from "../../components";
 import { FAQ_ITEMS, type FaqItem } from "../../content/copy";
 import "../../styles/site.css";
 
@@ -19,8 +19,11 @@ export const FaqPage: React.FC = () => {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"all" | FaqItem["category"]>("all");
   const [openIds, setOpenIds] = useState<Record<string, boolean>>(() => {
-    const first = FAQ_ITEMS[0]?.id;
-    return first ? { [first]: true } : {};
+    const initial: Record<string, boolean> = {};
+    for (const item of FAQ_ITEMS) {
+      initial[item.id] = true;
+    }
+    return initial;
   });
 
   // Deep link support (#faq-<id>)
@@ -47,7 +50,7 @@ export const FaqPage: React.FC = () => {
   };
 
   return (
-    <PublicLayout>
+    <PublicLayout currentPath="/faq">
       <section className="gt-public-hero" aria-labelledby="faq-page-heading">
         <div className="gt-container-public gt-stack-lg">
           <div className="gt-section-header">
@@ -134,7 +137,7 @@ export const FaqPage: React.FC = () => {
                     </h2>
                     {isOpen ? (
                       <div id={`faq-panel-${item.id}`} className="gt-faq-panel">
-                        <p>{item.answer}</p>
+                        <p><SafeInlineText text={item.answer} /></p>
                         <p className="gt-small">
                           <a href={`#faq-${item.id}`} className="gt-muted">
                             <Search size={12} className="gt-inline-icon-left" aria-hidden="true" />
@@ -157,7 +160,7 @@ export const FaqPage: React.FC = () => {
               <Link to="/support" className="gt-cta-link gt-cta-primary">
                 Go to Support
               </Link>
-              <Link to="/legal/refunds" className="gt-cta-link gt-cta-secondary">
+              <Link to="/legal/refund" className="gt-cta-link gt-cta-secondary">
                 Read Retest &amp; Refund Policy
               </Link>
             </div>

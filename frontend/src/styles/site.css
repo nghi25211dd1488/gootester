@@ -1275,3 +1275,75 @@
     padding: var(--gt-space-5);
   }
 }
+
+/* Inline safe markdown code span (zero inline style attributes) */
+.gt-inline-code {
+  font-family: var(--gt-font-mono);
+  font-size: 0.88em;
+  padding: 0.12em 0.42em;
+  border-radius: 5px;
+  background: var(--gt-color-surface-muted);
+  border: 1px solid var(--gt-color-border);
+  color: var(--gt-color-ink);
+  word-break: break-word;
+}
+
+/* CLS-safe reserved geometry containers for async summary hydration */
+.gt-plan-card--skeleton {
+  min-height: 440px;
+}
+
+.gt-plan-table-skeleton {
+  min-height: 330px;
+}
+
+.gt-support-contact-slot {
+  min-height: 164px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+/* Accessible pagination bar for /blog (12 guides per page) */
+.gt-blog-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gt-space-2);
+  padding-top: var(--gt-space-4);
+}
+
+.gt-blog-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--gt-radius-md);
+  border: 1px solid var(--gt-color-border-strong);
+  background: var(--gt-color-surface);
+  color: var(--gt-color-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.gt-blog-page-btn:hover:not(:disabled) {
+  background: var(--gt-color-lime-tint);
+  border-color: var(--gt-color-ink);
+  text-decoration: none;
+}
+
+.gt-blog-page-btn--active {
+  background: var(--gt-color-ink);
+  border-color: var(--gt-color-ink);
+  color: var(--gt-color-lime);
+}
+
+.gt-blog-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

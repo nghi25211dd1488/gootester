@@ -1,4 +1,5 @@
 import type { PlanTier } from "../api/types";
+import { CANONICAL_GOOGLE_GROUP } from "../../../src/lib/seo_titles.js";
 
 export interface FaqItem {
   id: string;
@@ -313,7 +314,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: "setup",
     question: "Why does my Google Play closed testing link show 'Item not found' and how long is Google Play review time?",
     answer:
-      "A closed testing link shows 'Item not found' or 'App not available' if the Google Group (testers@gootester.com) or target countries were not published in Play Console -> Publishing Overview, or if the initial release is still in Google Play review (typically 1–7 days). After 14 consecutive days of 12+ opted-in testers, Google Play's Production Access review typically takes 2–7 days."
+      `A closed testing link shows 'Item not found' or 'App not available' if the Google Group (${CANONICAL_GOOGLE_GROUP}) or target countries were not published in Play Console -> Publishing Overview, or if the initial release is still in Google Play review (typically 1–7 days). After 14 consecutive days of 12+ opted-in testers, Google Play's Production Access review typically takes 2–7 days.`
   }
 ];
 

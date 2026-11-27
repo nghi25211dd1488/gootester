@@ -117,7 +117,7 @@ adb shell dumpsys gfxinfo com.example.indieapp framestats | head -n 25`
         id: "architectural-separation-human-vs-adb",
         heading: "Architectural Separation: Compliance Track vs. Telemetry Track",
         paragraphs: [
-          "A trustworthy closed testing workflow treats human compliance and automated hardware diagnostics as orthogonal engineering layers. When you register an app on GOOtester, your Google Group opt-in configuration (`testers@gootester.com`) routes strictly to verified human testers who opt in manually and test your Play Store build over 14 to 24 consecutive days.",
+          "A trustworthy closed testing workflow treats human compliance and automated hardware diagnostics as orthogonal engineering layers. When you register an app on GOOtester, your Google Group opt-in configuration (`gootester-community@googlegroups.com`) routes strictly to verified human testers who opt in manually and test your Play Store build over 14 to 24 consecutive days.",
           "Separately, the physical-device ADB QA runner executes deterministic health checks on dedicated lab hardware to generate an engineering telemetry snapshot. It records cold startup latency, peak RAM PSS in megabytes, total rendered frames versus janky frames (>16.67ms), and zero-crash verification.",
           "This dual-track architecture gives you the best of both worlds: your Google Play Console sees 100% authentic human consumer participation, while your engineering team receives a downloadable PDF and JSON Evidence Packet containing hard hardware benchmarks to cite in your Production Access submission."
         ],

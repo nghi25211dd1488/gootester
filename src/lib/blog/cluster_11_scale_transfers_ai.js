@@ -123,7 +123,7 @@ export const CLUSTER_11_SCALE_TRANSFERS_AI_ARTICLES = [
         heading: "Strategic Timing: Launch on Personal Now vs. Wait for D-U-N-S?",
         paragraphs: [
           "International D-U-N-S issuance and corporate bank account setup can easily take three to six weeks. If your Android app is ready today and does not belong to an Organization-only restricted vertical (such as banking, clinical medical devices, or standalone consumer VPNs), running a structured 14-day closed test on your Personal account lets you gather real multi-device feedback immediately and transfer later.",
-          "Remember that Google Play alone decides Production Access, and GOOtester's service clock starts only after `testers@gootester.com` track setup is verified. If you run Closed Testing on a Personal account first, avoid initiating any App Transfer mid-way through your 14-day window—let Production Access finish cleanly first, or complete D-U-N-S verification before uploading."
+          "Remember that Google Play alone decides Production Access, and GOOtester's service clock starts only after `gootester-community@googlegroups.com` track setup is verified. If you run Closed Testing on a Personal account first, avoid initiating any App Transfer mid-way through your 14-day window—let Production Access finish cleanly first, or complete D-U-N-S verification before uploading."
         ],
         callout: {
           tone: "warning",
@@ -291,7 +291,7 @@ android {
         id: "graduating-from-closed-testing-to-permanent-standing",
         heading: "Graduating Your Rescued Account All the Way to Production",
         paragraphs: [
-          "Once your functional MVP passes Google's initial Closed Testing review (`Available to testers`), complete the full graduation journey rather than leaving the app abandoned in pre-production for another year. Bind `testers@gootester.com` via Google Groups and run a structured 14-day closed test so you can unlock public Production distribution.",
+          "Once your functional MVP passes Google's initial Closed Testing review (`Available to testers`), complete the full graduation journey rather than leaving the app abandoned in pre-production for another year. Bind `gootester-community@googlegroups.com` via Google Groups and run a structured 14-day closed test so you can unlock public Production distribution.",
           "With GOOtester's one-time per-app tiers—Basic ($6 for 12 testers / 14 days), Standard ($12 for 15 testers / 16 days + standalone ARM64 ADB QA), or Premium ($20 for 25 testers / 24 days + standalone ARM64 ADB QA)—your clock starts only after Closed Testing track setup is verified, helping you collect real bug feedback for your Production Access submission."
         ],
         callout: {
@@ -469,7 +469,7 @@ android {
         heading: "What If Your App Stores Everything Locally With Zero Accounts?",
         paragraphs: [
           "If your app is a 100% offline SQLite/Room utility that never creates user accounts and never syncs personal profiles to a server, select *My app does not allow users to create an account* inside the Data Safety form—no Web Account Deletion URL is required, though a valid HTTPS **Privacy Policy URL** is still mandatory for every app on Google Play!",
-          "Getting both URLs right before Day 1 means your Closed Testing release clears Google review smoothly so `testers@gootester.com` can opt in immediately. Remember: GOOtester's 14-day ($6 Basic), 16-day ($12 Standard + ADB QA), and 24-day ($20 Premium + ADB QA) clocks start only after your Closed Testing track setup is verified live."
+          "Getting both URLs right before Day 1 means your Closed Testing release clears Google review smoothly so `gootester-community@googlegroups.com` can opt in immediately. Remember: GOOtester's 14-day ($6 Basic), 16-day ($12 Standard + ADB QA), and 24-day ($20 Premium + ADB QA) clocks start only after your Closed Testing track setup is verified live."
         ],
         callout: {
           tone: "info",
@@ -548,19 +548,19 @@ android {
     ],
     heroImage: {
       src: "/assets/landing/blog-cover-strategy.png",
-      alt: "Zero-credential agency boundary diagram keeping client Play Console owner accounts isolated while delegating Closed Testing via testers@gootester.com",
+      alt: "Zero-credential agency boundary diagram keeping client Play Console owner accounts isolated while delegating Closed Testing via gootester-community@googlegroups.com",
       caption: "Protecting both the agency and every client portfolio from cross-account policy contagion."
     },
     diagramImage: {
       src: "/assets/blog/closed-testing-agency-client-handoff-zero-password-workflow-diagram.svg",
-      alt: "Swimlane handoff sequence between Freelance Engineer, Client Play Console Owner, Google Group testers@gootester.com, and GOOtester QA",
+      alt: "Swimlane handoff sequence between Freelance Engineer, Client Play Console Owner, Google Group gootester-community@googlegroups.com, and GOOtester QA",
       caption: "How agencies orchestrate 14-day closed testing and iterative AAB updates using only signed bundles and public Web Opt-In links."
     },
     keyTakeaways: [
-      "Mobile development agencies and freelance Android engineers should never sign into clients' Google Play Console owner accounts with shared passwords; binding `testers@gootester.com` via Google Groups lets contractors coordinate 12-tester Closed Testing compliance using only the client's public Web Opt-In URL.",
+      "Mobile development agencies and freelance Android engineers should never sign into clients' Google Play Console owner accounts with shared passwords; binding `gootester-community@googlegroups.com` via Google Groups lets contractors coordinate 12-tester Closed Testing compliance using only the client's public Web Opt-In URL.",
       "Logging into multiple unrelated clients' Play Console accounts—or granting one master agency Gmail Global Admin access across 15 client accounts—creates Associated Developer Account graph links.",
       "If one reckless client later uploads policy-violating content, linked agency accounts risk cascading Associated Account terminations across innocent clients!",
-      "Under the Zero-Access Client Handoff pattern, the client creates their own Play Console account, uploads the agency's signed `.aab`, adds `testers@gootester.com`, and hands the agency the Web Opt-In link.",
+      "Under the Zero-Access Client Handoff pattern, the client creates their own Play Console account, uploads the agency's signed `.aab`, adds `gootester-community@googlegroups.com`, and hands the agency the Web Opt-In link.",
       "Predictable per-app pricing ($6 Basic, $12 Standard + ADB QA, $20 Premium + ADB QA) lets freelancers bundle Closed Testing QA cleanly into fixed-bid client milestones."
     ],
     sections: [
@@ -587,7 +587,7 @@ android {
         heading: "The 10-Minute Screen-Share SOP: Zero-Password Closed Testing Setup",
         paragraphs: [
           "Instead of accepting client logins or inviting yourself to `Users and permissions`, run a crisp 10-minute Zoom/Meet screen-share where **the client drives their own browser** on their own machine and pays the `$25` Google fee with their own card. Generate a dedicated, unique upload keystore (`.jks`) exclusively for that client's repository—never reusing an agency keystore across clients.",
-          "Hand the client a pre-packaged `release-handoff/` folder containing `app-release.aab`, Store Listing graphics, Privacy/Deletion URLs, and a copy-paste sheet so they attach `testers@gootester.com` and send you back the public `https://play.google.com/apps/testing/...` URL."
+          "Hand the client a pre-packaged `release-handoff/` folder containing `app-release.aab`, Store Listing graphics, Privacy/Deletion URLs, and a copy-paste sheet so they attach `gootester-community@googlegroups.com` and send you back the public `https://play.google.com/apps/testing/...` URL."
         ],
         codeBlock: {
           language: "markdown",
@@ -595,7 +595,7 @@ android {
           code: `## 5-Minute Client Play Console Setup (Screen-Share Guide)
 1. Open Testing > Closed testing > Alpha > Manage track.
 2. Countries / regions tab -> Click "Add countries / regions" -> Select ALL -> Save.
-3. Testers tab -> Select "Google Groups" -> Enter: testers@gootester.com -> Save.
+3. Testers tab -> Select "Google Groups" -> Enter: gootester-community@googlegroups.com -> Save.
 4. Releases tab -> Create new release -> Upload app-release-v101.aab -> Submit for review.
 5. Once Google approves ("Available to testers"), copy the Web opt-in URL and send it to your developer.`
         }
@@ -614,7 +614,7 @@ android {
           },
           {
             title: "Milestone 2: Client Console Submission & Group Verification",
-            detail: "Guide the client via screen-share to submit v1.0 with `testers@gootester.com`; GOOtester's clock starts only once Google approves the track."
+            detail: "Guide the client via screen-share to submit v1.0 with `gootester-community@googlegroups.com`; GOOtester's clock starts only once Google approves the track."
           },
           {
             title: "Milestone 3: Mid-Cycle Iterative AAB Bug-Fix Release (Day 6–9)",
@@ -650,7 +650,7 @@ android {
       "Ensure the client registers and pays for their own Play Console account on their own card and computer.",
       "Generate an isolated upload keystore (`.jks`) unique to that single client application.",
       "Never sign into client owner Gmail accounts or link one agency admin across dozens of unrelated clients.",
-      "Guide the client via screen-share to bind `testers@gootester.com` and enable All Countries on Closed Testing.",
+      "Guide the client via screen-share to bind `gootester-community@googlegroups.com` and enable All Countries on Closed Testing.",
       "Ship at least one mid-cycle `versionCode` update during the 14-day window to build strong release telemetry.",
       "State clearly in client SOWs that Google Play alone grants Production Access and review times vary."
     ],
@@ -669,7 +669,7 @@ android {
       },
       {
         question: "Does GOOtester ever need access to my client's Play Console or keystore?",
-        answer: "Never. GOOtester operates on a strict zero-credential model: the client simply adds testers@gootester.com under Closed Testing > Google Groups and shares the public Web Opt-In link."
+        answer: "Never. GOOtester operates on a strict zero-credential model: the client simply adds gootester-community@googlegroups.com under Closed Testing > Google Groups and shares the public Web Opt-In link."
       }
     ],
     relatedSlugs: [
@@ -805,7 +805,7 @@ android {
         heading: "Why Real-Device Closed Testing Catches AI & Deep-Link Edge Cases",
         paragraphs: [
           "Testing Android 16 features solely on a local Android Studio emulator misses two huge real-world variables: Play App Signing certificate re-signing (which breaks `assetlinks.json` auto-verification if you only pasted your debug SHA-256) and OEM background process management on Samsung One UI, Xiaomi HyperOS, and Pixel builds.",
-          "With GOOtester, you combine real human opt-in diversity via `testers@gootester.com` ($6 Basic 12 testers/14d, $12 Standard 15 testers/16d, $20 Premium 25 testers/24d) with standalone physical-device ARM64 ADB QA diagnostics in Standard and Premium—kept strictly separate from human opt-in counts—so crash traces and manifest misconfigurations surface well before Day 15.",
+          "With GOOtester, you combine real human opt-in diversity via `gootester-community@googlegroups.com` ($6 Basic 12 testers/14d, $12 Standard 15 testers/16d, $20 Premium 25 testers/24d) with standalone physical-device ARM64 ADB QA diagnostics in Standard and Premium—kept strictly separate from human opt-in counts—so crash traces and manifest misconfigurations surface well before Day 15.",
           "Remember that Google Play alone decides Production Access, and GOOtester's service clock begins only after your Closed Testing track setup is verified live. Shipping a mid-cycle update during your 14-day test that refines deep-link routing, WindowInsets edge-to-edge padding, and AppFunction error boundaries gives you concrete, high-credibility engineering notes to cite in your Production Access application."
         ],
         callout: {
@@ -906,7 +906,7 @@ android {
         heading: "Overcoming the 200 MB Ceiling with Play Asset Delivery (PAD)",
         paragraphs: [
           "First-time Unity and Godot mobile developers frequently hit a wall on Day 0 when uploading a 420 MB `.aab` to Play Console's Closed Testing track: Google Play rejects base module downloads exceeding **200 MB** compressed, and legacy `.obb` APK Expansion Files are permanently retired for new apps.",
-          "Instead of hosting brittle custom CDN patchers on first launch (which bore closed testers staring at a 400 MB in-game progress bar), enable **Split Application Binary / Play Asset Delivery** in Unity (or Godot's Android Gradle export with PAD packs). Assigning core level-1 textures and audio to an **`install-time`** asset pack allows up to **1 GB** to download seamlessly as part of the Play Store installation itself—meaning `testers@gootester.com` participants jump straight into gameplay the second the icon lands on their home screen!"
+          "Instead of hosting brittle custom CDN patchers on first launch (which bore closed testers staring at a 400 MB in-game progress bar), enable **Split Application Binary / Play Asset Delivery** in Unity (or Godot's Android Gradle export with PAD packs). Assigning core level-1 textures and audio to an **`install-time`** asset pack allows up to **1 GB** to download seamlessly as part of the Play Store installation itself—meaning `gootester-community@googlegroups.com` participants jump straight into gameplay the second the icon lands on their home screen!"
         ],
         table: {
           caption: "Google Play Asset Delivery Modes for Indie Unity & Godot Games",
@@ -978,7 +978,7 @@ bundletool install-apks --apks=/tmp/game.apks`
         heading: "Validating Gameplay UX With Humans + Hardware Vitals With ADB QA",
         paragraphs: [
           "Automated Firebase Robo crawlers (`Pre-launch report`) are famously blind inside OpenGL/Vulkan game canvases because game buttons are rendered as GPU quads rather than standard Android XML/Compose Accessibility nodes! That makes **real human closed testers** essential for exercising actual tutorial levels, touch hitboxes, edge-to-edge camera cutouts, and pause-menu flows.",
-          "With GOOtester's Standard ($12: 15 human testers / 16d + standalone ARM64 ADB QA) and Premium ($20: 25 human testers / 24d + standalone ARM64 ADB QA) plans—or Basic ($6: 12 testers / 14d)—real players join via `testers@gootester.com` while our strictly separated physical-device ARM64 ADB QA captures native `logcat` faults, PSS memory footprints, and cold-boot timing before you apply for Production Access."
+          "With GOOtester's Standard ($12: 15 human testers / 16d + standalone ARM64 ADB QA) and Premium ($20: 25 human testers / 24d + standalone ARM64 ADB QA) plans—or Basic ($6: 12 testers / 14d)—real players join via `gootester-community@googlegroups.com` while our strictly separated physical-device ARM64 ADB QA captures native `logcat` faults, PSS memory footprints, and cold-boot timing before you apply for Production Access."
         ],
         callout: {
           tone: "warning",
@@ -1004,7 +1004,7 @@ bundletool install-apks --apks=/tmp/game.apks`
     faqs: [
       {
         question: "Why did Play Console Pre-Launch Report get stuck on my game's title screen?",
-        answer: "Firebase Test Lab's Robo crawler inspects native Android View/Accessibility hierarchies, whereas Unity and Godot render UI directly onto a GPU SurfaceView. For games, real human testers via `testers@gootester.com` (or custom Game Loop intents) are essential to test past screen one."
+        answer: "Firebase Test Lab's Robo crawler inspects native Android View/Accessibility hierarchies, whereas Unity and Godot render UI directly onto a GPU SurfaceView. For games, real human testers via `gootester-community@googlegroups.com` (or custom Game Loop intents) are essential to test past screen one."
       },
       {
         question: "How do I fix Play Console's 'This App Bundle contains native code, and you've not uploaded debug symbols' warning?",

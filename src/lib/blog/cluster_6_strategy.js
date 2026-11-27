@@ -43,7 +43,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
       "Free sourcing methods such as friends, family, or Reddit exchange threads cost $0 in cash but require 14 to 25 hours of manual recruiting, DMs, and daily opt-in chasing.",
       "Reciprocal peer-to-peer credit exchange apps suffer from high mid-cycle uninstall churn because other developers purge installed test apps as soon as their own 14-day window finishes.",
       "Unverified freelance marketplace gigs frequently log dozens of throwaway accounts into a single rooted device or emulator, triggering Google Play device-graph anomalies and rejection.",
-      "Managed one-time per-app coordination ($6 Basic, $12 Standard, $20 Premium) assigns consented human participants via Google Groups (testers@gootester.com) with zero Play Console credential sharing."
+      "Managed one-time per-app coordination ($6 Basic, $12 Standard, $20 Premium) assigns consented human participants via Google Groups (gootester-community@googlegroups.com) with zero Play Console credential sharing."
     ],
     sections: [
       {
@@ -101,7 +101,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
               "$6 / $12 / $20 one-time",
               "15 minutes",
               "Low (dedicated retention + buffer tiers)",
-              "High (Google Group testers@gootester.com)",
+              "High (Google Group gootester-community@googlegroups.com)",
               "Commercial launches & time-sensitive ship dates"
             ]
           ]
@@ -139,14 +139,14 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         id: "managed-per-app-coordination-architecture",
         heading: "4. How Managed Per-App Coordination Solves Retention and Provenance",
         paragraphs: [
-          "A managed testing coordination platform like GOOtester eliminates both the 20-hour manual barter loop and the account-termination hazard of device-farm bots by decoupling human opt-in governance from developer labour. Instead of forcing you to install 20 strangers' apps or hand over Play Console permissions, you configure your Closed Testing track to use Google Groups and enter a single managed group address: testers@gootester.com.",
+          "A managed testing coordination platform like GOOtester eliminates both the 20-hour manual barter loop and the account-termination hazard of device-farm bots by decoupling human opt-in governance from developer labour. Instead of forcing you to install 20 strangers' apps or hand over Play Console permissions, you configure your Closed Testing track to use Google Groups and enter a single managed group address: gootester-community@googlegroups.com.",
           "Once your campaign goes live, real consented human testers on their own personal Android devices opt into your release through your official Google Play testing link, install your build from Google Play, and run recurring usage sessions across the full window. Because GOOtester compensates and tracks participants specifically for completing the entire campaign duration, testers have no incentive to uninstall your app on Day 9.",
           "Pricing is structured as a transparent, one-time per-app USD checkout with zero recurring subscriptions: $6 Basic (12 real testers for 14 days, meeting the exact baseline requirement), $12 Standard (15 real testers for 16 days, adding a +3 tester buffer and +2 extra days plus 1 free retest), and $20 Premium (25 real testers for 24 days, adding a +13 tester buffer, +10 extra days, and 2 free retests for maximum approval confidence)."
         ],
         numberedSteps: [
           {
             title: "Configure Google Group Access in Play Console",
-            detail: "In Play Console > Closed testing > Testers, select Google Groups and add testers@gootester.com so you never expose your Play Console Users & Permissions."
+            detail: "In Play Console > Closed testing > Testers, select Google Groups and add gootester-community@googlegroups.com so you never expose your Play Console Users & Permissions."
           },
           {
             title: "Select Your One-Time Cohort Buffer Tier",
@@ -169,7 +169,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         codeBlock: {
           language: "json",
           filename: "campaign-provenance-audit.json",
-          code: "{\n  \"packageName\": \"com.example.indiehabittracker\",\n  \"playConsoleAccessMethod\": \"GOOGLE_GROUP\",\n  \"authorizedGroupAddress\": \"testers@gootester.com\",\n  \"zeroCredentialIsolation\": true,\n  \"humanCohort\": {\n    \"tier\": \"STANDARD_12_USD\",\n    \"targetOptedInHumans\": 15,\n    \"requiredGooglePlayBaseline\": 12,\n    \"bufferTesters\": 3,\n    \"durationDays\": 16\n  },\n  \"separateHardwareQaPipeline\": {\n    \"countsTowardHumanOptInQuota\": false,\n    \"artifacts\": [\"logcat_crash_scan.txt\", \"ui_monkey_exerciser.json\"]\n  }\n}"
+          code: "{\n  \"packageName\": \"com.example.indiehabittracker\",\n  \"playConsoleAccessMethod\": \"GOOGLE_GROUP\",\n  \"authorizedGroupAddress\": \"gootester-community@googlegroups.com\",\n  \"zeroCredentialIsolation\": true,\n  \"humanCohort\": {\n    \"tier\": \"STANDARD_12_USD\",\n    \"targetOptedInHumans\": 15,\n    \"requiredGooglePlayBaseline\": 12,\n    \"bufferTesters\": 3,\n    \"durationDays\": 16\n  },\n  \"separateHardwareQaPipeline\": {\n    \"countsTowardHumanOptInQuota\": false,\n    \"artifacts\": [\"logcat_crash_scan.txt\", \"ui_monkey_exerciser.json\"]\n  }\n}"
         }
       },
       {
@@ -199,7 +199,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
       "Verify whether your Google Play developer account is a personal account created after November 13, 2023, which triggers the mandatory 12-tester / 14-day closed testing gate.",
       "Calculate your true opportunity cost before committing to 15–25 hours of manual Reddit test-for-test recruiting and daily screenshot swaps.",
       "Reject any freelance marketplace seller who requests Users & Permissions admin access to your Play Console or promises instant same-hour automated installs.",
-      "Configure your Closed Testing track to use Google Groups with testers@gootester.com rather than pasting raw personal email lists.",
+      "Configure your Closed Testing track to use Google Groups with gootester-community@googlegroups.com rather than pasting raw personal email lists.",
       "Provision at least 15 to 25 testers ($12 Standard or $20 Premium) so your active opt-in count never dips below Google Play's 12-tester floor.",
       "Plan at least one mid-campaign Android App Bundle (AAB) update between Day 7 and Day 10 to prove iterative defect resolution."
     ],
@@ -213,8 +213,8 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         answer: "In reciprocal swaps, every developer starts their 14-day clock on a different calendar date. A trading partner who joined your test on your Day 1 might already be on Day 7 of their own test. Once they receive Production Access on your Day 8, many immediately uninstall all 20 barter apps, dropping your active opt-in count below 12."
       },
       {
-        question: "Is it safe to add testers@gootester.com to my Google Play Console?",
-        answer: "Yes, because adding testers@gootester.com as a Google Group inside your Closed Testing track's Testers tab only grants group members permission to download your closed test build from the Google Play Store. It grants zero access to your Google Play Console account settings, signing keys, financial reports, or Users & Permissions roster."
+        question: "Is it safe to add gootester-community@googlegroups.com to my Google Play Console?",
+        answer: "Yes, because adding gootester-community@googlegroups.com as a Google Group inside your Closed Testing track's Testers tab only grants group members permission to download your closed test build from the Google Play Store. It grants zero access to your Google Play Console account settings, signing keys, financial reports, or Users & Permissions roster."
       },
       {
         question: "Are GOOtester plans a monthly subscription or a one-time payment per app?",
@@ -387,7 +387,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         heading: "6. Recovery Protocol If Your P2P or Reddit Cohort Already Dropped Below 12",
         paragraphs: [
           "If you are currently in the middle of a free Reddit swap or P2P exchange campaign and just noticed your opted-in tester count slip from 12 down to 9 or 10, do not panic—and do not delete your Closed Testing track or create a new package ID. Your existing package name, keystore configuration, and store listing can be preserved cleanly.",
-          "To stabilize your track immediately, switch your Closed Testing > Testers configuration in Play Console to Google Groups (or add `testers@gootester.com` to your authorized Google Groups list) and save changes in Publishing Overview. Existing testers who are still opted in via your opt-in URL remain opted in as long as their group or authorization remains valid.",
+          "To stabilize your track immediately, switch your Closed Testing > Testers configuration in Play Console to Google Groups (or add `gootester-community@googlegroups.com` to your authorized Google Groups list) and save changes in Publishing Overview. Existing testers who are still opted in via your opt-in URL remain opted in as long as their group or authorization remains valid.",
           "Once a buffered cohort of 15 or 25 managed testers opts in, your active count will surge past 12 and hold steady through the full 14+ consecutive days. Use the fresh window to ship a point-release AAB update with tangible release notes so your eventual Production Access submission demonstrates both rock-solid tester retention and responsive engineering iteration."
         ],
         subsections: [
@@ -398,7 +398,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
             ],
             bullets: [
               "Do not unpublish or create a duplicate Closed Testing track; keep your primary track active so existing installations stay valid.",
-              "Add testers@gootester.com under Closed testing > Manage track > Testers > Google Groups and confirm the change is live without pending Publishing Overview holds.",
+              "Add gootester-community@googlegroups.com under Closed testing > Manage track > Testers > Google Groups and confirm the change is live without pending Publishing Overview holds.",
               "Bump versionCode in build.gradle.kts, upload an updated AAB during the new 14-day streak, and document the fixes for your Production Access form."
             ]
           }
@@ -428,7 +428,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
       },
       {
         question: "Can I add GOOtester's Google Group to an existing Closed Testing track after a P2P dropout?",
-        answer: "Yes. You can add testers@gootester.com under the Google Groups section of your existing Closed Testing track at any time, publish the track update, and immediately onboard a synchronized cohort of 12, 15, or 25 real human testers without changing your app's package name."
+        answer: "Yes. You can add gootester-community@googlegroups.com under the Google Groups section of your existing Closed Testing track at any time, publish the track update, and immediately onboard a synchronized cohort of 12, 15, or 25 real human testers without changing your app's package name."
       }
     ],
     relatedSlugs: [
@@ -548,7 +548,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
           "Check Device Model distribution in Play Console Statistics: 12 real testers should map to multiple distinct physical OEM models rather than 12 installs on a single device model or x86_64 emulator image.",
           "Inspect opt-in velocity: Real human participants join over several hours as they receive campaign notifications, whereas bot scripts complete 15 opt-ins in under 120 seconds.",
           "Review in-app navigation depth: Real testers trigger multi-screen events and produce realistic qualitative feedback notes on UI layout, onboarding clarity, and dark-mode contrast.",
-          "Verify zero Play Console permission intrusion: Legitimate tester platforms only use a Google Group (`testers@gootester.com`) and never ask for Users & Permissions access to your Play Console."
+          "Verify zero Play Console permission intrusion: Legitimate tester platforms only use a Google Group (`gootester-community@googlegroups.com`) and never ask for Users & Permissions access to your Play Console."
         ]
       },
       {
@@ -584,7 +584,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
           },
           {
             title: "Run 14+ Consecutive Days With Real Consented Human Testers",
-            detail: "Onboard 15 ($12 Standard) or 25 ($20 Premium) real human testers via testers@gootester.com and collect genuine functional feedback before re-applying for Production."
+            detail: "Onboard 15 ($12 Standard) or 25 ($20 Premium) real human testers via gootester-community@googlegroups.com and collect genuine functional feedback before re-applying for Production."
           }
         ]
       },
@@ -594,7 +594,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         paragraphs: [
           "Before paying any vendor, agency, or platform to coordinate your 14-day Google Play closed test, perform a two-minute security and provenance audit. Legitimate platforms publish their exact operational model, Google Group address, pricing tiers, and provenance boundaries transparently on their public site.",
           "Any provider that refuses to explain how their testers opt in, asks for your Google Play Console login credentials or `.jks` keystore file, promises all 20 opt-ins within 15 minutes, or charges hidden monthly recurring fees is operating outside safe release engineering standards.",
-          "By choosing a transparent, one-time per-app coordination service ($6 Basic, $12 Standard, or $20 Premium) built on Google Groups isolation (`testers@gootester.com`) and verified human participants, you protect your Google Play developer account while shipping to production on a predictable calendar."
+          "By choosing a transparent, one-time per-app coordination service ($6 Basic, $12 Standard, or $20 Premium) built on Google Groups isolation (`gootester-community@googlegroups.com`) and verified human participants, you protect your Google Play developer account while shipping to production on a predictable calendar."
         ],
         subsections: [
           {
@@ -605,7 +605,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
             bullets: [
               "Red Flag #1: The seller asks you to invite their email address under Play Console > Users and permissions (never grant console access to third parties).",
               "Red Flag #2: The seller claims 15–20 testers will opt in and finish testing within 30 minutes of placing your order (a signature indicator of scripted multi-account login loops).",
-              "Green Flag: The platform uses a standard Google Group (`testers@gootester.com`) inside your Closed Testing track, staggered real human opt-ins on independent devices, and transparent one-time per-app pricing."
+              "Green Flag: The platform uses a standard Google Group (`gootester-community@googlegroups.com`) inside your Closed Testing track, staggered real human opt-ins on independent devices, and transparent one-time per-app pricing."
             ]
           }
         ]
@@ -634,7 +634,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
       },
       {
         question: "What should I do if my Production Access was already rejected after using a cheap Fiverr gig?",
-        answer: "Remove the freelancer's email list from your Closed Testing track, switch your Testers configuration to Google Groups with testers@gootester.com, upload a new AAB version with an incremented versionCode, and run a clean 16-day ($12 Standard) or 24-day ($20 Premium) human cohort with documented mid-cycle updates."
+        answer: "Remove the freelancer's email list from your Closed Testing track, switch your Testers configuration to Google Groups with gootester-community@googlegroups.com, upload a new AAB version with an incremented versionCode, and run a clean 16-day ($12 Standard) or 24-day ($20 Premium) human cohort with documented mid-cycle updates."
       }
     ],
     relatedSlugs: [
@@ -646,7 +646,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
   {
     slug: "zero-credential-security-never-share-play-console-login-or-keystore",
     title: "Zero-Credential Closed Testing Security: Why You Must Never Grant Third-Party Admin Access to Your Google Play Console",
-    subtitle: "How Google Play's Associated Developer Account enforcement permanently bans innocent developers who invite third-party freelancers into Users & Permissions—and how Google Groups (`testers@gootester.com`) enforces cryptographic and administrative isolation.",
+    subtitle: "How Google Play's Associated Developer Account enforcement permanently bans innocent developers who invite third-party freelancers into Users & Permissions—and how Google Groups (`gootester-community@googlegroups.com`) enforces cryptographic and administrative isolation.",
     metaTitle: "Zero-Credential Google Play Closed Testing Security Guide — GOOtester",
     metaDescription: "Learn why inviting third-party testers to Play Console Users & Permissions risks account termination by association, and how Google Groups isolates access.",
     category: "strategy-comparisons",
@@ -663,7 +663,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
       "google play associated account termination",
       "play console users and permissions security",
       "zero credential closed testing",
-      "google groups testers@gootester.com",
+      "google groups gootester-community@googlegroups.com",
       "android upload keystore security",
       "indie developer account safety"
     ],
@@ -680,7 +680,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
     keyTakeaways: [
       "Google Play enforces a strict 'Associated Developer Accounts' policy: if an account linked to your Play Console via Users & Permissions is terminated for policy violations anywhere else, your account can be terminated by association.",
       "You never need to grant any tester, agency, or service provider access to your Google Play Console Users & Permissions to run a 14-day closed test.",
-      "Configuring `testers@gootester.com` inside Closed Testing > Testers > Google Groups only authorizes Play Store download access for your closed build and grants zero console permissions.",
+      "Configuring `gootester-community@googlegroups.com` inside Closed Testing > Testers > Google Groups only authorizes Play Store download access for your closed build and grants zero console permissions.",
       "Never share your `.jks` or `.keystore` upload signing keys, service-account JSON private keys, or raw APK/AAB binaries over unencrypted chat with third-party freelancers.",
       "A true zero-credential workflow requires only two public-safe strings from the developer: your Android application package ID (`com.example.app`) and your official Google Play opt-in URL."
     ],
@@ -717,7 +717,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
               "No — NEVER share with testing vendors"
             ],
             [
-              "Closed Testing > Google Groups (testers@gootester.com)",
+              "Closed Testing > Google Groups (gootester-community@googlegroups.com)",
               "ZERO Console Access",
               "NONE (Standard Play Store consumer download scope)",
               "No (Storefront install permission only)",
@@ -728,11 +728,11 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
       },
       {
         id: "how-google-groups-isolates-your-console",
-        heading: "2. Why Google Groups (`testers@gootester.com`) Provides Complete Administrative Isolation",
+        heading: "2. Why Google Groups (`gootester-community@googlegroups.com`) Provides Complete Administrative Isolation",
         paragraphs: [
           "Google Play Console was purposefully architected with two completely separate permission planes: administrative console management ('Users and permissions' in the left-hand navigation menu) and storefront tester distribution ('Closed testing > Manage track > Testers'). Understanding the boundary between these two planes is the foundation of zero-credential release security.",
-          "When you open your Closed Testing track's Testers tab, select the 'Google Groups' radio button, and enter `testers@gootester.com`, you are not adding anyone to your developer organization. Instead, you are instructing the consumer Google Play Store storefront that members of that Google Group are permitted to view your unlisted beta store page and download your Google-signed AAB delivery bundle after clicking your opt-in link.",
-          "A tester inside `testers@gootester.com` interacts with your application solely as an end consumer through the Google Play Store app on their Android phone. They cannot log into your Play Console, cannot see your developer identity details beyond what is public on your store listing, cannot view your other apps, and cannot create an administrative association link with your developer profile."
+          "When you open your Closed Testing track's Testers tab, select the 'Google Groups' radio button, and enter `gootester-community@googlegroups.com`, you are not adding anyone to your developer organization. Instead, you are instructing the consumer Google Play Store storefront that members of that Google Group are permitted to view your unlisted beta store page and download your Google-signed AAB delivery bundle after clicking your opt-in link.",
+          "A tester inside `gootester-community@googlegroups.com` interacts with your application solely as an end consumer through the Google Play Store app on their Android phone. They cannot log into your Play Console, cannot see your developer identity details beyond what is public on your store listing, cannot view your other apps, and cannot create an administrative association link with your developer profile."
         ],
         callout: {
           tone: "success",
@@ -774,7 +774,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         heading: "5. Step-by-Step Guide to Setting Up Zero-Credential Closed Testing in Play Console",
         paragraphs: [
           "Configuring a locked-down, zero-credential closed testing workflow in Google Play Console takes less than five minutes and guarantees that your developer account's trust graph remains 100% under your sole control. First, verify under Play Console > Users and permissions that only your own personal or corporate primary account is listed.",
-          "Next, navigate to Testing > Closed testing, select your active closed track (normally the default 'Alpha' track), and switch to the 'Testers' tab. Select the 'Google Groups' option and add `testers@gootester.com`. Do not add `testers@gootester.com` to Users & Permissions—it belongs exclusively inside the Closed Testing track's Testers tab.",
+          "Next, navigate to Testing > Closed testing, select your active closed track (normally the default 'Alpha' track), and switch to the 'Testers' tab. Select the 'Google Groups' option and add `gootester-community@googlegroups.com`. Do not add `gootester-community@googlegroups.com` to Users & Permissions—it belongs exclusively inside the Closed Testing track's Testers tab.",
           "Finally, scroll down to the 'How testers join your test' section at the bottom of the Testers tab, click 'Copy link' next to the Web link (`https://play.google.com/apps/testing/<your.package.name>`), verify that any pending changes in Publishing Overview are submitted and live, and paste that public opt-in link into your GOOtester campaign dashboard."
         ],
         numberedSteps: [
@@ -783,7 +783,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
             detail: "Confirm that zero external freelancers, unknown agency emails, or expired contractor accounts exist in your administrative Users and Permissions list."
           },
           {
-            title: "Add testers@gootester.com Under Closed Testing > Testers > Google Groups",
+            title: "Add gootester-community@googlegroups.com Under Closed Testing > Testers > Google Groups",
             detail: "Authorize the managed tester Google Group strictly inside the Closed Testing track's Testers tab, isolating access to storefront downloads only."
           },
           {
@@ -817,7 +817,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
     ],
     checklist: [
       "Audit Google Play Console > Users and permissions right now and revoke any third-party freelancer, vendor, or unfamiliar email address.",
-      "Confirm that testers@gootester.com is entered strictly under Testing > Closed testing > Manage track > Testers > Google Groups.",
+      "Confirm that gootester-community@googlegroups.com is entered strictly under Testing > Closed testing > Manage track > Testers > Google Groups.",
       "Verify that you have never shared your .jks/.keystore upload key, keystore password, or Google Cloud service-account JSON file with any third party.",
       "Ensure all closed testers install your app via the official Google Play Store opt-in link rather than sideloading raw APK files.",
       "Provision a sandboxed demo login account pre-populated with synthetic data if your app requires sign-in, and list it in Policy > App content > App access.",
@@ -829,7 +829,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         answer: "Google Play tracks connections between developer accounts based on shared Users & Permissions admins, shared payment profiles, and shared network/hardware telemetry. If you invite a third-party freelancer as a User or Admin in your Play Console and another account linked to that freelancer is banned for malware or policy fraud, Google Play can permanently terminate your account by association."
       },
       {
-        question: "Does adding testers@gootester.com as a Google Group create an associated-account risk?",
+        question: "Does adding gootester-community@googlegroups.com as a Google Group create an associated-account risk?",
         answer: "No. Adding a Google Group under Closed testing > Manage track > Testers only authorizes consumer Google Play Store accounts in that group to download your closed test build after opting in. It grants zero access to your Google Play Console dashboard and does not create a Users & Permissions administrative link."
       },
       {
@@ -993,7 +993,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         paragraphs: [
           "Even when your human tester cohort maintains 100% opt-in compliance for 14+ consecutive days, Google Play's Production Access review evaluates holistic signals across your entire release—including whether you shipped iterative AAB updates during the window, whether your Privacy Policy and Data Safety declarations match your bundled SDKs, and how clearly you answered the three mandatory Production Access questions.",
           "If a first-time developer submits vague one-sentence answers on their Production Access form or forgets to push a mid-test AAB update, a Play Console reviewer can still request an additional 14-day testing cycle before granting Production approval. On free channels or bare-bones gigs, that means starting over from zero and paying again.",
-          "With GOOtester's $12 Standard plan (which includes 1 free full retest cycle) and $20 Premium plan (which includes 2 free full retest cycles), your downside cash exposure is capped at $0 if Google Play asks for another testing round. Provided you fulfill the straightforward developer responsibilities—keeping `testers@gootester.com` active and shipping a fresh AAB update—your cohort is re-mobilized at no extra charge."
+          "With GOOtester's $12 Standard plan (which includes 1 free full retest cycle) and $20 Premium plan (which includes 2 free full retest cycles), your downside cash exposure is capped at $0 if Google Play asks for another testing round. Provided you fulfill the straightforward developer responsibilities—keeping `gootester-community@googlegroups.com` active and shipping a fresh AAB update—your cohort is re-mobilized at no extra charge."
         ],
         numberedSteps: [
           {
@@ -1057,7 +1057,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
       },
       {
         question: "How does the free retest included in the $12 Standard and $20 Premium plans work?",
-        answer: "If you complete your 16-day ($12 Standard) or 24-day ($20 Premium) window, ship at least one updated AAB release during testing, keep testers@gootester.com authorized, and Google Play still requests an additional testing cycle ('More testing required'), we run a full follow-up human cohort cycle for that package ID at no additional charge."
+        answer: "If you complete your 16-day ($12 Standard) or 24-day ($20 Premium) window, ship at least one updated AAB release during testing, keep gootester-community@googlegroups.com authorized, and Google Play still requests an additional testing cycle ('More testing required'), we run a full follow-up human cohort cycle for that package ID at no additional charge."
       }
     ],
     relatedSlugs: [
@@ -1104,7 +1104,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
       "Over 70% of Day-1 closed testing failures ('App not available' or 'Item not found' 404 errors) happen because developers forget to add countries inside the Closed Testing track or leave changes sitting in Publishing Overview.",
       "Before onboarding your 12 to 25 human testers, your Store Listing, Privacy Policy URL, Data Safety form, and all App Content policy declarations must be submitted and approved.",
       "Your compiled Android App Bundle (`.aab`) must target Android 15 (API level 35+), support 16 KB memory page alignment on native `.so` libraries, and strip debug/cleartext flags.",
-      "Configuring `testers@gootester.com` under Closed Testing > Testers > Google Groups and enabling all 170+ countries ensures global human testers can install immediately without regional blocks.",
+      "Configuring `gootester-community@googlegroups.com` under Closed Testing > Testers > Google Groups and enabling all 170+ countries ensures global human testers can install immediately without regional blocks.",
       "Scheduling two follow-up AAB point releases (around Day 5 and Day 10) before your test even begins guarantees strong iterative lifecycle telemetry for your Day-15 Production Access review."
     ],
     sections: [
@@ -1177,7 +1177,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         paragraphs: [
           "Now we arrive at the exact configuration screen where 70% of first-time developers accidentally break their closed test before Day 1: Testing > Closed testing > Manage track. Even if you selected 'All countries' elsewhere in Play Console, a Closed Testing track maintains its own independent Countries / Regions tab that must be explicitly populated and saved.",
           "Open your active Closed Testing track, click the 'Countries / regions' tab, and add all 170+ available countries and regions. If you only select your own home country, any human tester located in another region who clicks your opt-in URL will pass the opt-in screen and then hit 'This item isn't available in your country' inside the Google Play Store app.",
-          "Next, open the 'Testers' tab, choose 'Google Groups', and enter `testers@gootester.com`. Finally, check Monetize > Products > App pricing: if your app is configured as a Paid upfront app rather than Free, closed testers are still required by Google Play to purchase the binary unless you generate Promo Codes or temporarily set the app to Free. Because Google allows a Free app to stay Free forever (using In-App Purchases or subscriptions instead), most indie developers use Free download + IAP."
+          "Next, open the 'Testers' tab, choose 'Google Groups', and enter `gootester-community@googlegroups.com`. Finally, check Monetize > Products > App pricing: if your app is configured as a Paid upfront app rather than Free, closed testers are still required by Google Play to purchase the binary unless you generate Promo Codes or temporarily set the app to Free. Because Google allows a Free app to stay Free forever (using In-App Purchases or subscriptions instead), most indie developers use Free download + IAP."
         ],
         callout: {
           tone: "warning",
@@ -1189,7 +1189,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         id: "phase-4-publishing-overview-and-opt-in-url",
         heading: "4. Points 16–20: Publishing Overview Submission and Live Opt-In URL Smoke Test",
         paragraphs: [
-          "Saving your Google Group (`testers@gootester.com`) and your country list inside the Closed Testing track does not immediately push those changes live if your Google Play Console has Managed Publishing turned on—or if changes are queued in Publishing Overview awaiting review. This single nuance causes thousands of 'URL not found (404)' support tickets every month.",
+          "Saving your Google Group (`gootester-community@googlegroups.com`) and your country list inside the Closed Testing track does not immediately push those changes live if your Google Play Console has Managed Publishing turned on—or if changes are queued in Publishing Overview awaiting review. This single nuance causes thousands of 'URL not found (404)' support tickets every month.",
           "Navigate to 'Publishing overview' in the top-left Play Console navigation bar. Look under 'Changes not yet sent for review'. If you see your Closed Testing track changes, tester group additions, or country updates sitting in that queue, click 'Send changes for review' (and if Managed Publishing is enabled, either turn Managed Publishing off during closed testing or click 'Publish changes' as soon as approval clears).",
           "Once Publishing Overview shows zero unsubmitted changes and your Closed Testing release displays 'Available to selected testers', perform a 30-second smoke test: copy the Web link (`https://play.google.com/apps/testing/<your.package.name>`) from the Testers tab and verify that it renders the official Google Play 'Become a tester' invitation page rather than a generic 404 error."
         ],
@@ -1230,7 +1230,7 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
         paragraphs: [
           "Before uploading your release `.aab` to Google Play Console, you can automate the binary portion of this 25-point checklist right inside your project repository. Catching an outdated `targetSdk`, a missing `versionCode` bump, or an accidental `android:usesCleartextTraffic=\"true\"` attribute in your terminal saves hours of waiting for Play Console upload processing.",
           "Run the lightweight Node.js verification script below from the root of your Android or cross-platform (Flutter / Expo / Capacitor) project. It inspects your Gradle configuration and `AndroidManifest.xml` to ensure your release artifact meets 2026 Google Play technical standards before you trigger your `./gradlew bundleRelease` build.",
-          "Once the script passes and your Closed Testing track shows 'Available to selected testers' with `testers@gootester.com` authorized across all countries, you are 100% ready to launch your 14-day GOOtester campaign with confidence."
+          "Once the script passes and your Closed Testing track shows 'Available to selected testers' with `gootester-community@googlegroups.com` authorized across all countries, you are 100% ready to launch your 14-day GOOtester campaign with confidence."
         ],
         codeBlock: {
           language: "javascript",
@@ -1243,14 +1243,14 @@ export const CLUSTER_6_STRATEGY_ARTICLES = [
       "Confirm targetSdk and compileSdk are set to at least 35 (Android 15) and native libraries support 16 KB page alignment.",
       "Verify that your Privacy Policy URL, Data Safety form, Content Rating, and App Access demo login are submitted and approved in Policy > App content.",
       "Select all 170+ countries inside Testing > Closed testing > Manage track > Countries / regions so international human testers never hit country blocks.",
-      "Add testers@gootester.com under Closed testing > Manage track > Testers > Google Groups while keeping Play Console Users & Permissions completely isolated.",
+      "Add gootester-community@googlegroups.com under Closed testing > Manage track > Testers > Google Groups while keeping Play Console Users & Permissions completely isolated.",
       "Check Publishing Overview in the left menu and submit all queued changes until your closed release status shows 'Available to selected testers'.",
       "Test your Web opt-in URL (https://play.google.com/apps/testing/<package>) and schedule at least one to two mid-window AAB updates between Day 5 and Day 11."
     ],
     faqs: [
       {
         question: "Why does my Google Play closed testing opt-in link show 'App not available' or a 404 error?",
-        answer: "In 95% of cases, an opt-in 404 error occurs for one of three reasons: (1) your initial closed release is still 'In review' and hasn't reached 'Available to selected testers' yet, (2) you added testers@gootester.com or countries but forgot to click 'Send changes for review' inside Publishing Overview, or (3) the tester is signed into an unauthorized Google account."
+        answer: "In 95% of cases, an opt-in 404 error occurs for one of three reasons: (1) your initial closed release is still 'In review' and hasn't reached 'Available to selected testers' yet, (2) you added gootester-community@googlegroups.com or countries but forgot to click 'Send changes for review' inside Publishing Overview, or (3) the tester is signed into an unauthorized Google account."
       },
       {
         question: "Can I start my 14-day closed test while my release is still 'In review'?",

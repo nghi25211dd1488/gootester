@@ -334,7 +334,7 @@ export const RegisterPage: React.FC = () => {
                 I have reviewed the{" "}
                 <Link to="/legal/terms">Terms of Service</Link>,{" "}
                 <Link to="/legal/privacy">Privacy Policy</Link>, and{" "}
-                <Link to="/legal/refunds">Retest &amp; Refund Policy</Link>, and understand that Google makes all Play Store approval decisions.
+                <Link to="/legal/refund">Retest &amp; Refund Policy</Link>, and understand that Google makes all Play Store approval decisions.
               </span>
             </label>
             {fieldErrors.acceptedTerms ? (

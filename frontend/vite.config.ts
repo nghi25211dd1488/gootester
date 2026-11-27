@@ -1,9 +1,10 @@
 import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { seoDataSplitPlugin } from "./seoDataSplitPlugin";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), seoDataSplitPlugin(__dirname)],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src")
@@ -23,6 +24,9 @@ export default defineConfig({
       },
       output: {
         manualChunks(id) {
+          if (id.includes("vite/preload-helper") || id.includes("preload-helper")) {
+            return "site-shared";
+          }
           if (id.includes("node_modules")) {
             if (id.includes("react-dom") || id.includes("react-router") || id.includes("/react/") || id.includes("scheduler")) {
               return "vendor-react";
@@ -37,38 +41,34 @@ export default defineConfig({
               return "vendor-icons";
             }
           }
-          if (id.includes("cluster_1_") || id.includes("cluster_2_") || id.includes("cluster_3_")) {
-            return "chunk-blog-c1-3";
+          if (id.includes("virtual:blog-catalog-index")) {
+            return "chunk-data-blog-index";
           }
-          if (id.includes("cluster_4_") || id.includes("cluster_5_") || id.includes("cluster_6_")) {
-            return "chunk-blog-c4-6";
+          if (id.includes("virtual:blog-cluster/")) {
+            const name = id.split("virtual:blog-cluster/")[1] || "c0";
+            return `chunk-data-blog-${name}`;
           }
-          if (id.includes("cluster_7_") || id.includes("cluster_8_") || id.includes("cluster_9_")) {
-            return "chunk-blog-c7-9";
+          if (id.includes("virtual:seo-i18n-lang/")) {
+            const lang = id.split("virtual:seo-i18n-lang/")[1] || "en";
+            return `chunk-data-i18n-${lang}`;
           }
-          if (id.includes("cluster_10_") || id.includes("cluster_11_")) {
-            return "chunk-blog-c10-11";
+          if (id.includes("virtual:seo-tools-data")) {
+            return "chunk-data-tools";
           }
-          if (id.includes("cluster_12_") || id.includes("cluster_13_") || id.includes("/blog_articles")) {
-            return "chunk-blog-c12-13";
+          if (id.includes("virtual:seo-frameworks-data")) {
+            return "chunk-data-frameworks";
           }
-          if (id.includes("/seo_hubs_data")) {
-            return "chunk-seo-hubs-data";
+          if (id.includes("virtual:seo-errors-data")) {
+            return "chunk-data-errors";
           }
-          if (id.includes("/seo_wave3_data")) {
-            return "chunk-seo-wave3-data";
+          if (id.includes("virtual:seo-declarations-data")) {
+            return "chunk-data-declarations";
           }
-          if (id.includes("/seo_wave6_hubs")) {
-            return "chunk-seo-wave6-hubs";
+          if (id.includes("virtual:seo-compare-data")) {
+            return "chunk-data-compare";
           }
-          if (id.includes("/seo_wave6_i18n")) {
-            return "chunk-seo-wave6-i18n";
-          }
-          if (id.includes("/seo_wave7_hubs")) {
-            return "chunk-seo-wave7-hubs";
-          }
-          if (id.includes("/seo_wave7_i18n")) {
-            return "chunk-seo-wave7-i18n";
+          if (id.includes("virtual:seo-bofu-data")) {
+            return "chunk-data-bofu";
           }
           if (id.includes("/routes/admin/") || id.includes("/features/ops/")) {
             return "chunk-admin";
@@ -77,8 +77,14 @@ export default defineConfig({
             id.includes("/src/components/") ||
             id.includes("/src/hooks/") ||
             id.includes("/src/api/") ||
-            id.includes("/src/design/")
+            id.includes("/src/design/") ||
+            id.includes("/src/lib/seoHead") ||
+            id.includes("/src/lib/seo_titles")
           ) {
+            // Keep schemas.ts (and therefore vendor-zod) out of site-shared so public SEO pages never download Zod
+            if (id.includes("/src/api/schemas")) {
+              return "chunk-validation-zod";
+            }
             return "site-shared";
           }
           return undefined;

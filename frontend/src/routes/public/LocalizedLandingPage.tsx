@@ -1,13 +1,16 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ArrowRight, BookOpen, CheckCircle2, Globe } from "lucide-react";
-import { Card, PublicLayout, SafeLink } from "../../components";
+import { Card, PublicLayout, SafeInlineText, SafeLink, Skeleton } from "../../components";
 import { LANDING_STUDIO_ASSETS } from "../../assets";
 import {
-  I18N_LANDING_HUBS,
-  getI18nHubByLang
-} from "../../../../src/lib/seo_hubs_data.js";
-import { getI18nGuidesByLang } from "../../../../src/lib/seo_wave6_i18n.js";
+  getCachedI18nLang,
+  isSupportedI18nLang,
+  preloadI18nLang,
+  type I18nLangBundle
+} from "../../lib/i18nLoader";
+import { formatDetailSeoTitle, formatSeoDescription } from "../../../../src/lib/seo_titles.js";
+import { applySeoHead } from "../../lib/seoHead";
 import { useAuth } from "../../hooks/useAuth";
 import "../../styles/site.css";
 
@@ -33,27 +36,56 @@ const LOCALE_LINKS = [
 export const LocalizedLandingPage: React.FC = () => {
   const location = useLocation();
   const { isAuthenticated, isVerified } = useAuth();
-  const langKey = location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
-  const hub = getI18nHubByLang(langKey) ?? I18N_LANDING_HUBS.vi;
+  const rawLang = location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
+  const langKey = isSupportedI18nLang(rawLang) ? rawLang : "vi";
+
+  const [bundle, setBundle] = useState<I18nLangBundle | null>(() => getCachedI18nLang(langKey));
+
+  useEffect(() => {
+    let active = true;
+    const cached = getCachedI18nLang(langKey);
+    setBundle(cached);
+    if (!cached) {
+      void preloadI18nLang(langKey).then((loaded) => {
+        if (active) setBundle(loaded);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [langKey]);
+
+  const hub = bundle?.HUB ?? null;
+  const nativeGuides = bundle?.GUIDES ?? [];
 
   useEffect(() => {
     if (typeof document === "undefined" || !hub) return;
-    document.title = hub.metaTitle;
+    applySeoHead({
+      title: formatDetailSeoTitle(hub.metaTitle || hub.heroTitle),
+      description: formatSeoDescription(hub.metaDescription || hub.heroSubtitle),
+      canonicalPath: hub.canonicalPath
+    });
     document.documentElement.lang = hub.langCode;
-    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement("link");
-      canonical.setAttribute("rel", "canonical");
-      document.head.appendChild(canonical);
-    }
-    canonical.setAttribute("href", `https://gootester.com${hub.canonicalPath}`);
     return () => {
       document.documentElement.lang = "en";
     };
   }, [hub]);
 
+  if (!hub) {
+    return (
+      <PublicLayout currentPath={`/${langKey}`}>
+        <section className="gt-public-hero">
+          <div className="gt-container-public gt-stack-lg">
+            <Card>
+              <Skeleton lines={8} />
+            </Card>
+          </div>
+        </section>
+      </PublicLayout>
+    );
+  }
+
   const primaryHref = isAuthenticated && isVerified ? "/app/new" : "/register?plan=standard";
-  const nativeGuides = getI18nGuidesByLang(hub.langCode);
 
   return (
     <PublicLayout currentPath={hub.canonicalPath}>
@@ -83,13 +115,17 @@ export const LocalizedLandingPage: React.FC = () => {
               <h1 id="i18n-hero-heading" className="gt-hero-h1 gt-m-0">
                 {hub.heroTitle}
               </h1>
-              <p className="gt-hero-sub gt-m-0">{hub.heroSubtitle}</p>
+              <p className="gt-hero-sub gt-m-0">
+                <SafeInlineText text={hub.heroSubtitle} />
+              </p>
 
               <ul className="gt-pill-list gt-m-0">
                 {hub.trustPills.map((pill, idx) => (
                   <li key={idx} className="gt-pill-item">
                     <CheckCircle2 size={15} className="gt-pill-icon" aria-hidden="true" />
-                    <span>{pill}</span>
+                    <span>
+                      <SafeInlineText text={pill} />
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -111,13 +147,14 @@ export const LocalizedLandingPage: React.FC = () => {
                 width={LANDING_STUDIO_ASSETS.hubGlobalI18n3d.width}
                 height={LANDING_STUDIO_ASSETS.hubGlobalI18n3d.height}
                 loading="eager"
+                fetchPriority="high"
                 decoding="async"
                 className="gt-vibe-img"
               />
             </div>
           </div>
 
-          {/* 3 NATIVE TECHNICAL PILLAR GUIDES */}
+          {/* NATIVE TECHNICAL PILLAR GUIDES */}
           {nativeGuides.length > 0 ? (
             <section className="gt-stack-md" aria-label={`${hub.nativeName} Guides`}>
               <div className="gt-grid-3">
@@ -133,7 +170,9 @@ export const LocalizedLandingPage: React.FC = () => {
                           {g.title}
                         </SafeLink>
                       </h2>
-                      <p className="gt-small gt-muted gt-m-0">{g.subtitle}</p>
+                      <p className="gt-small gt-muted gt-m-0">
+                        <SafeInlineText text={g.subtitle} />
+                      </p>
                     </div>
                     <SafeLink
                       to={g.canonicalPath}
@@ -154,7 +193,9 @@ export const LocalizedLandingPage: React.FC = () => {
               <h2 id="i18n-plans-heading" className="gt-section-title">
                 {hub.plansHeading}
               </h2>
-              <p className="gt-muted gt-m-0">{hub.plansSubheading}</p>
+              <p className="gt-muted gt-m-0">
+                <SafeInlineText text={hub.plansSubheading} />
+              </p>
             </div>
 
             <div className="gt-grid-3">
@@ -169,12 +210,16 @@ export const LocalizedLandingPage: React.FC = () => {
                       <span className="gt-plan-price">{plan.priceUsd}</span>{" "}
                       <span className="gt-plan-unit">{plan.unitLabel}</span>
                     </div>
-                    <p className="gt-small gt-muted gt-m-0">{plan.summary}</p>
+                    <p className="gt-small gt-muted gt-m-0">
+                      <SafeInlineText text={plan.summary} />
+                    </p>
                     <ul className="gt-feature-list">
                       {plan.features.map((feat, fIdx) => (
                         <li key={fIdx}>
                           <CheckCircle2 size={15} className="gt-pill-icon" aria-hidden="true" />
-                          <span>{feat}</span>
+                          <span>
+                            <SafeInlineText text={feat} />
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -199,7 +244,9 @@ export const LocalizedLandingPage: React.FC = () => {
             <div className="gt-grid-2">
               {hub.steps.map((st) => (
                 <Card key={st.step} title={`${st.step}. ${st.title}`}>
-                  <p className="gt-small gt-muted gt-m-0">{st.detail}</p>
+                  <p className="gt-small gt-muted gt-m-0">
+                    <SafeInlineText text={st.detail} />
+                  </p>
                 </Card>
               ))}
             </div>
@@ -216,7 +263,7 @@ export const LocalizedLandingPage: React.FC = () => {
                   <tr>
                     {hub.comparisonTable.headers.map((h, idx) => (
                       <th key={idx} scope="col">
-                        {h}
+                        <SafeInlineText text={h} />
                       </th>
                     ))}
                   </tr>
@@ -225,7 +272,9 @@ export const LocalizedLandingPage: React.FC = () => {
                   {hub.comparisonTable.rows.map((row, rIdx) => (
                     <tr key={rIdx}>
                       {row.map((cell, cIdx) => (
-                        <td key={cIdx}>{cell}</td>
+                        <td key={cIdx}>
+                          <SafeInlineText text={cell} />
+                        </td>
                       ))}
                     </tr>
                   ))}
@@ -242,13 +291,17 @@ export const LocalizedLandingPage: React.FC = () => {
             <div className="gt-grid-2">
               {hub.faqs.map((f, idx) => (
                 <Card key={idx} title={f.question}>
-                  <p className="gt-small gt-muted gt-m-0">{f.answer}</p>
+                  <p className="gt-small gt-muted gt-m-0">
+                    <SafeInlineText text={f.answer} />
+                  </p>
                 </Card>
               ))}
             </div>
           </section>
 
-          <p className="gt-small gt-muted gt-m-0">{hub.disclaimer}</p>
+          <p className="gt-small gt-muted gt-m-0">
+            <SafeInlineText text={hub.disclaimer} />
+          </p>
         </div>
       </section>
     </PublicLayout>

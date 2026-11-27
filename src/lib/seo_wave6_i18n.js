@@ -9,7 +9,7 @@
  * Truthfulness, Security & Compliance Invariants (V12):
  * - Zero fake customer testimonials, zero fabricated Play Store reviews/ratings, zero approval guarantees.
  * - Google Play alone evaluates apps and grants or denies Production Access.
- * - GOOtester's service clock starts ONLY after Play Console Google Group (testers@gootester.com)
+ * - GOOtester's service clock starts ONLY after Play Console Google Group (gootester-community@googlegroups.com)
  *   configuration is verified and real human recruitment begins — never at checkout.
  * - Automated physical-device ARM64 ADB QA diagnostics (RAM PSS, gfxinfo frame jank %, crash/ANR counts)
  *   are tracked strictly separately and NEVER count toward the 12-to-25 consented human tester target.
@@ -82,7 +82,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     eyebrow: "앱당 단건 결제 구글 플레이 비공개 테스트 · 12~25명 실제 인간 테스터",
     heroTitle: "개발에만 집중하세요. 구글 플레이 비공개 테스트 12명 14일 과정을 투명하게 코디네이션합니다.",
     heroSubtitle:
-      "개인 개발자 계정의 필수 관문인 연속 14일 12명 이상 옵트인 요건을 Google 그룹스(`testers@gootester.com`) 방식으로 안전하게 운영하고, 실제 ARM64 기기 ADB QA 진단과 프로덕션 액세스 승인 거절 해결에 필요한 버전별 근거 데이터를 체계적으로 준비하세요.",
+      "개인 개발자 계정의 필수 관문인 연속 14일 12명 이상 옵트인 요건을 Google 그룹스(`gootester-community@googlegroups.com`) 방식으로 안전하게 운영하고, 실제 ARM64 기기 ADB QA 진단과 프로덕션 액세스 승인 거절 해결에 필요한 버전별 근거 데이터를 체계적으로 준비하세요.",
     ctaPrimary: "14일 캠페인 시작하기 ($6–$20)",
     ctaSecondary: "4단계 진행 절차 보기",
     trustPills: [
@@ -93,7 +93,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     ],
     plansHeading: "안드로이드 앱(`applicationId`) 기준 투명한 1회 정액 요금제",
     plansSubheading:
-      "Dodo Payments를 통해 앱당 단 한 번만 USD로 결제합니다. GOOtester 서비스 기간은 결제 직후가 아니라 `testers@gootester.com` Google 그룹 설정 검증이 완료된 시점부터 시작됩니다.",
+      "Dodo Payments를 통해 앱당 단 한 번만 USD로 결제합니다. GOOtester 서비스 기간은 결제 직후가 아니라 `gootester-community@googlegroups.com` Google 그룹 설정 검증이 완료된 시점부터 시작됩니다.",
     plans: [
       {
         tier: "basic",
@@ -104,7 +104,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         features: [
           "동의한 실제 인간 테스터 12명 목표 배정",
           "14일 서비스 운영 기간 (버퍼 일수 0일)",
-          "Google 그룹(`testers@gootester.com`) 연동 가이드 및 옵트인 URL 검증",
+          "Google 그룹(`gootester-community@googlegroups.com`) 연동 가이드 및 옵트인 URL 검증",
           "참여 이력 요약 및 프로덕션 액세스 신청 체크리스트 제공"
         ],
         ctaLabel: "Basic 선택 ($6)"
@@ -149,9 +149,9 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       },
       {
         step: 2,
-        title: "비공개 테스트 트랙에 `testers@gootester.com` 그룹 연결",
+        title: "비공개 테스트 트랙에 `gootester-community@googlegroups.com` 그룹 연결",
         detail:
-          "Play Console 비공개 테스트 -> 테스터 탭에서 Google 그룹스에 `testers@gootester.com`을 추가하고, 전체 국가 활성화 후 게시 개요(Publishing overview)에서 검토 요청을 전송합니다."
+          "Play Console 비공개 테스트 -> 테스터 탭에서 Google 그룹스에 `gootester-community@googlegroups.com`을 추가하고, 전체 국가 활성화 후 게시 개요(Publishing overview)에서 검토 요청을 전송합니다."
       },
       {
         step: 3,
@@ -192,7 +192,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "Play Console 계정 보안성",
-          "안전 — `testers@gootester.com` Google 그룹만 연결",
+          "안전 — `gootester-community@googlegroups.com` Google 그룹만 연결",
           "개인 스마트폰에 검증 안 된 외부 앱 다수 설치 필요",
           "콘솔 관리자 권한 요구 시 연관 계정 정지(Associated Ban) 위험",
           "안전하나 출시 전 아이디어·빌드 외부 노출 부담"
@@ -216,7 +216,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Play Console 로그인 계정이나 사용자 및 권한 초대가 필요한가요?",
         answer:
-          "절대 필요하지 않습니다. 외부 업체에 Play Console 권한을 부여하면 연관 계정 정지 위험이 발생합니다. GOOtester는 비공개 테스트 트랙에 `testers@gootester.com` Google 그룹 주소만 등록하므로 제어권이 100% 개발자에게 유지됩니다."
+          "절대 필요하지 않습니다. 외부 업체에 Play Console 권한을 부여하면 연관 계정 정지 위험이 발생합니다. GOOtester는 비공개 테스트 트랙에 `gootester-community@googlegroups.com` Google 그룹 주소만 등록하므로 제어권이 100% 개발자에게 유지됩니다."
       },
       {
         question: "GOOtester를 이용하면 프로덕션 액세스 승인이 100% 보장되나요?",
@@ -246,11 +246,11 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     metaTitle:
       "Google Play クローズドテスト 12人 14日間 & 製品版アクセス準備 ($6–$20) — GOOtester",
     metaDescription:
-      "Google Play クローズドテスト 12人 14日間の連続オプトイン要件達成と製品版アクセス申請 却下対策を支援。Googleグループ連携（testers@gootester.com）で1アプリ買い切り$6・$12・$20、権限共有は一切不要です。",
+      "Google Play クローズドテスト 12人 14日間の連続オプトイン要件達成と製品版アクセス申請 却下対策を支援。Googleグループ連携（gootester-community@googlegroups.com）で1アプリ買い切り$6・$12・$20、権限共有は一切不要です。",
     eyebrow: "1アプリ買い切り Google Play クローズドテスト · 12〜25人の実在テスター",
     heroTitle: "開発に集中してください。Google Play クローズドテスト 12人 14日間の運用を着実に支援します。",
     heroSubtitle:
-      "個人デベロッパーアカウント必須の「12人以上・連続14日間オプトイン」要件を Google グループ（`testers@gootester.com`）連携で安全に進行。実機 ARM64 ADB QA 診断を人間テスター枠と厳格に分離し、製品版アクセス申請や却下対策に必要な証跡を整えます。",
+      "個人デベロッパーアカウント必須の「12人以上・連続14日間オプトイン」要件を Google グループ（`gootester-community@googlegroups.com`）連携で安全に進行。実機 ARM64 ADB QA 診断を人間テスター枠と厳格に分離し、製品版アクセス申請や却下対策に必要な証跡を整えます。",
     ctaPrimary: "14日間キャンペーンを開始 ($6–$20)",
     ctaSecondary: "4ステップの手順を見る",
     trustPills: [
@@ -261,7 +261,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     ],
     plansHeading: "Androidアプリ（`applicationId`）単位の明朗な買い切り料金",
     plansSubheading:
-      "Dodo Payments による1回限りのUSD決済です。GOOtesterのサービス期間は決済時点ではなく、Play Console上の `testers@gootester.com` 設定確認が完了した時点から開始されます。",
+      "Dodo Payments による1回限りのUSD決済です。GOOtesterのサービス期間は決済時点ではなく、Play Console上の `gootester-community@googlegroups.com` 設定確認が完了した時点から開始されます。",
     plans: [
       {
         tier: "basic",
@@ -272,7 +272,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         features: [
           "同意済みの実在人間テスター12人目標",
           "14日間のサービス運用枠（バッファ日数0日）",
-          "Googleグループ（`testers@gootester.com`）設定ガイドとオプトインURL検証",
+          "Googleグループ（`gootester-community@googlegroups.com`）設定ガイドとオプトインURL検証",
           "参加進捗サマリーおよび製品版アクセス申請チェックリスト"
         ],
         ctaLabel: "Basicを選択 ($6)"
@@ -317,9 +317,9 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       },
       {
         step: 2,
-        title: "クローズドテストに `testers@gootester.com` を設定",
+        title: "クローズドテストに `gootester-community@googlegroups.com` を設定",
         detail:
-          "Play Consoleの「クローズドテスト -> テスター」でGoogleグループ `testers@gootester.com` を登録し、すべての国・地域を有効化して「公開の概要」から審査へ送信します。"
+          "Play Consoleの「クローズドテスト -> テスター」でGoogleグループ `gootester-community@googlegroups.com` を登録し、すべての国・地域を有効化して「公開の概要」から審査へ送信します。"
       },
       {
         step: 3,
@@ -360,7 +360,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "Play Consoleアカウントの安全性",
-          "安全 — `testers@gootester.com` グループ連携のみ",
+          "安全 — `gootester-community@googlegroups.com` グループ連携のみ",
           "私用端末に未検証アプリを多数入れるセキュリティ懸念",
           "コンソール権限付与を求められると関連BANの重大リスク",
           "安全だが公開前の企画・画面をSNSに晒す必要がある"
@@ -384,7 +384,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Play Consoleのログイン情報や「ユーザーと権限」への招待は必要ですか？",
         answer:
-          "一切不要です。第三者にPlay Consoleの権限を付与すると関連アカウント停止（Associated Ban）の危険があります。GOOtesterでは `testers@gootester.com` をテスター用Googleグループに設定するだけで完結します。"
+          "一切不要です。第三者にPlay Consoleの権限を付与すると関連アカウント停止（Associated Ban）の危険があります。GOOtesterでは `gootester-community@googlegroups.com` をテスター用Googleグループに設定するだけで完結します。"
       },
       {
         question: "GOOtesterを使えば製品版アクセスの承認は100%保証されますか？",
@@ -418,7 +418,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     eyebrow: "Einmalzahlung pro App · Google Play Geschlossener Test · 12–25 echte Tester",
     heroTitle: "Sie entwickeln Ihre Android-App. Wir koordinieren den geschlossenen 14-Tage-Test.",
     heroSubtitle:
-      "Erfüllen Sie die Pflichtvorgabe für persönliche Play-Console-Konten (mindestens 12 aktive Tester über 14 aufeinanderfolgende Tage) sicher per Google Group (`testers@gootester.com`) – mit strikt getrennter ARM64-Echtgerät-ADB-QA und sauberer Dokumentation, falls Ihr Produktionszugang abgelehnt wurde.",
+      "Erfüllen Sie die Pflichtvorgabe für persönliche Play-Console-Konten (mindestens 12 aktive Tester über 14 aufeinanderfolgende Tage) sicher per Google Group (`gootester-community@googlegroups.com`) – mit strikt getrennter ARM64-Echtgerät-ADB-QA und sauberer Dokumentation, falls Ihr Produktionszugang abgelehnt wurde.",
     ctaPrimary: "14-Tage-Kampagne starten ($6–$20)",
     ctaSecondary: "4-Schritte-Ablauf ansehen",
     trustPills: [
@@ -429,7 +429,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     ],
     plansHeading: "Transparente Einmalpreise pro Android-App (`applicationId`)",
     plansSubheading:
-      "Zahlen Sie nur einmalig in USD über Dodo Payments. Die GOOtester-Serviceuhr startet erst nach verifizierter Einrichtung der Google Group `testers@gootester.com` – niemals bereits beim Checkout.",
+      "Zahlen Sie nur einmalig in USD über Dodo Payments. Die GOOtester-Serviceuhr startet erst nach verifizierter Einrichtung der Google Group `gootester-community@googlegroups.com` – niemals bereits beim Checkout.",
     plans: [
       {
         tier: "basic",
@@ -440,7 +440,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         features: [
           "Zielgröße von 12 echten eingewilligten menschlichen Testern",
           "14 Tage Service-Zeitfenster (0 Puffertage)",
-          "Google-Group-Einrichtungsleitfaden (`testers@gootester.com`) & Opt-in-URL-Prüfung",
+          "Google-Group-Einrichtungsleitfaden (`gootester-community@googlegroups.com`) & Opt-in-URL-Prüfung",
           "Teilnahme-Nachweisübersicht & Checkliste für den Produktionszugang"
         ],
         ctaLabel: "Basic wählen ($6)"
@@ -485,9 +485,9 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       },
       {
         step: 2,
-        title: "Google Group `testers@gootester.com` im geschlossenen Track aktivieren",
+        title: "Google Group `gootester-community@googlegroups.com` im geschlossenen Track aktivieren",
         detail:
-          "Fügen Sie `testers@gootester.com` unter Geschlossener Test -> Tester hinzu, schalten Sie alle Länder/Regionen frei und senden Sie ausstehende Änderungen in der Veröffentlichungsübersicht zur Prüfung."
+          "Fügen Sie `gootester-community@googlegroups.com` unter Geschlossener Test -> Tester hinzu, schalten Sie alle Länder/Regionen frei und senden Sie ausstehende Änderungen in der Veröffentlichungsübersicht zur Prüfung."
       },
       {
         step: 3,
@@ -528,7 +528,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "Sicherheit Ihres Play-Console-Kontos",
-          "100 % isoliert — nur Google Group `testers@gootester.com`",
+          "100 % isoliert — nur Google Group `gootester-community@googlegroups.com`",
           "Installation Dutzender ungeprüfter Apps auf dem eigenen Smartphone",
           "Gefahr von Associated Account Bans bei gefordertem Admin-Zugang",
           "Sicher, aber vorzeitige Veröffentlichung Ihrer App-Idee in Foren"
@@ -552,7 +552,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Muss ich mein Play-Console-Passwort teilen oder Admin-Berechtigungen vergeben?",
         answer:
-          "Nein, niemals. Fremde Nutzer unter ‚Nutzer und Berechtigungen‘ einzuladen, setzt Ihr Konto dem Risiko verknüpfter Kontosperrungen aus. Bei GOOtester hinterlegen Sie ausschließlich die Google Group `testers@gootester.com`."
+          "Nein, niemals. Fremde Nutzer unter ‚Nutzer und Berechtigungen‘ einzuladen, setzt Ihr Konto dem Risiko verknüpfter Kontosperrungen aus. Bei GOOtester hinterlegen Sie ausschließlich die Google Group `gootester-community@googlegroups.com`."
       },
       {
         question: "Garantiert GOOtester die Genehmigung des Produktionszugangs?",
@@ -586,7 +586,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     eyebrow: "Paiement unique par application · Test fermé Google Play · 12 à 25 vrais testeurs",
     heroTitle: "Concentrez-vous sur votre code. Nous coordonnons votre test fermé Google Play de 14 jours.",
     heroSubtitle:
-      "Validez l'exigence des comptes développeurs personnels (au moins 12 testeurs inscrits en continu durant 14 jours consécutifs) via Google Groups (`testers@gootester.com`), avec télémétrie ADB QA sur vrais smartphones ARM64 strictement séparée et preuves structurées si votre accès à la production a été refusé.",
+      "Validez l'exigence des comptes développeurs personnels (au moins 12 testeurs inscrits en continu durant 14 jours consécutifs) via Google Groups (`gootester-community@googlegroups.com`), avec télémétrie ADB QA sur vrais smartphones ARM64 strictement séparée et preuves structurées si votre accès à la production a été refusé.",
     ctaPrimary: "Lancer la campagne 14 jours ($6–$20)",
     ctaSecondary: "Voir le processus en 4 étapes",
     trustPills: [
@@ -597,7 +597,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     ],
     plansHeading: "Tarification unique et transparente par application Android (`applicationId`)",
     plansSubheading:
-      "Réglez une seule fois en USD via Dodo Payments. L'horloge de service GOOtester ne démarre jamais au paiement, mais uniquement après vérification de la configuration du groupe `testers@gootester.com`.",
+      "Réglez une seule fois en USD via Dodo Payments. L'horloge de service GOOtester ne démarre jamais au paiement, mais uniquement après vérification de la configuration du groupe `gootester-community@googlegroups.com`.",
     plans: [
       {
         tier: "basic",
@@ -608,7 +608,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         features: [
           "Cible de 12 vrais testeurs humains consentants",
           "Fenêtre de service de 14 jours (0 jour tampon)",
-          "Guide d'intégration Google Group (`testers@gootester.com`) et validation de l'URL d'opt-in",
+          "Guide d'intégration Google Group (`gootester-community@googlegroups.com`) et validation de l'URL d'opt-in",
           "Synthèse de continuité et checklist de demande d'accès à la production"
         ],
         ctaLabel: "Choisir Basic ($6)"
@@ -653,9 +653,9 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       },
       {
         step: 2,
-        title: "Ajoutez `testers@gootester.com` à votre canal de test fermé",
+        title: "Ajoutez `gootester-community@googlegroups.com` à votre canal de test fermé",
         detail:
-          "Dans Play Console -> Test fermé -> Testeurs, sélectionnez Google Groups avec `testers@gootester.com`, activez tous les pays/régions et soumettez les modifications dans l'Aperçu de la publication."
+          "Dans Play Console -> Test fermé -> Testeurs, sélectionnez Google Groups avec `gootester-community@googlegroups.com`, activez tous les pays/régions et soumettez les modifications dans l'Aperçu de la publication."
       },
       {
         step: 3,
@@ -696,7 +696,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "Sécurité du compte Play Console",
-          "Maximale — uniquement le Google Group `testers@gootester.com`",
+          "Maximale — uniquement le Google Group `gootester-community@googlegroups.com`",
           "Obligation d'installer des dizaines d'APK/AAB inconnus sur son téléphone",
           "Danger critique de bannissement associé si accès admin demandé",
           "Sûr, mais exposition publique prématurée de votre concept"
@@ -720,7 +720,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Dois-je partager mes identifiants Play Console ou inviter un administrateur ?",
         answer:
-          "Jamais. Inviter un tiers dans « Utilisateurs et autorisations » expose votre compte aux fermetures par association (Associated Account Ban). Avec GOOtester, vous ajoutez simplement le Google Group `testers@gootester.com`."
+          "Jamais. Inviter un tiers dans « Utilisateurs et autorisations » expose votre compte aux fermetures par association (Associated Account Ban). Avec GOOtester, vous ajoutez simplement le Google Group `gootester-community@googlegroups.com`."
       },
       {
         question: "GOOtester garantit-il l'approbation de l'accès à la production ?",
@@ -754,7 +754,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     eyebrow: "प्रति ऐप वन-टाइम पेमेंट · Google Play Closed Testing · 12–25 असली मानव टेस्टर्स",
     heroTitle: "आप अपना Android ऐप बनाएं। 14-दिन की Closed Testing का समन्वय हम संभालेंगे।",
     heroSubtitle:
-      "Personal Play Console अकाउंट की 'लगातार 14 दिनों तक 12 सक्रिय टेस्टर्स' आवश्यकता को Google Group (`testers@gootester.com`) के ज़रिए सुरक्षित रूप से पूरा करें, असली ARM64 फ़ोन पर अलग ADB QA रिपोर्ट पाएं और Production Access आवेदन के लिए ठोस साक्ष्य तैयार करें।",
+      "Personal Play Console अकाउंट की 'लगातार 14 दिनों तक 12 सक्रिय टेस्टर्स' आवश्यकता को Google Group (`gootester-community@googlegroups.com`) के ज़रिए सुरक्षित रूप से पूरा करें, असली ARM64 फ़ोन पर अलग ADB QA रिपोर्ट पाएं और Production Access आवेदन के लिए ठोस साक्ष्य तैयार करें।",
     ctaPrimary: "14-दिन का कैंपेन शुरू करें ($6–$20)",
     ctaSecondary: "4-स्टेप प्रक्रिया देखें",
     trustPills: [
@@ -765,7 +765,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
     ],
     plansHeading: "प्रति Android ऐप (`applicationId`) पारदर्शी वन-टाइम प्लान्स",
     plansSubheading:
-      "Dodo Payments के माध्यम से प्रति ऐप केवल एक बार USD में भुगतान करें। GOOtester की सर्विस घड़ी पेमेंट के समय नहीं, बल्कि `testers@gootester.com` Google Group सेटअप सत्यापित होने के बाद शुरू होती है।",
+      "Dodo Payments के माध्यम से प्रति ऐप केवल एक बार USD में भुगतान करें। GOOtester की सर्विस घड़ी पेमेंट के समय नहीं, बल्कि `gootester-community@googlegroups.com` Google Group सेटअप सत्यापित होने के बाद शुरू होती है।",
     plans: [
       {
         tier: "basic",
@@ -776,7 +776,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         features: [
           "12 सहमति-प्राप्त असली मानव टेस्टर्स का लक्ष्य",
           "14-दिन की सेवा अवधि (0 बफ़र दिन)",
-          "Google Group (`testers@gootester.com`) सेटअप गाइड और Opt-in URL सत्यापन",
+          "Google Group (`gootester-community@googlegroups.com`) सेटअप गाइड और Opt-in URL सत्यापन",
           "टेस्टिंग निरंतरता सारांश और Production Access चेकलिस्ट"
         ],
         ctaLabel: "Basic चुनें ($6)"
@@ -821,9 +821,9 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       },
       {
         step: 2,
-        title: "Closed Testing ट्रैक में `testers@gootester.com` जोड़ें",
+        title: "Closed Testing ट्रैक में `gootester-community@googlegroups.com` जोड़ें",
         detail:
-          "Play Console -> Closed testing -> Testers में Google Groups चुनकर `testers@gootester.com` डालें, सभी देश (Countries/regions) सक्षम करें और Publishing overview में बदलाव रिव्यू के लिए भेजें।"
+          "Play Console -> Closed testing -> Testers में Google Groups चुनकर `gootester-community@googlegroups.com` डालें, सभी देश (Countries/regions) सक्षम करें और Publishing overview में बदलाव रिव्यू के लिए भेजें।"
       },
       {
         step: 3,
@@ -864,7 +864,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "Play Console अकाउंट सुरक्षा",
-          "पूरी तरह सुरक्षित — केवल `testers@gootester.com` Google Group",
+          "पूरी तरह सुरक्षित — केवल `gootester-community@googlegroups.com` Google Group",
           "निजी फ़ोन में दर्जनों अनजान ऐप्स इंस्टॉल करने का जोखिम",
           "एडमिन एक्सेस मांगने पर Associated Account Ban का गंभीर खतरा",
           "सुरक्षित, लेकिन लॉन्च से पहले ऐप आइडिया सार्वजनिक हो जाता है"
@@ -888,7 +888,7 @@ export const WAVE6_I18N_LANDING_HUBS = deepFreeze({
       {
         question: "क्या मुझे अपना Play Console पासवर्ड या Users and Permissions एक्सेस देना होगा?",
         answer:
-          "बिल्कुल नहीं। किसी बाहरी व्यक्ति को Play Console में एडमिन अनुमति देने से Associated Account Ban का जोखिम रहता है। GOOtester में आप केवल `testers@gootester.com` Google Group जोड़ते हैं।"
+          "बिल्कुल नहीं। किसी बाहरी व्यक्ति को Play Console में एडमिन अनुमति देने से Associated Account Ban का जोखिम रहता है। GOOtester में आप केवल `gootester-community@googlegroups.com` Google Group जोड़ते हैं।"
       },
       {
         question: "क्या GOOtester से Production Access अप्रूवल की 100% गारंटी मिलती है?",
@@ -966,17 +966,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Kênh Thử nghiệm nội bộ (Internal Testing) và Thử nghiệm mở (Open Testing) không được tính vào điều kiện 12 tester / 14 ngày.",
           "Mỗi ứng dụng mới (`applicationId`) trên tài khoản cá nhân đều phải hoàn thành chu kỳ 14 ngày riêng biệt.",
-          "Đồng hồ dịch vụ GOOtester chỉ bắt đầu chạy sau khi cấu hình Google Group `testers@gootester.com` được xác minh sẵn sàng."
+          "Đồng hồ dịch vụ GOOtester chỉ bắt đầu chạy sau khi cấu hình Google Group `gootester-community@googlegroups.com` được xác minh sẵn sàng."
         ]
       },
       {
         heading: "2. Cấu hình Google Groups an toàn không cần chia sẻ quyền quản trị",
         paragraphs: [
           "Sai lầm bảo mật nghiêm trọng nhất của lập trình viên độc lập là cấp quyền quản trị trong mục Người dùng và quyền (Users and permissions) cho bên thứ ba không rõ danh tính, dẫn tới nguy cơ khóa tài khoản liên đới (Associated Account Ban). Mô hình chuẩn kỹ thuật là ủy quyền danh sách người thử nghiệm thông qua một địa chỉ Google Groups duy nhất ngay trên kênh Thử nghiệm khép kín.",
-          "Khi thêm `testers@gootester.com` vào tab Người thử nghiệm (Testers), mở toàn bộ Quốc gia/khu vực (Countries/regions) và gửi xét duyệt trong Tổng quan về hoạt động xuất bản (Publishing overview), bạn giữ nguyên 100% quyền kiểm soát khóa ký `.jks` lẫn tài khoản Play Console của mình. Mọi dữ liệu chẩn đoán ADB QA trên thiết bị ARM64 vật lý (RAM PSS, độ giật khung hình `gfxinfo`, kiểm tra crash/ANR) luôn được ghi nhận ở bảng riêng và không bao giờ gộp vào số lượng tester con người."
+          "Khi thêm `gootester-community@googlegroups.com` vào tab Người thử nghiệm (Testers), mở toàn bộ Quốc gia/khu vực (Countries/regions) và gửi xét duyệt trong Tổng quan về hoạt động xuất bản (Publishing overview), bạn giữ nguyên 100% quyền kiểm soát khóa ký `.jks` lẫn tài khoản Play Console của mình. Mọi dữ liệu chẩn đoán ADB QA trên thiết bị ARM64 vật lý (RAM PSS, độ giật khung hình `gfxinfo`, kiểm tra crash/ANR) luôn được ghi nhận ở bảng riêng và không bao giờ gộp vào số lượng tester con người."
         ],
         bullets: [
-          "Chọn đúng tùy chọn Google Groups trong tab Testers và nhập chính xác `testers@gootester.com`.",
+          "Chọn đúng tùy chọn Google Groups trong tab Testers và nhập chính xác `gootester-community@googlegroups.com`.",
           "Kích hoạt đầy đủ danh sách quốc gia trên chính kênh Closed Testing để tránh lỗi chặn vùng địa lý.",
           "Kiểm tra mục Publishing overview và nhấn Gửi đi xét duyệt (Send for review) cho mọi thay đổi đang chờ."
         ]
@@ -996,7 +996,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "Bản phát hành `.aab` trên kênh Closed Testing đã hiển thị trạng thái xanh 'Khả dụng cho người thử nghiệm đã chọn'.",
-      "Đã chọn Google Groups với địa chỉ `testers@gootester.com` và mở toàn bộ Quốc gia/khu vực cho kênh thử nghiệm.",
+      "Đã chọn Google Groups với địa chỉ `gootester-community@googlegroups.com` và mở toàn bộ Quốc gia/khu vực cho kênh thử nghiệm.",
       "Không còn thay đổi nào bị treo trong mục Tổng quan về hoạt động xuất bản (Publishing overview).",
       "Đã lên lịch phát hành 2–3 bản cập nhật `versionCode` và kiểm tra Android Vitals không có lỗi crash/ANR."
     ],
@@ -1014,7 +1014,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Khi nào thời gian 14 ngày dịch vụ của GOOtester bắt đầu tính?",
         answer:
-          "Đồng hồ dịch vụ không bao giờ chạy ngay lúc thanh toán, mà chỉ kích hoạt sau khi cấu hình Google Group `testers@gootester.com` trên kênh Closed Testing của bạn được xác minh hoạt động."
+          "Đồng hồ dịch vụ không bao giờ chạy ngay lúc thanh toán, mà chỉ kích hoạt sau khi cấu hình Google Group `gootester-community@googlegroups.com` trên kênh Closed Testing của bạn được xác minh hoạt động."
       }
     ]
   },
@@ -1039,7 +1039,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. Vì sao Google Play cố ý trả về HTTP 404 cho truy cập chưa xác thực",
         paragraphs: [
           "Rất nhiều nhà phát triển hoảng hốt khi sao chép đường dẫn Web Opt-in (`https://play.google.com/apps/testing/com.example.app`) từ Play Console, dán vào cửa sổ ẩn danh để kiểm tra và nhận ngay màn hình trắng báo lỗi máy chủ HTTP 404. Trên thực tế, Google chủ động trả về mã 404 thay vì 403 đối với mọi trình duyệt chưa đăng nhập hoặc tài khoản nằm ngoài Google Group nhằm ngăn chặn việc dò quét tên gói ứng dụng chưa phát hành.",
-          "Do đặc tính bảo mật này, các công cụ kiểm tra HTTP công khai không đăng nhập luôn nhận kết quả 404. Tuy nhiên, nếu một người thử nghiệm đã đăng nhập đúng tài khoản thuộc nhóm `testers@gootester.com` mà vẫn gặp lỗi 404 trên trang web, nghĩa là cấu hình kênh trong Play Console của bạn chưa được xuất bản hoàn tất ra hệ thống phân phối."
+          "Do đặc tính bảo mật này, các công cụ kiểm tra HTTP công khai không đăng nhập luôn nhận kết quả 404. Tuy nhiên, nếu một người thử nghiệm đã đăng nhập đúng tài khoản thuộc nhóm `gootester-community@googlegroups.com` mà vẫn gặp lỗi 404 trên trang web, nghĩa là cấu hình kênh trong Play Console của bạn chưa được xuất bản hoàn tất ra hệ thống phân phối."
         ],
         bullets: [
           "Không bao giờ dùng cửa sổ ẩn danh (Incognito) hoặc lệnh `curl` không phiên đăng nhập để kết luận link opt-in bị hỏng.",
@@ -1050,7 +1050,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. Xử lý thay đổi bị treo trong Publishing Overview và chế độ Xuất bản có quản lý",
         paragraphs: [
-          "Trong hơn 70% trường hợp hỗ trợ kỹ thuật, nhà phát triển đã điền `testers@gootester.com` vào tab Người thử nghiệm và nhấn Lưu (Save), nhưng quên mở mục Tổng quan về hoạt động xuất bản (Publishing overview) ở thanh menu bên trái để nhấn nút Gửi các thay đổi đi xét duyệt (Send changes for review). Khi thay đổi vẫn nằm ở trạng thái bản nháp chờ gửi, máy chủ Google Play chưa kích hoạt quyền truy cập cho nhóm mới.",
+          "Trong hơn 70% trường hợp hỗ trợ kỹ thuật, nhà phát triển đã điền `gootester-community@googlegroups.com` vào tab Người thử nghiệm và nhấn Lưu (Save), nhưng quên mở mục Tổng quan về hoạt động xuất bản (Publishing overview) ở thanh menu bên trái để nhấn nút Gửi các thay đổi đi xét duyệt (Send changes for review). Khi thay đổi vẫn nằm ở trạng thái bản nháp chờ gửi, máy chủ Google Play chưa kích hoạt quyền truy cập cho nhóm mới.",
           "Ngoài ra, nếu bạn bật tính năng Xuất bản có quản lý (Managed publishing), ngay cả khi Google đã duyệt xong bản `.aab` và danh sách Google Group, các thay đổi đó vẫn bị giữ lại trong hàng đợi cho đến khi bạn tự tay nhấn Xuất bản thay đổi (Publish changes). Hãy tắt Managed publishing cho giai đoạn thử nghiệm khép kín hoặc giải phóng hàng đợi ngay lập tức."
         ],
         bullets: [
@@ -1068,12 +1068,12 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Bật tất cả 170+ Quốc gia/khu vực trực tiếp bên trong kênh Closed Testing đang chạy.",
           "Trên điện thoại Android bị kẹt bộ nhớ đệm, xóa cache ứng dụng Google Play Store (`com.android.vending`) rồi mở lại link sau khi opt-in.",
-          "Chỉ kích hoạt đồng hồ dịch vụ GOOtester sau khi liên kết opt-in và nhóm `testers@gootester.com` đã thông suốt."
+          "Chỉ kích hoạt đồng hồ dịch vụ GOOtester sau khi liên kết opt-in và nhóm `gootester-community@googlegroups.com` đã thông suốt."
         ]
       }
     ],
     checklist: [
-      "Nút radio 'Google Groups' được chọn trong tab Testers và chứa chính xác `testers@gootester.com`.",
+      "Nút radio 'Google Groups' được chọn trong tab Testers và chứa chính xác `gootester-community@googlegroups.com`.",
       "Tab Quốc gia/khu vực (Countries/regions) của kênh Closed Testing đã bật toàn bộ quốc gia.",
       "Mục Tổng quan về hoạt động xuất bản không còn thay đổi chờ gửi duyệt hay bị giữ bởi Managed publishing.",
       "Người thử nghiệm đăng nhập cùng một tài khoản Google trên cả trình duyệt opt-in lẫn ứng dụng CH Play."
@@ -1092,7 +1092,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Tôi có bị mất ngày dịch vụ GOOtester trong lúc chờ sửa lỗi 404 không?",
         answer:
-          "Không. Bộ đếm ngày dịch vụ của GOOtester chỉ bắt đầu chạy sau khi cấu hình kênh và nhóm `testers@gootester.com` của bạn được xác nhận hoạt động hợp lệ."
+          "Không. Bộ đếm ngày dịch vụ của GOOtester chỉ bắt đầu chạy sau khi cấu hình kênh và nhóm `gootester-community@googlegroups.com` của bạn được xác nhận hoạt động hợp lệ."
       }
     ]
   },
@@ -1165,7 +1165,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Trong Chu kỳ 2 tôi có cần thay mới hoàn toàn danh sách người thử nghiệm không?",
         answer:
-          "Không bắt buộc xóa nhóm cũ, nhưng việc mở rộng quy mô lên 15–25 người thử nghiệm thực thông qua `testers@gootester.com` và phát hành bản cập nhật mới giúp cải thiện rõ rệt độ sâu tương tác."
+          "Không bắt buộc xóa nhóm cũ, nhưng việc mở rộng quy mô lên 15–25 người thử nghiệm thực thông qua `gootester-community@googlegroups.com` và phát hành bản cập nhật mới giúp cải thiện rõ rệt độ sâu tương tác."
       },
       {
         question: "Gói Premium ($20) của GOOtester có đảm bảo chắc chắn vượt qua Chu kỳ 2 không?",
@@ -1204,17 +1204,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Faixas de Teste Interno (Internal Testing) e Teste Aberto não contam para desbloquear o Acesso à Produção.",
           "Cada novo `applicationId` publicado em conta pessoal exige seu próprio ciclo completo de 14 dias.",
-          "O relógio de serviço da GOOtester só inicia após a verificação técnica do Google Group `testers@gootester.com`."
+          "O relógio de serviço da GOOtester só inicia após a verificação técnica do Google Group `gootester-community@googlegroups.com`."
         ]
       },
       {
         heading: "2. Delegação segura por Google Groups sem expor credenciais",
         paragraphs: [
           "Nunca compartilhe sua senha nem convide terceiros desconhecidos na aba Usuários e permissões do Play Console — essa prática expõe sua conta ao risco severo de banimento por associação (Associated Account Ban). O método nativo e seguro recomendado pela engenharia Android é vincular um único Google Group diretamente à aba Testadores da faixa de Teste Fechado.",
-          "Ao selecionar Google Groups, informar `testers@gootester.com`, liberar todos os países/regiões na própria faixa fechada e enviar as alterações na Visão geral da publicação, sua chave de assinatura e seu painel permanecem 100% isolados. Além disso, nos planos Standard e Premium, a telemetria automatizada via ADB em aparelhos ARM64 físicos (RAM PSS, engasgos de quadros `gfxinfo` e checagem de crash/ANR) é registrada separadamente e jamais somada aos testadores humanos."
+          "Ao selecionar Google Groups, informar `gootester-community@googlegroups.com`, liberar todos os países/regiões na própria faixa fechada e enviar as alterações na Visão geral da publicação, sua chave de assinatura e seu painel permanecem 100% isolados. Além disso, nos planos Standard e Premium, a telemetria automatizada via ADB em aparelhos ARM64 físicos (RAM PSS, engasgos de quadros `gfxinfo` e checagem de crash/ANR) é registrada separadamente e jamais somada aos testadores humanos."
         ],
         bullets: [
-          "Ative a opção Google Groups na faixa de Teste Fechado e insira `testers@gootester.com` sem espaços extras.",
+          "Ative a opção Google Groups na faixa de Teste Fechado e insira `gootester-community@googlegroups.com` sem espaços extras.",
           "Habilite todos os 170+ países e regiões na aba Países/regiões do próprio canal de Teste Fechado.",
           "Verifique a Visão geral da publicação (Publishing overview) para garantir que não haja revisões retidas."
         ]
@@ -1234,7 +1234,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "O pacote `.aab` na faixa de Teste Fechado exibe o status ativo 'Disponível para testadores selecionados'.",
-      "O grupo `testers@gootester.com` está salvo em Google Groups e todos os países estão liberados na faixa.",
+      "O grupo `gootester-community@googlegroups.com` está salvo em Google Groups e todos os países estão liberados na faixa.",
       "Nenhuma alteração pendente está travada na Visão geral da publicação ou na Publicação gerenciada.",
       "Há um plano de 2–3 atualizações `versionCode` e monitoramento ativo de crashes/ANRs no Android Vitals."
     ],
@@ -1252,7 +1252,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Quando começa a contar o prazo do meu pacote na GOOtester?",
         answer:
-          "Nunca no momento do pagamento. O relógio de serviço só é acionado depois que a configuração do Google Group `testers@gootester.com` e o link de opt-in são verificados como ativos."
+          "Nunca no momento do pagamento. O relógio de serviço só é acionado depois que a configuração do Google Group `gootester-community@googlegroups.com` e o link de opt-in são verificados como ativos."
         }
     ]
   },
@@ -1277,7 +1277,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. Por que o Google Play retorna HTTP 404 propositalmente em abas anônimas",
         paragraphs: [
           "É muito comum o desenvolvedor copiar a URL de participação na Web (`https://play.google.com/apps/testing/com.example.app`), testar em uma janela anônima do navegador e se deparar com uma página de erro HTTP 404 informando que o endereço não foi encontrado no servidor. Esse comportamento é intencional: o Google Play oculta pacotes não publicados sob HTTP 404 para qualquer sessão sem cookie autenticado pertencente ao grupo autorizado, evitando enumeração pública de aplicativos privados.",
-          "Portanto, testes anônimos ou verificadores HTTP sem autenticação sempre receberão 404. O problema real existe apenas quando uma conta Google devidamente incluída no grupo `testers@gootester.com` continua recebendo 404 na tela de opt-in ou vê 'Item não encontrado' ao abrir a Google Play Store no Android."
+          "Portanto, testes anônimos ou verificadores HTTP sem autenticação sempre receberão 404. O problema real existe apenas quando uma conta Google devidamente incluída no grupo `gootester-community@googlegroups.com` continua recebendo 404 na tela de opt-in ou vê 'Item não encontrado' ao abrir a Google Play Store no Android."
         ],
         bullets: [
           "Nunca valide o link de Teste Fechado usando modo anônimo (Incognito) ou sessões desconectadas.",
@@ -1288,7 +1288,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. Liberando lotes retidos na Visão Geral da Publicação e Publicação Gerenciada",
         paragraphs: [
-          "Mais de dois terços dos chamados de URL 404 acontecem porque o desenvolvedor adicionou `testers@gootester.com` na aba Testadores, clicou em Salvar, mas não acessou o menu lateral Visão geral da publicação (Publishing overview) para clicar em Enviar alterações para avaliação (Send changes for review). Enquanto esse lote permanecer em rascunho local, o vínculo do Google Group não é propagado para os servidores da loja.",
+          "Mais de dois terços dos chamados de URL 404 acontecem porque o desenvolvedor adicionou `gootester-community@googlegroups.com` na aba Testadores, clicou em Salvar, mas não acessou o menu lateral Visão geral da publicação (Publishing overview) para clicar em Enviar alterações para avaliação (Send changes for review). Enquanto esse lote permanecer em rascunho local, o vínculo do Google Group não é propagado para os servidores da loja.",
           "Outro bloqueio frequente é a Publicação gerenciada (Managed publishing): quando ativada, mesmo após a aprovação do Google, a versão `.aab` e a lista de testadores ficam represadas aguardando um clique manual em Publicar alterações. Desative a Publicação gerenciada durante o Teste Fechado ou publique imediatamente os itens aprovados."
         ],
         bullets: [
@@ -1311,7 +1311,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       }
     ],
     checklist: [
-      "A opção 'Google Groups' está marcada na aba Testadores com o endereço exato `testers@gootester.com`.",
+      "A opção 'Google Groups' está marcada na aba Testadores com o endereço exato `gootester-community@googlegroups.com`.",
       "Todos os países e regiões foram adicionados na própria faixa de Teste Fechado.",
       "A Visão geral da publicação não possui alterações aguardando envio ou publicação manual.",
       "O lançamento `.aab` está 100% distribuído e com status 'Disponível para testadores selecionados'."
@@ -1330,7 +1330,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Perco dias do meu plano GOOtester enquanto minha faixa ainda está em revisão inicial?",
         answer:
-          "Não. O contador de dias de serviço da GOOtester só inicia depois que sua faixa e o grupo `testers@gootester.com` estão verificados e prontos para receber testadores."
+          "Não. O contador de dias de serviço da GOOtester só inicia depois que sua faixa e o grupo `gootester-community@googlegroups.com` estão verificados e prontos para receber testadores."
       }
     ]
   },
@@ -1442,17 +1442,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Los canales de Prueba Interna (Internal Testing) y Prueba Abierta no computan para desbloquear Producción.",
           "Cada nueva aplicación (`applicationId`) dentro de una cuenta personal requiere su propio ciclo independiente de 14 días.",
-          "El reloj de servicio de GOOtester inicia solo tras verificar que `testers@gootester.com` está activo en tu canal."
+          "El reloj de servicio de GOOtester inicia solo tras verificar que `gootester-community@googlegroups.com` está activo en tu canal."
         ]
       },
       {
         heading: "2. Configuración sin credenciales mediante Google Groups",
         paragraphs: [
           "Compartir contraseñas o invitar desconocidos en Usuarios y permisos de Play Console expone tu cuenta a bloqueos por cuentas asociadas (Associated Account Ban). La arquitectura segura consiste en delegar el acceso de prueba mediante un único Google Group directamente en la pestaña Testers de tu pista de Prueba Cerrada.",
-          "Al seleccionar Google Groups con `testers@gootester.com`, habilitar todos los países/regiones en la pista cerrada y enviar los cambios en Resumen de publicación, conservas el 100 % de control sobre tus claves `.jks` y tu consola. Además, las pruebas automatizadas ADB QA en teléfonos físicos ARM64 (RAM PSS, `gfxinfo` jank y detección de crashes/ANR en planes Standard y Premium) se registran en un panel separado y jamás se contabilizan como testers humanos."
+          "Al seleccionar Google Groups con `gootester-community@googlegroups.com`, habilitar todos los países/regiones en la pista cerrada y enviar los cambios en Resumen de publicación, conservas el 100 % de control sobre tus claves `.jks` y tu consola. Además, las pruebas automatizadas ADB QA en teléfonos físicos ARM64 (RAM PSS, `gfxinfo` jank y detección de crashes/ANR en planes Standard y Premium) se registran en un panel separado y jamás se contabilizan como testers humanos."
         ],
         bullets: [
-          "Marca el botón Google Groups en Prueba Cerrada -> Testers e introduce `testers@gootester.com`.",
+          "Marca el botón Google Groups en Prueba Cerrada -> Testers e introduce `gootester-community@googlegroups.com`.",
           "Activa todos los países y regiones disponibles dentro del propio canal de Prueba Cerrada.",
           "Revisa Resumen de publicación (Publishing overview) para enviar cualquier cambio pendiente a revisión."
         ]
@@ -1472,7 +1472,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "La versión `.aab` en Prueba Cerrada muestra el estado 'Disponible para los testers seleccionados'.",
-      "El grupo `testers@gootester.com` está configurado en Google Groups y todos los países están activos.",
+      "El grupo `gootester-community@googlegroups.com` está configurado en Google Groups y todos los países están activos.",
       "No quedan cambios retenidos en Resumen de publicación ni en Publicación administrada.",
       "Existe un plan de 2–3 actualizaciones `versionCode` con monitoreo limpio en Android Vitals."
     ],
@@ -1490,7 +1490,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "¿Cuándo empieza a correr el tiempo de servicio de mi campaña en GOOtester?",
         answer:
-          "Jamás en el momento del pago. Nuestro contador comienza únicamente cuando se verifica que el Google Group `testers@gootester.com` y el enlace de opt-in están operativos en Play Console."
+          "Jamás en el momento del pago. Nuestro contador comienza únicamente cuando se verifica que el Google Group `gootester-community@googlegroups.com` y el enlace de opt-in están operativos en Play Console."
       }
     ]
   },
@@ -1515,7 +1515,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. Por qué Google Play devuelve HTTP 404 en ventanas de incógnito",
         paragraphs: [
           "Muchos desarrolladores copian el enlace web de opt-in (`https://play.google.com/apps/testing/com.example.app`) recién generado en Play Console, lo abren en una pestaña de incógnito para comprobarlo y ven una pantalla de error HTTP 404. Este comportamiento es por diseño de seguridad: Google oculta los paquetes privados tras un 404 ante cualquier navegador sin sesión autenticada perteneciente al Google Group autorizado.",
-          "Por ello, las comprobaciones anónimas siempre devuelven 404. Solo existe un fallo de configuración cuando un usuario autenticado que sí pertenece a `testers@gootester.com` sigue viendo 404 en la web o recibe 'Elemento no encontrado' al pulsar descargar en Google Play Store."
+          "Por ello, las comprobaciones anónimas siempre devuelven 404. Solo existe un fallo de configuración cuando un usuario autenticado que sí pertenece a `gootester-community@googlegroups.com` sigue viendo 404 en la web o recibe 'Elemento no encontrado' al pulsar descargar en Google Play Store."
         ],
         bullets: [
           "No utilices pestañas de incógnito ni herramientas sin sesión para comprobar tu URL de Prueba Cerrada.",
@@ -1526,7 +1526,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. Desbloqueo de cambios en Resumen de publicación y Publicación administrada",
         paragraphs: [
-          "En más del 70 % de los casos, el desarrollador añadió `testers@gootester.com` en la pestaña Testers y pulsó Guardar, pero olvidó entrar en Resumen de publicación (Publishing overview) en el menú izquierdo para pulsar Enviar cambios a revisión (Send changes for review). Hasta que ese lote se aprueba, Google Play mantiene inactiva la lista del grupo.",
+          "En más del 70 % de los casos, el desarrollador añadió `gootester-community@googlegroups.com` en la pestaña Testers y pulsó Guardar, pero olvidó entrar en Resumen de publicación (Publishing overview) en el menú izquierdo para pulsar Enviar cambios a revisión (Send changes for review). Hasta que ese lote se aprueba, Google Play mantiene inactiva la lista del grupo.",
           "Asimismo, si tienes activada la Publicación administrada (Managed publishing), los cambios ya aprobados quedan retenidos en una cola manual hasta que pulses Publicar cambios. Desactiva Publicación administrada durante la fase de prueba cerrada para que las actualizaciones se propaguen de inmediato."
         ],
         bullets: [
@@ -1549,7 +1549,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       }
     ],
     checklist: [
-      "El selector 'Google Groups' está activo en Testers con el correo exacto `testers@gootester.com`.",
+      "El selector 'Google Groups' está activo en Testers con el correo exacto `gootester-community@googlegroups.com`.",
       "Los 170+ países y regiones están habilitados dentro de la pista de Prueba Cerrada.",
       "Resumen de publicación no muestra cambios pendientes de envío ni retenidos por Publicación administrada.",
       "El tester usa la misma cuenta Google tanto en el navegador web de opt-in como en la app Play Store."
@@ -1568,7 +1568,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "¿Se consumen días de mi plan GOOtester mientras soluciono el error 404?",
         answer:
-          "No. El contador de servicio de GOOtester empieza únicamente después de verificar que `testers@gootester.com` y tu pista de Prueba Cerrada están listos."
+          "No. El contador de servicio de GOOtester empieza únicamente después de verificar que `gootester-community@googlegroups.com` y tu pista de Prueba Cerrada están listos."
       }
     ]
   },
@@ -1622,7 +1622,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Publica actualizaciones `.aab` alrededor de los días 5 y 11 con notas de lanzamiento descriptivas.",
           "Vincula cada mejora implementada con el `versionCode` exacto dentro de la pregunta 2 del cuestionario.",
-          "Mantén aislamiento total de seguridad usando solo `testers@gootester.com` sin ceder permisos de consola."
+          "Mantén aislamiento total de seguridad usando solo `gootester-community@googlegroups.com` sin ceder permisos de consola."
         ]
       }
     ],
@@ -1680,17 +1680,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Track Pengujian Internal (Internal Testing) dan Pengujian Terbuka tidak dihitung untuk membuka Akses Produksi.",
           "Setiap aplikasi baru (`applicationId`) pada akun pribadi wajib menuntaskan siklus 14 harinya sendiri.",
-          "Jam layanan GOOtester baru dimulai setelah konfigurasi Google Group `testers@gootester.com` terverifikasi aktif."
+          "Jam layanan GOOtester baru dimulai setelah konfigurasi Google Group `gootester-community@googlegroups.com` terverifikasi aktif."
         ]
       },
       {
         heading: "2. Delegasi aman lewat Google Groups tanpa berbagi akses login",
         paragraphs: [
           "Memberikan kata sandi atau mengundang pihak luar ke menu Pengguna dan izin (Users and permissions) di Play Console berisiko memicu pemblokiran akun terkait (Associated Account Ban). Pendekatan standar yang aman adalah menautkan satu alamat Google Groups langsung di tab Penguji (Testers) pada track Pengujian Tertutup.",
-          "Cukup pilih Google Groups, masukkan `testers@gootester.com`, aktifkan seluruh negara di bagian Negara/wilayah, lalu kirim perubahan melalui Ringkasan publikasi (Publishing overview). Kunci tanda tangan `.jks` dan akun Anda tetap 100% di tangan Anda, sementara pengujian otomatis ADB QA di HP ARM64 fisik (RAM PSS, `gfxinfo` jank, cek crash/ANR) dicatat di panel terpisah dan tidak pernah dihitung sebagai tester manusia."
+          "Cukup pilih Google Groups, masukkan `gootester-community@googlegroups.com`, aktifkan seluruh negara di bagian Negara/wilayah, lalu kirim perubahan melalui Ringkasan publikasi (Publishing overview). Kunci tanda tangan `.jks` dan akun Anda tetap 100% di tangan Anda, sementara pengujian otomatis ADB QA di HP ARM64 fisik (RAM PSS, `gfxinfo` jank, cek crash/ANR) dicatat di panel terpisah dan tidak pernah dihitung sebagai tester manusia."
         ],
         bullets: [
-          "Pilih opsi Google Groups pada tab Testers dan ketik tepat `testers@gootester.com`.",
+          "Pilih opsi Google Groups pada tab Testers dan ketik tepat `gootester-community@googlegroups.com`.",
           "Aktifkan semua 170+ negara/wilayah langsung di pengaturan track Pengujian Tertutup.",
           "Buka Ringkasan publikasi dan klik Kirim perubahan untuk ditinjau agar grup segera aktif."
         ]
@@ -1710,7 +1710,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "Rilis `.aab` di Pengujian Tertutup sudah berstatus 'Tersedia untuk penguji yang dipilih'.",
-      "Google Groups `testers@gootester.com` sudah tersimpan dan seluruh negara telah diaktifkan pada track.",
+      "Google Groups `gootester-community@googlegroups.com` sudah tersimpan dan seluruh negara telah diaktifkan pada track.",
       "Tidak ada perubahan yang tertahan di Ringkasan publikasi atau Publikasi terkelola.",
       "Jadwal 2–3 update `versionCode` telah disiapkan dengan metrik crash/ANR 0% di Android Vitals."
     ],
@@ -1728,7 +1728,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Kapan durasi layanan GOOtester mulai berjalan?",
         answer:
-          "Tidak pernah saat checkout pembayaran. Penghitung waktu layanan kami hanya dimulai setelah pengaturan Google Group `testers@gootester.com` pada track Anda diverifikasi siap."
+          "Tidak pernah saat checkout pembayaran. Penghitung waktu layanan kami hanya dimulai setelah pengaturan Google Group `gootester-community@googlegroups.com` pada track Anda diverifikasi siap."
       }
     ]
   },
@@ -1753,7 +1753,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. Mengapa Google Play sengaja menampilkan HTTP 404 di mode Incognito",
         paragraphs: [
           "Banyak developer panik ketika menyalin URL Web Opt-in (`https://play.google.com/apps/testing/com.example.app`) dari Play Console, membukanya di jendela penyamaran (Incognito), dan melihat halaman putih HTTP 404. Perilaku ini memang dirancang Google demi keamanan: semua URL pengujian tertutup disembunyikan di balik kode 404 bagi sesi tanpa login yang terdaftar di Google Group agar nama paket rahasia tidak bisa ditebak publik.",
-          "Oleh karena itu, pengecekan tanpa login pasti menghasilkan 404. Masalah konfigurasi baru benar-benar terjadi apabila akun Google yang sudah tergabung dalam `testers@gootester.com` tetap melihat 404 di halaman opt-in atau mendapati 'Item tidak ditemukan' saat membuka aplikasi Google Play Store."
+          "Oleh karena itu, pengecekan tanpa login pasti menghasilkan 404. Masalah konfigurasi baru benar-benar terjadi apabila akun Google yang sudah tergabung dalam `gootester-community@googlegroups.com` tetap melihat 404 di halaman opt-in atau mendapati 'Item tidak ditemukan' saat membuka aplikasi Google Play Store."
         ],
         bullets: [
           "Jangan menguji tautan opt-in menggunakan tab Incognito atau pemindai URL tanpa autentikasi.",
@@ -1764,7 +1764,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. Mengirim perubahan tertahan di Ringkasan Publikasi & Publikasi Terkelola",
         paragraphs: [
-          "Lebih dari 70% kasus tautan 404 terjadi karena developer sudah memasukkan `testers@gootester.com` di tab Penguji lalu menekan Simpan, namun lupa membuka menu Ringkasan publikasi (Publishing overview) di bilah kiri untuk menekan tombol Kirim perubahan untuk ditinjau (Send changes for review). Selama perubahan masih tertahan di draf, server Play Store belum mengenali grup penguji Anda.",
+          "Lebih dari 70% kasus tautan 404 terjadi karena developer sudah memasukkan `gootester-community@googlegroups.com` di tab Penguji lalu menekan Simpan, namun lupa membuka menu Ringkasan publikasi (Publishing overview) di bilah kiri untuk menekan tombol Kirim perubahan untuk ditinjau (Send changes for review). Selama perubahan masih tertahan di draf, server Play Store belum mengenali grup penguji Anda.",
           "Selain itu, periksa apakah fitur Publikasi terkelola (Managed publishing) sedang aktif. Jika aktif, pembaruan yang sudah disetujui Google sekalipun tidak akan tayang sampai Anda menekan Publikasikan perubahan secara manual."
         ],
         bullets: [
@@ -1787,7 +1787,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       }
     ],
     checklist: [
-      "Opsi 'Google Groups' dipilih pada tab Penguji dengan alamat tepat `testers@gootester.com`.",
+      "Opsi 'Google Groups' dipilih pada tab Penguji dengan alamat tepat `gootester-community@googlegroups.com`.",
       "Seluruh 170+ negara/wilayah telah diaktifkan pada pengaturan track Pengujian Tertutup.",
       "Tidak ada antrean perubahan yang belum dikirim di halaman Ringkasan publikasi.",
       "Akun Google di browser opt-in dan aplikasi Play Store perangkat sudah identik."
@@ -1806,7 +1806,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Apakah masa aktif paket GOOtester berkurang saat saya memperbaiki error 404?",
         answer:
-          "Tidak. Waktu layanan GOOtester baru dihitung setelah konfigurasi Google Group `testers@gootester.com` dan track Anda diverifikasi siap."
+          "Tidak. Waktu layanan GOOtester baru dihitung setelah konfigurasi Google Group `gootester-community@googlegroups.com` dan track Anda diverifikasi siap."
       }
     ]
   },
@@ -1860,7 +1860,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Rilis update `.aab` bertahap sekitar hari ke-5 dan hari ke-11 lengkap dengan catatan rilis teknis.",
           "Hubungkan setiap poin masukan penguji dengan nomor `versionCode` perbaikan di jawaban formulir.",
-          "Gunakan delegasi aman `testers@gootester.com` tanpa pernah menyerahkan izin admin Play Console."
+          "Gunakan delegasi aman `gootester-community@googlegroups.com` tanpa pernah menyerahkan izin admin Play Console."
         ]
       }
     ],
@@ -1918,17 +1918,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Dahili Test (Internal Testing) ve Açık Test kanalları 12 testçi / 14 gün barajına kesinlikle sayılmaz.",
           "Bireysel hesaptaki her yeni `applicationId` kendi bağımsız 14 günlük kapalı test sürecini tamamlamalıdır.",
-          "GOOtester hizmet sayacı yalnızca `testers@gootester.com` Google Grubu doğrulandıktan sonra başlar."
+          "GOOtester hizmet sayacı yalnızca `gootester-community@googlegroups.com` Google Grubu doğrulandıktan sonra başlar."
         ]
       },
       {
         heading: "2. Şifre veya yetki paylaşmadan Google Grubu ile güvenli kurulum",
         paragraphs: [
           "Play Console içindeki Kullanıcılar ve İzinler bölümünden tanımadığınız üçüncü taraflara yetki vermek hesabınızı İlişkili Hesap Kapatma (Associated Account Ban) tehlikesine sokar. Doğru mühendislik yöntemi, Kapalı Test kanalının Test Kullanıcıları sekmesinde yalnızca tek bir Google Grubu adresi tanımlamaktır.",
-          "Google Grupları seçeneğini işaretleyip `testers@gootester.com` adresini eklediğinizde, kanal ülkelerini açıp Yayınlama Özeti üzerinden değişiklikleri onaya gönderdiğinizde imzalama anahtarlarınız ve konsol kontrolünüz %100 sizde kalır. Ayrıca Standard ve Premium paketlerde gerçek ARM64 cihazlarda koşulan otomatik ADB QA ölçümleri (RAM PSS, `gfxinfo` kare takılması, çökme/ANR) ayrı panelde tutulur ve asla insan testçi sayısına eklenmez."
+          "Google Grupları seçeneğini işaretleyip `gootester-community@googlegroups.com` adresini eklediğinizde, kanal ülkelerini açıp Yayınlama Özeti üzerinden değişiklikleri onaya gönderdiğinizde imzalama anahtarlarınız ve konsol kontrolünüz %100 sizde kalır. Ayrıca Standard ve Premium paketlerde gerçek ARM64 cihazlarda koşulan otomatik ADB QA ölçümleri (RAM PSS, `gfxinfo` kare takılması, çökme/ANR) ayrı panelde tutulur ve asla insan testçi sayısına eklenmez."
         ],
         bullets: [
-          "Kapalı Test -> Test Kullanıcıları sekmesinde Google Grupları'nı seçip `testers@gootester.com` yazın.",
+          "Kapalı Test -> Test Kullanıcıları sekmesinde Google Grupları'nı seçip `gootester-community@googlegroups.com` yazın.",
           "Doğrudan Kapalı Test kanalının Ülkeler/bölgeler sekmesinden 170+ ülkenin tamamını etkinleştirin.",
           "Yayınlama Özeti (Publishing overview) ekranında bekleyen tüm değişiklikleri incelemeye gönderin."
         ]
@@ -1948,7 +1948,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "Kapalı Test `.aab` sürümü 'Seçilen test kullanıcıları tarafından kullanılabilir' yeşil durumundadır.",
-      "Google Grupları'nda `testers@gootester.com` kayıtlıdır ve kanalda tüm ülkeler açılmıştır.",
+      "Google Grupları'nda `gootester-community@googlegroups.com` kayıtlıdır ve kanalda tüm ülkeler açılmıştır.",
       "Yayınlama Özeti veya Yönetilen Yayınlama ekranında bekleyen onaylanmamış değişiklik yoktur.",
       "2–3 adet `versionCode` güncelleme planı hazır ve Android Vitals çökme/ANR sayısı sıfırdır."
     ],
@@ -1966,7 +1966,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "GOOtester paketimin 14 veya 21 günlük süresi ne zaman başlar?",
         answer:
-          "Ödeme anında başlamaz. Hizmet sayacımız yalnızca Play Console Kapalı Test kanalınızdaki `testers@gootester.com` kurulumu doğrulandıktan sonra çalışmaya başlar."
+          "Ödeme anında başlamaz. Hizmet sayacımız yalnızca Play Console Kapalı Test kanalınızdaki `gootester-community@googlegroups.com` kurulumu doğrulandıktan sonra çalışmaya başlar."
       }
     ]
   },
@@ -1991,7 +1991,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. Google Play gizli sekmede neden bilerek HTTP 404 döndürür?",
         paragraphs: [
           "Pek çok geliştirici Play Console'dan kopyaladığı Web katılım bağlantısını (`https://play.google.com/apps/testing/com.example.app`) kontrol etmek için gizli sekmeye yapıştırır ve beyaz bir HTTP 404 hata sayfasıyla karşılaşır. Bu durum bir arıza değil güvenlik tasarımıdır: Google, yayınlanmamış paket adlarının dışarıdan taranmasını önlemek için yetkili Google Grubunda oturumu olmayan herkese HTTP 404 döndürür.",
-          "Dolayısıyla oturumsuz testler her zaman 404 alır. Gerçek yapılandırma sorunu yalnızca `testers@gootester.com` grubuna üye olan oturum açmış bir test kullanıcısı hala webde 404 gördüğünde veya Play Store uygulamasında 'Öğe bulunamadı' uyarısı aldığında mevcuttur."
+          "Dolayısıyla oturumsuz testler her zaman 404 alır. Gerçek yapılandırma sorunu yalnızca `gootester-community@googlegroups.com` grubuna üye olan oturum açmış bir test kullanıcısı hala webde 404 gördüğünde veya Play Store uygulamasında 'Öğe bulunamadı' uyarısı aldığında mevcuttur."
         ],
         bullets: [
           "Kapalı Test katılım bağlantısını asla gizli sekmede veya oturumsuz araçlarla test etmeyin.",
@@ -2002,7 +2002,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. Yayınlama Özeti ve Yönetilen Yayınlama'da takılı kalan değişiklikler",
         paragraphs: [
-          "Destek taleplerinin %70'inden fazlasında geliştirici Test Kullanıcıları sekmesine `testers@gootester.com` adresini yazıp Kaydet'e basmış, ancak sol menüdeki Yayınlama Özeti (Publishing overview) sayfasına giderek Değişiklikleri incelemeye gönder (Send changes for review) butonuna tıklamamıştır. Bu onay gönderilmeden grup erişimi yayına alınmaz.",
+          "Destek taleplerinin %70'inden fazlasında geliştirici Test Kullanıcıları sekmesine `gootester-community@googlegroups.com` adresini yazıp Kaydet'e basmış, ancak sol menüdeki Yayınlama Özeti (Publishing overview) sayfasına giderek Değişiklikleri incelemeye gönder (Send changes for review) butonuna tıklamamıştır. Bu onay gönderilmeden grup erişimi yayına alınmaz.",
           "Ayrıca Yönetilen Yayınlama (Managed publishing) açıksa, Google değişiklikleri onaylasa bile siz manuel olarak Değişiklikleri yayınla butonuna basana kadar bağlantı pasif kalır. Kapalı test süresince Yönetilen Yayınlama'yı kapatmanız önerilir."
         ],
         bullets: [
@@ -2025,7 +2025,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       }
     ],
     checklist: [
-      "Test Kullanıcıları sekmesinde 'Google Grupları' seçili ve `testers@gootester.com` hatasız girilmiş durumda.",
+      "Test Kullanıcıları sekmesinde 'Google Grupları' seçili ve `gootester-community@googlegroups.com` hatasız girilmiş durumda.",
       "Kapalı Test kanalının kendi Ülkeler/bölgeler sekmesinde tüm ülkeler etkinleştirildi.",
       "Yayınlama Özeti sayfasında gönderilmeyi veya yayınlanmayı bekleyen değişiklik kalmadı.",
       "Test cihazındaki Play Store oturumu ile web opt-in yapılan Google hesabı aynı."
@@ -2044,7 +2044,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "404 hatasını çözerken GOOtester paket süremden gün eksilir mi?",
         answer:
-          "Hayır. GOOtester hizmet sayacı ödeme anında değil, `testers@gootester.com` kurulumunuz ve bağlantınız doğrulandıktan sonra başlar."
+          "Hayır. GOOtester hizmet sayacı ödeme anında değil, `gootester-community@googlegroups.com` kurulumunuz ve bağlantınız doğrulandıktan sonra başlar."
       }
     ]
   },
@@ -2098,7 +2098,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "2. döngünün 5. ve 11. günleri civarında detaylı sürüm notlarıyla yeni `.aab` paketleri yükleyin.",
           "Başvuru formunun 2. sorusunda her kullanıcı geri bildirimini ilgili `versionCode` numarasıyla eşleştirin.",
-          "Konsol şifresi paylaşmadan yalnızca `testers@gootester.com` Google Grubu üzerinden ilerleyin."
+          "Konsol şifresi paylaşmadan yalnızca `gootester-community@googlegroups.com` Google Grubu üzerinden ilerleyin."
         ]
       }
     ],
@@ -2141,7 +2141,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       "개인 개발자 계정의 비공개 테스트 트랙 설정부터 12명 이상 연속 14일 옵트인 유지, 반복 AAB 업데이트, 프로덕션 액세스 신청서 작성까지 단계별로 정리합니다.",
     metaTitle: "구글 플레이 비공개 테스트 12명 14일 완벽 가이드 (2026) — GOOtester",
     metaDescription:
-      "구글 플레이 비공개 테스트 12명 14일 연속 옵트인 정책 완벽 가이드: Google 그룹스(testers@gootester.com) 안전 연동, 반복 AAB 버전 업데이트, 프로덕션 액세스 신청서 작성 체크리스트를 확인하세요.",
+      "구글 플레이 비공개 테스트 12명 14일 연속 옵트인 정책 완벽 가이드: Google 그룹스(gootester-community@googlegroups.com) 안전 연동, 반복 AAB 버전 업데이트, 프로덕션 액세스 신청서 작성 체크리스트를 확인하세요.",
     directAnswer:
       "2023년 11월 13일 이후 개설된 모든 Google Play 개인 개발자 계정은 출시하려는 신규 안드로이드 앱마다 비공개 테스트 트랙을 생성하고 최소 12명 이상의 실제 인간 테스터가 하루도 빠짐없이 14일 연속으로 웹 옵트인 참여 상태를 유지해야만 Play Console 대시보드의 프로덕션 액세스 신청 버튼 잠금이 해제됩니다.",
     ctaPrimaryLabel: "14일 캠페인 시작하기 ($6–$20)",
@@ -2156,17 +2156,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "내부 테스트(Internal Testing) 및 공개 테스트 트랙은 12명·14일 프로덕션 잠금 해제 조건에 합산되지 않습니다.",
           "개인 개발자 계정에 등록하는 모든 신규 `applicationId`는 각각 별도의 14일 비공개 테스트를 거쳐야 합니다.",
-          "GOOtester의 서비스 시계는 결제 시점이 아니라 `testers@gootester.com` 그룹 연동 검증 직후부터 작동합니다."
+          "GOOtester의 서비스 시계는 결제 시점이 아니라 `gootester-community@googlegroups.com` 그룹 연동 검증 직후부터 작동합니다."
         ]
       },
       {
-        heading: "2. 비밀번호·권한 공유 없는 Google 그룹스(`testers@gootester.com`) 안전 연동",
+        heading: "2. 비밀번호·권한 공유 없는 Google 그룹스(`gootester-community@googlegroups.com`) 안전 연동",
         paragraphs: [
           "Play Console의 '사용자 및 권한' 메뉴에 외부 대행사를 초대하거나 로그인 정보를 넘기는 행위는 연관 계정 정지(Associated Account Ban)라는 치명적 위험을 초래합니다. 가장 안전한 표준 아키텍처는 비공개 테스트 트랙의 테스터 탭에 단일 Google 그룹스 이메일만 연결하는 방식입니다.",
-          "Google 그룹스 라디오 버튼을 선택해 `testers@gootester.com`을 입력하고, 트랙 내 모든 국가/지역을 활성화한 뒤 게시 개요(Publishing overview)에서 검토 요청을 보내면 업로드 키스토어와 콘솔 권한은 100% 개발자에게 남습니다. 또한 Standard·Premium 플랜의 실제 ARM64 단말기 ADB QA(RAM PSS, `gfxinfo` 프레임 드롭, 크래시/ANR 점검)는 별도 패널로 분리 기록되며 인간 테스터 정원에 절대 합산되지 않습니다."
+          "Google 그룹스 라디오 버튼을 선택해 `gootester-community@googlegroups.com`을 입력하고, 트랙 내 모든 국가/지역을 활성화한 뒤 게시 개요(Publishing overview)에서 검토 요청을 보내면 업로드 키스토어와 콘솔 권한은 100% 개발자에게 남습니다. 또한 Standard·Premium 플랜의 실제 ARM64 단말기 ADB QA(RAM PSS, `gfxinfo` 프레임 드롭, 크래시/ANR 점검)는 별도 패널로 분리 기록되며 인간 테스터 정원에 절대 합산되지 않습니다."
         ],
         bullets: [
-          "비공개 테스트 -> 테스터 탭에서 'Google 그룹스'를 선택하고 `testers@gootester.com`을 정확히 입력합니다.",
+          "비공개 테스트 -> 테스터 탭에서 'Google 그룹스'를 선택하고 `gootester-community@googlegroups.com`을 정확히 입력합니다.",
           "비공개 테스트 트랙 자체의 '국가/지역' 탭에서 170개 이상의 전체 국가를 추가합니다.",
           "좌측 '게시 개요' 메뉴에 대기 중인 변경사항이 없도록 모두 검토 전송합니다."
         ]
@@ -2186,7 +2186,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "비공개 테스트 `.aab` 릴리스 상태가 '선택한 테스터에게 제공됨' 녹색 배지로 표시됩니다.",
-      "Google 그룹스에 `testers@gootester.com`이 저장되었고 비공개 트랙에 전체 국가가 열려 있습니다.",
+      "Google 그룹스에 `gootester-community@googlegroups.com`이 저장되었고 비공개 트랙에 전체 국가가 열려 있습니다.",
       "게시 개요(Publishing overview) 및 관리형 게시에 보류 중인 변경사항이 없습니다.",
       "2~3회 `versionCode` 업데이트 일정이 수립되었으며 Android Vitals 크래시/ANR이 0건입니다."
     ],
@@ -2204,7 +2204,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "결제 직후부터 바로 14일 서비스 기간이 차감되나요?",
         answer:
-          "아닙니다. Play Console의 비공개 테스트 트랙에 `testers@gootester.com` 설정과 옵트인 URL 활성화가 확인된 시점부터 서비스 시계가 시작됩니다."
+          "아닙니다. Play Console의 비공개 테스트 트랙에 `gootester-community@googlegroups.com` 설정과 옵트인 URL 활성화가 확인된 시점부터 서비스 시계가 시작됩니다."
       }
     ]
   },
@@ -2229,7 +2229,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. 시크릿 창에서 비공개 테스트 URL을 열면 왜 항상 HTTP 404가 뜰까요?",
         paragraphs: [
           "Play Console에서 복사한 웹 참여 링크(`https://play.google.com/apps/testing/com.example.app`)가 잘 작동하는지 확인하려고 크롬 시크릿 창에 붙여넣었다가 `요청한 URL을 이 서버에서 찾을 수 없습니다(404)` 화면을 보고 당황하는 경우가 많습니다. 이는 링크 파손이 아니라 미출시 패키지명 노출을 막기 위한 Google의 의도된 보안 동작입니다.",
-          "인증되지 않은 브라우저나 허용된 Google 그룹 외부 계정에는 무조건 HTTP 404가 반환됩니다. 진짜 설정 오류는 `testers@gootester.com` 그룹에 속한 Google 계정으로 로그인했는데도 404가 뜨거나, 웹 동의 후 스마트폰 Play 스토어에서 '항목을 찾을 수 없음'이 나타날 때입니다."
+          "인증되지 않은 브라우저나 허용된 Google 그룹 외부 계정에는 무조건 HTTP 404가 반환됩니다. 진짜 설정 오류는 `gootester-community@googlegroups.com` 그룹에 속한 Google 계정으로 로그인했는데도 404가 뜨거나, 웹 동의 후 스마트폰 Play 스토어에서 '항목을 찾을 수 없음'이 나타날 때입니다."
         ],
         bullets: [
           "시크릿 모드나 비로그인 상태에서 옵트인 링크 정상 여부를 판단하지 마세요.",
@@ -2240,7 +2240,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. 게시 개요(Publishing overview) 미전송 및 관리형 게시 보류 해제",
         paragraphs: [
-          "기술 지원 사례의 70% 이상은 테스터 탭에 `testers@gootester.com`을 입력하고 '변경사항 저장'만 누른 채, 왼쪽 메뉴의 '게시 개요(Publishing overview)'로 이동해 '검토를 위해 변경사항 전송' 버튼을 누르지 않아 발생합니다. 검토 전송 전까지는 그룹 권한이 실제 Play 서버에 반영되지 않습니다.",
+          "기술 지원 사례의 70% 이상은 테스터 탭에 `gootester-community@googlegroups.com`을 입력하고 '변경사항 저장'만 누른 채, 왼쪽 메뉴의 '게시 개요(Publishing overview)'로 이동해 '검토를 위해 변경사항 전송' 버튼을 누르지 않아 발생합니다. 검토 전송 전까지는 그룹 권한이 실제 Play 서버에 반영되지 않습니다.",
           "또한 '관리형 게시(Managed publishing)'가 켜져 있으면 Google 심사가 끝난 뒤에도 개발자가 직접 '변경사항 게시'를 누르기 전까지 옵트인 페이지가 열리지 않습니다. 비공개 테스트 중에는 관리형 게시를 끄거나 승인 대기열을 즉시 게시하세요."
         ],
         bullets: [
@@ -2263,7 +2263,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       }
     ],
     checklist: [
-      "테스터 탭에서 'Google 그룹스'가 선택되어 있고 `testers@gootester.com` 오타가 없습니다.",
+      "테스터 탭에서 'Google 그룹스'가 선택되어 있고 `gootester-community@googlegroups.com` 오타가 없습니다.",
       "비공개 테스트 트랙 자체의 '국가/지역' 탭에 170개 이상 전체 국가가 추가되었습니다.",
       "게시 개요(Publishing overview)에 검토 미전송 또는 수동 게시 대기 항목이 없습니다.",
       "웹 옵트인 계정과 안드로이드 스마트폰 Play 스토어 로그인 계정이 정확히 일치합니다."
@@ -2282,7 +2282,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "404 오류를 수정하는 동안 GOOtester 이용 일수가 줄어드나요?",
         answer:
-          "줄어들지 않습니다. GOOtester 서비스 기간은 결제 시점이 아니라 `testers@gootester.com` 그룹 및 트랙 설정 검증 완료 후부터 계산됩니다."
+          "줄어들지 않습니다. GOOtester 서비스 기간은 결제 시점이 아니라 `gootester-community@googlegroups.com` 그룹 및 트랙 설정 검증 완료 후부터 계산됩니다."
       }
     ]
   },
@@ -2336,7 +2336,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "2차 주기 5일 차·11일 차 전후로 상세 출시 노트가 포함된 `.aab` 업데이트를 배포합니다.",
           "프로덕션 설문 2번 문항에 테스터 피드백 항목과 이를 해결한 `versionCode` 번호를 1:1로 매칭해 기재합니다.",
-          "Play Console 권한 위임 없이 오직 `testers@gootester.com` 그룹 연동만으로 계정 보안을 지킵니다."
+          "Play Console 권한 위임 없이 오직 `gootester-community@googlegroups.com` 그룹 연동만으로 계정 보안을 지킵니다."
         ]
       }
     ],
@@ -2379,7 +2379,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       "個人デベロッパーアカウント必須のクローズドテスト設定、12人以上の連続14日間オプトイン維持、反復的なAAB更新、製品版アクセス申請までの実務手順。",
     metaTitle: "Google Play クローズドテスト 12人 14日間 完全ガイド — GOOtester",
     metaDescription:
-      "Google Play クローズドテスト 12人 14日間の連続オプトイン要件を徹底解説。Googleグループ（testers@gootester.com）連携、反復的なAAB更新、Android Vitals確認、製品版アクセス申請の実践手順を網羅します。",
+      "Google Play クローズドテスト 12人 14日間の連続オプトイン要件を徹底解説。Googleグループ（gootester-community@googlegroups.com）連携、反復的なAAB更新、Android Vitals確認、製品版アクセス申請の実践手順を網羅します。",
     directAnswer:
       "2023年11月13日以降に開設されたGoogle Play個人デベロッパーアカウントでは、新規Androidアプリ（`applicationId`）ごとにクローズドテストトラックで最低12人の実在テスターが連続14日間途切れずオプトイン状態を維持しなければ製品版アクセス申請ボタンが解放されません。期間中に2〜3回の `.aab` 更新を配信して審査証跡を整えます。",
     ctaPrimaryLabel: "14日間キャンペーンを開始 ($6–$20)",
@@ -2394,17 +2394,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "内部テスト（Internal Testing）やオープンテストは12人・14日間の製品版解放条件に一切カウントされません。",
           "個人アカウントで公開するすべての新規 `applicationId` ごとに独立した14日間サイクルが必要です。",
-          "GOOtesterのサービス時計は決済時ではなく、`testers@gootester.com` 設定確認後にのみ開始されます。"
+          "GOOtesterのサービス時計は決済時ではなく、`gootester-community@googlegroups.com` 設定確認後にのみ開始されます。"
         ]
       },
       {
-        heading: "2. 権限譲渡ゼロ・Googleグループ（`testers@gootester.com`）による安全な連携",
+        heading: "2. 権限譲渡ゼロ・Googleグループ（`gootester-community@googlegroups.com`）による安全な連携",
         paragraphs: [
           "Play Consoleの「ユーザーと権限」に外部業者を招待したりログイン情報を共有する行為は、関連アカウント停止（Associated Account Ban）の重大なリスクを招きます。正規の安全な構成は、クローズドテストトラックの「テスター」タブに単一のGoogleグループアドレスだけを紐付ける方法です。",
-          "Googleグループを選択して `testers@gootester.com` を登録し、トラック内のすべての国・地域を有効化したうえで「公開の概要」から審査へ送信すれば、署名鍵も管理権限も100%開発者自身の手元に残ります。また、Standard・Premiumプランの実機ARM64 ADB QA計測（RAM PSS、`gfxinfo` フレーム落ち、クラッシュ/ANR検証）は専用パネルに厳格分離され、人間テスター枠には決して加算されません。"
+          "Googleグループを選択して `gootester-community@googlegroups.com` を登録し、トラック内のすべての国・地域を有効化したうえで「公開の概要」から審査へ送信すれば、署名鍵も管理権限も100%開発者自身の手元に残ります。また、Standard・Premiumプランの実機ARM64 ADB QA計測（RAM PSS、`gfxinfo` フレーム落ち、クラッシュ/ANR検証）は専用パネルに厳格分離され、人間テスター枠には決して加算されません。"
         ],
         bullets: [
-          "クローズドテスト -> テスタータブで「Googleグループ」を選び、`testers@gootester.com` を正確に入力します。",
+          "クローズドテスト -> テスタータブで「Googleグループ」を選び、`gootester-community@googlegroups.com` を正確に入力します。",
           "クローズドテストトラック自体の「国 / 地域」タブで170以上のすべての国を有効化します。",
           "左メニュー「公開の概要（Publishing overview）」で未送信の変更をすべて審査へ送信します。"
         ]
@@ -2424,7 +2424,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "クローズドテストの `.aab` リリースが緑色の「選択したテスターに公開中」ステータスになっている。",
-      "Googleグループに `testers@gootester.com` が保存され、クローズドトラックで全地域が有効化されている。",
+      "Googleグループに `gootester-community@googlegroups.com` が保存され、クローズドトラックで全地域が有効化されている。",
       "「公開の概要」および「管理対象の公開」に未送信・保留中の変更が残っていない。",
       "2〜3回の `versionCode` 更新計画があり、Android Vitalsのクラッシュ/ANRが0件に保たれている。"
     ],
@@ -2442,7 +2442,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "決済した瞬間から14日間のサービス期間が減り始めますか？",
         answer:
-          "いいえ。Play Console上の `testers@gootester.com` 設定とオプトインURLの有効性が確認された時点からサービス時計がスタートします。"
+          "いいえ。Play Console上の `gootester-community@googlegroups.com` 設定とオプトインURLの有効性が確認された時点からサービス時計がスタートします。"
       }
     ]
   },
@@ -2467,7 +2467,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. シークレットモードでオプトインURLを開くと必ずHTTP 404になる理由",
         paragraphs: [
           "Play ConsoleからコピーしたWeb参加リンク（`https://play.google.com/apps/testing/com.example.app`）を動作確認のためシークレットウィンドウで開き、`リクエストされた URL はこのサーバーで見つかりませんでした（404）` と表示されて驚く開発者は非常に多いです。これはリンク切れではなく、未公開パッケージ名の推測を防ぐGoogle Playのセキュリティ仕様です。",
-          "許可されたGoogleグループに属するアカウントでログインしていないブラウザには常にHTTP 404が返されます。実際の設定不備を疑うべきなのは、`testers@gootester.com` 参加済みのアカウントでログインしても404が出る場合、または同意後にPlayストアアプリで「アイテムが見つかりません」と表示される場合です。"
+          "許可されたGoogleグループに属するアカウントでログインしていないブラウザには常にHTTP 404が返されます。実際の設定不備を疑うべきなのは、`gootester-community@googlegroups.com` 参加済みのアカウントでログインしても404が出る場合、または同意後にPlayストアアプリで「アイテムが見つかりません」と表示される場合です。"
         ],
         bullets: [
           "シークレットウィンドウや未認証のHTTPチェッカーでオプトインURLの死活判定を行わないでください。",
@@ -2478,7 +2478,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. 「公開の概要」の審査未送信と「管理対象の公開」による保留を解消する",
         paragraphs: [
-          "サポート事例の7割以上は、テスタータブに `testers@gootester.com` を入力して「変更を保存」を押したあと、左メニューの「公開の概要（Publishing overview）」で「変更を審査に送信」を押していないことが原因です。審査へ送信されるまで、Googleグループの変更は本番配信基盤へ反映されません。",
+          "サポート事例の7割以上は、テスタータブに `gootester-community@googlegroups.com` を入力して「変更を保存」を押したあと、左メニューの「公開の概要（Publishing overview）」で「変更を審査に送信」を押していないことが原因です。審査へ送信されるまで、Googleグループの変更は本番配信基盤へ反映されません。",
           "さらに「管理対象の公開（Managed publishing）」が有効になっていると、Googleの審査承認後も手動で「変更を公開」を押すまでURLが有効化されません。クローズドテスト期間中は管理対象の公開をオフにするか、承認済みキューを即時公開してください。"
         ],
         bullets: [
@@ -2501,7 +2501,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       }
     ],
     checklist: [
-      "テスタータブで「Googleグループ」が選択され、`testers@gootester.com` が正確に登録されている。",
+      "テスタータブで「Googleグループ」が選択され、`gootester-community@googlegroups.com` が正確に登録されている。",
       "クローズドテストトラック自体の「国 / 地域」タブに170以上のすべての国が追加されている。",
       "「公開の概要」に未送信の変更や「管理対象の公開」による公開待ちが残っていない。",
       "Webオプトインを行ったアカウントとスマホ側Playストアの選択中アカウントが一致している。"
@@ -2520,7 +2520,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "404エラーを直している間にGOOtesterの利用日数は消費されますか？",
         answer:
-          "消費されません。GOOtesterのサービス時計は `testers@gootester.com` とオプトインURLの正常稼働が確認された後にのみ開始されます。"
+          "消費されません。GOOtesterのサービス時計は `gootester-community@googlegroups.com` とオプトインURLの正常稼働が確認された後にのみ開始されます。"
       }
     ]
   },
@@ -2574,7 +2574,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "第2サイクルの5日目・11日目付近で詳細なリリースノート付きの `.aab` 更新を公開します。",
           "申請フォーム第2問で、収集したフィードバックと対応する修正 `versionCode` を具体的に紐付けて記述します。",
-          "管理権限を渡さず `testers@gootester.com` グループ連携のみでアカウントの独立性を守ります。"
+          "管理権限を渡さず `gootester-community@googlegroups.com` グループ連携のみでアカウントの独立性を守ります。"
         ]
       }
     ],
@@ -2632,17 +2632,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Interner Test (Internal Testing) und Offener Test zählen nicht für die 12-Tester-/14-Tage-Freischaltung.",
           "Jede neue `applicationId` unter einem persönlichen Konto benötigt ihren eigenen 14-tägigen Testzyklus.",
-          "Die GOOtester-Serviceuhr startet erst nach verifizierter Einrichtung der Google Group `testers@gootester.com`."
+          "Die GOOtester-Serviceuhr startet erst nach verifizierter Einrichtung der Google Group `gootester-community@googlegroups.com`."
         ]
       },
       {
         heading: "2. Kontosicherheit durch Google Groups ohne Passwort- oder Admin-Freigabe",
         paragraphs: [
           "Externe Dienstleister unter ‚Nutzer und Berechtigungen‘ in die Play Console einzuladen, gefährdet Ihr Entwicklerkonto massiv durch verknüpfte Kontosperrungen (Associated Account Bans). Die saubere Architektur bindet stattdessen lediglich eine einzige Google Group im Tab ‚Tester‘ Ihres geschlossenen Tracks ein.",
-          "Wählen Sie ‚Google Groups‘, tragen Sie `testers@gootester.com` ein, schalten Sie alle Länder/Regionen auf dem geschlossenen Track frei und reichen Sie die Änderungen über die Veröffentlichungsübersicht ein. Ihre Upload-Keys bleiben zu 100 % unter Ihrer Kontrolle, während automatisierte ADB-QA-Messungen auf echten ARM64-Geräten (RAM PSS, `gfxinfo` Jank, Crash/ANR) strikt getrennt geführt und niemals als menschliche Tester gezählt werden."
+          "Wählen Sie ‚Google Groups‘, tragen Sie `gootester-community@googlegroups.com` ein, schalten Sie alle Länder/Regionen auf dem geschlossenen Track frei und reichen Sie die Änderungen über die Veröffentlichungsübersicht ein. Ihre Upload-Keys bleiben zu 100 % unter Ihrer Kontrolle, während automatisierte ADB-QA-Messungen auf echten ARM64-Geräten (RAM PSS, `gfxinfo` Jank, Crash/ANR) strikt getrennt geführt und niemals als menschliche Tester gezählt werden."
         ],
         bullets: [
-          "Aktivieren Sie im geschlossenen Track unter ‚Tester‘ die Option Google Groups mit `testers@gootester.com`.",
+          "Aktivieren Sie im geschlossenen Track unter ‚Tester‘ die Option Google Groups mit `gootester-community@googlegroups.com`.",
           "Schalten Sie alle 170+ Länder/Regionen direkt in den Einstellungen des geschlossenen Tracks frei.",
           "Prüfen Sie die Veröffentlichungsübersicht (Publishing overview) auf ungesendete Prüfungsentwürfe."
         ]
@@ -2662,7 +2662,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "Das `.aab`-Release im geschlossenen Track trägt den Status ‚Für ausgewählte Tester verfügbar‘.",
-      "Die Google Group `testers@gootester.com` ist gespeichert und alle Länder sind im Track aktiviert.",
+      "Die Google Group `gootester-community@googlegroups.com` ist gespeichert und alle Länder sind im Track aktiviert.",
       "In der Veröffentlichungsübersicht und Verwalteten Veröffentlichung hängen keine Änderungen fest.",
       "Ein Fahrplan für 2–3 `versionCode`-Updates steht und Android Vitals meldet 0 Abstürze/ANRs."
     ],
@@ -2680,7 +2680,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Wann beginnt die 14- bzw. 21-tägige Laufzeit meines GOOtester-Pakets?",
         answer:
-          "Nicht beim Bezahlvorgang. Unsere Serviceuhr startet erst, nachdem die `testers@gootester.com`-Konfiguration und Ihr Opt-in-Link erfolgreich verifiziert wurden."
+          "Nicht beim Bezahlvorgang. Unsere Serviceuhr startet erst, nachdem die `gootester-community@googlegroups.com`-Konfiguration und Ihr Opt-in-Link erfolgreich verifiziert wurden."
       }
     ]
   },
@@ -2705,7 +2705,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. Warum Google Play im Inkognito-Fenster absichtlich HTTP 404 ausliefert",
         paragraphs: [
           "Viele Entwickler kopieren den frisch erzeugten Web-Opt-in-Link (`https://play.google.com/apps/testing/com.example.app`) aus der Play Console, öffnen ihn testweise im Inkognito-Tab und erschrecken über eine weiße HTTP-404-Fehlerseite. Das ist kein Defekt, sondern ein Sicherheitsmechanismus: Google verbirgt unveröffentlichte Paketnamen hinter HTTP 404 vor allen Browsern ohne angemeldetes Mitgliedskonto der freigegebenen Google Group.",
-          "Unauthentifizierte Aufrufe liefern daher immer 404. Ein echter Konfigurationsfehler liegt erst vor, wenn ein eingeloggtes Mitglied von `testers@gootester.com` weiterhin 404 sieht oder nach dem Web-Opt-in in der Android-Play-Store-App ‚Element nicht gefunden‘ erhält."
+          "Unauthentifizierte Aufrufe liefern daher immer 404. Ein echter Konfigurationsfehler liegt erst vor, wenn ein eingeloggtes Mitglied von `gootester-community@googlegroups.com` weiterhin 404 sieht oder nach dem Web-Opt-in in der Android-Play-Store-App ‚Element nicht gefunden‘ erhält."
         ],
         bullets: [
           "Prüfen Sie geschlossene Opt-in-Links niemals im Inkognito-Modus oder mit unauthentifizierten Skripten.",
@@ -2716,7 +2716,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. Blockierte Änderungen in der Veröffentlichungsübersicht & Verwalteten Veröffentlichung",
         paragraphs: [
-          "In über 70 % aller Supportfälle wurde `testers@gootester.com` zwar unter ‚Tester‘ gespeichert, aber im linken Menü ‚Veröffentlichungsübersicht‘ (Publishing overview) wurde vergessen, auf ‚Änderungen zur Überprüfung senden‘ zu klicken. Solange dieser Entwurf dort wartet, bleibt die Google Group auf den Play-Servern inaktiv.",
+          "In über 70 % aller Supportfälle wurde `gootester-community@googlegroups.com` zwar unter ‚Tester‘ gespeichert, aber im linken Menü ‚Veröffentlichungsübersicht‘ (Publishing overview) wurde vergessen, auf ‚Änderungen zur Überprüfung senden‘ zu klicken. Solange dieser Entwurf dort wartet, bleibt die Google Group auf den Play-Servern inaktiv.",
           "Prüfen Sie zusätzlich, ob ‚Verwaltete Veröffentlichung‘ (Managed publishing) eingeschaltet ist: Selbst bereits von Google genehmigte Änderungen gehen dann erst live, wenn Sie manuell auf ‚Änderungen veröffentlichen‘ klicken."
         ],
         bullets: [
@@ -2739,7 +2739,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       }
     ],
     checklist: [
-      "Unter ‚Tester‘ ist ‚Google Groups‘ ausgewählt und `testers@gootester.com` fehlerfrei hinterlegt.",
+      "Unter ‚Tester‘ ist ‚Google Groups‘ ausgewählt und `gootester-community@googlegroups.com` fehlerfrei hinterlegt.",
       "Alle 170+ Länder/Regionen sind direkt im geschlossenen Test-Track freigeschaltet.",
       "In der Veröffentlichungsübersicht warten weder ungesendete noch zurückgehaltene Änderungen.",
       "Web-Opt-in-Browser und Play-Store-App auf dem Testgerät nutzen exakt dasselbe Google-Konto."
@@ -2758,7 +2758,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Verliere ich bezahlte GOOtester-Tage, während mein Link noch 404 zeigt?",
         answer:
-          "Nein. Die GOOtester-Serviceuhr läuft erst an, sobald Ihre `testers@gootester.com`-Konfiguration verifiziert und der Track erreichbar ist."
+          "Nein. Die GOOtester-Serviceuhr läuft erst an, sobald Ihre `gootester-community@googlegroups.com`-Konfiguration verifiziert und der Track erreichbar ist."
       }
     ]
   },
@@ -2812,7 +2812,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Rollen Sie um Tag 5 und Tag 11 neue `.aab`-Releases mit klaren technischen Release Notes aus.",
           "Ordnen Sie in Antragsfrage 2 jedes umgesetzte Tester-Feedback dem jeweiligen `versionCode` zu.",
-          "Wahren Sie volle Kontosicherheit durch alleinige Einbindung der Gruppe `testers@gootester.com`."
+          "Wahren Sie volle Kontosicherheit durch alleinige Einbindung der Gruppe `gootester-community@googlegroups.com`."
         ]
       }
     ],
@@ -2870,17 +2870,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Les canaux de Test interne (Internal Testing) et de Test ouvert ne comptent jamais pour débloquer la production.",
           "Chaque nouvel `applicationId` publié sur un compte personnel exige son propre cycle complet de 14 jours.",
-          "L'horloge de service GOOtester ne démarre qu'après vérification du Google Group `testers@gootester.com`."
+          "L'horloge de service GOOtester ne démarre qu'après vérification du Google Group `gootester-community@googlegroups.com`."
         ]
       },
       {
         heading: "2. Délégation zéro-identifiant via Google Groups sans risque pour le compte",
         paragraphs: [
           "Inviter un prestataire inconnu dans « Utilisateurs et autorisations » de votre Play Console expose directement votre compte aux bannissements par association (Associated Account Ban). L'approche d'ingénierie sûre consiste à rattacher un seul Google Group dans l'onglet Testeurs de votre canal de test fermé.",
-          "Sélectionnez Google Groups, saisissez `testers@gootester.com`, ouvrez tous les pays/régions du canal fermé et soumettez les modifications dans l'Aperçu de la publication : vos clés `.jks` et votre console restent 100 % isolées. Par ailleurs, la QA matérielle automatisée via ADB sur téléphones ARM64 physiques (RAM PSS, saccades `gfxinfo`, crash/ANR en Standard et Premium) est enregistrée séparément et n'est jamais comptée comme testeur humain."
+          "Sélectionnez Google Groups, saisissez `gootester-community@googlegroups.com`, ouvrez tous les pays/régions du canal fermé et soumettez les modifications dans l'Aperçu de la publication : vos clés `.jks` et votre console restent 100 % isolées. Par ailleurs, la QA matérielle automatisée via ADB sur téléphones ARM64 physiques (RAM PSS, saccades `gfxinfo`, crash/ANR en Standard et Premium) est enregistrée séparément et n'est jamais comptée comme testeur humain."
         ],
         bullets: [
-          "Activez l'option Google Groups dans Test fermé -> Testeurs avec l'adresse exacte `testers@gootester.com`.",
+          "Activez l'option Google Groups dans Test fermé -> Testeurs avec l'adresse exacte `gootester-community@googlegroups.com`.",
           "Ouvrez les 170+ pays et régions directement dans la configuration du canal de test fermé.",
           "Vérifiez l'Aperçu de la publication (Publishing overview) pour envoyer tout lot en attente d'examen."
         ]
@@ -2900,7 +2900,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "La release `.aab` du canal fermé affiche le statut vert « Disponible pour les testeurs sélectionnés ».",
-      "Le Google Group `testers@gootester.com` est enregistré et tous les pays sont activés sur le canal.",
+      "Le Google Group `gootester-community@googlegroups.com` est enregistré et tous les pays sont activés sur le canal.",
       "Aucune modification ne reste bloquée dans l'Aperçu de la publication ou la Publication gérée.",
       "Un calendrier de 2 à 3 mises à jour `versionCode` est prêt avec 0 crash/ANR dans Android Vitals."
     ],
@@ -2918,7 +2918,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Quand démarre le décompte des 14 ou 21 jours de mon forfait GOOtester ?",
         answer:
-          "Jamais à l'instant du paiement. Notre horloge démarre uniquement lorsque la configuration `testers@gootester.com` et la disponibilité du lien d'opt-in sont confirmées."
+          "Jamais à l'instant du paiement. Notre horloge démarre uniquement lorsque la configuration `gootester-community@googlegroups.com` et la disponibilité du lien d'opt-in sont confirmées."
       }
     ]
   },
@@ -2943,7 +2943,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. Pourquoi Google Play renvoie volontairement HTTP 404 en navigation privée",
         paragraphs: [
           "De nombreux développeurs copient leur lien Web d'opt-in (`https://play.google.com/apps/testing/com.example.app`) depuis la Play Console, le collent dans une fenêtre de navigation privée et s'inquiètent devant une page blanche HTTP 404. Ce comportement est délibéré : Google masque les applications privées derrière une erreur 404 pour tout navigateur non connecté à un compte membre du Google Group autorisé.",
-          "Les sondes anonymes recevront donc toujours un code 404. Un vrai blocage de configuration n'existe que lorsqu'un membre connecté à `testers@gootester.com` voit toujours 404 sur le web ou tombe sur « Élément introuvable » à l'ouverture du Google Play Store sur Android."
+          "Les sondes anonymes recevront donc toujours un code 404. Un vrai blocage de configuration n'existe que lorsqu'un membre connecté à `gootester-community@googlegroups.com` voit toujours 404 sur le web ou tombe sur « Élément introuvable » à l'ouverture du Google Play Store sur Android."
         ],
         bullets: [
           "Ne testez jamais votre lien d'opt-in en mode navigation privée (Incognito) ou hors session.",
@@ -2954,7 +2954,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. Débloquer l'Aperçu de la publication et la Publication gérée",
         paragraphs: [
-          "Dans plus de 70 % des cas, le développeur a ajouté `testers@gootester.com` sous l'onglet Testeurs et cliqué sur Enregistrer, sans aller dans « Aperçu de la publication » (Publishing overview) dans le menu gauche pour cliquer sur « Envoyer les modifications pour examen ». Tant que ce lot reste en brouillon, le groupe n'est pas propagé aux serveurs Play.",
+          "Dans plus de 70 % des cas, le développeur a ajouté `gootester-community@googlegroups.com` sous l'onglet Testeurs et cliqué sur Enregistrer, sans aller dans « Aperçu de la publication » (Publishing overview) dans le menu gauche pour cliquer sur « Envoyer les modifications pour examen ». Tant que ce lot reste en brouillon, le groupe n'est pas propagé aux serveurs Play.",
           "De même, si la « Publication gérée » (Managed publishing) est activée, les changements pourtant approuvés par Google restent en attente jusqu'à un clic manuel sur « Publier les modifications ». Désactivez la Publication gérée pendant le test fermé ou libérez immédiatement la file."
         ],
         bullets: [
@@ -2977,7 +2977,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       }
     ],
     checklist: [
-      "Le bouton « Google Groups » est coché dans Testeurs avec l'adresse exacte `testers@gootester.com`.",
+      "Le bouton « Google Groups » est coché dans Testeurs avec l'adresse exacte `gootester-community@googlegroups.com`.",
       "Les 170+ pays et régions sont activés directement dans le canal de test fermé.",
       "L'Aperçu de la publication ne contient plus aucun changement non envoyé ni retenu.",
       "Le navigateur d'opt-in et le Play Store du smartphone utilisent exactement le même compte Google."
@@ -2996,7 +2996,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "Est-ce que je perds des jours GOOtester pendant que je corrige une erreur 404 ?",
         answer:
-          "Non. Le décompte de service GOOtester ne commence qu'une fois la configuration `testers@gootester.com` et le lien d'opt-in vérifiés."
+          "Non. Le décompte de service GOOtester ne commence qu'une fois la configuration `gootester-community@googlegroups.com` et le lien d'opt-in vérifiés."
       }
     ]
   },
@@ -3050,7 +3050,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Déployez des versions `.aab` vers les jours 5 et 11 accompagnées de notes de version détaillées.",
           "Associez chaque retour utilisateur au `versionCode` correctif correspondant dans la question 2 du formulaire.",
-          "Protégez l'isolation de votre compte en utilisant uniquement le groupe `testers@gootester.com`."
+          "Protégez l'isolation de votre compte en utilisant uniquement le groupe `gootester-community@googlegroups.com`."
         ]
       }
     ],
@@ -3108,17 +3108,17 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Internal Testing और Open Testing ट्रैक्स 12 टेस्टर्स / 14 दिन की शर्त में कभी नहीं गिने जाते।",
           "Personal अकाउंट के अंतर्गत हर नए `applicationId` को अपना अलग 14-दिन का चक्र पूरा करना होता है।",
-          "GOOtester की सर्विस घड़ी पेमेंट के समय नहीं, बल्कि `testers@gootester.com` सेटअप सत्यापित होने के बाद शुरू होती है।"
+          "GOOtester की सर्विस घड़ी पेमेंट के समय नहीं, बल्कि `gootester-community@googlegroups.com` सेटअप सत्यापित होने के बाद शुरू होती है।"
         ]
       },
       {
         heading: "2. बिना पासवर्ड या एडमिन एक्सेस साझा किए सुरक्षित Google Groups सेटअप",
         paragraphs: [
           "Play Console के 'Users and permissions' में किसी अनजान थर्ड-पार्टी को एडमिन अनुमति देना आपके खाते को Associated Account Ban के गंभीर खतरे में डालता है। सुरक्षित इंजीनियरिंग तरीका Closed Testing ट्रैक के Testers टैब में केवल एक Google Group ईमेल जोड़ना है।",
-          "Google Groups चुनकर `testers@gootester.com` दर्ज करें, Closed Track में सभी देश/क्षेत्र सक्षम करें और Publishing overview में बदलाव रिव्यू के लिए भेजें — इससे आपकी साइनिंग कीस्टोर (`.jks`) और कंसोल नियंत्रण 100% आपके पास रहता है। साथ ही Standard और Premium प्लान में वास्तविक ARM64 फ़ोन पर होने वाला ADB QA (RAM PSS, `gfxinfo` जैंक, क्रैश/ANR जांच) पूरी तरह अलग पैनल में रखा जाता है और मानव टेस्टर्स में कभी नहीं गिना जाता।"
+          "Google Groups चुनकर `gootester-community@googlegroups.com` दर्ज करें, Closed Track में सभी देश/क्षेत्र सक्षम करें और Publishing overview में बदलाव रिव्यू के लिए भेजें — इससे आपकी साइनिंग कीस्टोर (`.jks`) और कंसोल नियंत्रण 100% आपके पास रहता है। साथ ही Standard और Premium प्लान में वास्तविक ARM64 फ़ोन पर होने वाला ADB QA (RAM PSS, `gfxinfo` जैंक, क्रैश/ANR जांच) पूरी तरह अलग पैनल में रखा जाता है और मानव टेस्टर्स में कभी नहीं गिना जाता।"
         ],
         bullets: [
-          "Closed testing -> Testers टैब में Google Groups चुनें और सटीक `testers@gootester.com` लिखें।",
+          "Closed testing -> Testers टैब में Google Groups चुनें और सटीक `gootester-community@googlegroups.com` लिखें।",
           "सीधे Closed Testing ट्रैक के Countries/regions टैब में सभी 170+ देशों को सक्रिय करें।",
           "बाएं मेनू के Publishing overview में लंबित सभी बदलावों को 'Send changes for review' करें।"
         ]
@@ -3138,7 +3138,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
     ],
     checklist: [
       "Closed Testing `.aab` रिलीज़ पर हरा स्टेटस 'Available to selected testers' दिख रहा है।",
-      "Google Groups में `testers@gootester.com` सहेजा गया है और ट्रैक पर सभी देश सक्षम हैं।",
+      "Google Groups में `gootester-community@googlegroups.com` सहेजा गया है और ट्रैक पर सभी देश सक्षम हैं।",
       "Publishing overview या Managed publishing में कोई भी बदलाव लंबित नहीं है।",
       "2–3 `versionCode` अपडेट्स की योजना तैयार है और Android Vitals में 0 क्रैश/ANR हैं।"
     ],
@@ -3156,7 +3156,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "मेरे GOOtester प्लान के 14 या 21 दिन कब से गिने जाते हैं?",
         answer:
-          "चेकआउट पेमेंट के तुरंत बाद कभी नहीं। हमारी सर्विस घड़ी तभी शुरू होती है जब आपके Closed Testing ट्रैक पर `testers@gootester.com` और Opt-in लिंक सत्यापित हो जाते हैं।"
+          "चेकआउट पेमेंट के तुरंत बाद कभी नहीं। हमारी सर्विस घड़ी तभी शुरू होती है जब आपके Closed Testing ट्रैक पर `gootester-community@googlegroups.com` और Opt-in लिंक सत्यापित हो जाते हैं।"
       }
     ]
   },
@@ -3181,7 +3181,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         heading: "1. Incognito मोड में Closed Testing लिंक खोलने पर हमेशा HTTP 404 क्यों आता है?",
         paragraphs: [
           "कई डेवलपर्स Play Console से वेब Opt-in लिंक (`https://play.google.com/apps/testing/com.example.app`) कॉपी करके जांचने के लिए Chrome Incognito विंडो में खोलते हैं और HTTP 404 पेज देखकर घबरा जाते हैं। यह लिंक खराबी नहीं बल्कि Google की सुरक्षा डिज़ाइन है: अनपब्लिश्ड पैकेज नामों को छुपाने के लिए अधिकृत Google Group से बाहर के हर ब्राउज़र को जानबूझकर 404 दिखाया जाता है।",
-          "इसलिए बिना लॉगिन की जांच हमेशा 404 देगी। वास्तविक कॉन्फ़िगरेशन समस्या तभी होती है जब `testers@gootester.com` से जुड़ा लॉग-इन खाता भी वेब पर 404 देखे या सहमति देने के बाद Android फ़ोन के Play Store में 'Item not found' दिखाई दे।"
+          "इसलिए बिना लॉगिन की जांच हमेशा 404 देगी। वास्तविक कॉन्फ़िगरेशन समस्या तभी होती है जब `gootester-community@googlegroups.com` से जुड़ा लॉग-इन खाता भी वेब पर 404 देखे या सहमति देने के बाद Android फ़ोन के Play Store में 'Item not found' दिखाई दे।"
         ],
         bullets: [
           "Closed Testing Opt-in लिंक को कभी भी Incognito विंडो या बिना लॉगिन वाले टूल से न जांचें।",
@@ -3192,7 +3192,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         heading: "2. Publishing Overview और Managed Publishing में अटके बदलावों को रिलीज़ करना",
         paragraphs: [
-          "70% से अधिक मामलों में डेवलपर Testers टैब में `testers@gootester.com` जोड़कर Save तो कर देते हैं, लेकिन बाएं मेनू के Publishing overview में जाकर 'Send changes for review' बटन दबाना भूल जाते हैं। जब तक यह बैच रिव्यू होकर पब्लिश नहीं होता, Google Group लिंक सक्रिय नहीं होता।",
+          "70% से अधिक मामलों में डेवलपर Testers टैब में `gootester-community@googlegroups.com` जोड़कर Save तो कर देते हैं, लेकिन बाएं मेनू के Publishing overview में जाकर 'Send changes for review' बटन दबाना भूल जाते हैं। जब तक यह बैच रिव्यू होकर पब्लिश नहीं होता, Google Group लिंक सक्रिय नहीं होता।",
           "इसके अलावा यदि Managed publishing चालू है, तो Google द्वारा बदलाव स्वीकृत होने के बाद भी जब तक आप स्वयं 'Publish changes' पर क्लिक नहीं करते, Opt-in पेज बंद रहता है। Closed Testing के दौरान Managed publishing बंद रखें या स्वीकृत बदलाव तुरंत पब्लिश करें।"
         ],
         bullets: [
@@ -3215,7 +3215,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       }
     ],
     checklist: [
-      "Testers टैब में 'Google Groups' चुना गया है और `testers@gootester.com` बिना किसी त्रुटि के दर्ज है।",
+      "Testers टैब में 'Google Groups' चुना गया है और `gootester-community@googlegroups.com` बिना किसी त्रुटि के दर्ज है।",
       "Closed Testing ट्रैक के अपने Countries/regions टैब में सभी 170+ देश जोड़े जा चुके हैं।",
       "Publishing overview में कोई भी अनसेंट या रुका हुआ बदलाव शेष नहीं है।",
       "वेब Opt-in ब्राउज़र और फ़ोन के Play Store ऐप में समान Google ईमेल सक्रिय है।"
@@ -3234,7 +3234,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
       {
         question: "क्या 404 एरर ठीक करते समय मेरे GOOtester प्लान के दिन कम हो जाएंगे?",
         answer:
-          "नहीं। GOOtester की सर्विस घड़ी पेमेंट के समय नहीं, बल्कि `testers@gootester.com` और Opt-in लिंक के सफल सत्यापन के बाद ही चलती है।"
+          "नहीं। GOOtester की सर्विस घड़ी पेमेंट के समय नहीं, बल्कि `gootester-community@googlegroups.com` और Opt-in लिंक के सफल सत्यापन के बाद ही चलती है।"
       }
     ]
   },
@@ -3288,7 +3288,7 @@ export const I18N_PILLAR_GUIDES = deepFreeze([
         bullets: [
           "Cycle 2 के 5वें और 11वें दिन के आसपास विस्तृत रिलीज़ नोट्स के साथ नए `.aab` अपडेट्स जारी करें।",
           "प्रश्नावली के दूसरे प्रश्न में प्रत्येक टेस्टर फ़ीडबैक को संबंधित सुधार `versionCode` से जोड़ें।",
-          "बिना कंसोल पासवर्ड साझा किए केवल `testers@gootester.com` ग्रुप के माध्यम से सुरक्षित समन्वय रखें।"
+          "बिना कंसोल पासवर्ड साझा किए केवल `gootester-community@googlegroups.com` ग्रुप के माध्यम से सुरक्षित समन्वय रखें।"
         ]
       }
     ],

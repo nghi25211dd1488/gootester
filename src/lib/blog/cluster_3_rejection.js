@@ -100,7 +100,7 @@ export const CLUSTER_3_REJECTION_ARTICLES = [
           },
           {
             title: "Verify Google Play Store installation and first-launch execution",
-            detail: "Confirm that every tester in your recovery cohort not only accepts the opt-in link via testers@gootester.com or your closed email list, but completes the Play Store download and launches the app on a physical device."
+            detail: "Confirm that every tester in your recovery cohort not only accepts the opt-in link via gootester-community@googlegroups.com or your closed email list, but completes the Play Store download and launches the app on a physical device."
           },
           {
             title: "Assign structured feature walkthroughs across the 14-day recovery cycle",
@@ -263,7 +263,7 @@ v1.1.2 (versionCode 14) - Closed Testing Recovery Milestone 2:
             ],
             bullets: [
               "WEAK (High Rejection Risk): 'We recruited 12 testers from online developer groups and family. They opted in via the web link and tested the app for 14 days to make sure everything worked properly.'",
-              "STRONG (Audit-Ready Structure): 'We onboarded a cohort of 19 human testers (maintaining a 7-tester buffer above the 12-tester minimum) combining target end-users and dedicated Android QA participants via our managed closed testing email list (testers@gootester.com). All 19 participants installed the app from Google Play onto physical consumer devices spanning Android 12 (API 31) through Android 15 (API 35) across Samsung Galaxy, Google Pixel, Xiaomi, and Motorola hardware. We provided a structured 3-phase test script covering onboarding, core offline/online workflows, and UI layout scaling.'"
+              "STRONG (Audit-Ready Structure): 'We onboarded a cohort of 19 human testers (maintaining a 7-tester buffer above the 12-tester minimum) combining target end-users and dedicated Android QA participants via our managed closed testing email list (gootester-community@googlegroups.com). All 19 participants installed the app from Google Play onto physical consumer devices spanning Android 12 (API 31) through Android 15 (API 35) across Samsung Galaxy, Google Pixel, Xiaomi, and Motorola hardware. We provided a structured 3-phase test script covering onboarding, core offline/online workflows, and UI layout scaling.'"
             ]
           }
         ]
@@ -1084,7 +1084,7 @@ Day 19 : Production track live -> Direct Play Store URL active + global search i
               "Use the following concise framing pattern to highlight your Cycle-2 delta in each of the three Play Console text boxes while staying well inside character ceilings:"
             ],
             bullets: [
-              "Section 1 Delta Lead: 'In Cycle 2, we expanded our active human cohort from 12 to 20 installed physical devices across 6 OEMs (API 31-35) via our managed closed testing roster (testers@gootester.com), assigning structured feature checklists across 3 iterative releases.'",
+              "Section 1 Delta Lead: 'In Cycle 2, we expanded our active human cohort from 12 to 20 installed physical devices across 6 OEMs (API 31-35) via our managed closed testing roster (gootester-community@googlegroups.com), assigning structured feature checklists across 3 iterative releases.'",
               "Section 2 Delta Lead: 'During our second 14-day cycle, we collected severity-tagged bug reports via our QA triage board (support@gootester.com) and shipped 3 new bundles (vc14, vc15, vc16). Key fixes included: (1) API 35 edge-to-edge inset overlap fixed in vc15, (2) offline sync timeout banner added in vc15, and (3) 48dp accessibility touch targets and TalkBack labels completed in vc16.'",
               "Section 3 Delta Lead: 'All 20 testers upgraded to Release Candidate vc16 and verified zero regression across all resolved Cycle-1 and Cycle-2 issues. Android Vitals confirms 0.00% crashes and 0.00% ANRs over the final 72-hour stabilization window, and all Pre-Launch Report checks pass.'"
             ]

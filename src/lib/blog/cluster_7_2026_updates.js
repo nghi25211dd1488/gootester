@@ -70,7 +70,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         callout: {
           tone: "warning",
           title: "Closed Testing Tracks Inherit Full Target SDK Gatekeeping",
-          body: "Play Console blocks non-compliant targetSdk uploads on Closed Testing tracks just like Production. Verify API 36 compatibility before inviting testers@gootester.com so you do not burn early release iterations on emergency SDK migrations."
+          body: "Play Console blocks non-compliant targetSdk uploads on Closed Testing tracks just like Production. Verify API 36 compatibility before inviting gootester-community@googlegroups.com so you do not burn early release iterations on emergency SDK migrations."
         }
       },
       {
@@ -138,13 +138,13 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         heading: "6. Validating API 36 Builds Across Real Hardware & Your 14-Day Closed Test",
         paragraphs: [
           "Shipping an API 36 release cleanly to Production requires two distinct layers of verification: deterministic low-level diagnostics and sustained 14-day human opt-in continuity. At GOOtester, we keep standalone physical-device ADB QA sweeps architecturally separate from our human closed testing recruitment packages so each workflow delivers uncompromised value.",
-          "Before locking in Day 1, run an ADB diagnostic pass on physical ARM64 devices to catch `WindowInsets` overlaps, 16 KB ELF native library alignment errors, and cold-start jank. Once your signed `.aab` passes initial Play Console review on your Closed Testing track, bind `testers@gootester.com` via Google Groups—sharing zero Play Console credentials or keystore files—and choose a compliance tier with built-in dropout protection ($6 Basic for 12 testers / 14 days, $12 Standard for 15 testers / 16 days, or $20 Premium for 25 testers / 24 days).",
+          "Before locking in Day 1, run an ADB diagnostic pass on physical ARM64 devices to catch `WindowInsets` overlaps, 16 KB ELF native library alignment errors, and cold-start jank. Once your signed `.aab` passes initial Play Console review on your Closed Testing track, bind `gootester-community@googlegroups.com` via Google Groups—sharing zero Play Console credentials or keystore files—and choose a compliance tier with built-in dropout protection ($6 Basic for 12 testers / 14 days, $12 Standard for 15 testers / 16 days, or $20 Premium for 25 testers / 24 days).",
           "During the 14-day window, ship one or two incremental `versionCode` refinements addressing API 36 adaptive layout polish or predictive-back edge cases. Referencing those exact API 36 improvements in Question 2 of your Production Access submission gives Google Play reviewers concrete engineering evidence to approve your launch on the first pass."
         ],
         callout: {
           tone: "success",
-          title: "Timer Starts After Verification, Backed by 100% Approval Guarantee",
-          body: "GOOtester's compliance clock never starts at checkout while Google reviews your API 36 AAB—it starts only once your track is verified and human testers opt in, backed by a free re-test until Production Access is approved."
+          title: "Timer Starts After Verification, Plus Retest Policy Protection",
+          body: "GOOtester's compliance clock never starts at checkout while Google reviews your API 36 AAB—it starts only once your track is verified and human testers opt in, with complimentary retest review eligibility under our Retest & Refund Policy (/legal/refund). Google Play independently decides Production Access."
         }
       }
     ],
@@ -154,7 +154,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
       "Verify every Activity survives tablet/foldable rotation and multi-window resizing on sw >= 600dp displays without losing ViewModel state.",
       "Replace deprecated Activity.onBackPressed() overrides with reactive AndroidX BackHandler / OnBackPressedDispatcher callbacks for predictive back.",
       "Audit manifest permissions to replace broad READ_MEDIA_* or legacy sensor permissions with Android Photo Picker and Health Connect APIs.",
-      "Bind testers@gootester.com on your Closed Testing track and ship at least one iterative API 36 versionCode polish release during the 14-day cycle."
+      "Bind gootester-community@googlegroups.com on your Closed Testing track and ship at least one iterative API 36 versionCode polish release during the 14-day cycle."
     ],
     faqs: [
       {
@@ -171,7 +171,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
       },
       {
         question: "How does GOOtester help me pass Production Access with an Android 16 (API 36) build?",
-        answer: "You add testers@gootester.com to your Closed Testing Google Groups setting without sharing credentials, and our vetted human testers maintain uninterrupted opt-in continuity across real Android devices while our standalone ADB QA option helps pinpoint API 36 layout and vitals defects early."
+        answer: "You add gootester-community@googlegroups.com to your Closed Testing Google Groups setting without sharing credentials, and our vetted human testers maintain uninterrupted opt-in continuity across real Android devices while our standalone ADB QA option helps pinpoint API 36 layout and vitals defects early."
       }
     ],
     relatedSlugs: [
@@ -220,7 +220,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
       "On every Google Play Personal Developer Account created after November 13, 2023, the 12-tester, 14-consecutive-day Closed Testing mandate is enforced strictly per application package (applicationId), never as a one-time account unlock.",
       "Successfully graduating your first Android app to Production does not exempt your second, third, or tenth app; every newly created app entry in Play Console begins with its Production track locked.",
       "Once an individual applicationId earns Production Access, all subsequent versionCode updates to that exact existing app ship directly to Production after standard policy review without repeating the 12-tester, 14-day closed testing cycle.",
-      "Developers publishing multiple apps concurrently can run parallel 14-day closed testing tracks under one Personal Developer Account by binding testers@gootester.com via Google Groups to each app's respective Closed Testing track configuration.",
+      "Developers publishing multiple apps concurrently can run parallel 14-day closed testing tracks under one Personal Developer Account by binding gootester-community@googlegroups.com via Google Groups to each app's respective Closed Testing track configuration.",
       "GOOtester's transparent one-time per-app pricing ($6 Basic, $12 Standard, and $20 Premium) scales linearly with your shipping cadence, completely eliminating recurring monthly SaaS subscription fees during quiet development months between launches."
     ],
     sections: [
@@ -257,7 +257,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         heading: "3. Running Parallel vs. Staggered Closed Tracks Across Multiple Apps",
         paragraphs: [
           "If you build a suite of localized tools, study guides, or indie games, Play Console places no restriction on running multiple Closed Testing cycles simultaneously under one Personal Developer Account. You can launch Closed Testing for App A on Monday and App B on Wednesday, letting both 14-day compliance clocks advance concurrently.",
-          "When managing concurrent closed tracks with GOOtester, each app has its own dedicated order workspace tied to its unique Web Opt-In link (`https://play.google.com/apps/testing/com.example.appa` and `com.example.appb`). Inside Play Console, you bind the exact same managed group address—`testers@gootester.com`—under **Closed testing > Manage track > Testers > Google Groups** on each app, with zero credential sharing.",
+          "When managing concurrent closed tracks with GOOtester, each app has its own dedicated order workspace tied to its unique Web Opt-In link (`https://play.google.com/apps/testing/com.example.appa` and `com.example.appb`). Inside Play Console, you bind the exact same managed group address—`gootester-community@googlegroups.com`—under **Closed testing > Manage track > Testers > Google Groups** on each app, with zero credential sharing.",
           "One operational nuance matters when shipping parallel tracks: stagger your iterative AAB `versionCode` updates and avoid submitting three nearly identical apps for Production Access on the exact same afternoon. Ensuring each app has distinct UI value, dedicated release notes, and at least one mid-cycle bug-fix build prevents Google's Repetitive Content policy filter from flagging your portfolio."
         ],
         numberedSteps: [
@@ -266,8 +266,8 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
             detail: "Ensure each package has unique screenshots, icons, privacy policy endpoints, and functional differentiation to comply with Google Play's Repetitive Content rules."
           },
           {
-            title: "Configure Global Regions & testers@gootester.com on Each Track",
-            detail: "Enable All Countries inside each app's Closed Testing track and save testers@gootester.com under Google Groups before submitting for initial track review."
+            title: "Configure Global Regions & gootester-community@googlegroups.com on Each Track",
+            detail: "Enable All Countries inside each app's Closed Testing track and save gootester-community@googlegroups.com under Google Groups before submitting for initial track review."
           },
           {
             title: "Ship Independent Mid-Cycle Version Updates",
@@ -300,7 +300,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         paragraphs: [
           "Indie Android development naturally moves in bursts: you spend six weeks coding and polishing an MVP in Android Studio or Cursor, run a two-week closed test, launch to Production, and then spend two months iterating on user retention before starting your next app. Monthly subscription testing platforms exploit the gaps between those sprints, charging $25 to $49 every month even when zero closed tracks are running.",
           "GOOtester was engineered specifically around Google Play's per-`applicationId` compliance model with transparent, one-time per-app pricing and zero recurring subscriptions. You pay strictly when a new package is ready for its closed test: **$6 Basic** (12 real human testers for 14 consecutive days), **$12 Standard** (15 real human testers for 16 consecutive days—providing +3 dropout-buffer testers and +2 review-buffer days), or **$20 Premium** (25 real human testers for 24 consecutive days for commercial launches).",
-          "Crucially, your paid testing window never starts ticking at checkout. If Google Play takes 48 hours to approve your initial Closed Testing `.aab` on App #3, GOOtester waits until your Play Console track setup is verified and testers actively opt in before starting Day 1—backed by our 100% Approval Guarantee (free re-test until Production Access is approved)."
+          "Crucially, your paid testing window never starts ticking at checkout. If Google Play takes 48 hours to approve your initial Closed Testing `.aab` on App #3, GOOtester waits until your Play Console track setup is verified and testers actively opt in before starting Day 1—with complimentary retest review eligibility under our Retest & Refund Policy (`/legal/refund`), noting that Google Play makes all Production Access decisions independently."
         ],
         codeBlock: {
           language: "json",
@@ -314,7 +314,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         paragraphs: [
           "While closed testing graduation is isolated per app, policy enforcement strikes aggregate at the account level. Publishing multiple apps under a single Personal Developer Account means a severe policy violation on App #4—such as broken login credentials for reviewers, undeclared SDK data collection in Data Safety, or deceptive metadata—degrades overall account standing.",
           "Maintain clean release engineering hygiene across every repository in your portfolio. Supply working test credentials under **App content > App access** whenever an app includes authentication, run a pre-flight physical-device ADB check before promoting `.aab` builds so native crashes never pollute Android Vitals, and customize every Production Access questionnaire with genuine `versionCode` changelogs.",
-          "By treating each new app launch as a repeatable 16-day engineering pipeline—local `bundletool` check, Closed Testing approval, `testers@gootester.com` activation, one mid-cycle `versionCode` polish update, and metric-backed Production Access answers—shipping five or ten apps on a Personal Account becomes completely predictable."
+          "By treating each new app launch as a repeatable 16-day engineering pipeline—local `bundletool` check, Closed Testing approval, `gootester-community@googlegroups.com` activation, one mid-cycle `versionCode` polish update, and metric-backed Production Access answers—shipping five or ten apps on a Personal Account becomes completely predictable."
         ]
       }
     ],
@@ -322,7 +322,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
       "Budget a dedicated 14-to-16-day Closed Testing window on your launch calendar for every brand-new applicationId created under a Personal Account.",
       "Prefer updating an existing graduated applicationId over creating a separate package when adding Pro tiers via Play Billing in-app purchases.",
       "Ensure sibling apps under the same developer account feature distinct UI workflows, icons, and store descriptions to satisfy Repetitive Content policies.",
-      "Bind testers@gootester.com separately inside Closed Testing > Testers > Google Groups for each new app and enable All Countries availability.",
+      "Bind gootester-community@googlegroups.com separately inside Closed Testing > Testers > Google Groups for each new app and enable All Countries availability.",
       "Push app-specific versionCode bug fixes during each app's 14-day test and write unique Production Access responses referencing those exact builds.",
       "Verify App Content > App Access demo credentials are active for every gated app so Google reviewers never reject a track for unreachable screens."
     ],
@@ -337,7 +337,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
       },
       {
         question: "Can I test two or three new apps at the same time on one Personal Developer Account?",
-        answer: "Yes. Play Console tracks the 14-day consecutive opt-in counter independently for each applicationId. You can run parallel Closed Testing tracks by adding testers@gootester.com to each app's Closed Testing track and submitting each app's unique Web Opt-In URL in its own GOOtester order."
+        answer: "Yes. Play Console tracks the 14-day consecutive opt-in counter independently for each applicationId. You can run parallel Closed Testing tracks by adding gootester-community@googlegroups.com to each app's Closed Testing track and submitting each app's unique Web Opt-In URL in its own GOOtester order."
       },
       {
         question: "Why use GOOtester's one-time packages instead of converting to an Organization account?",
@@ -468,7 +468,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         id: "executing-14-day-twa-closed-test-with-gootester",
         heading: "6. Executing Your 14-Day TWA Closed Test & Production Access Narrative",
         paragraphs: [
-          "Once your dual-fingerprint `assetlinks.json` returns HTTP 200 and Airplane Mode renders a clean offline shell, run `bubblewrap build` to produce your signed `.aab` and publish it to your Play Console Closed Testing track. Configure Countries/Regions to **All Countries**, bind `testers@gootester.com` under **Testers > Google Groups**, and submit your Web Opt-In link to GOOtester.",
+          "Once your dual-fingerprint `assetlinks.json` returns HTTP 200 and Airplane Mode renders a clean offline shell, run `bubblewrap build` to produce your signed `.aab` and publish it to your Play Console Closed Testing track. Configure Countries/Regions to **All Countries**, bind `gootester-community@googlegroups.com` under **Testers > Google Groups**, and submit your Web Opt-In link to GOOtester.",
           "Select the **$12 Standard** tier (15 real human testers for 16 consecutive days) or **$20 Premium** tier (25 testers for 24 days) so browser diversity across Samsung, Pixel, Xiaomi, and Motorola handsets validates your `assetlinks.json` handshake in the wild without risking a drop below 12 opted-in testers ($6 Basic covers the exact 12-tester / 14-day floor).",
           "Around Day 6 and Day 11, run `bubblewrap update` to bump `appVersionCode` (for example, refining splash screen dark-mode colors, Android 16 edge-to-edge viewport-fit `env(safe-area-inset-bottom)` CSS padding, or offline cache recovery) and upload the updated `.aab` to your Closed Testing track. Citing those exact `versionCode` releases in your Production Access form proves authentic Android engineering rigor."
         ],
@@ -479,7 +479,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
           },
           {
             title: "Activate Zero-Credential Google Group Testing",
-            detail: "Bind testers@gootester.com on your Closed Testing track; your GOOtester countdown begins only after setup verification and tester opt-in."
+            detail: "Bind gootester-community@googlegroups.com on your Closed Testing track; your GOOtester countdown begins only after setup verification and tester opt-in."
           },
           {
             title: "Ship at Least One Bubblewrap AAB Update Mid-Test",
@@ -561,7 +561,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
       "Google's official bundletool CLI converts your release .aab into a .apks archive of split APKs (base, ABI, screen density, and locale) using the exact slicing engine running inside Google Play.",
       "Omitting keystore signing flags (--ks and --ks-key-alias) during bundletool build-apks signs the generated splits with a temporary debug certificate, masking release OAuth SHA-1 errors until testers install from Play Console.",
       "Avoiding --mode=universal during primary pre-flight QA is critical because universal fat APKs merge every resource and CPU ABI together into one archive, hiding missing locale strings and dynamic feature split-loading crashes.",
-      "Running local bundletool split verification alongside standalone physical-device ADB QA ensures your Day-1 Closed Testing upload to testers@gootester.com launches cleanly with zero preventable R8 obfuscation or native library startup crashes."
+      "Running local bundletool split verification alongside standalone physical-device ADB QA ensures your Day-1 Closed Testing upload to gootester-community@googlegroups.com launches cleanly with zero preventable R8 obfuscation or native library startup crashes."
     ],
     sections: [
       {
@@ -639,8 +639,8 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         heading: "6. Promoting Your Verified `.aab` into a 14-Day Closed Test with GOOtester",
         paragraphs: [
           "Starting your 14-day closed testing cycle with a `bundletool`-verified `.aab` transforms the entire two-week sprint from emergency firefighting into calm, methodical release engineering. Instead of burning Days 1 through 4 debugging broken ProGuard rules while testers bounce off startup crashes, every tester installation registers clean sessions in Android Vitals.",
-          "Inside Play Console, promote your verified release to your active Closed Testing track, set **Countries / regions** to **All Countries**, and bind `testers@gootester.com` under **Testers > Google Groups**—never sharing passwords, service-account JSON keys, or your `.jks` upload keystore. If you want deeper automated telemetry alongside your own local `bundletool` runs, GOOtester also offers standalone physical-device ADB QA diagnostics kept strictly separate from human tester recruitment.",
-          "Select the compliance buffer that matches your launch risk profile—**$6 Basic** (12 real human testers / 14 days), **$12 Standard** (15 real human testers / 16 days), or **$20 Premium** (25 real human testers / 24 days). Your clock begins only after Play Console approves the track and testers opt in, backed by our 100% Approval Guarantee."
+          "Inside Play Console, promote your verified release to your active Closed Testing track, set **Countries / regions** to **All Countries**, and bind `gootester-community@googlegroups.com` under **Testers > Google Groups**—never sharing passwords, service-account JSON keys, or your `.jks` upload keystore. If you want deeper automated telemetry alongside your own local `bundletool` runs, GOOtester also offers standalone physical-device ADB QA diagnostics kept strictly separate from human tester recruitment.",
+          "Select the compliance buffer that matches your launch risk profile—**$6 Basic** (12 real human testers / 14 days), **$12 Standard** (15 real human testers / 16 days), or **$20 Premium** (25 real human testers / 24 days). Your clock begins only after Play Console approves the track and testers opt in, with complimentary retest review eligibility under our Retest & Refund Policy (`/legal/refund`); Google Play independently determines Production Access."
         ],
         numberedSteps: [
           {
@@ -652,8 +652,8 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
             detail: "Upload the .aab to Internal Testing first to confirm OAuth, Maps, and Play App Signing SHA-256 certificates match in production."
           },
           {
-            title: "Promote to Closed Testing & Bind testers@gootester.com",
-            detail: "Promote the verified AAB to Closed Testing, enable global regions, save testers@gootester.com under Google Groups, and launch your 14-day cycle."
+            title: "Promote to Closed Testing & Bind gootester-community@googlegroups.com",
+            detail: "Promote the verified AAB to Closed Testing, enable global regions, save gootester-community@googlegroups.com under Google Groups, and launch your 14-day cycle."
           }
         ]
       }
@@ -664,7 +664,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
       "Test real split slicing with --connected-device or --device-spec rather than relying exclusively on --mode=universal fat APKs.",
       "Monitor adb logcat -b crash during cold boot and core flows on the installed split APKs to catch R8/ProGuard reflection bugs early.",
       "Confirm both Upload Key and Play App Signing SHA-1/SHA-256 hashes are registered in Firebase, Google Cloud OAuth, and assetlinks.json.",
-      "Promote the verified .aab to Closed Testing, bind testers@gootester.com via Google Groups, and retain your .apks script for mid-cycle updates."
+      "Promote the verified .aab to Closed Testing, bind gootester-community@googlegroups.com via Google Groups, and retain your .apks script for mid-cycle updates."
     ],
     faqs: [
       {
@@ -681,7 +681,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
       },
       {
         question: "Does GOOtester ever need my .aab file or upload keystore to run the 14-day closed test?",
-        answer: "No—never send your .jks keystore or Play Console credentials to third parties for closed testing compliance. For human closed testing, you upload your .aab directly to Play Console yourself, add testers@gootester.com under Google Groups, and share only your public Web Opt-In URL."
+        answer: "No—never send your .jks keystore or Play Console credentials to third parties for closed testing compliance. For human closed testing, you upload your .aab directly to Play Console yourself, add gootester-community@googlegroups.com under Google Groups, and share only your public Web Opt-In URL."
       }
     ],
     relatedSlugs: [
@@ -745,7 +745,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         callout: {
           tone: "warning",
           title: "Wait for 'Production Access Approved' + Live Production Release",
-          body: "Keep testers@gootester.com attached and your Closed Testing track active throughout the entire Production Access review queue. Only pause Closed Testing after your Production track release is publicly live."
+          body: "Keep gootester-community@googlegroups.com attached and your Closed Testing track active throughout the entire Production Access review queue. Only pause Closed Testing after your Production track release is publicly live."
         }
       },
       {
@@ -782,7 +782,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         paragraphs: [
           "Once Play Console displays **Production** as active and your public store URL (`https://play.google.com/store/apps/details?id=com.example.yourapp`) resolves in an incognito browser window without returning HTTP 404, you can cleanly wind down your initial compliance track in four minutes.",
           "First, verify that the `versionCode` live on Production is greater than or equal to the highest `versionCode` ever published on your Closed Testing track. Second, open **Release > Testing > Closed testing**, click **Manage track** next to your active closed track, and click **Pause track** in the upper-right header.",
-          "Third, navigate to the **Testers** tab inside that Closed Testing track, uncheck `testers@gootester.com` (or any temporary launch Google Groups), and click **Save changes**. Finally—and critically if you enabled **Managed publishing**—open **Publishing overview** in the left sidebar and click **Publish changes**; otherwise your track pause sits queued in draft state indefinitely!"
+          "Third, navigate to the **Testers** tab inside that Closed Testing track, uncheck `gootester-community@googlegroups.com` (or any temporary launch Google Groups), and click **Save changes**. Finally—and critically if you enabled **Managed publishing**—open **Publishing overview** in the left sidebar and click **Publish changes**; otherwise your track pause sits queued in draft state indefinitely!"
         ],
         numberedSteps: [
           {
@@ -795,7 +795,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
           },
           {
             title: "Unbind Temporary Tester Groups",
-            detail: "Open the Testers tab on the paused track, uncheck testers@gootester.com so external compliance testers no longer receive future beta notifications, and save."
+            detail: "Open the Testers tab on the paused track, uncheck gootester-community@googlegroups.com so external compliance testers no longer receive future beta notifications, and save."
           },
           {
             title: "Flush Pending Changes in Publishing Overview",
@@ -808,7 +808,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         heading: "5. Should You Pause Closed Testing or Repurpose It as a Canary Staging Ring?",
         paragraphs: [
           "For simple single-purpose utilities and content apps, leaving your Closed Testing track **Paused** and using your **Internal testing** track (up to 100 internal QA testers with near-instant deployment) for pre-release sanity checks is the cleanest long-term workflow. Every production hotfix then goes `Internal testing` -> `Production` (with a 10% -> 50% -> 100% staged rollout).",
-          "For complex apps running Room database schema migrations, Target API 36 overhauls, or Play Billing subscription refactors, repurposing your Closed Testing track as an opt-in **VIP Beta Ring** is highly effective. Simply swap `testers@gootester.com` for your own internal QA or power-user group (`beta-team@example.com`) and resume the track whenever you want real-world soak testing before a staged Production rollout.",
+          "For complex apps running Room database schema migrations, Target API 36 overhauls, or Play Billing subscription refactors, repurposing your Closed Testing track as an opt-in **VIP Beta Ring** is highly effective. Simply swap `gootester-community@googlegroups.com` for your own internal QA or power-user group (`beta-team@example.com`) and resume the track whenever you want real-world soak testing before a staged Production rollout.",
           "Best of all, once your app has already graduated to Production, re-opening a Closed Testing track for v2.0 beta testing carries **zero** 12-tester or 14-day minimum. You can test with 3 power users for 48 hours and promote straight to Production whenever you choose."
         ],
         codeBlock: {
@@ -831,7 +831,7 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
       "Confirm both 'Production access approved' AND a live 'Available on Google Play' Production release before touching Closed Testing settings.",
       "Ensure the versionCode published on Production is equal to or higher than the highest versionCode ever uploaded to Closed Testing.",
       "Navigate to Closed testing > Manage track and click Pause track so the Web Opt-In URL stops enrolling beta testers.",
-      "Uncheck testers@gootester.com under Closed Testing > Testers > Google Groups and click Save changes.",
+      "Uncheck gootester-community@googlegroups.com under Closed Testing > Testers > Google Groups and click Save changes.",
       "Inspect Publishing overview and push queued changes live if Managed Publishing is enabled on your app.",
       "Use staged Production rollouts (10% -> 50% -> 100%) and Internal Testing for future updates—no second 14-day test is required."
     ],
@@ -969,13 +969,13 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         heading: "5. Smart Release Sequencing: Graduate Phone + Tablet First, Add Wear/TV Second",
         paragraphs: [
           "If your product includes an Android phone app (or can ship a helpful companion/configuration phone module alongside your watch or TV experience), **do not** enable Wear OS or Android TV form factors prior to earning initial Production Access on your Personal Developer Account.",
-          "Why? Because the 12-tester, 14-consecutive-day gate unlocks Production Access for the entire `applicationId`. By shipping your clean, API 36-compliant phone + adaptive tablet `.aab` first, any vetted smartphone tester in `testers@gootester.com` can opt in, install seamlessly on real physical Android phones, and advance your 14-day compliance counter without needing specialized watch or living-room TV hardware.",
+          "Why? Because the 12-tester, 14-consecutive-day gate unlocks Production Access for the entire `applicationId`. By shipping your clean, API 36-compliant phone + adaptive tablet `.aab` first, any vetted smartphone tester in `gootester-community@googlegroups.com` can opt in, install seamlessly on real physical Android phones, and advance your 14-day compliance counter without needing specialized watch or living-room TV hardware.",
           "Once your `applicationId` graduates to Production, your Production track is permanently unlocked. You can then enable **Wear OS** or **Android TV** inside **Advanced settings > Form factors** in v1.1 and go straight through Google's form-factor quality review without risking a mid-cycle stall on your 14-day tester clock."
         ],
         numberedSteps: [
           {
             title: "Phase 1: Launch Phone + Adaptive Tablet AAB to Closed Testing",
-            detail: "Keep Setup > Form factors clean (mobile/tablet default), bind testers@gootester.com, and run your 14-day closed testing cycle with 12–25 real smartphone testers."
+            detail: "Keep Setup > Form factors clean (mobile/tablet default), bind gootester-community@googlegroups.com, and run your 14-day closed testing cycle with 12–25 real smartphone testers."
           },
           {
             title: "Phase 2: Secure Permanent Production Access for the applicationId",
@@ -991,8 +991,8 @@ export const CLUSTER_7_2026_UPDATES_ARTICLES = [
         id: "running-smooth-closed-tests-with-gootester",
         heading: "6. Running Frictionless Closed Testing & Pre-Flight QA with GOOtester",
         paragraphs: [
-          "Whether you are graduating a responsive Jetpack Compose phone-and-tablet app or shipping a companion mobile hub for an IoT/wearable ecosystem, keeping closed testing setup deterministic saves weeks of calendar drift. Set your Closed Testing track's **Countries / regions** to **All Countries**, verify no accidental `<uses-feature android:required=\"true\" />` tags block mainstream devices, and bind `testers@gootester.com` via Google Groups.",
-          "GOOtester operates on a strict zero-credential model—never asking for Play Console logins or signing keys—and offers three one-time per-app compliance tiers: **$6 Basic** (12 real human testers / 14 days), **$12 Standard** (15 real human testers / 16 days), and **$20 Premium** (25 real human testers / 24 days). Your compliance timer starts only after your track configuration is verified and testers actively opt in, backed by our 100% Approval Guarantee.",
+          "Whether you are graduating a responsive Jetpack Compose phone-and-tablet app or shipping a companion mobile hub for an IoT/wearable ecosystem, keeping closed testing setup deterministic saves weeks of calendar drift. Set your Closed Testing track's **Countries / regions** to **All Countries**, verify no accidental `<uses-feature android:required=\"true\" />` tags block mainstream devices, and bind `gootester-community@googlegroups.com` via Google Groups.",
+          "GOOtester operates on a strict zero-credential model—never asking for Play Console logins or signing keys—and offers three one-time per-app compliance tiers: **$6 Basic** (12 real human testers / 14 days), **$12 Standard** (15 real human testers / 16 days), and **$20 Premium** (25 real human testers / 24 days). Your compliance timer starts only after your track configuration is verified and testers actively opt in, with complimentary retest review eligibility under our Retest & Refund Policy (`/legal/refund`); Google Play independently decides Production Access.",
           "Pair your human closed testing track with an early standalone physical-device ADB QA diagnostic check to verify `sw >= 600dp` adaptive layouts, edge-to-edge `WindowInsets`, and zero crash clusters—giving reviewers an airtight technical dossier when you request Production Access."
         ]
       }

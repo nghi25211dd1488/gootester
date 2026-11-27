@@ -367,11 +367,13 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.ok(homeHtml.includes('<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />'));
     assert.ok(
       homeHtml.includes(
-        "<title>GOOtester — Google Play Closed Testing (12 Testers for 14 Days) for Indie Android Developers</title>"
+        "<title>GOOtester: Google Play Closed Testing (12 Testers, 14 Days)</title>"
       )
     );
     assert.ok(homeHtml.includes('<link rel="canonical" href="https://gootester.com/" />'));
     assert.ok(homeHtml.includes('<link rel="alternate" hreflang="en" href="https://gootester.com/" />'));
+    assert.ok(homeHtml.includes('<link rel="alternate" hreflang="x-default" href="https://gootester.com/" />'));
+    assert.ok(!homeHtml.includes('hreflang="vi"'), "Wave C noindex locales must NOT be emitted in hreflang");
     assert.ok(
       homeHtml.includes('<link rel="alternate" type="text/plain" title="LLMs Context" href="https://gootester.com/llms.txt" />')
     );
@@ -383,6 +385,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.ok(homeHtml.includes('<script type="application/ld+json">'));
     assert.ok(homeHtml.includes('"@type":"Organization"'));
     assert.ok(homeHtml.includes('"@type":"SoftwareApplication"'));
+    assert.ok(!homeHtml.includes('"@type":"FAQPage"'), "FAQPage schema must be restricted to /faq only");
 
     // 2. Pricing page SEO head transformation
     const pricingResp = await worker.fetch(new Request("https://gootester.com/pricing"), env);
@@ -390,7 +393,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const pricingHtml = await pricingResp.text();
     assert.ok(
       pricingHtml.includes(
-        "<title>Per-App Pricing ($6 Basic · $12 Standard · $20 Premium) &amp; Live Tester Capacity — GOOtester</title>"
+        "<title>Google Play Closed Testing Pricing ($6–$20/App) — GOOtester</title>"
       )
     );
     assert.ok(pricingHtml.includes('<link rel="canonical" href="https://gootester.com/pricing" />'));
@@ -408,27 +411,35 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.equal(legalRedirect.status, 301);
     assert.equal(legalRedirect.headers.get("Location"), "https://gootester.com/legal/refund");
 
-    // 5. robots.txt per host (including GEO AI search crawlers)
+    // 5. robots.txt per host (including GEO AI search crawlers & anchored /error$ fix)
     const pubRobots = await worker.fetch(new Request("https://gootester.com/robots.txt"), env);
     assert.equal(pubRobots.status, 200);
     const pubRobotsText = await pubRobots.text();
     assert.ok(pubRobotsText.includes("Allow: /"));
+    assert.ok(pubRobotsText.includes("Disallow: /error$"));
+    assert.ok(!/^Disallow:\s*\/error\s*$/m.test(pubRobotsText), "Unanchored Disallow: /error must not exist");
     assert.ok(pubRobotsText.includes("User-agent: GPTBot"));
     assert.ok(pubRobotsText.includes("User-agent: ClaudeBot"));
     assert.ok(pubRobotsText.includes("User-agent: PerplexityBot"));
-    assert.ok(pubRobotsText.includes("Sitemap: https://gootester.com/sitemap.xml"));
+    assert.ok(pubRobotsText.includes("Sitemap: https://gootester.com/sitemap-index.xml"));
+    assert.ok(!pubRobotsText.includes("Sitemap: https://gootester.com/sitemap.xml"));
 
-    // 5b. GEO /llms.txt and /llms-full.txt
+    // 5b. GEO /llms.txt (< 10 KB curated llmstxt.org index) and /llms-full.txt compendium
     const llmsResp = await worker.fetch(new Request("https://gootester.com/llms.txt"), env);
     assert.equal(llmsResp.status, 200);
+    assert.equal(llmsResp.headers.get("X-Robots-Tag"), "noindex");
     const llmsText = await llmsResp.text();
-    assert.ok(llmsText.includes("# GOOtester — Google Play Closed Testing (12 Testers for 14 Days)"));
-    assert.ok(llmsText.includes("Basic Plan ($6.00 USD / app)"));
-    assert.ok(llmsText.includes("Standard Plan ($12.00 USD / app"));
+    assert.ok(llmsText.startsWith("# GOOtester\n"));
+    assert.ok(llmsText.includes("gootester-community@googlegroups.com"));
+    assert.ok(llmsText.includes("## Optional"));
+    assert.ok(Buffer.byteLength(llmsText, "utf8") < 10_000, `Expected /llms.txt < 10 KB, got ${Buffer.byteLength(llmsText)}`);
 
     const llmsFullResp = await worker.fetch(new Request("https://gootester.com/llms-full.txt"), env);
     assert.equal(llmsFullResp.status, 200);
+    assert.equal(llmsFullResp.headers.get("X-Robots-Tag"), "noindex");
     const llmsFullText = await llmsFullResp.text();
+    assert.ok(llmsFullText.includes("Basic Plan ($6.00 USD / app)"));
+    assert.ok(llmsFullText.includes("Standard Plan ($12.00 USD / app"));
     assert.ok(llmsFullText.includes("Why Google Play Rejects Production Access"));
     assert.ok(llmsFullText.includes("Troubleshooting Google Play Closed Testing Opt-In URL HTTP 404"));
 
@@ -444,7 +455,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.equal(adminRobots.status, 200);
     assert.equal((await adminRobots.text()).trim(), "User-agent: *\nDisallow: /");
 
-    // 6. sitemap.xml
+    // 6. Wave-A clean sitemap.xml (HTML only, zero non-HTML machine files, zero changefreq/priority)
     const sitemapResp = await worker.fetch(new Request("https://gootester.com/sitemap.xml"), env);
     assert.equal(sitemapResp.status, 200);
     assert.ok((sitemapResp.headers.get("Content-Type") || "").includes("application/xml"));
@@ -464,13 +475,18 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     ]) {
       assert.ok(sitemapXml.includes(`<loc>${expectedLoc}</loc>`), `Sitemap missing ${expectedLoc}`);
     }
+    assert.ok(!sitemapXml.includes("/facts.json"), "Non-HTML machine endpoints must not be in XML sitemap");
+    assert.ok(!sitemapXml.includes("/llms.txt"), "Non-HTML machine endpoints must not be in XML sitemap");
+    assert.ok(!sitemapXml.includes("<changefreq>"), "Ignored <changefreq> must be omitted");
+    assert.ok(!sitemapXml.includes("<priority>"), "Ignored <priority> must be omitted");
 
-    // 7. /blog index and /blog/:slug Edge SSR, BlogPosting JSON-LD, API & 404 handling
+    // 7. /blog index (paginated CollectionPage + ItemList) and /blog/:slug Edge SSR, BlogPosting JSON-LD, API & 404 handling
     const blogIndexResp = await worker.fetch(new Request("https://gootester.com/blog"), env);
     assert.equal(blogIndexResp.status, 200);
     const blogIndexHtml = await blogIndexResp.text();
     assert.ok(blogIndexHtml.includes('<link rel="canonical" href="https://gootester.com/blog" />'));
-    assert.ok(blogIndexHtml.includes('"@type":"Blog"'));
+    assert.ok(blogIndexHtml.includes('"@type":"CollectionPage"'));
+    assert.ok(blogIndexHtml.includes('"@type":"ItemList"'));
     assert.ok(blogIndexHtml.includes("Google Play Closed Testing &amp; Android Release Engineering Hub"));
 
     const blogArticleResp = await worker.fetch(
@@ -492,7 +508,8 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.ok(blogArticleHtml.includes('<meta property="og:image:type" content="image/png" />'));
     assert.ok(blogArticleHtml.includes('<meta property="og:image:width" content="1200" />'));
     assert.ok(blogArticleHtml.includes('"BlogPosting"'));
-    assert.ok(blogArticleHtml.includes('"@type":"FAQPage"'));
+    assert.ok(!blogArticleHtml.includes('"@type":"FAQPage"'), "FAQPage schema must be omitted on blog posts");
+    assert.ok(blogArticleHtml.includes("https://gootester.com/methodology#editorial-team"));
     assert.ok(blogArticleHtml.includes("/assets/blog/google-play-12-testers-14-days-complete-guide-diagram.svg"));
 
     const blogUnknownResp = await worker.fetch(
@@ -508,7 +525,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.equal(blogApiJson.data.total_articles, 80);
     assert.equal(blogApiJson.data.categories.length, 6);
 
-    // 8. Phase 2 SEO/GEO v2: RSS 2.0, .md Markdown Mirrors, Tools, Compare, Glossary, BOFU & 5 Hreflang Hubs
+    // 8. Phase 2 SEO/GEO v2: RSS 2.0, .md Markdown Mirrors, Tools, Compare, Glossary, BOFU & Wave C i18n Hubs
     const rssResp = await worker.fetch(new Request("https://gootester.com/blog/rss.xml"), env);
     assert.equal(rssResp.status, 200);
     assert.ok((rssResp.headers.get("Content-Type") || "").includes("application/rss+xml"));
@@ -520,6 +537,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
       env
     );
     assert.equal(mdResp.status, 200);
+    assert.equal(mdResp.headers.get("X-Robots-Tag"), "noindex");
     assert.ok((mdResp.headers.get("Content-Type") || "").includes("text/markdown"));
     assert.equal(
       mdResp.headers.get("Link"),
@@ -534,6 +552,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.equal(toolResp.status, 200);
     const toolHtml = await toolResp.text();
     assert.ok(toolHtml.includes('"@type":"WebApplication"'));
+    assert.ok(!toolHtml.includes('"@type":"HowTo"'));
 
     const compResp = await worker.fetch(
       new Request("https://gootester.com/compare/best-google-play-closed-testing-services-2026"),
@@ -545,19 +564,20 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.equal(glossaryResp.status, 200);
     assert.ok((await glossaryResp.text()).includes('"@type":"DefinedTermSet"'));
 
+    // Wave C i18n hubs stay 200 OK for users with noindex, follow and zero broken hreflang pointers
     const viResp = await worker.fetch(new Request("https://gootester.com/vi"), env);
     assert.equal(viResp.status, 200);
+    assert.equal(viResp.headers.get("X-Robots-Tag"), "noindex, follow");
     const viHtml = await viResp.text();
     assert.ok(viHtml.includes('<html lang="vi"'));
-    assert.ok(viHtml.includes('hreflang="vi" href="https://gootester.com/vi"'));
-    assert.ok(viHtml.includes('hreflang="pt" href="https://gootester.com/pt"'));
-    assert.ok(viHtml.includes('hreflang="x-default" href="https://gootester.com/"'));
+    assert.ok(viHtml.includes('<meta name="robots" content="noindex, follow" />'));
+    assert.ok(!viHtml.includes('hreflang="pt"'));
 
     assert.ok(sitemapXml.includes("xmlns:image="));
     assert.ok(sitemapXml.includes("<image:loc>https://gootester.com/assets/blog/"));
-    assert.ok(sitemapXml.includes('hreflang="vi" href="https://gootester.com/vi"'));
+    assert.ok(!sitemapXml.includes('hreflang="vi"'), "Wave C noindex locales must not appear in XML sitemap hreflang");
 
-    // 9. Wave 3 Silo Hubs, 12 Framework Playbooks, 12 Error Guides, /facts.json & /sitemap-index.xml
+    // 9. Wave 3 Silo Hubs, Framework Playbooks, Error Guides, /facts.json & /sitemap-index.xml
     const topicResp = await worker.fetch(
       new Request("https://gootester.com/blog/topic/policy-compliance"),
       env
@@ -574,11 +594,16 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
       env
     );
     assert.equal(errResp.status, 200);
-    assert.ok((await errResp.text()).includes('"@type":"HowTo"'));
+    const errHtml = await errResp.text();
+    assert.ok(errHtml.includes('"@type":"TechArticle"'));
+    assert.ok(!errHtml.includes('"@type":"HowTo"'), "Deprecated HowTo schema must not be emitted");
 
     const factsResp = await worker.fetch(new Request("https://gootester.com/facts.json"), env);
     assert.equal(factsResp.status, 200);
+    assert.equal(factsResp.headers.get("X-Robots-Tag"), "noindex");
     const factsJson = await factsResp.json();
+    assert.equal(factsJson.entity.managed_google_group, "gootester-community@googlegroups.com");
+    assert.equal(factsJson.entity.production_approval_guaranteed, false);
     assert.equal(factsJson.knowledge_hubs.blog_guides_count, 80);
     assert.equal(factsJson.knowledge_hubs.free_tools_count, 16);
     assert.equal(factsJson.knowledge_hubs.framework_playbooks_count, 18);
@@ -591,13 +616,15 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
 
     const smIdxResp = await worker.fetch(new Request("https://gootester.com/sitemap-index.xml"), env);
     assert.equal(smIdxResp.status, 200);
-    assert.ok((await smIdxResp.text()).includes("<sitemapindex"));
+    const smIdxXml = await smIdxResp.text();
+    assert.ok(smIdxXml.includes("<sitemapindex"));
+    assert.ok(!smIdxXml.includes("sitemap-i18n.xml"), "Empty child sitemaps must be omitted from sitemap-index.xml");
 
-    // 10. Wave 5 Knowledge Graph sameAs, PNG Organization Logo, Early Hints Link & /integrations Hub
-    assert.equal(
-      homeResp.headers.get("Link"),
-      "</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image"
-    );
+    // 10. Wave 5 Knowledge Graph sameAs, PNG Organization Logo, Early Hints + Markdown Alternate Link & /integrations Hub
+    const homeLinkHeader = homeResp.headers.get("Link") || "";
+    assert.ok(homeLinkHeader.includes("</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image"));
+    assert.ok(homeLinkHeader.includes('<https://gootester.com/index.md>; rel="alternate"; type="text/markdown"'));
+    assert.equal(homeResp.headers.get("Vary"), "Accept");
     assert.ok(homeHtml.includes("https://github.com/nghi25211dd1488/gootester-ci-release-action"));
     assert.ok(homeHtml.includes("/assets/brand/logo-512.png"));
     assert.ok(!homeHtml.includes("hero-phone-checklist.svg"));
@@ -608,13 +635,14 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.ok(intHtml.includes('"@type":"SoftwareSourceCode"'));
     assert.ok(intHtml.includes("gootester-ci-release-action"));
 
-    // 11. Wave 6 Mega-Expansion: 10 Locales, 30 Reciprocal Hreflang Guides, Dataset, OpenAPI 3.1 & Badge SVG
+    // 11. Wave C Internationalization Hubs (200 OK for users, noindex, follow; zero broken hreflang)
     for (const lang of ["ko", "ja", "de", "fr", "hi"]) {
       const lResp = await worker.fetch(new Request(`https://gootester.com/${lang}`), env);
       assert.equal(lResp.status, 200, `Expected 200 for /${lang}`);
+      assert.equal(lResp.headers.get("X-Robots-Tag"), "noindex, follow");
       const lHtml = await lResp.text();
       assert.ok(lHtml.includes(`<html lang="${lang}"`));
-      assert.ok(lHtml.includes(`hreflang="ko" href="https://gootester.com/ko"`));
+      assert.ok(lHtml.includes('<meta name="robots" content="noindex, follow" />'));
     }
 
     const koGuideResp = await worker.fetch(
@@ -622,17 +650,11 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
       env
     );
     assert.equal(koGuideResp.status, 200);
+    assert.equal(koGuideResp.headers.get("X-Robots-Tag"), "noindex, follow");
     const koGuideHtml = await koGuideResp.text();
     assert.ok(koGuideHtml.includes('<html lang="ko"'));
     assert.ok(koGuideHtml.includes('"@type":"TechArticle"'));
-    assert.ok(
-      koGuideHtml.includes(
-        'hreflang="en" href="https://gootester.com/blog/google-play-12-testers-14-days-complete-guide"'
-      )
-    );
-    assert.ok(
-      blogArticleHtml.includes('hreflang="ko" href="https://gootester.com/ko/guides/12-testers-14-days"')
-    );
+    assert.ok(!blogArticleHtml.includes('hreflang="ko"'), "Wave A English guide must not emit hreflang to noindex Wave C guide");
 
     const benchResp = await worker.fetch(
       new Request("https://gootester.com/benchmarks/google-play-closed-testing-2026"),
@@ -709,13 +731,28 @@ test("SUBDOMAIN-4: Staging custom domains (staging.gootester.com, staging-dashbo
   });
 
   try {
-    // 1. staging.gootester.com serves Wave 7 public SEO routes & redirects /app -> staging-dashboard, /admin -> staging-admin
+    // 1. staging.gootester.com enforces strict noindex/nofollow SEO lockdown while preserving routing & functional pages
     const stgHome = await worker.fetch(new Request("https://staging.gootester.com/"), env);
     assert.equal(stgHome.status, 200);
+    assert.equal(stgHome.headers.get("X-Robots-Tag"), "noindex, nofollow");
     assert.equal(stgHome.headers.get("Speculation-Rules"), '"/speculation-rules.json"');
+    const stgHomeHtml = await stgHome.text();
+    assert.ok(stgHomeHtml.includes('<meta name="robots" content="noindex, nofollow" />'));
+    assert.ok(!stgHomeHtml.includes("google-site-verification"), "Staging must never emit google-site-verification");
+    assert.ok(!stgHomeHtml.includes('rel="canonical"'), "Staging must never emit self-canonical");
+
+    const stgRobots = await worker.fetch(new Request("https://staging.gootester.com/robots.txt"), env);
+    assert.equal(stgRobots.status, 200);
+    assert.equal(stgRobots.headers.get("X-Robots-Tag"), "noindex, nofollow");
+    assert.equal((await stgRobots.text()).trim(), "User-agent: *\nDisallow: /");
+
+    const stgSmIdx = await worker.fetch(new Request("https://staging.gootester.com/sitemap-index.xml"), env);
+    assert.equal(stgSmIdx.status, 404);
+    assert.equal(stgSmIdx.headers.get("X-Robots-Tag"), "noindex, nofollow");
 
     const stgDecl = await worker.fetch(new Request("https://staging.gootester.com/declarations"), env);
     assert.equal(stgDecl.status, 200);
+    assert.equal(stgDecl.headers.get("X-Robots-Tag"), "noindex, nofollow");
 
     const stgAppRedir = await worker.fetch(new Request("https://staging.gootester.com/app?plan=basic"), env);
     assert.equal(stgAppRedir.status, 301);

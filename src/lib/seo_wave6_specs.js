@@ -64,7 +64,36 @@ export function buildPublicOpenApiJson({
           summary: "Live per-app USD pricing tiers ($6 / $12 / $20) and verified available human tester capacity",
           responses: {
             "200": {
-              description: "Current pricing tiers, seat targets, buffer days, and purchasability status."
+              description: "Current pricing tiers, seat targets, buffer days, managed Google Group, and purchasability status.",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      ok: { type: "boolean" },
+                      default_google_group: {
+                        type: "string",
+                        example: "gootester-community@googlegroups.com"
+                      },
+                      production_approval_guaranteed: { type: "boolean", const: false },
+                      sales_enabled: { type: "boolean" },
+                      plans: {
+                        type: "object",
+                        description: "Per-app one-time USD plan tiers (basic $6, standard $12, premium $20) with verified human supply."
+                      },
+                      policy_versions: {
+                        type: "object",
+                        properties: {
+                          terms: { type: "string" },
+                          privacy: { type: "string" },
+                          refund: { type: "string" },
+                          owner_approved: { type: "boolean" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }

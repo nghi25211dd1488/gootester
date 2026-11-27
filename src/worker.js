@@ -36,8 +36,17 @@ import {
   buildSitemapXml,
   classifyRequestHost,
   injectSeoHead,
-  resolveCanonicalOrigins
+  isStagingContext,
+  resolveCanonicalOrigins,
+  resolveMarkdownMirrorPathForRoute
 } from "./lib/seo_meta.js";
+
+import {
+  INDEX_ROBOTS_NOINDEX_FOLLOW,
+  INDEX_ROBOTS_NOINDEX_NOFOLLOW,
+  getRouteIndexPolicy,
+  getWaveDRedirectTarget
+} from "./lib/seo_index_policy.js";
 
 import {
   BLOG_ARTICLES,
@@ -518,6 +527,19 @@ async function buildFastHtmlConsoleBoot(env, user) {
   };
 }
 
+function acceptsMarkdownExplicitly(request) {
+  const accept = String(request?.headers?.get("Accept") || "").toLowerCase();
+  if (!accept || !accept.includes("text/markdown")) return false;
+  const mdPart = accept
+    .split(",")
+    .map((s) => s.trim())
+    .find((s) => s.startsWith("text/markdown"));
+  if (!mdPart) return false;
+  const qMatch = mdPart.match(/;\s*q=([0-9.]+)/);
+  if (qMatch && Number(qMatch[1]) === 0) return false;
+  return true;
+}
+
 async function serveProtectedStaticHtml(
   env,
   request,
@@ -531,7 +553,8 @@ async function serveProtectedStaticHtml(
     preferAssetPath = null,
     prefetchedAssetResp = null,
     extraHeaders = null,
-    rootDataAttr = null
+    rootDataAttr = null,
+    page = 1
   } = {}
 ) {
   if (!env?.ASSETS || typeof env.ASSETS.fetch !== "function") {
@@ -560,20 +583,43 @@ async function serveProtectedStaticHtml(
     assetResp = await env.ASSETS.fetch(new Request(new URL(assetPath, request.url), { method: reqMethod }));
   }
   const headers = new Headers(assetResp.headers);
+  // P1-2: Never inherit static /v12b-app.html ETag onto dynamically SSR-transformed routes!
+  headers.delete("etag");
   if (noStore) {
     headers.set("Cache-Control", "no-store");
   } else {
     headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
   }
-  const effectiveNoIndex = Boolean(noIndex || hostInfo.isDashboardHost || hostInfo.isAdminHost);
-  if (effectiveNoIndex) {
-    headers.set("X-Robots-Tag", "noindex, nofollow");
-  } else {
+
+  const isStaging = isStagingContext({ hostInfo, env });
+  const hardNoIndex = Boolean(noIndex || isStaging || hostInfo.isDashboardHost || hostInfo.isAdminHost);
+  const routePolicy = getRouteIndexPolicy(normPath);
+  const pageNum = Number.isInteger(page) && page > 1 ? page : 1;
+  const paginatedNoIndex = normPath === "/blog" && pageNum > 1;
+  const waveNoIndex = !hardNoIndex && (!routePolicy.indexable || paginatedNoIndex);
+
+  if (hardNoIndex) {
+    headers.set("X-Robots-Tag", INDEX_ROBOTS_NOINDEX_NOFOLLOW);
+  } else if (waveNoIndex) {
+    headers.set("X-Robots-Tag", INDEX_ROBOTS_NOINDEX_FOLLOW);
+  }
+
+  const { publicOrigin } = resolveCanonicalOrigins(env);
+  const isPublicMarketingResp = Boolean(!noIndex && !hostInfo.isDashboardHost && !hostInfo.isAdminHost);
+  if (isPublicMarketingResp) {
     headers.set("Speculation-Rules", '"/speculation-rules.json"');
-    if (normPath === "/" || normPath === "/index.html") {
-      headers.set("Link", "</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image");
+    headers.set("Vary", "Accept");
+    if (!isStaging) {
+      if (normPath === "/" || normPath === "/index.html") {
+        headers.append("Link", "</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image");
+      }
+      const mdMirrorPath = resolveMarkdownMirrorPathForRoute(normPath);
+      if (mdMirrorPath) {
+        headers.append("Link", `<${publicOrigin}${mdMirrorPath}>; rel="alternate"; type="text/markdown"`);
+      }
     }
   }
+
   if (extraHeaders && typeof extraHeaders === "object") {
     for (const [k, v] of Object.entries(extraHeaders)) {
       if (v !== undefined && v !== null) {
@@ -595,7 +641,8 @@ async function serveProtectedStaticHtml(
     normPath,
     env,
     hostInfo,
-    noIndex: effectiveNoIndex
+    noIndex,
+    page: pageNum
   });
   if (
     rootDataAttr &&
@@ -606,14 +653,14 @@ async function serveProtectedStaticHtml(
     rootDataAttr.value.length <= 128_000 &&
     transformedHtml.includes('<div id="root"></div>')
   ) {
-    transformedHtml = transformedHtml.replace(
-      '<div id="root"></div>',
-      `<div id="root" ${rootDataAttr.name}="${escapeHtmlAttr(rootDataAttr.value)}"></div>`
-    );
+    const replacementRoot = `<div id="root" ${rootDataAttr.name}="${escapeHtmlAttr(rootDataAttr.value)}"></div>`;
+    transformedHtml = transformedHtml.replace('<div id="root"></div>', () => replacementRoot);
     if (rootDataAttr.removeBootPreloadLink) {
       headers.delete("Link");
     }
   }
+  const routeEtag = `W/"${(await sha256Hex(transformedHtml)).slice(0, 16)}"`;
+  headers.set("ETag", routeEtag);
   return new Response(transformedHtml, {
     status: statusOverride ?? assetResp.status,
     headers
@@ -983,7 +1030,7 @@ function buildCampaignSummaryDTO({
   };
 }
 
-export default {
+const workerExport = {
   async scheduled(event, rawEnv, ctx) {
     const env = normalizeEnv(rawEnv);
     const fetchFn = getRuntimeFetch(env);
@@ -1041,6 +1088,22 @@ export default {
   async fetch(request, rawEnv, ctx) {
     const env = normalizeEnv(rawEnv);
     const url = new URL(request.url);
+    const hostInfo = classifyRequestHost(url);
+    const isStaging = isStagingContext({ hostInfo, env });
+    const resp = await workerExport._handleFetch(request, env, ctx, url, hostInfo, isStaging);
+    if (isStaging && resp instanceof Response) {
+      const headers = new Headers(resp.headers);
+      headers.set("X-Robots-Tag", INDEX_ROBOTS_NOINDEX_NOFOLLOW);
+      return new Response(resp.body, {
+        status: resp.status,
+        statusText: resp.statusText,
+        headers
+      });
+    }
+    return resp;
+  },
+
+  async _handleFetch(request, env, ctx, url, hostInfo, isStaging) {
     const method = request.method.toUpperCase();
     const requestId = generateRequestId();
     const clientIp = getClientIp(request);
@@ -1064,7 +1127,6 @@ export default {
       // 0. HOST / SUBDOMAIN ISOLATION, SEO ENDPOINTS & HTML ROUTE PROTECTION
       // =====================================================================
       const isApiPath = normPath === "/api" || normPath.startsWith("/api/");
-      const hostInfo = classifyRequestHost(url);
       const { publicOrigin, dashboardOrigin, adminOrigin } = resolveCanonicalOrigins(env);
 
       // 0a. www.* and legacy production domain (totentung.tech / gootester.totentung.tech) 301 cutover redirects
@@ -1090,12 +1152,13 @@ export default {
         if (method !== "GET" && method !== "HEAD") {
           return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
         }
-        const robotsBody = buildRobotsTxt({ hostInfo, publicOrigin });
+        const robotsBody = buildRobotsTxt({ hostInfo, env, publicOrigin });
         return new Response(method === "HEAD" ? null : robotsBody, {
           status: 200,
           headers: {
             "Content-Type": "text/plain; charset=utf-8",
-            "Cache-Control": "public, max-age=3600",
+            "Cache-Control": isStaging ? "no-store" : "public, max-age=3600",
+            ...(isStaging ? { "X-Robots-Tag": INDEX_ROBOTS_NOINDEX_NOFOLLOW } : {}),
             "X-Request-Id": requestId,
             ...SECURITY_HEADERS
           }
@@ -1115,6 +1178,18 @@ export default {
       if (normPath === "/sitemap-index.xml" || Object.prototype.hasOwnProperty.call(sitemapSectionMap, normPath)) {
         if (method !== "GET" && method !== "HEAD") {
           return methodNotAllowed(request, ["GET", "HEAD"], requestId, corsHeaders);
+        }
+        if (isStaging) {
+          return new Response(method === "HEAD" ? null : "Not Found", {
+            status: 404,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Robots-Tag": INDEX_ROBOTS_NOINDEX_NOFOLLOW,
+              "X-Request-Id": requestId,
+              ...SECURITY_HEADERS
+            }
+          });
         }
         if (hostInfo.isDashboardHost || hostInfo.isAdminHost) {
           return buildRedirectResponse(`${publicOrigin}${normPath}`, 301);
@@ -1167,6 +1242,7 @@ export default {
             "Content-Type": "application/json; charset=utf-8",
             "Cache-Control": "public, max-age=3600",
             "Access-Control-Allow-Origin": "*",
+            "X-Robots-Tag": isStaging ? INDEX_ROBOTS_NOINDEX_NOFOLLOW : "noindex",
             "X-Request-Id": requestId,
             ...SECURITY_HEADERS
           }
@@ -1187,6 +1263,7 @@ export default {
             "Content-Type": "application/json; charset=utf-8",
             "Cache-Control": "public, max-age=3600",
             "Access-Control-Allow-Origin": "*",
+            "X-Robots-Tag": isStaging ? INDEX_ROBOTS_NOINDEX_NOFOLLOW : "noindex",
             "X-Request-Id": requestId,
             ...SECURITY_HEADERS
           }
@@ -1227,6 +1304,7 @@ export default {
           headers: {
             "Content-Type": "application/json; charset=utf-8",
             "Cache-Control": "public, max-age=3600",
+            "X-Robots-Tag": isStaging ? INDEX_ROBOTS_NOINDEX_NOFOLLOW : "noindex",
             "X-Request-Id": requestId,
             ...SECURITY_HEADERS,
             ...corsHeaders
@@ -1250,6 +1328,7 @@ export default {
           headers: {
             "Content-Type": "text/plain; charset=utf-8",
             "Cache-Control": "public, max-age=3600",
+            "X-Robots-Tag": isStaging ? INDEX_ROBOTS_NOINDEX_NOFOLLOW : "noindex",
             "X-Request-Id": requestId,
             ...SECURITY_HEADERS
           }
@@ -1284,12 +1363,16 @@ export default {
         }
         const mdBody = buildMarkdownMirrorForPath(normPath, { publicOrigin });
         if (mdBody) {
-          const canonicalHtmlUrl = `${publicOrigin}${normPath.slice(0, -3)}`;
+          const rawBase = normPath.slice(0, -3);
+          const canonicalHtmlPath = rawBase === "/index" || rawBase === "" ? "/" : rawBase;
+          const canonicalHtmlUrl = `${publicOrigin}${canonicalHtmlPath}`;
           return new Response(method === "HEAD" ? null : mdBody, {
             status: 200,
             headers: {
               "Content-Type": "text/markdown; charset=utf-8",
               "Cache-Control": "public, max-age=3600",
+              Vary: "Accept",
+              "X-Robots-Tag": isStaging ? INDEX_ROBOTS_NOINDEX_NOFOLLOW : "noindex",
               Link: `<${canonicalHtmlUrl}>; rel="canonical"`,
               "X-Request-Id": requestId,
               ...SECURITY_HEADERS
@@ -1345,6 +1428,27 @@ export default {
         if (normPath === "/legal/refunds") {
           const targetBase = hostInfo.isGootesterFamily ? publicOrigin : url.origin;
           return buildRedirectResponse(`${targetBase}/legal/refund${url.search}`, 301);
+        }
+
+        // Wave D duplicate blog consolidation (301 Permanent Redirect)
+        const waveDTarget = getWaveDRedirectTarget(normPath);
+        if (waveDTarget && (method === "GET" || method === "HEAD")) {
+          const targetBase = hostInfo.isGootesterFamily ? publicOrigin : url.origin;
+          return buildRedirectResponse(`${targetBase}${waveDTarget}${url.search}`, 301);
+        }
+
+        // Strip trailing slashes on non-root public marketing/SEO paths via 301
+        if (
+          (method === "GET" || method === "HEAD") &&
+          !hostInfo.isDashboardHost &&
+          !hostInfo.isAdminHost &&
+          url.pathname.length > 1 &&
+          url.pathname.endsWith("/") &&
+          isPublicSpaRoutePath(normPath)
+        ) {
+          const targetBase = hostInfo.isGootesterFamily ? publicOrigin : url.origin;
+          const cleanPath = url.pathname.replace(/\/+$/, "") || "/";
+          return buildRedirectResponse(`${targetBase}${cleanPath}${url.search}`, 301);
         }
 
         // Subdomain HTML routing & cross-subdomain redirects
@@ -1619,13 +1723,34 @@ export default {
         if (isPublicSpaRoutePath(normPath)) {
           const statusOverride = normPath === "/403" ? 403 : normPath === "/404" ? 404 : null;
           const isErrorRoute = normPath === "/403" || normPath === "/404" || normPath === "/error";
+          if (!isErrorRoute && acceptsMarkdownExplicitly(request)) {
+            const mdMirrorPath = resolveMarkdownMirrorPathForRoute(normPath);
+            const mdBody = mdMirrorPath ? buildMarkdownMirrorForPath(mdMirrorPath, { publicOrigin }) : null;
+            if (mdBody) {
+              const canonicalHtmlPath = normPath === "/index.html" ? "/" : normPath;
+              return new Response(method === "HEAD" ? null : mdBody, {
+                status: 200,
+                headers: {
+                  "Content-Type": "text/markdown; charset=utf-8",
+                  "Cache-Control": "public, max-age=3600",
+                  Vary: "Accept",
+                  "X-Robots-Tag": isStaging ? INDEX_ROBOTS_NOINDEX_NOFOLLOW : "noindex",
+                  Link: `<${publicOrigin}${canonicalHtmlPath}>; rel="canonical"`,
+                  "X-Request-Id": requestId,
+                  ...SECURITY_HEADERS
+                }
+              });
+            }
+          }
+          const pageParam = Math.max(1, Number.parseInt(url.searchParams.get("page") || "1", 10) || 1);
           const noStore = normPath === "/support" || isErrorRoute;
           return serveProtectedStaticHtml(env, request, "/index.html", {
             noStore,
             noIndex: isErrorRoute,
             statusOverride,
             normPath,
-            hostInfo
+            hostInfo,
+            page: pageParam
           });
         }
         if (env?.ASSETS && typeof env.ASSETS.fetch === "function") {
@@ -1645,6 +1770,8 @@ export default {
                 headers.set("Cache-Control", "public, max-age=31536000, immutable");
               } else if (
                 normPath === "/manifest.webmanifest" ||
+                normPath === "/favicon.ico" ||
+                normPath === "/apple-touch-icon.png" ||
                 normPath.startsWith("/assets/brand/") ||
                 normPath.startsWith("/assets/landing/") ||
                 normPath.startsWith("/assets/blog/") ||
@@ -6441,3 +6568,5 @@ export default {
     }
   }
 };
+
+export default workerExport;

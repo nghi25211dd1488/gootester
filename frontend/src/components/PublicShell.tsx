@@ -1,7 +1,10 @@
 import React, { useState } from "react";
 import { Menu } from "lucide-react";
+import { SEO_COUNTS } from "virtual:seo-counts";
+import { getCoreRouteSeo } from "../../../src/lib/seo_titles.js";
 import type { PublicHeaderProps } from "../design/component-contracts";
 import { OFFICIAL_GOOGLE_CLOSED_TESTING_URL } from "../design/tokens";
+import { applySeoHead } from "../lib/seoHead";
 import { BrandMark } from "./BrandMark";
 import { Button, IconButton } from "./Button";
 import { Drawer } from "./Drawer";
@@ -275,16 +278,16 @@ export const PublicFooter: React.FC = () => {
             <h2 className="gt-public-footer__heading">Guidance &amp; Tools</h2>
             <ul className="gt-public-footer__list">
               <li>
-                <SafeLink to="/tools">Free developer tools (16)</SafeLink>
+                <SafeLink to="/tools">Free developer tools ({SEO_COUNTS.toolsCount})</SafeLink>
               </li>
               <li>
-                <SafeLink to="/declarations">App Content declarations (10)</SafeLink>
+                <SafeLink to="/declarations">App Content declarations ({SEO_COUNTS.declarationsCount})</SafeLink>
               </li>
               <li>
-                <SafeLink to="/frameworks">Framework playbooks (18)</SafeLink>
+                <SafeLink to="/frameworks">Framework playbooks ({SEO_COUNTS.frameworksCount})</SafeLink>
               </li>
               <li>
-                <SafeLink to="/errors">Play Console error fixes (24)</SafeLink>
+                <SafeLink to="/errors">Play Console error fixes ({SEO_COUNTS.errorsCount})</SafeLink>
               </li>
               <li>
                 <SafeLink to="/benchmarks/google-play-closed-testing-2026">2026 Statistical Benchmarks</SafeLink>
@@ -293,7 +296,7 @@ export const PublicFooter: React.FC = () => {
                 <SafeLink to="/integrations">GitHub Action &amp; CI/CD</SafeLink>
               </li>
               <li>
-                <SafeLink to="/blog">Engineering Blog (80 Guides)</SafeLink>
+                <SafeLink to="/blog">Engineering Blog ({SEO_COUNTS.blogCount} Guides)</SafeLink>
               </li>
               <li>
                 <SafeLink to="/glossary">Play Console Glossary</SafeLink>
@@ -325,7 +328,7 @@ export const PublicFooter: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="gt-public-footer__heading">Policies &amp; Global (15)</h2>
+            <h2 className="gt-public-footer__heading">Policies &amp; Global ({SEO_COUNTS.languagesCount})</h2>
             <ul className="gt-public-footer__list">
               <li>
                 <SafeLink to="/legal/terms">Terms of Service</SafeLink>
@@ -390,29 +393,6 @@ export const PublicFooter: React.FC = () => {
   );
 };
 
-const PUBLIC_PAGE_TITLES: Record<string, string> = {
-  "/": "GOOtester — Google Play Closed Testing (12 Testers for 14 Days) for Indie Android Developers",
-  "/pricing": "Per-App Pricing ($6 Basic · $12 Standard · $20 Premium) & Live Tester Capacity — GOOtester",
-  "/how-it-works": "How 14-Day Google Play Closed Testing Works (12 Testers & Production Access Guide) — GOOtester",
-  "/faq": "Frequently Asked Questions (Google Play 12 Testers 14 Days & Rejection Recovery) — GOOtester",
-  "/blog": "Google Play Closed Testing & Android Release Engineering Blog (80 In-Depth Guides) — GOOtester",
-  "/tools": "16 Free Google Play Closed Testing Developer Tools (Readiness Audit, 2027 Verification Checker & SDK Mapper) — GOOtester",
-  "/declarations": "Google Play Console App Content Declarations Guide (10 Mandatory Policy Forms) — GOOtester",
-  "/frameworks": "Google Play Closed Testing by Framework & Vibe-Coding Stack (18 Signed .aab Playbooks) — GOOtester",
-  "/errors": "Google Play Console Error & Rejection Encyclopedia (24 Root-Cause Fixes) — GOOtester",
-  "/benchmarks/google-play-closed-testing-2026": "2026 Google Play Closed Testing Benchmark Dataset (Cohort Survival & Android Vitals Thresholds) — GOOtester",
-  "/integrations": "Android Closed Testing CI/CD & Official GitHub Action (gootester-ci-release-action) — GOOtester",
-  "/methodology": "Truthful Evidence, Provenance Separation & Editorial Methodology — GOOtester",
-  "/compare": "Google Play Closed Testing Models Compared ($6–$20 Managed vs. P2P Apps, Device Farms & D-U-N-S) — GOOtester",
-  "/sample-reports": "Sample Google Play Closed Testing & Physical-Device ADB QA Report Blueprints — GOOtester",
-  "/glossary": "Google Play Closed Testing, App Signing & Android Vitals Glossary (45+ Terms) — GOOtester",
-  "/support": "Developer Support & Google Play Closed Testing Help — GOOtester",
-  "/legal/terms": "Terms of Service — GOOtester",
-  "/legal/privacy": "Privacy Policy — GOOtester",
-  "/legal/refund": "Retest & Refund Policy — GOOtester",
-  "/legal/refunds": "Retest & Refund Policy — GOOtester"
-};
-
 export interface PublicLayoutProps {
   children: React.ReactNode;
   user?: PublicHeaderProps["user"];
@@ -424,20 +404,16 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, user, curr
   const activePath = currentPath ?? pathname;
 
   React.useEffect(() => {
-    if (typeof document === "undefined") return;
-    const nextTitle = PUBLIC_PAGE_TITLES[activePath];
-    if (nextTitle) {
-      document.title = nextTitle;
+    const coreSeo = getCoreRouteSeo(activePath);
+    if (coreSeo) {
+      applySeoHead({
+        title: coreSeo.title,
+        description: coreSeo.description,
+        canonicalPath: coreSeo.canonicalPath
+      });
+    } else {
+      applySeoHead({ canonicalPath: activePath });
     }
-    const canonicalPath = activePath === "/legal/refunds" ? "/legal/refund" : activePath;
-    const canonicalUrl = `https://gootester.com${canonicalPath === "/" ? "/" : canonicalPath}`;
-    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonicalLink) {
-      canonicalLink = document.createElement("link");
-      canonicalLink.setAttribute("rel", "canonical");
-      document.head.appendChild(canonicalLink);
-    }
-    canonicalLink.setAttribute("href", canonicalUrl);
   }, [activePath]);
 
   return (

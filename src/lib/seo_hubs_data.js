@@ -13,7 +13,7 @@
  * Truthfulness & Security Invariants (V12):
  * - Zero fake customer testimonials, zero fabricated reviews, zero Production Access guarantees.
  * - Google Play alone evaluates apps and grants or denies Production Access.
- * - GOOtester's service clock starts ONLY after Play Console Google Group (testers@gootester.com)
+ * - GOOtester's service clock starts ONLY after Play Console Google Group (gootester-community@googlegroups.com)
  *   configuration is verified and real human recruitment begins — never at checkout.
  * - Automated physical-device ADB QA diagnostics (RAM PSS, UI frame jank, crash/ANR counts) are
  *   tracked strictly separately and NEVER count toward the 12-to-25 consented human tester target.
@@ -84,7 +84,7 @@ export const FREE_TOOLS_CATALOG = deepFreeze([
         paragraphs: [
           "First-time Android publishers frequently schedule product launches assuming that uploading an Android App Bundle (.aab) on Monday means their app can go live on the public Google Play Store two Mondays later. In operational reality, Google Play's closed testing pipeline consists of three distinct, sequential phases: initial Closed Testing track review and Publishing Overview propagation, the mandatory 14-consecutive-day opted-in human quorum window, and Google's separate Production Access evaluation after you submit the three-question readiness form.",
           "During Phase 1, your first Closed Testing track release — along with your store listing assets, Data Safety disclosures, content rating questionnaire, and target audience settings — undergoes automated and human policy review by Google Play. For brand-new personal developer accounts created after November 13, 2023, this initial review routinely takes between 24 hours and 7 calendar days. Until that release transitions to 'Available to selected testers' and any held changes in Publishing Overview are explicitly sent for review and approved, testers clicking your opt-in link cannot start Google's official consecutive-day counter.",
-          "Even after your Closed Testing track is live and human testers opt in, GOOtester strictly distinguishes between our local observed service clock (which begins only after your Play Console Google Group `testers@gootester.com` setup is verified and recruitment begins) and Google Play Console's authoritative consecutive-day counter. Once Google's counter completes 14 uninterrupted days at or above the 12-tester quorum, Phase 3 begins: submitting your Production Access application, which typically requires an additional 2 to 7 days for Google Play reviewers to inspect."
+          "Even after your Closed Testing track is live and human testers opt in, GOOtester strictly distinguishes between our local observed service clock (which begins only after your Play Console Google Group `gootester-community@googlegroups.com` setup is verified and recruitment begins) and Google Play Console's authoritative consecutive-day counter. Once Google's counter completes 14 uninterrupted days at or above the 12-tester quorum, Phase 3 begins: submitting your Production Access application, which typically requires an additional 2 to 7 days for Google Play reviewers to inspect."
         ],
         bullets: [
           "Phase 1 (Initial Closed Track Review): Typically 1 to 7 days before testers can download your signed AAB.",
@@ -123,7 +123,7 @@ export const FREE_TOOLS_CATALOG = deepFreeze([
       {
         question: "Why does GOOtester display local service days separately from Google Play's counter?",
         answer:
-          "Only Google Play Console computes Google's official consecutive opted-in day metric. GOOtester starts its service clock only after your Google Group (`testers@gootester.com`) setup is verified and displays observed service days separately from Google's counter for strict provenance honesty."
+          "Only Google Play Console computes Google's official consecutive opted-in day metric. GOOtester starts its service clock only after your Google Group (`gootester-community@googlegroups.com`) setup is verified and displays observed service days separately from Google's counter for strict provenance honesty."
       },
       {
         question: "How much calendar time should I budget from first upload to public Play Store launch?",
@@ -216,7 +216,7 @@ export const FREE_TOOLS_CATALOG = deepFreeze([
       {
         question: "Does GOOtester require access to my Play Console to check eligibility?",
         answer:
-          "Never. This checker runs completely in your browser with zero account credentials, and GOOtester campaigns operate exclusively via Google Group (`testers@gootester.com`) routing and public opt-in URLs."
+          "Never. This checker runs completely in your browser with zero account credentials, and GOOtester campaigns operate exclusively via Google Group (`gootester-community@googlegroups.com`) routing and public opt-in URLs."
       }
     ],
     relatedBlogSlugs: [
@@ -257,7 +257,7 @@ export const FREE_TOOLS_CATALOG = deepFreeze([
       {
         title: "Run the 6-point HTTP 404 / 'Item Not Found' Play Console readiness checklist",
         detail:
-          "Confirm Google Group (`testers@gootester.com`) binding, global country synchronization on the Closed Track, Publishing Overview release submission, and Paid-App license tester rules."
+          "Confirm Google Group (`gootester-community@googlegroups.com`) binding, global country synchronization on the Closed Track, Publishing Overview release submission, and Paid-App license tester rules."
       }
     ],
     guideSections: [
@@ -266,7 +266,7 @@ export const FREE_TOOLS_CATALOG = deepFreeze([
         paragraphs: [
           "Almost every Android developer experiences a moment of panic the first time they copy their Closed Testing web opt-in link (`https://play.google.com/apps/testing/com.studio.app`) from Google Play Console, open it in an incognito browser tab or curl script, and receive a stark HTTP 404 `Not Found` page. Unlike unlisted YouTube links or public TestFlight invitations, Google Play's Closed Testing endpoints enforce strict server-side identity gating before admitting that an unpublished package even exists.",
           "When an HTTP request arrives without an authenticated Google session cookie — or with a Google account that is not yet a member of the allowlisted Google Group or email list attached to that active Closed Testing track — Google's frontend intentionally responds with HTTP 404 rather than HTTP 403 Forbidden. Doing so prevents competitors and automated scrapers from enumerating unreleased package names across Google Play.",
-          "Because of this platform behavior, GOOtester's preflight architecture treats an unauthenticated HTTP 404 response honestly as an expected unauthenticated reachability observation — never as fake 'verified green' readiness and never as proof that your URL is broken. Conversely, true 'App not available for this account' or 'Item not found' errors seen by an *authenticated* tester inside `testers@gootester.com` point to specific Play Console configuration mismatches that you can resolve in minutes."
+          "Because of this platform behavior, GOOtester's preflight architecture treats an unauthenticated HTTP 404 response honestly as an expected unauthenticated reachability observation — never as fake 'verified green' readiness and never as proof that your URL is broken. Conversely, true 'App not available for this account' or 'Item not found' errors seen by an *authenticated* tester inside `gootester-community@googlegroups.com` point to specific Play Console configuration mismatches that you can resolve in minutes."
         ],
         bullets: [
           "Web Opt-In URL (`https://play.google.com/apps/testing/<package>`): Where consented human testers click 'Become a tester' so Google records their opt-in.",
@@ -277,7 +277,7 @@ export const FREE_TOOLS_CATALOG = deepFreeze([
       {
         heading: "The 5 Root Causes of Authenticated 'Item Not Found' Errors for Closed Testers",
         paragraphs: [
-          "When a real human tester who belongs to `testers@gootester.com` opens your opt-in link and still hits an error screen or cannot install the app on Google Play, one of five Play Console state traps is responsible. Trap #1 is **Publishing Overview hibernation**: when you add a Google Group or expand countries on a Closed Testing track, Play Console frequently batches those edits under `Publishing overview -> Changes ready to send for review` instead of pushing them live automatically, especially when Managed Publishing is enabled or a previous review had warnings.",
+          "When a real human tester who belongs to `gootester-community@googlegroups.com` opens your opt-in link and still hits an error screen or cannot install the app on Google Play, one of five Play Console state traps is responsible. Trap #1 is **Publishing Overview hibernation**: when you add a Google Group or expand countries on a Closed Testing track, Play Console frequently batches those edits under `Publishing overview -> Changes ready to send for review` instead of pushing them live automatically, especially when Managed Publishing is enabled or a previous review had warnings.",
           "Trap #2 is **Track-Level Country Desynchronization**: enabling 177 countries under your main Production tab does not automatically propagate those countries to an existing Closed Testing track. You must open `Testing -> Closed testing -> Manage track -> Countries / regions` and explicitly sync global availability on that specific track so international testers are not geo-blocked.",
           "Trap #3 is **Wrong Track Selection** (pasting a link while the build was uploaded only to Internal Testing), Trap #4 is **Google Group Typo or Saved-List Unchecked** (entering the Google Group email in Play Console -> Testers without checking the checkbox beside the group and clicking Save Changes), and Trap #5 is **Paid App Paywall Blocking** (setting a non-zero upfront store price without configuring free promo codes or License Testing, forcing testers to pay out of pocket just to install your closed build)."
         ]
@@ -601,7 +601,7 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
     eyebrow: "Per-App Consented Human Closed Testing · $6–$20 USD",
     title: "Hire 12 to 25 Real Consented Human Testers for Google Play ($6–$20 Per App)",
     subtitle:
-      "Meet Google Play's 12-tester, 14-consecutive-day closed testing requirement using real consented human Android testers routed cleanly via Google Group (`testers@gootester.com`) — zero Play Console credential sharing, zero emulator spoofing, and one-time per-app pricing.",
+      "Meet Google Play's 12-tester, 14-consecutive-day closed testing requirement using real consented human Android testers routed cleanly via Google Group (`gootester-community@googlegroups.com`) — zero Play Console credential sharing, zero emulator spoofing, and one-time per-app pricing.",
     metaTitle:
       "Hire 12 to 25 Real Human Testers for Google Play ($6–$20/App) — GOOtester",
     metaDescription:
@@ -609,7 +609,7 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
     heroBullets: [
       "12, 15, or 25 consented human testers on real Android devices — never bots or emulator farms",
       "One-time USD payment per app via Dodo Payments ($6 Basic · $12 Standard · $20 Premium)",
-      "Zero Play Console passwords or keystores requested — add only `testers@gootester.com`",
+      "Zero Play Console passwords or keystores requested — add only `gootester-community@googlegroups.com`",
       "Service clock starts only after your Play Console Google Group setup is verified"
     ],
     sections: [
@@ -618,7 +618,7 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
         paragraphs: [
           "Every personal Google Play Console developer account created after November 13, 2023 faces a mandatory pre-publication gate before launching any new Android app: your app must complete a Closed Testing track with at least 12 testers continuously opted in for at least 14 consecutive days. While Google lowered the headcount threshold from the original 20-tester mandate down to 12 testers, Play Console reviewers simultaneously raised enforcement rigor around tester authenticity, opt-in continuity, and versioned developer responsiveness.",
           "For solo indie makers, students, and weekend developers, recruiting 12 reliable Android device owners from personal social circles is harder than writing the app itself. Friends use iPhones, family members forget to click the separate web opt-in link after joining a list, and casual volunteers on reciprocal forums uninstall apps around Day 8 — dropping your active quorum to 11 and stalling your launch timeline.",
-          "GOOtester solves the operational coordination bottleneck without resorting to risky shortcuts. You register your Android `applicationId`, choose a transparent one-time tier ($6, $12, or $20 USD per app), attach our managed Google Group (`testers@gootester.com`) to your Closed Testing track inside your own Google Play Console, and track verified human opt-ins, version-bound feedback, and Production Access readiness in one clean console."
+          "GOOtester solves the operational coordination bottleneck without resorting to risky shortcuts. You register your Android `applicationId`, choose a transparent one-time tier ($6, $12, or $20 USD per app), attach our managed Google Group (`gootester-community@googlegroups.com`) to your Closed Testing track inside your own Google Play Console, and track verified human opt-ins, version-bound feedback, and Production Access readiness in one clean console."
         ],
         table: {
           headers: [
@@ -657,12 +657,12 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
         heading: "Zero-Credential Google Group Architecture: Keep 100% Ownership of Your Play Console",
         paragraphs: [
           "Your Google Play Console developer profile is tied permanently to your legal identity, government ID verification, and payment merchant profile. Under Google Play's Associated Developer Account enforcement system, granting third-party freelancers 'Admin' or 'Release Manager' access to your Play Console — or handing over signing keystores — exposes your entire developer identity to catastrophic contagion bans if that third party ever touches a policy-violating account.",
-          "GOOtester operates on a strict zero-credential boundary. We never ask for your Google login, password, 2FA backup codes, Play Developer API service-account JSON, or upload keystore. Instead, Google Play Console natively supports authorizing a single Google Group email address (`testers@gootester.com`) under `Testing -> Closed testing -> Manage track -> Testers`.",
-          "Once you add `testers@gootester.com`, enable global countries on your Closed Testing track, publish any pending changes in Publishing Overview, and submit your public web opt-in URL (`https://play.google.com/apps/testing/<package_id>`), our operations workflow verifies setup readiness before starting your service clock. You remain the sole administrator of your releases from Day 0 through public launch."
+          "GOOtester operates on a strict zero-credential boundary. We never ask for your Google login, password, 2FA backup codes, Play Developer API service-account JSON, or upload keystore. Instead, Google Play Console natively supports authorizing a single Google Group email address (`gootester-community@googlegroups.com`) under `Testing -> Closed testing -> Manage track -> Testers`.",
+          "Once you add `gootester-community@googlegroups.com`, enable global countries on your Closed Testing track, publish any pending changes in Publishing Overview, and submit your public web opt-in URL (`https://play.google.com/apps/testing/<package_id>`), our operations workflow verifies setup readiness before starting your service clock. You remain the sole administrator of your releases from Day 0 through public launch."
         ],
         bullets: [
           "Zero Admin Invites: Never add external users to Play Console -> Users and permissions.",
-          "Native Google Group Routing: Add `testers@gootester.com` once; you can remove it anytime after Production Access.",
+          "Native Google Group Routing: Add `gootester-community@googlegroups.com` once; you can remove it anytime after Production Access.",
           "Honest Preflight Checks: HTTP 404 on unauthenticated URL checks is reported truthfully as an unauthenticated observation, never faked as verified readiness."
         ]
       },
@@ -691,7 +691,7 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
       {
         question: "When does my 14-day or 21-day GOOtester service window begin?",
         answer:
-          "Never at checkout. Your GOOtester service clock starts only after server-verified Dodo Payments confirmation, your Play Console Closed Testing Google Group (`testers@gootester.com`) setup verification, and actual human tester recruitment start."
+          "Never at checkout. Your GOOtester service clock starts only after server-verified Dodo Payments confirmation, your Play Console Closed Testing Google Group (`gootester-community@googlegroups.com`) setup verification, and actual human tester recruitment start."
       },
       {
         question: "Will GOOtester testers post fake 5-star reviews on my public Play Store listing?",
@@ -734,7 +734,7 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
         paragraphs: [
           "Running a compliant Google Play closed test requires synchronizing three moving parts simultaneously: Play Console track configuration, sustained human tester opt-in continuity across two full weeks, and documented version-to-version bug resolution. Most failed closed tests break down before Day 3 simply because Google Play Console splits release state across multiple screens — `Closed testing`, `Countries / regions`, `Testers`, and `Publishing overview` — causing well-meaning developers to share dead opt-in links for days without realizing their changes are still sitting unsubmitted.",
           "Even after a track goes live, coordinating ad-hoc volunteers across spreadsheets, Discord DMs, and personal email lists creates constant friction. Manually pasting raw CSV email lists requires re-saving and re-publishing whenever you replace an inactive volunteer, while tracking which tester tested `versionCode 1` versus `versionCode 2` quickly turns into guesswork.",
-          "GOOtester replaces ad-hoc chaos with a deterministic six-stage release engineering workflow purpose-built for independent Android developers and small product teams. Every step — from package config import and Dodo Payments webhook verification to Google Group (`testers@gootester.com`) readiness attestation and final Production Access drafting — follows explicit state transitions with zero ambiguous counters."
+          "GOOtester replaces ad-hoc chaos with a deterministic six-stage release engineering workflow purpose-built for independent Android developers and small product teams. Every step — from package config import and Dodo Payments webhook verification to Google Group (`gootester-community@googlegroups.com`) readiness attestation and final Production Access drafting — follows explicit state transitions with zero ambiguous counters."
         ]
       },
       {
@@ -762,7 +762,7 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
             ],
             [
               "3. Track & Group Setup",
-              "Add `testers@gootester.com` to Closed Testing, sync countries & publish in Publishing Overview",
+              "Add `gootester-community@googlegroups.com` to Closed Testing, sync countries & publish in Publishing Overview",
               "Audits opt-in URL alignment and verifies live Closed Track accessibility before starting clock"
             ],
             [
@@ -809,7 +809,7 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
       {
         question: "Can I purchase a plan today and finish uploading my first `.aab` a few days later?",
         answer:
-          "Yes. Your GOOtester 14-day or 21-day service window does NOT start at payment. It remains paused in setup state until your Closed Testing release is approved by Google Play, `testers@gootester.com` is verified on your track, and human recruitment begins."
+          "Yes. Your GOOtester 14-day or 21-day service window does NOT start at payment. It remains paused in setup state until your Closed Testing release is approved by Google Play, `gootester-community@googlegroups.com` is verified on your track, and human recruitment begins."
       },
       {
         question: "How do I handle a Paid App or mandatory Subscription wall during closed testing?",
@@ -893,7 +893,7 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
         heading: "Step-by-Step 16-to-24-Day Second-Attempt Recovery Schedule",
         paragraphs: [
           "Before recruiting a single new tester for Cycle 2, clean up the technical state of your Closed Testing track. Do **not** delete your app or create a new `applicationId` unless your original package name was broken — starting a brand-new app throws away existing review history and requires redoing every store listing and Data Safety declaration from scratch. Instead, upload a fresh baseline release (for example, `versionCode 4` / `v1.1.0`) to your existing Closed Testing track addressing any crashes, Pre-Launch warnings, or UI polish gaps from Cycle 1.",
-          "Next, configure `testers@gootester.com` on your Closed Testing track and select either **Standard ($12 USD — 15 consented human testers, 14 service days + 2 buffer days)** or **Premium ($20 USD — 25 consented human testers, 21 service days + 3 buffer days)**. For rejected apps, those extra 3 to 13 human testers and 2 to 3 buffer days eliminate edge-of-cliff quorum anxiety and demonstrate broader real-device coverage than your rejected first run.",
+          "Next, configure `gootester-community@googlegroups.com` on your Closed Testing track and select either **Standard ($12 USD — 15 consented human testers, 14 service days + 2 buffer days)** or **Premium ($20 USD — 25 consented human testers, 21 service days + 3 buffer days)**. For rejected apps, those extra 3 to 13 human testers and 2 to 3 buffer days eliminate edge-of-cliff quorum anxiety and demonstrate broader real-device coverage than your rejected first run.",
           "Around Day 5–6 of your verified service window, review the first wave of attributable human participant feedback alongside your separate physical-device ADB QA diagnostic report, ship an explicit bug-fix `.aab` (`v1.1.1`) with clear `<en-US>` release notes under 500 characters, and ship one final polish candidate (`v1.1.2`) around Day 11–14 before waiting out your full buffer window."
         ],
         bullets: [
@@ -1152,7 +1152,7 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
         heading: "Ship Faster With One-Time Per-App Economics ($6–$20)",
         paragraphs: [
           "Indie hackers and AI builders win by testing multiple product hypotheses quickly — a habit tracker this month, a vertical AI scanner next month, a localized utility the month after. Paying $50–$150 per app to grey-market agencies or getting trapped in recurring monthly tester subscriptions kills unit economics before an app earns its first dollar.",
-          "With GOOtester, you pay once per `applicationId` ($6 Basic, $12 Standard, $20 Premium USD via Dodo Payments), keep 100% control of your Google Play Console via `testers@gootester.com`, sync new releases straight from GitHub Actions if you automate CI, and prepare truthful, version-backed answers for Google Play's Production Access form. Google Play makes all final Production Access decisions — we handle the structured closed-testing workflow so you can keep building."
+          "With GOOtester, you pay once per `applicationId` ($6 Basic, $12 Standard, $20 Premium USD via Dodo Payments), keep 100% control of your Google Play Console via `gootester-community@googlegroups.com`, sync new releases straight from GitHub Actions if you automate CI, and prepare truthful, version-backed answers for Google Play's Production Access form. Google Play makes all final Production Access decisions — we handle the structured closed-testing workflow so you can keep building."
         ]
       }
     ],
@@ -1238,7 +1238,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
         ],
         [
           "Play Console Account Safety",
-          "High (Google Group `testers@gootester.com` only)",
+          "High (Google Group `gootester-community@googlegroups.com` only)",
           "High when Google Group based; risky if admin access asked",
           "Moderate (installing untrusted APKs/AABs on your phone)",
           "Critical Risk (1-PC emulator farms & multi-account clones)",
@@ -1291,7 +1291,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
         heading: "One-Time Per-App Coordination ($6–$20) vs. Recurring Subscriptions",
         paragraphs: [
           "Solo Android developers rarely ship apps on a predictable monthly factory cadence. You might spend three weeks waiting on Dodo/Stripe merchant onboarding or polishing an Expo build, launch one app in March, and not publish your next experiment until August. Subscription-based testing clubs charge every 30 days regardless of whether your Closed Testing release is still stuck in Google Play's initial 5-day track review.",
-          "GOOtester's pricing model aligns strictly with a single Android `applicationId`: $6 USD (Basic: 12 human testers, 14 service days), $12 USD (Standard: 15 human testers, 14 service days + 2 buffer days + separate physical-device ADB QA), or $20 USD (Premium: 25 human testers, 21 service days + 3 buffer days + multi-release lineage). Better yet, your service clock never starts at checkout — it waits until your Play Console Google Group (`testers@gootester.com`) setup is verified and recruitment begins."
+          "GOOtester's pricing model aligns strictly with a single Android `applicationId`: $6 USD (Basic: 12 human testers, 14 service days), $12 USD (Standard: 15 human testers, 14 service days + 2 buffer days + separate physical-device ADB QA), or $20 USD (Premium: 25 human testers, 21 service days + 3 buffer days + multi-release lineage). Better yet, your service clock never starts at checkout — it waits until your Play Console Google Group (`gootester-community@googlegroups.com`) setup is verified and recruitment begins."
         ],
         bullets: [
           "Choose DIY Community Recruitment if you already manage an engaged Discord, newsletter, or beta list with 25+ Android users eager to test your niche.",
@@ -1330,7 +1330,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
       {
         question: "Can I combine my own personal beta testers with a GOOtester cohort?",
         answer:
-          "Yes! Because Play Console Closed Testing lets you enable both your own tester group/list and `testers@gootester.com` simultaneously on the same track, combining organic domain users with a 12-to-25 consented tester baseline increases total feedback diversity and dropout resilience."
+          "Yes! Because Play Console Closed Testing lets you enable both your own tester group/list and `gootester-community@googlegroups.com` simultaneously on the same track, combining organic domain users with a 12-to-25 consented tester baseline increases total feedback diversity and dropout resilience."
       },
       {
         question: "Why does GOOtester separate automated physical-device QA from human testers?",
@@ -1442,7 +1442,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
         paragraphs: [
           "Spending 45 minutes a day for 16 days installing apps, troubleshooting other people's broken country locks, taking proof screenshots, and policing reciprocation sheets consumes roughly 12 hours of focused cognitive energy per app launch. Paying $6 (Basic, 12 testers) or $12 (Standard, 15 testers + 2 buffer days + separate physical-device ADB QA) reclaims those 12 hours so you can polish onboarding, improve retention, or ship two iterative `.aab` updates that genuinely strengthen your Production Access submission.",
           "When evaluating ROI, factor in calendar delay risk as well: if a Day-10 reciprocal dropout wave resets your 14-day continuity counter, you lose two additional weeks of time-to-market, seasonal launch momentum, and subscription revenue — turning a 'free' credit swap into the most expensive bottleneck in your entire release pipeline.",
-          "With GOOtester, your one-time USD fee via Dodo Payments locks in a dedicated campaign window whose service clock starts only after your Google Group (`testers@gootester.com`) setup is verified, keeping human opt-ins, versioned feedback, and optional physical-device ADB QA organized in one auditable dashboard without a single minute of reciprocal app-opening chores."
+          "With GOOtester, your one-time USD fee via Dodo Payments locks in a dedicated campaign window whose service clock starts only after your Google Group (`gootester-community@googlegroups.com`) setup is verified, keeping human opt-ins, versioned feedback, and optional physical-device ADB QA organized in one auditable dashboard without a single minute of reciprocal app-opening chores."
         ],
         bullets: [
           "Zero Daily Screenshot Chores: Spend mornings shipping features in Android Studio, Cursor, or VS Code instead of tapping 20 swap apps.",
@@ -1465,7 +1465,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
       {
         question: "Can I transition to GOOtester if my P2P swap test stalled at 9 testers?",
         answer:
-          "Yes. Simply add `testers@gootester.com` alongside your existing Closed Testing list in Play Console, publish any pending changes in Publishing Overview, and verify your setup to start a structured 14-to-24-day campaign."
+          "Yes. Simply add `gootester-community@googlegroups.com` alongside your existing Closed Testing list in Play Console, publish any pending changes in Publishing Overview, and verify your setup to start a structured 14-to-24-day campaign."
       }
     ],
     relatedBlogSlugs: [
@@ -1486,7 +1486,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
     metaDescription:
       "Learn why cheap freelance device-farm, BlueStacks emulator, and admin-invite gigs endanger your Google Play Console account — and how consented Google Group human testing keeps your account safe.",
     verdictSummary:
-      "Never hire any gig seller who runs 12–20 Google accounts on a single rooted phone or desktop emulator, asks for Google Play Console user permissions, or promises 'guaranteed Production Access + 5-star reviews'. Legitimate closed testing uses consented humans on independent devices routed strictly through a non-privileged Google Group (`testers@gootester.com`).",
+      "Never hire any gig seller who runs 12–20 Google accounts on a single rooted phone or desktop emulator, asks for Google Play Console user permissions, or promises 'guaranteed Production Access + 5-star reviews'. Legitimate closed testing uses consented humans on independent devices routed strictly through a non-privileged Google Group (`gootester-community@googlegroups.com`).",
     matrix: {
       headers: [
         "Risk & Quality Vector",
@@ -1506,7 +1506,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
         ],
         [
           "Play Console Permission Request",
-          "NEVER — strictly Google Group (`testers@gootester.com`) & public URL",
+          "NEVER — strictly Google Group (`gootester-community@googlegroups.com`) & public URL",
           "Frequently asks for 'Release Manager' or 'Admin' email invite (Contagion Ban risk!)"
         ],
         [
@@ -1550,13 +1550,13 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
         paragraphs: [
           "Even worse than emulator installs is a common workflow shortcut requested by unvetted freelancers: *'Invite my agency email to your Google Play Console Users and Permissions so I can set up your closed track for you.'* Never do this under any circumstances.",
           "Google Play enforces lifetime **Associated Developer Account** bans. When an external email address holds user permissions across fifty client Play Consoles, and just two of those other clients upload malware, gambling wrappers, or policy-violating apps that get terminated, Google's automated graph enforcement frequently terminates other Play Console accounts linked to that shared operator. Once a personal developer account is terminated for prior-ban association, you are permanently barred from opening another Google Play account.",
-          "Because Google Play Console natively supports authorizing a Closed Testing Google Group (`testers@gootester.com`) without granting any console login or release-management permission whatsoever, there is never a legitimate technical reason for a testing coordinator to ask for access to your Play Console account."
+          "Because Google Play Console natively supports authorizing a Closed Testing Google Group (`gootester-community@googlegroups.com`) without granting any console login or release-management permission whatsoever, there is never a legitimate technical reason for a testing coordinator to ask for access to your Play Console account."
         ],
         bullets: [
           "Red Flag #1: Seller asks to be added under `Play Console -> Users and permissions`.",
           "Red Flag #2: Seller promises '100% Guaranteed Production Approval' or '20 Five-Star Public Reviews Included'.",
           "Red Flag #3: Gig marks itself 'Delivered' on Day 2 before your 14-day consecutive window has barely begun.",
-          "Safe Standard: Add only a non-privileged Google Group (`testers@gootester.com`) under `Closed testing -> Testers`."
+          "Safe Standard: Add only a non-privileged Google Group (`gootester-community@googlegroups.com`) under `Closed testing -> Testers`."
         ]
       },
       {
@@ -1574,7 +1574,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
           "Before paying any closed-testing provider, run a simple four-point legitimacy audit: verify that they never ask for `Users and permissions` invites or signing keystores, confirm they never promise fake public 5-star reviews or '100% guaranteed Google approval', verify that their service duration covers the entire 14+ day window rather than a 48-hour delivery timer, and check that any automated QA tools are disclosed transparently rather than disguised as human participants."
         ],
         bullets: [
-          "Verify Credential Hygiene: Only share your public `play.google.com/apps/testing/<package>` URL and authorize `testers@gootester.com`.",
+          "Verify Credential Hygiene: Only share your public `play.google.com/apps/testing/<package>` URL and authorize `gootester-community@googlegroups.com`.",
           "Reject Fake Review Bundles: Public rating manipulation violates Google Play policy and leaves permanent enforcement flags on your package.",
           "Demand Full-Window Alignment: Ensure participant coordination covers all 14+ days plus buffer days, not a 3-day gig completion timer."
         ]
@@ -1584,7 +1584,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
       {
         question: "Can adding a Google Group to my Closed Testing track link my account to other developers?",
         answer:
-          "Adding a Google Group email (`testers@gootester.com`) under `Testing -> Closed testing -> Testers` only grants Play Store download/opt-in eligibility for that specific app binary — it grants zero Play Console administrative access and zero `Users and permissions` linkage."
+          "Adding a Google Group email (`gootester-community@googlegroups.com`) under `Testing -> Closed testing -> Testers` only grants Play Store download/opt-in eligibility for that specific app binary — it grants zero Play Console administrative access and zero `Users and permissions` linkage."
       },
       {
         question: "Why is promising '5-star Play Store reviews' during closed testing a major warning sign?",
@@ -1645,7 +1645,7 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
         ],
         [
           "Google Group Configuration",
-          "Single pre-configured group (`testers@gootester.com`)",
+          "Single pre-configured group (`gootester-community@googlegroups.com`)",
           "Must create & configure your own public Google Group permissions"
         ],
         [
@@ -1699,18 +1699,18 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
         heading: "When DIY Wins vs. When Managed Coordination Wins",
         paragraphs: [
           "If you have more free evenings than cash budget, enjoy engaging with fellow indie devs on Reddit, and are comfortable over-recruiting 25+ swap peers to buffer against dropouts, DIY Reddit recruitment is a viable $0 path. If you are shipping on a tight schedule, building a commercial/client app that shouldn't be broadcast on swap forums, or prefer spending $6–$20 once per app to focus strictly on code quality and iterative releases, GOOtester's managed workflow pays for itself on Day 1.",
-          "Better yet, you never have to treat DIY outreach and managed coordination as mutually exclusive. Because Google Play Console allows attaching multiple Google Groups to the same Closed Testing track, many solo founders attach `testers@gootester.com` on a $12 Standard campaign (15 consented human testers + 2 buffer days + separate physical-device ADB QA) to anchor uninterrupted 14-day quorum while simultaneously inviting 5 to 10 passionate subreddit users from their app's target vertical for product-market-fit feedback."
+          "Better yet, you never have to treat DIY outreach and managed coordination as mutually exclusive. Because Google Play Console allows attaching multiple Google Groups to the same Closed Testing track, many solo founders attach `gootester-community@googlegroups.com` on a $12 Standard campaign (15 consented human testers + 2 buffer days + separate physical-device ADB QA) to anchor uninterrupted 14-day quorum while simultaneously inviting 5 to 10 passionate subreddit users from their app's target vertical for product-market-fit feedback."
         ],
         bullets: [
           "Pure DIY Fit: Best when your target niche subreddit actively welcomes beta launches and you recruit 25+ opted-in Android users.",
           "Pure Managed Fit ($6–$20): Best for stealth apps, commercial tools, tight launch calendars, or recovery after a prior rejection.",
-          "Hybrid Fit: Combine `testers@gootester.com` baseline continuity with organic community beta testers on the exact same Closed Track."
+          "Hybrid Fit: Combine `gootester-community@googlegroups.com` baseline continuity with organic community beta testers on the exact same Closed Track."
         ]
       }
     ],
     faqs: [
       {
-        question: "Can I run both my own Reddit Google Group and `testers@gootester.com` on the same track?",
+        question: "Can I run both my own Reddit Google Group and `gootester-community@googlegroups.com` on the same track?",
         answer:
           "Yes. Google Play Console allows multiple Google Groups or email lists on a Closed Testing track, and Google aggregates total unique opted-in testers across the track."
       },
@@ -2053,7 +2053,7 @@ export const SAMPLE_REPORTS_BLUEPRINTS = deepFreeze([
   "campaign_reference": "camp_blueprint_std_16d",
   "package_id": "com.example.habitpulse",
   "plan_tier": "standard",
-  "google_group_routing": "testers@gootester.com",
+  "google_group_routing": "gootester-community@googlegroups.com",
   "developer_contact": "developer@example.com",
   "clocks": {
     "gootester_observed_service_days": 16,
@@ -2180,7 +2180,7 @@ export const SAMPLE_REPORTS_BLUEPRINTS = deepFreeze([
       rows: [
         [
           "Expo / React Native Habit SaaS",
-          "15 consented human Android testers via managed Google Group (`testers@gootester.com`) across Android 13–15 phones for 16 observed days.",
+          "15 consented human Android testers via managed Google Group (`gootester-community@googlegroups.com`) across Android 13–15 phones for 16 observed days.",
           "`v1.0.0 → v1.0.1` (EAS `versionCode 2`): fixed Android 15 bottom gesture inset overlap & offline sync retry banner; `v1.0.2`: dark-mode WCAG contrast.",
           "0 crashes / 0 ANRs in Android Vitals, Hermes 16 KB ELF alignment verified, physical-device RAM PSS 149.6 MB & 1.9% jank."
         ],
@@ -2207,7 +2207,7 @@ export const SAMPLE_REPORTS_BLUEPRINTS = deepFreeze([
     sampleJsonOrText: `[ILLUSTRATIVE PRODUCTION ACCESS DRAFT — CUSTOMIZE TO YOUR ACTUAL APP & RELEASES]
 
 Q1 — About your closed test & tester recruitment:
-We ran our Closed Testing track using a managed Google Group cohort (testers@gootester.com) targeting 15 consented human participants on physical Android 13–15 smartphones across multiple screen densities for 14+ consecutive days (+2 buffer days). Testers were instructed to complete onboarding, daily entry creation, offline/reconnect transitions, and dark-mode settings.
+We ran our Closed Testing track using a managed Google Group cohort (gootester-community@googlegroups.com) targeting 15 consented human participants on physical Android 13–15 smartphones across multiple screen densities for 14+ consecutive days (+2 buffer days). Testers were instructed to complete onboarding, daily entry creation, offline/reconnect transitions, and dark-mode settings.
 
 Q2 — How you collected feedback and changes made during closed testing:
 Feedback was logged per release versionCode:
@@ -2281,7 +2281,7 @@ export const GLOSSARY_TERMS = deepFreeze([
     shortDefinition:
       "The central Google Play Console control screen showing buffered configuration edits, active reviews, and held releases across all tracks (`Publishing overview`).",
     technicalDetail:
-      "Edits such as attaching a Google Group (`testers@gootester.com`) or adding countries to a Closed Testing track often sit queued under 'Changes ready to send for review' in Publishing Overview rather than going live immediately. Failing to click 'Send for review' is a top cause of tester HTTP 404 / 'Item not found' errors.",
+      "Edits such as attaching a Google Group (`gootester-community@googlegroups.com`) or adding countries to a Closed Testing track often sit queued under 'Changes ready to send for review' in Publishing Overview rather than going live immediately. Failing to click 'Send for review' is a top cause of tester HTTP 404 / 'Item not found' errors.",
     relatedBlogSlug: "google-play-publishing-overview-managed-publishing-traps"
   },
   {
@@ -2299,7 +2299,7 @@ export const GLOSSARY_TERMS = deepFreeze([
     term: "Google Group Tester Routing",
     category: "Play Console Setup",
     shortDefinition:
-      "Authorizing closed-testing access in Play Console via a single Google Group email address (such as `testers@gootester.com`) rather than manually uploading static CSV personal email lists.",
+      "Authorizing closed-testing access in Play Console via a single Google Group email address (such as `gootester-community@googlegroups.com`) rather than manually uploading static CSV personal email lists.",
     technicalDetail:
       "Google Group routing enforces zero-credential security and dynamic cohort management: you keep 100% administrative ownership of Play Console without granting `Users and permissions` roles, and participant replacements never require editing or re-reviewing CSV lists in Play Console.",
     relatedBlogSlug: "google-groups-vs-email-lists-play-console-closed-testing"
@@ -2481,7 +2481,7 @@ export const GLOSSARY_TERMS = deepFreeze([
     shortDefinition:
       "Google Play's lifetime enforcement policy terminating developer accounts linked via shared `Users and permissions` logins, payment cards, signing keys, or hardware signals to a previously terminated account.",
     technicalDetail:
-      "Inviting an unvetted freelancer or agency email to your Play Console `Users and permissions` links your developer identity into their cross-client graph. Always use zero-credential Google Group (`testers@gootester.com`) Closed Testing routing instead.",
+      "Inviting an unvetted freelancer or agency email to your Play Console `Users and permissions` links your developer identity into their cross-client graph. Always use zero-credential Google Group (`gootester-community@googlegroups.com`) Closed Testing routing instead.",
     relatedBlogSlug: "zero-credential-security-never-share-play-console-login-or-keystore"
   },
   {
@@ -2671,7 +2671,7 @@ export const GLOSSARY_TERMS = deepFreeze([
     shortDefinition:
       "The independent country/region allowlist inside `Testing -> Closed testing -> [Track] -> Countries / regions` governing which Play Store storefront countries can download your closed test build.",
     technicalDetail:
-      "Enabling global countries on your Production track does NOT automatically sync to an existing Closed Testing track. Leaving a Closed Track restricted to a single home country geo-blocks international testers in `testers@gootester.com` with 'Not available in your country'.",
+      "Enabling global countries on your Production track does NOT automatically sync to an existing Closed Testing track. Leaving a Closed Track restricted to a single home country geo-blocks international testers in `gootester-community@googlegroups.com` with 'Not available in your country'.",
     relatedBlogSlug: "google-play-closed-testing-country-availability-region-locks"
   }
 ]);
@@ -2690,7 +2690,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
     eyebrow: "Closed Testing Google Play Theo Từng App · 12–25 Tester Người Thật",
     heroTitle: "Bạn tập trung code ứng dụng. GOOtester điều phối quy trình Closed Testing 14 ngày.",
     heroSubtitle:
-      "Đáp ứng yêu cầu tối thiểu 12 tester trong 14 ngày liên tục của Google Play (trước đây là 20 tester) bằng người dùng Android thật qua Google Group (`testers@gootester.com`), tách bạch minh bạch với kiểm thử phần cứng ADB QA và hỗ trợ chuẩn bị hồ sơ Production Access — thanh toán một lần duy nhất cho mỗi app.",
+      "Đáp ứng yêu cầu tối thiểu 12 tester trong 14 ngày liên tục của Google Play (trước đây là 20 tester) bằng người dùng Android thật qua Google Group (`gootester-community@googlegroups.com`), tách bạch minh bạch với kiểm thử phần cứng ADB QA và hỗ trợ chuẩn bị hồ sơ Production Access — thanh toán một lần duy nhất cho mỗi app.",
     ctaPrimary: "Bắt đầu chiến dịch ($6–$20)",
     ctaSecondary: "Xem quy trình 6 bước",
     trustPills: [
@@ -2712,7 +2712,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         features: [
           "Mục tiêu 12 tester người thật có đồng thuận",
           "Khung dịch vụ 14 ngày (0 ngày dự phòng)",
-          "Hướng dẫn cấu hình Google Group (`testers@gootester.com`) & kiểm tra opt-in URL",
+          "Hướng dẫn cấu hình Google Group (`gootester-community@googlegroups.com`) & kiểm tra opt-in URL",
           "Tổng hợp bằng chứng kiểm thử & checklist chuẩn bị Production Access"
         ],
         ctaLabel: "Chọn gói Basic ($6)"
@@ -2765,7 +2765,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         step: 3,
         title: "Cấu hình Google Group trên Google Play Console",
         detail:
-          "Thêm email `testers@gootester.com` vào mục Closed Testing -> Testers, bật quốc gia trên track, gửi duyệt trong Publishing Overview và dán đường dẫn web opt-in của bạn."
+          "Thêm email `gootester-community@googlegroups.com` vào mục Closed Testing -> Testers, bật quốc gia trên track, gửi duyệt trong Publishing Overview và dán đường dẫn web opt-in của bạn."
       },
       {
         step: 4,
@@ -2812,7 +2812,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "An toàn tài khoản Play Console",
-          "An toàn tuyệt đối — chỉ thêm Google Group `testers@gootester.com`",
+          "An toàn tuyệt đối — chỉ thêm Google Group `gootester-community@googlegroups.com`",
           "Phải cài file app chưa kiểm chứng lên máy cá nhân",
           "Nguy cơ khóa liên đới nếu cấp quyền Admin hoặc dùng máy ảo",
           "An toàn nhưng lộ sớm ý tưởng ứng dụng công khai"
@@ -2843,7 +2843,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Tôi có phải chia sẻ mật khẩu Google Play Console hay file keystore cho GOOtester không?",
         answer:
-          "Tuyệt đối không. Bạn giữ 100% quyền kiểm soát Play Console của mình. Bạn chỉ cần thêm địa chỉ Google Group `testers@gootester.com` vào danh sách Testers của kênh Closed Testing và gửi link web opt-in công khai."
+          "Tuyệt đối không. Bạn giữ 100% quyền kiểm soát Play Console của mình. Bạn chỉ cần thêm địa chỉ Google Group `gootester-community@googlegroups.com` vào danh sách Testers của kênh Closed Testing và gửi link web opt-in công khai."
       },
       {
         question: "GOOtester có cam kết đảm bảo 100% được Google duyệt Production Access không?",
@@ -2858,7 +2858,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Khi nào đồng hồ 14 ngày dịch vụ của GOOtester bắt đầu đếm?",
         answer:
-          "Đồng hồ dịch vụ không bao giờ tự chạy ngay lúc thanh toán. Thời gian dịch vụ chỉ bắt đầu sau khi cấu hình Google Group (`testers@gootester.com`) trên Play Console của bạn được xác minh sẵn sàng và quá trình điều phối tester bắt đầu."
+          "Đồng hồ dịch vụ không bao giờ tự chạy ngay lúc thanh toán. Thời gian dịch vụ chỉ bắt đầu sau khi cấu hình Google Group (`gootester-community@googlegroups.com`) trên Play Console của bạn được xác minh sẵn sàng và quá trình điều phối tester bắt đầu."
       },
       {
         question: "Tại sao link opt-in Closed Testing của tôi báo lỗi HTTP 404 hoặc 'Không tìm thấy mục'?",
@@ -2892,7 +2892,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
     eyebrow: "Teste Fechado Google Play por App · 12 a 25 Testadores Humanos Reais",
     heroTitle: "Você constrói o aplicativo. Nós organizamos os 14 dias de Teste Fechado.",
     heroSubtitle:
-      "Atenda à exigência do Google Play de pelo menos 12 testadores por 14 dias consecutivos usando participantes humanos reais via Google Group (`testers@gootester.com`), diagnósticos ADB em dispositivos físicos separados com transparência e preparação estruturada para o Acesso à Produção.",
+      "Atenda à exigência do Google Play de pelo menos 12 testadores por 14 dias consecutivos usando participantes humanos reais via Google Group (`gootester-community@googlegroups.com`), diagnósticos ADB em dispositivos físicos separados com transparência e preparação estruturada para o Acesso à Produção.",
     ctaPrimary: "Começar agora ($6–$20)",
     ctaSecondary: "Ver fluxo em 6 etapas",
     trustPills: [
@@ -2914,7 +2914,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         features: [
           "Meta de 12 testadores humanos reais e consentidos",
           "Janela de serviço de 14 dias (0 dias de buffer)",
-          "Guia de configuração do Google Group (`testers@gootester.com`) e validação de URL",
+          "Guia de configuração do Google Group (`gootester-community@googlegroups.com`) e validação de URL",
           "Resumo de evidências e checklist para o formulário de Acesso à Produção"
         ],
         ctaLabel: "Escolher Basic ($6)"
@@ -2967,7 +2967,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         step: 3,
         title: "Vincule o Google Group no seu Play Console",
         detail:
-          "Adicione `testers@gootester.com` na faixa de Teste Fechado, libere os países da faixa, envie as alterações na Visão Geral de Publicação (Publishing Overview) e informe o link de opt-in."
+          "Adicione `gootester-community@googlegroups.com` na faixa de Teste Fechado, libere os países da faixa, envie as alterações na Visão Geral de Publicação (Publishing Overview) e informe o link de opt-in."
       },
       {
         step: 4,
@@ -3014,7 +3014,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "Segurança da conta Play Console",
-          "Máxima — apenas Google Group `testers@gootester.com`",
+          "Máxima — apenas Google Group `gootester-community@googlegroups.com`",
           "Exige instalar dezenas de apps desconhecidos no seu celular",
           "Risco grave de banimento por associação se pedirem acesso Admin",
           "Segura, porém expõe seu app publicamente antes do lançamento"
@@ -3045,7 +3045,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Preciso passar minha senha do Google Play Console ou convidar alguém como Administrador?",
         answer:
-          "Nunca! Jamais conceda permissões de usuário no seu Play Console a terceiros. Na GOOtester você mantém 100% do controle e apenas adiciona o endereço `testers@gootester.com` na lista de testadores da faixa fechada."
+          "Nunca! Jamais conceda permissões de usuário no seu Play Console a terceiros. Na GOOtester você mantém 100% do controle e apenas adiciona o endereço `gootester-community@googlegroups.com` na lista de testadores da faixa fechada."
       },
       {
         question: "A GOOtester garante a aprovação do Acesso à Produção pelo Google Play?",
@@ -3060,7 +3060,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Quando começa a contar o prazo de 14 ou 21 dias da minha campanha?",
         answer:
-          "Nunca no momento do checkout. O relógio de serviço da GOOtester começa apenas depois que sua faixa de Teste Fechado com o grupo `testers@gootester.com` é verificada como ativa e o recrutamento humano é iniciado."
+          "Nunca no momento do checkout. O relógio de serviço da GOOtester começa apenas depois que sua faixa de Teste Fechado com o grupo `gootester-community@googlegroups.com` é verificada como ativa e o recrutamento humano é iniciado."
       },
       {
         question: "Por que meu link de opt-in mostra erro HTTP 404 ou 'Item não encontrado'?",
@@ -3094,7 +3094,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
     eyebrow: "Prueba Cerrada de Google Play por App · 12 a 25 Testers Humanos Reales",
     heroTitle: "Tú desarrollas la aplicación. Nosotros coordinamos los 14 días de Prueba Cerrada.",
     heroSubtitle:
-      "Cumple el requisito de Google Play de al menos 12 testers activos durante 14 días consecutivos mediante participantes humanos reales vía Google Group (`testers@gootester.com`), telemetría ADB en dispositivos físicos estrictamente separada y preparación respaldada por evidencias para solicitar Acceso a Producción.",
+      "Cumple el requisito de Google Play de al menos 12 testers activos durante 14 días consecutivos mediante participantes humanos reales vía Google Group (`gootester-community@googlegroups.com`), telemetría ADB en dispositivos físicos estrictamente separada y preparación respaldada por evidencias para solicitar Acceso a Producción.",
     ctaPrimary: "Comenzar campaña ($6–$20)",
     ctaSecondary: "Ver proceso en 6 pasos",
     trustPills: [
@@ -3116,7 +3116,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         features: [
           "Objetivo de 12 testers humanos reales con consentimiento",
           "Ventana de servicio de 14 días (0 días de margen buffer)",
-          "Guía de configuración de Google Group (`testers@gootester.com`) y validación de URL",
+          "Guía de configuración de Google Group (`gootester-community@googlegroups.com`) y validación de URL",
           "Resumen de evidencias y lista de verificación para Acceso a Producción"
         ],
         ctaLabel: "Elegir Basic ($6)"
@@ -3169,7 +3169,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         step: 3,
         title: "Configura el Google Group en Google Play Console",
         detail:
-          "Añade `testers@gootester.com` en tu pista de Prueba Cerrada, habilita la disponibilidad global de países en esa pista, envía los cambios en Resumen de Publicación y pega tu enlace web de opt-in."
+          "Añade `gootester-community@googlegroups.com` en tu pista de Prueba Cerrada, habilita la disponibilidad global de países en esa pista, envía los cambios en Resumen de Publicación y pega tu enlace web de opt-in."
       },
       {
         step: 4,
@@ -3216,7 +3216,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "Seguridad de tu cuenta Play Console",
-          "Total — únicamente Google Group `testers@gootester.com`",
+          "Total — únicamente Google Group `gootester-community@googlegroups.com`",
           "Obliga a instalar decenas de apps sin auditar en tu móvil",
           "Peligro crítico de baneo asociado si piden rol Administrador",
           "Segura, aunque expone tu proyecto públicamente antes de salir"
@@ -3247,7 +3247,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "¿Tengo que compartir mi contraseña de Google Play Console o mi keystore de firma?",
         answer:
-          "Jamás. Conservas el 100% del control administrativo de tu Play Console. Únicamente agregas el grupo `testers@gootester.com` como lista autorizada en tu pista de Prueba Cerrada y compartes el enlace público de participación."
+          "Jamás. Conservas el 100% del control administrativo de tu Play Console. Únicamente agregas el grupo `gootester-community@googlegroups.com` como lista autorizada en tu pista de Prueba Cerrada y compartes el enlace público de participación."
       },
       {
         question: "¿GOOtester garantiza que Google Play aprobará el Acceso a Producción?",
@@ -3262,7 +3262,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "¿Cuándo empieza a correr el plazo de 14 o 21 días de mi servicio?",
         answer:
-          "Nunca al momento de pagar. El reloj de servicio de GOOtester comienza únicamente cuando verificamos que tu pista de Prueba Cerrada con `testers@gootester.com` está activa y arranca el reclutamiento humano."
+          "Nunca al momento de pagar. El reloj de servicio de GOOtester comienza únicamente cuando verificamos que tu pista de Prueba Cerrada con `gootester-community@googlegroups.com` está activa y arranca el reclutamiento humano."
       },
       {
         question: "¿Por qué mi enlace de prueba cerrada devuelve HTTP 404 o 'Elemento no encontrado'?",
@@ -3296,7 +3296,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
     eyebrow: "Closed Testing Google Play per Aplikasi · 12–25 Tester Manusia Asli",
     heroTitle: "Anda fokus kembangkan aplikasinya. Kami kelola Closed Testing 14 harinya.",
     heroSubtitle:
-      "Penuhi syarat minimal 12 tester aktif selama 14 hari berturut-turut di Google Play dengan partisipan manusia asli lewat Google Group (`testers@gootester.com`), diagnostik perangkat fisik ADB QA yang dipisahkan secara jujur, serta draf bukti siap pakai untuk pengajuan Akses Produksi.",
+      "Penuhi syarat minimal 12 tester aktif selama 14 hari berturut-turut di Google Play dengan partisipan manusia asli lewat Google Group (`gootester-community@googlegroups.com`), diagnostik perangkat fisik ADB QA yang dipisahkan secara jujur, serta draf bukti siap pakai untuk pengajuan Akses Produksi.",
     ctaPrimary: "Mulai Kampanye ($6–$20)",
     ctaSecondary: "Lihat 6 Langkah Kerja",
     trustPills: [
@@ -3318,7 +3318,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         features: [
           "Target 12 tester manusia asli dengan persetujuan",
           "Jendela layanan 14 hari (0 hari buffer cadangan)",
-          "Panduan setup Google Group (`testers@gootester.com`) & validasi URL opt-in",
+          "Panduan setup Google Group (`gootester-community@googlegroups.com`) & validasi URL opt-in",
           "Ringkasan bukti pengujian & daftar periksa pengajuan Akses Produksi"
         ],
         ctaLabel: "Pilih Basic ($6)"
@@ -3371,7 +3371,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         step: 3,
         title: "Atur Google Group pada Closed Testing Play Console",
         detail:
-          "Tambahkan `testers@gootester.com` ke daftar tester Closed Testing, aktifkan cakupan negara di track tersebut, kirim perubahan di Ringkasan Publikasi (Publishing Overview), lalu masukkan URL opt-in Anda."
+          "Tambahkan `gootester-community@googlegroups.com` ke daftar tester Closed Testing, aktifkan cakupan negara di track tersebut, kirim perubahan di Ringkasan Publikasi (Publishing Overview), lalu masukkan URL opt-in Anda."
       },
       {
         step: 4,
@@ -3418,7 +3418,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "Keamanan Akun Play Console",
-          "Sangat aman — cukup Google Group `testers@gootester.com`",
+          "Sangat aman — cukup Google Group `gootester-community@googlegroups.com`",
           "Harus menginstal puluhan aplikasi asing di HP pribadi Anda",
           "Bahaya banned berantai jika diminta akses Admin Play Console",
           "Aman, namun ide aplikasi terekspos publik sebelum rilis"
@@ -3449,7 +3449,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Apakah saya perlu memberikan login Google Play Console atau mengundang email sebagai Admin?",
         answer:
-          "Tidak pernah! Jangan pernah memberikan akses `Users and permissions` Play Console Anda kepada pihak luar. Di GOOtester Anda memegang kendali penuh 100% dan cukup menambahkan `testers@gootester.com` pada daftar tester Closed Testing."
+          "Tidak pernah! Jangan pernah memberikan akses `Users and permissions` Play Console Anda kepada pihak luar. Di GOOtester Anda memegang kendali penuh 100% dan cukup menambahkan `gootester-community@googlegroups.com` pada daftar tester Closed Testing."
       },
       {
         question: "Apakah GOOtester menjamin aplikasi saya pasti disetujui masuk Produksi oleh Google?",
@@ -3464,7 +3464,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Kapan hitungan 14 hari atau 21 hari layanan GOOtester dimulai?",
         answer:
-          "Tidak pernah langsung berjalan saat checkout. Jam layanan GOOtester baru dimulai setelah konfigurasi Google Group (`testers@gootester.com`) pada track Closed Testing Anda diverifikasi siap dan proses perekrutan dimulai."
+          "Tidak pernah langsung berjalan saat checkout. Jam layanan GOOtester baru dimulai setelah konfigurasi Google Group (`gootester-community@googlegroups.com`) pada track Closed Testing Anda diverifikasi siap dan proses perekrutan dimulai."
       },
       {
         question: "Mengapa tautan opt-in Closed Testing saya menampilkan HTTP 404 atau 'Item tidak ditemukan'?",
@@ -3498,7 +3498,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
     eyebrow: "Uygulama Başı Google Play Kapalı Test · 12–25 Gerçek İnsan Testçi",
     heroTitle: "Siz uygulamanızı geliştirin. 14 günlük Kapalı Test sürecini biz koordine edelim.",
     heroSubtitle:
-      "Google Play'in kesintisiz 14 gün boyunca en az 12 aktif test kullanıcısı şartını Google Grubu (`testers@gootester.com`) üzerinden gerçek Android kullanıcılarıyla karşılayın; fiziksel cihaz ADB QA ölçümlerini şeffaf biçimde ayrı takip edin ve Üretim Erişimi (Production Access) başvurunuzu kanıtlarla hazırlayın.",
+      "Google Play'in kesintisiz 14 gün boyunca en az 12 aktif test kullanıcısı şartını Google Grubu (`gootester-community@googlegroups.com`) üzerinden gerçek Android kullanıcılarıyla karşılayın; fiziksel cihaz ADB QA ölçümlerini şeffaf biçimde ayrı takip edin ve Üretim Erişimi (Production Access) başvurunuzu kanıtlarla hazırlayın.",
     ctaPrimary: "Kampanyayı Başlat ($6–$20)",
     ctaSecondary: "6 Adımlı Süreci İncele",
     trustPills: [
@@ -3520,7 +3520,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         features: [
           "12 onaylı gerçek insan test kullanıcısı hedefi",
           "14 günlük hizmet penceresi (0 tampon gün)",
-          "Google Grubu (`testers@gootester.com`) kurulum rehberi ve opt-in URL doğrulaması",
+          "Google Grubu (`gootester-community@googlegroups.com`) kurulum rehberi ve opt-in URL doğrulaması",
           "Kanıta dayalı test özeti ve Üretim Erişimi kontrol listesi"
         ],
         ctaLabel: "Basic Seç ($6)"
@@ -3573,7 +3573,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         step: 3,
         title: "Play Console Kapalı Test kanalına Google Grubunu ekleyin",
         detail:
-          "Kapalı Test -> Test Kullanıcıları bölümüne `testers@gootester.com` adresini ekleyin, kanal ülkelerini açın, Yayınlama Özeti (Publishing Overview) ekranında bekleyen değişiklikleri onaya gönderin ve web katılım bağlantınızı yapıştırın."
+          "Kapalı Test -> Test Kullanıcıları bölümüne `gootester-community@googlegroups.com` adresini ekleyin, kanal ülkelerini açın, Yayınlama Özeti (Publishing Overview) ekranında bekleyen değişiklikleri onaya gönderin ve web katılım bağlantınızı yapıştırın."
       },
       {
         step: 4,
@@ -3620,7 +3620,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
         ],
         [
           "Play Console Hesap Güvenliği",
-          "Tam Güvenli — yalnızca `testers@gootester.com` Google Grubu",
+          "Tam Güvenli — yalnızca `gootester-community@googlegroups.com` Google Grubu",
           "Kişisel telefonunuza onlarca denetimsiz uygulama kurma riski",
           "Admin yetkisi istenirse İlişkili Hesap (Associated Ban) tehlikesi!",
           "Güvenli fakat uygulamanız lansman öncesi forumlarda ifşa olur"
@@ -3651,7 +3651,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "Play Console şifremi paylaşmam veya Kullanıcılar ve İzinler'den yetki vermem gerekiyor mu?",
         answer:
-          "Kesinlikle hayır! Üçüncü taraflara Play Console yönetim izni vermek hesabınızı ilişkili hesap kapatmalarına açık hale getirir. GOOtester'da kontrol %100 sizde kalır; yalnızca Kapalı Test kanalınıza `testers@gootester.com` Google Grubunu eklersiniz."
+          "Kesinlikle hayır! Üçüncü taraflara Play Console yönetim izni vermek hesabınızı ilişkili hesap kapatmalarına açık hale getirir. GOOtester'da kontrol %100 sizde kalır; yalnızca Kapalı Test kanalınıza `gootester-community@googlegroups.com` Google Grubunu eklersiniz."
       },
       {
         question: "GOOtester, Google Play Üretim Erişimi onayını garanti ediyor mu?",
@@ -3666,7 +3666,7 @@ export const I18N_LANDING_HUBS = deepFreeze({
       {
         question: "14 veya 21 günlük hizmet sürem ne zaman işlemeye başlar?",
         answer:
-          "Ödeme yaptığınız anda başlamaz. GOOtester hizmet sayacı yalnızca Play Console Kapalı Test Google Grubu (`testers@gootester.com`) kurulumunuz doğrulandığında ve gerçek katılımcı yönlendirmesi başladığında devreye girer."
+          "Ödeme yaptığınız anda başlamaz. GOOtester hizmet sayacı yalnızca Play Console Kapalı Test Google Grubu (`gootester-community@googlegroups.com`) kurulumunuz doğrulandığında ve gerçek katılımcı yönlendirmesi başladığında devreye girer."
       },
       {
         question: "Kapalı test web katılım (opt-in) bağlantım neden HTTP 404 veya 'Öğe bulunamadı' hatası veriyor?",

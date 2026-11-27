@@ -142,7 +142,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
         heading: "6. Maintaining Closed Testing as a Permanent Pre-Production Canary",
         paragraphs: [
           "Graduating to Production does not mean you should dismantle your Closed Testing infrastructure. High-performing indie developers retain their Closed Testing track permanently as a pre-production staging gate for major architectural updates—such as targetSdk upgrades, billing library migrations, or native NDK updates.",
-          "Just remember to keep Production's `versionCode` greater than or equal to Closed Testing's `versionCode` whenever both tracks represent the same release milestone. That way, any early testers who remain opted into your Google Group (`testers@gootester.com`) receive public Production patches seamlessly.",
+          "Just remember to keep Production's `versionCode` greater than or equal to Closed Testing's `versionCode` whenever both tracks represent the same release milestone. That way, any early testers who remain opted into your Google Group (`gootester-community@googlegroups.com`) receive public Production patches seamlessly.",
           "When planning your initial graduation with GOOtester, selecting our Standard ($12 for 15 testers across 16 days) or Premium ($20 for 25 testers across 24 days) package provides built-in continuity buffer days beyond Day 14—keeping your human cohort active throughout Production Access review while our standalone physical-device ADB QA sweeps verify pre-rollout stability."
         ],
         subsections: [
@@ -331,7 +331,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
         heading: "6. Pre-Validating Your Store Listing Before Activating Your GOOtester Cohort",
         paragraphs: [
           "Finishing your Store Listing compliance sweep *before* inviting external closed testers saves days of back-and-forth troubleshooting. When your title, description, privacy policy link, and `9:16` UI screenshots satisfy policy on the first upload, Google Play typically approves your initial Closed Testing track in 12 to 48 hours.",
-          "Because GOOtester never starts your testing countdown at checkout—activating your timer only after we verify your Play Console track is live and recruit human testers via `testers@gootester.com`—you never lose paid testing days if an initial screenshot fix takes an extra day in Google's review queue.",
+          "Because GOOtester never starts your testing countdown at checkout—activating your timer only after we verify your Play Console track is live and recruit human testers via `gootester-community@googlegroups.com`—you never lose paid testing days if an initial screenshot fix takes an extra day in Google's review queue.",
           "Once your listing clears review, our Basic ($6, 12 testers / 14 days), Standard ($12, 15 testers / 16 days), or Premium ($20, 25 testers / 24 days) human cohorts join smoothly through your Web Opt-In URL with zero credential sharing."
         ],
         subsections: [
@@ -520,7 +520,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
         heading: "6. Validating Ad-Supported Indie Apps Cleanly with GOOtester",
         paragraphs: [
           "Resolving `AD_ID`, Data Safety, AdMob test safeguards, and Target Audience declarations *before* submitting your Closed Testing release turns policy review from a multi-week guessing game into a predictable 24-hour approval.",
-          "With GOOtester, you connect our managed Google Group (`testers@gootester.com`) to your Closed Testing track without ever sharing Play Console credentials or AdMob publisher details. Our human testers ($6 Basic for 12 testers / 14 days, $12 Standard for 15 testers / 16 days, $20 Premium for 25 testers / 24 days) install your Play-signed binary across diverse global Android devices and maintain continuous opt-in status.",
+          "With GOOtester, you connect our managed Google Group (`gootester-community@googlegroups.com`) to your Closed Testing track without ever sharing Play Console credentials or AdMob publisher details. Our human testers ($6 Basic for 12 testers / 14 days, $12 Standard for 15 testers / 16 days, $20 Premium for 25 testers / 24 days) install your Play-signed binary across diverse global Android devices and maintain continuous opt-in status.",
           "Once your 14-day closed testing requirement completes and Production Access is granted, you can flip your remote flag or promoted Production AAB from Demo Test Ad Units to live AdMob inventory with `app-ads.txt` already verified."
         ],
         subsections: [
@@ -562,7 +562,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
       },
       {
         question: "Does GOOtester require access to my AdMob or Play Console account to run closed testing?",
-        answer: "Never. GOOtester operates on a strict zero-credential model: you only add `testers@gootester.com` to your Closed Testing Google Groups field and submit your public Web Opt-In URL."
+        answer: "Never. GOOtester operates on a strict zero-credential model: you only add `gootester-community@googlegroups.com` to your Closed Testing Google Groups field and submit your public Web Opt-In URL."
       }
     ],
     relatedSlugs: [
@@ -708,7 +708,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
         heading: "6. Combining Rapid Version Convergence with GOOtester's 14-Day Cohort",
         paragraphs: [
           "Shipping `ClosedTestUpdateCoordinator` inside your initial Closed Testing binary pays massive dividends on Day 15. When you publish `versionCode 102` on Day 5 and `versionCode 103` on Day 10, Play Console's **Release dashboard** quickly displays real active-device migration from `101` → `102` → `103` across your opted-in testers.",
-          "Pairing this automated update loop with GOOtester's managed human cohorts (`testers@gootester.com`—$6 Basic for 12 testers / 14 days, $12 Standard for 15 testers / 16 days, or $20 Premium for 25 testers / 24 days) ensures your opted-in roster stays uninterrupted while our separate physical-device ADB QA diagnostics verify that each new `versionCode` introduces zero cold-start or layout regressions.",
+          "Pairing this automated update loop with GOOtester's managed human cohorts (`gootester-community@googlegroups.com`—$6 Basic for 12 testers / 14 days, $12 Standard for 15 testers / 16 days, or $20 Premium for 25 testers / 24 days) ensures your opted-in roster stays uninterrupted while our separate physical-device ADB QA diagnostics verify that each new `versionCode` introduces zero cold-start or layout regressions.",
           "When you sit down to write Production Access Question 2, you can cite exact multi-version adoption telemetry verified directly inside Google's own backend."
         ],
         subsections: [
@@ -882,7 +882,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
         paragraphs: [
           "When the **Apply for production** button unlocks after 14 consecutive days, Play Console presents tight character-bounded fields asking: (1) how you collected feedback from testers, (2) what changes you made based on what you learned, and (3) how you decided your app is ready for production.",
           "Developers who had no structured feedback system resort to vague filler (`'We asked testers on chat and fixed minor bugs'`), which is the single leading trigger for `'More testing required'` rejections. Developers with a structured ledger write dense, verifiable facts in three sentences.",
-          "In Question 1, describe both your managed Google Group cohort (`testers@gootester.com`) and your dual collection architecture (in-app diagnostic feedback sheet + Play Console Testing Feedback). In Question 2, cite concrete bug categories and exact `versionCode` transitions (`101 → 102 → 103`). In Question 3, pair resolved feedback closure with `0.00%` unhandled crash/ANR rates."
+          "In Question 1, describe both your managed Google Group cohort (`gootester-community@googlegroups.com`) and your dual collection architecture (in-app diagnostic feedback sheet + Play Console Testing Feedback). In Question 2, cite concrete bug categories and exact `versionCode` transitions (`101 → 102 → 103`). In Question 3, pair resolved feedback closure with `0.00%` unhandled crash/ANR rates."
         ],
         bullets: [
           "Question 1 Specificity: Name the exact channels used (in-app diagnostic sheet capturing SDK/viewport + Play Console Testing Feedback).",
@@ -896,7 +896,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
         heading: "6. Pairing Human Tester Insights with GOOtester's Physical-Device ADB QA",
         paragraphs: [
           "Human testers and automated hardware diagnostics excel at fundamentally different dimensions of mobile quality. Real people immediately notice confusing button labels, awkward gestures, or unclear onboarding copy—while missing silent background `StrictMode` disk violations or 420ms frame jank spikes.",
-          "GOOtester intentionally separates these two workflows so your Play Console compliance remains 100% authentic: our managed human tester packages ($6 Basic for 12 testers / 14 days, $12 Standard for 15 testers / 16 days with feedback summary, $20 Premium for 25 testers / 24 days with priority QA) deliver genuine Google Group opt-ins via `testers@gootester.com` with zero credential sharing.",
+          "GOOtester intentionally separates these two workflows so your Play Console compliance remains 100% authentic: our managed human tester packages ($6 Basic for 12 testers / 14 days, $12 Standard for 15 testers / 16 days with feedback summary, $20 Premium for 25 testers / 24 days with priority QA) deliver genuine Google Group opt-ins via `gootester-community@googlegroups.com` with zero credential sharing.",
           "Alongside human testing, running GOOtester's standalone physical-device ADB QA diagnostic sweep provides objective `logcat` traces, RAM PSS memory profiles, and cold-start measurements—giving you comprehensive human + systems evidence for your Production Access submission."
         ],
         subsections: [
@@ -938,7 +938,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
       },
       {
         question: "Which GOOtester tier includes structured feedback summaries alongside 14-day opt-in coverage?",
-        answer: "While our $6 Basic tier covers the 12-tester / 14-day statutory baseline, our $12 Standard tier (15 testers / 16 days) and $20 Premium tier (25 testers / 24 days) add dropout buffers plus structured QA feedback summaries backed by our 100% Approval Guarantee."
+        answer: "While our $6 Basic tier covers the 12-tester / 14-day statutory baseline, our $12 Standard tier (15 testers / 16 days) and $20 Premium tier (25 testers / 24 days) add dropout buffers plus structured QA feedback summaries, with complimentary retest review eligibility under our Retest & Refund Policy (/legal/refund). Google Play always evaluates Production Access independently."
       }
     ],
     relatedSlugs: [
@@ -1025,7 +1025,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
         paragraphs: [
           "Moving your Gemini or OpenAI key behind `https://api.example.com/v1/generate` solves key extraction, but without client attestation an attacker can still inspect your app's HTTPS endpoint URL and replay `curl` requests against *your* proxy for free LLM completions! That is the exact problem solved by the **Google Play Integrity API**.",
           "Using `StandardIntegrityManager` (`com.google.android.play:integrity`), your app warms an attestation provider once at startup and generates low-latency cryptographic tokens bound to a SHA-256 digest (`requestHash`) of each outgoing payload. Your backend decrypts and verifies Google's signed verdict across three dimensions: **Application Integrity** (`PLAY_RECOGNIZED`), **Device Integrity** (`MEETS_DEVICE_INTEGRITY`), and **Account Licensing** (`LICENSED`).",
-          "Critically for 14-day closed testing: any human tester who joins your Closed Testing track via Google Groups (`testers@gootester.com`), accepts your opt-in URL, and installs the app from the Google Play Store receives genuine **`PLAY_RECOGNIZED`** and **`LICENSED`** verdicts automatically—identical to public Production users!"
+          "Critically for 14-day closed testing: any human tester who joins your Closed Testing track via Google Groups (`gootester-community@googlegroups.com`), accepts your opt-in URL, and installs the app from the Google Play Store receives genuine **`PLAY_RECOGNIZED`** and **`LICENSED`** verdicts automatically—identical to public Production users!"
         ],
         table: {
           headers: ["Play Integrity Field", "Expected Verdict in Closed Testing", "What It Cryptographically Proves"],
@@ -1084,7 +1084,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
         heading: "6. Unifying Runtime Secret Security with Zero-Credential Closed Testing",
         paragraphs: [
           "True security discipline spans both your compiled Android binary and your Play Console release operations. Just as you should never ship a live Gemini API key inside a client `.aab`, you should never hand over your Google Play Console login, Google Cloud service-account JSON keys, or `.jks` upload keystore to third-party testing freelancers.",
-          "GOOtester's architecture reinforces both halves of this security posture. You authorize `testers@gootester.com` via Play Console's native Google Groups field—sharing zero credentials—and our real human testers ($6 Basic, $12 Standard, $20 Premium) install your genuine Play-signed binary directly from the Google Play Store on certified physical handsets, satisfying `PLAY_RECOGNIZED` and `LICENSED` Play Integrity checks out of the box.",
+          "GOOtester's architecture reinforces both halves of this security posture. You authorize `gootester-community@googlegroups.com` via Play Console's native Google Groups field—sharing zero credentials—and our real human testers ($6 Basic, $12 Standard, $20 Premium) install your genuine Play-signed binary directly from the Google Play Store on certified physical handsets, satisfying `PLAY_RECOGNIZED` and `LICENSED` Play Integrity checks out of the box.",
           "Meanwhile, if you run GOOtester's standalone physical-device ADB QA sweep on a dedicated pre-release build to benchmark startup latency and memory footprint, our isolated diagnostic workflow validates graceful error handling without ever mingling automated ADB sessions with your 14-day human opt-in track."
         ],
         subsections: [
@@ -1118,7 +1118,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
       },
       {
         question: "Do human testers on a Google Play Closed Testing track pass Play Integrity PLAY_RECOGNIZED checks?",
-        answer: "Yes. When testers opt in via your Google Group (`testers@gootester.com`) and download your app from the Google Play Store on certified Android devices, Play Integrity returns `PLAY_RECOGNIZED`, `MEETS_DEVICE_INTEGRITY`, and `LICENSED`."
+        answer: "Yes. When testers opt in via your Google Group (`gootester-community@googlegroups.com`) and download your app from the Google Play Store on certified Android devices, Play Integrity returns `PLAY_RECOGNIZED`, `MEETS_DEVICE_INTEGRITY`, and `LICENSED`."
       },
       {
         question: "Why did Firebase App Check start returning 403 errors as soon as I uploaded my app to Closed Testing?",
@@ -1126,7 +1126,7 @@ export const CLUSTER_9_POST_LAUNCH_ARTICLES = [
       },
       {
         question: "Does GOOtester ever need my Google Cloud keys, keystore, or Play Console login?",
-        answer: "Never. GOOtester operates on a strict zero-credential delegation model: you only add `testers@gootester.com` to your Closed Testing Google Groups setting and share your public Play Store Web Opt-In URL."
+        answer: "Never. GOOtester operates on a strict zero-credential delegation model: you only add `gootester-community@googlegroups.com` to your Closed Testing Google Groups setting and share your public Play Store Web Opt-In URL."
       }
     ],
     relatedSlugs: [

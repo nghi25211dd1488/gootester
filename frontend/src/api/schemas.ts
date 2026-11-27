@@ -1,4 +1,11 @@
 import { z } from "zod";
+import { extractSafeApiError } from "./safeError";
+
+// Disable Zod v4 JIT code generation (new Function) so strict CSP (script-src 'self')
+// NEVER emits securitypolicyviolation eval errors on any route.
+z.config({ jitless: true });
+
+export { extractSafeApiError };
 
 export const androidPackageSchema = z
   .string()
@@ -113,40 +120,3 @@ export const apiErrorEnvelopeSchema = z.object({
     field_errors: z.record(z.string(), z.string()).optional()
   })
 });
-
-export function extractSafeApiError(
-  status: number,
-  body: unknown,
-  headerRequestId: string | null,
-  retryAfterHeader: string | null
-): { code: string; message: string; requestId: string; fieldErrors?: Record<string, string>; retryAfterSec?: number } {
-  const fallbackId = headerRequestId || "req_unknown";
-  const retryAfterSec = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : undefined;
-  const parsed = apiErrorEnvelopeSchema.safeParse(body);
-  if (parsed.success) {
-    return {
-      code: parsed.data.error.code,
-      message: parsed.data.error.message,
-      requestId: parsed.data.error.request_id || fallbackId,
-      fieldErrors: parsed.data.error.field_errors,
-      retryAfterSec: Number.isFinite(retryAfterSec) ? retryAfterSec : undefined
-    };
-  }
-  if (body && typeof body === "object" && "error" in body && typeof (body as { error: unknown }).error === "string") {
-    return {
-      code: "REQUEST_FAILED",
-      message: (body as { error: string }).error,
-      requestId: fallbackId,
-      retryAfterSec: Number.isFinite(retryAfterSec) ? retryAfterSec : undefined
-    };
-  }
-  return {
-    code: status === 0 ? "NETWORK_OFFLINE" : `HTTP_${status}`,
-    message:
-      status === 0
-        ? "Network request failed. Check your connection and try again."
-        : "The request could not be completed. Check status before trying again.",
-    requestId: fallbackId,
-    retryAfterSec: Number.isFinite(retryAfterSec) ? retryAfterSec : undefined
-  };
-}

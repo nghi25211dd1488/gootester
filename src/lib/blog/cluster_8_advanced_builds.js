@@ -154,7 +154,7 @@ export const CLUSTER_8_ADVANCED_BUILDS_ARTICLES = [
         paragraphs: [
           "Standard utility apps typically pass their initial Closed Testing track review within 24 to 72 hours. By contrast, apps declaring Health Connect permissions, financial portfolio tracking, `AccessibilityService`, or `VpnService` enter specialized human review queues that regularly take five to ten business days—and occasionally require one round of declaration edits.",
           "If you purchase a rigid testing gig that starts a 14-day billing timer the second your payment clears, an eight-day Google Play review hold wipes out over half of your paid window before a single tester can even open your opt-in URL. Worse, testers clicking an unapproved closed track link encounter an HTTP 404 'Item not found' error.",
-          "GOOtester eliminates this timing risk cleanly: our compliance clock never starts at checkout. You can submit your Closed Testing release to Google Play, wait calmly through a seven-day Health Connect review, and bind `testers@gootester.com` in your Google Groups field—our 14-day (or 16-day / 24-day buffer) window starts only once your track is live and testers are actively opting in."
+          "GOOtester eliminates this timing risk cleanly: our compliance clock never starts at checkout. You can submit your Closed Testing release to Google Play, wait calmly through a seven-day Health Connect review, and bind `gootester-community@googlegroups.com` in your Google Groups field—our 14-day (or 16-day / 24-day buffer) window starts only once your track is live and testers are actively opting in."
         ],
         callout: {
           tone: "info",
@@ -166,7 +166,7 @@ export const CLUSTER_8_ADVANCED_BUILDS_ARTICLES = [
         id: "shipping-safe-mid-test-updates-during-14-days",
         heading: "6. Shipping Iterative Closed Track Updates Without Triggering Policy Holds",
         paragraphs: [
-          "Once your restricted-category app clears initial review and 12+ testers via `testers@gootester.com` begin their 14 consecutive days, you still want to ship one or two maintenance updates (`versionCode` increments) to demonstrate active QA iteration for your eventual Production Access questionnaire.",
+          "Once your restricted-category app clears initial review and 12+ testers via `gootester-community@googlegroups.com` begin their 14 consecutive days, you still want to ship one or two maintenance updates (`versionCode` increments) to demonstrate active QA iteration for your eventual Production Access questionnaire.",
           "The golden rule for mid-cycle updates on sensitive apps is **manifest permission stability**. When you upload `versionCode 102` on Day 6 to fix layout padding or dark-mode contrast, ensure your `AndroidManifest.xml` permissions list remains byte-for-byte identical to `versionCode 101`. Adding even one new `android.permission.health.*` scope mid-test pauses rollout behind a fresh App Content declaration gate.",
           "Keep Managed Publishing turned **Off** during your 14-day closed test so approved point releases roll out automatically to your opted-in testers. Then, in Question 3 of the Production Access form, explicitly document how your closed cohort validated your Prominent Disclosure flows, Health Connect permission rationales, and graceful permission-denial states."
         ]
@@ -177,7 +177,7 @@ export const CLUSTER_8_ADVANCED_BUILDS_ARTICLES = [
       "Inspect your merged AndroidManifest.xml and remove any unused Health Connect, location, or VpnService permissions using tools:node=\"remove\".",
       "Host a live HTTPS privacy policy that includes explicit Limited Use language matching your Play Console Data Safety and Health Connect declarations.",
       "Provide non-expiring demo login credentials under Play Console > App content > App access so automated and human reviewers never hit an authentication wall.",
-      "Wait until Play Console marks your Closed Testing release as Available to testers before activating tester recruitment via testers@gootester.com.",
+      "Wait until Play Console marks your Closed Testing release as Available to testers before activating tester recruitment via gootester-community@googlegroups.com.",
       "Freeze sensitive manifest permissions during mid-test versionCode bug-fix releases so updates roll out rapidly without re-entering multi-day policy holds."
     ],
     faqs: [
@@ -195,7 +195,7 @@ export const CLUSTER_8_ADVANCED_BUILDS_ARTICLES = [
       },
       {
         question: "Does GOOtester charge me for days spent waiting on Google Play's restricted-category review?",
-        answer: "Never. GOOtester's compliance clock never starts at checkout. Your 14-day (or 16/24-day) testing window only begins once Google Play approves your Closed Testing release and our real human testers via testers@gootester.com begin opting in."
+        answer: "Never. GOOtester's compliance clock never starts at checkout. Your 14-day (or 16/24-day) testing window only begins once Google Play approves your Closed Testing release and our real human testers via gootester-community@googlegroups.com begin opting in."
       }
     ],
     relatedSlugs: [
@@ -382,7 +382,7 @@ export const CLUSTER_8_ADVANCED_BUILDS_ARTICLES = [
         id: "executing-your-14-day-kmp-closed-test",
         heading: "6. Running a High-Signal 14-Day Closed Testing Sprint with GOOtester",
         paragraphs: [
-          "With your signed, R8-shrunk `:composeApp:bundleRelease` artifact verified locally via `bundletool`, upload it to your Google Play Console Closed Testing track, enable all target Countries/Regions, and bind `testers@gootester.com` under the Google Groups option.",
+          "With your signed, R8-shrunk `:composeApp:bundleRelease` artifact verified locally via `bundletool`, upload it to your Google Play Console Closed Testing track, enable all target Countries/Regions, and bind `gootester-community@googlegroups.com` under the Google Groups option.",
           "Once Google Play approves the initial release (`Available to testers`), GOOtester's real human testers opt in and install your KMP build across diverse physical Android devices. Use Days 4 through 11 to review UI feedback, verify Compose `WindowInsets` edge-to-edge behavior on Android 15 gesture navigation, and ship one or two point updates.",
           "When Day 14 unlocks the Production Access questionnaire, reference your exact `versionCode` releases, R8 deobfuscated zero-crash Vitals status, and Baseline Profile startup latency improvements to secure rapid Production approval."
         ],
@@ -392,8 +392,8 @@ export const CLUSTER_8_ADVANCED_BUILDS_ARTICLES = [
             detail: "Run ./gradlew :composeApp:bundleRelease and test the R8-minified binary on a device via bundletool to confirm kotlinx.serialization and Ktor work in release mode."
           },
           {
-            title: "Publish to Closed Testing & Add testers@gootester.com",
-            detail: "Upload composeApp-release.aab to Play Console Closed Testing, enable global countries, set Google Groups to testers@gootester.com, and submit your Web Opt-In URL."
+            title: "Publish to Closed Testing & Add gootester-community@googlegroups.com",
+            detail: "Upload composeApp-release.aab to Play Console Closed Testing, enable global countries, set Google Groups to gootester-community@googlegroups.com, and submit your Web Opt-In URL."
           },
           {
             title: "Ship Mid-Cycle Compose & Vitals Polish Updates",
@@ -408,7 +408,7 @@ export const CLUSTER_8_ADVANCED_BUILDS_ARTICLES = [
       "Test your R8-minified release AAB locally via bundletool before uploading to Play Console so serialization crashes never hit closed testers.",
       "Confirm proguard.map is bundled inside BUNDLE-METADATA of your .aab so Android Vitals stack traces deobfuscate automatically.",
       "Verify 16 KB ELF alignment across any native .so libraries pulled in by SQLDelight/SQLCipher, image loaders, or crash SDKs.",
-      "Configure testers@gootester.com on your Closed Testing track and ship 1–2 versionCode updates across the 14-day window."
+      "Configure gootester-community@googlegroups.com on your Closed Testing track and ship 1–2 versionCode updates across the 14-day window."
     ],
     faqs: [
       {
@@ -425,7 +425,7 @@ export const CLUSTER_8_ADVANCED_BUILDS_ARTICLES = [
       },
       {
         question: "Should I separate human closed testers from automated Compose performance profiling?",
-        answer: "Yes. Keep your 12+ opted-in human testers via testers@gootester.com focused on authentic installation continuity and UX feedback, while running ADB frame-time (dumpsys gfxinfo) and memory PSS diagnostics as a separate engineering QA pass."
+        answer: "Yes. Keep your 12+ opted-in human testers via gootester-community@googlegroups.com focused on authentic installation continuity and UX feedback, while running ADB frame-time (dumpsys gfxinfo) and memory PSS diagnostics as a separate engineering QA pass."
       }
     ],
     relatedSlugs: [
@@ -584,7 +584,7 @@ end`
         paragraphs: [
           "A critical security boundary separates GOOtester from legacy testing agencies: **GOOtester never asks for your Google Cloud Service Account credentials, Play Console login, or upload keystore**. Your own GitHub Actions or GitLab CI runner authenticates directly with `androidpublisher.googleapis.com` to commit the `.aab`, and then notifies GOOtester via a lightweight, zero-credential webhook.",
           "Immediately after `fastlane android closed_testing_release` succeeds, compute the 64-character SHA-256 digest of your `app-release.aab` and invoke `POST https://gootester.com/api/v1/ci/release` using a narrow API token scoped strictly to `ci:release` and `ci:status` (for example, `gt_live_example_token_12345`).",
-          "This webhook records immutable build provenance (`version_code`, `aab_sha256`, and `git_commit`) inside your campaign ledger, prompts your 12+ opted-in human testers (`testers@gootester.com`) to pull the Play Store update once live, and optionally queues a physical-device ADB smoke verification pass."
+          "This webhook records immutable build provenance (`version_code`, `aab_sha256`, and `git_commit`) inside your campaign ledger, prompts your 12+ opted-in human testers (`gootester-community@googlegroups.com`) to pull the Play Store update once live, and optionally queues a physical-device ADB smoke verification pass."
         ],
         codeBlock: {
           language: "bash",
@@ -622,8 +622,8 @@ curl -sS --fail-with-body -X POST "https://gootester.com/api/v1/ci/release" \\
         ],
         numberedSteps: [
           {
-            title: "Upload Initial AAB Manually & Bind testers@gootester.com",
-            detail: "Initialize your app in Play Console UI with versionCode 100, add testers@gootester.com via Google Groups, and wait for Available to testers status."
+            title: "Upload Initial AAB Manually & Bind gootester-community@googlegroups.com",
+            detail: "Initialize your app in Play Console UI with versionCode 100, add gootester-community@googlegroups.com via Google Groups, and wait for Available to testers status."
           },
           {
             title: "Ship Automated Day-6 & Day-11 Updates via edits.tracks",
@@ -807,7 +807,7 @@ suspend fun requestGoogleIdToken(
         paragraphs: [
           "Google Sign-In is not the only integration broken by Play App Signing's certificate swap. Any Google Cloud API key configured under *Application restrictions > Android apps* validates the calling APK's `packageName` + `SHA-1` header on every HTTP request.",
           "If your app embeds the **Google Maps SDK for Android**, **Places API**, **Routes API**, or **Firebase App Check (Play Integrity provider)**, leaving only your debug or upload SHA-1 on your restricted Google Cloud API key causes closed testers to see blank gray map tiles (`Authorization failure` in logcat) or failed App Check attestation tokens.",
-          "Audit every restricted API key in Google Cloud Console before inviting `testers@gootester.com` and ensure all three SHA-1 fingerprints—Debug, Upload, and Play App Signing—are listed on each Android key restriction entry."
+          "Audit every restricted API key in Google Cloud Console before inviting `gootester-community@googlegroups.com` and ensure all three SHA-1 fingerprints—Debug, Upload, and Play App Signing—are listed on each Android key restriction entry."
         ],
         bullets: [
           "Google Maps SDK: Missing Play App Signing SHA-1 renders an empty grid with a Google watermark and zero map tiles on Play-installed builds.",
@@ -851,7 +851,7 @@ apksigner verify --print-certs /tmp/apk-cert-check/base.apk`
         paragraphs: [
           "A broken Google Sign-In button on Day 1 creates two compounding problems: first, your 12+ human testers cannot enter the core app UI to exercise screens and generate rich engagement telemetry; second, Google Play policy reviewers who encounter a broken sign-in screen reject the build under the **Broken Functionality** policy.",
           "Alongside registering your Play App Signing SHA-1 and SHA-256 hashes, always provide a secondary email/password or magic-code reviewer login (for example, `developer@example.com` with a static test PIN) and record those credentials under *Play Console > Policy and programs > App content > App access*.",
-          "Once verified, bind `testers@gootester.com` to your Closed Testing track's Google Groups list so real human testers can authenticate smoothly, explore your full feature set, and keep your 14-day compliance streak uninterrupted."
+          "Once verified, bind `gootester-community@googlegroups.com` to your Closed Testing track's Google Groups list so real human testers can authenticate smoothly, explore your full feature set, and keep your 14-day compliance streak uninterrupted."
         ]
       }
     ],
@@ -861,7 +861,7 @@ apksigner verify --print-certs /tmp/apk-cert-check/base.apk`
       "Confirm Credential Manager's setServerClientId() receives your Web application OAuth 2.0 Client ID (client_type: 3), never an Android Client ID.",
       "Add your Play App Signing SHA-1 to any Android-restricted Google Cloud API keys powering Google Maps, Places, or Routes.",
       "Supply working fallback demo login credentials inside Play Console > App content > App access for Google policy reviewers.",
-      "Download your live Closed Testing release from the Play Store on a device and verify end-to-end Google Sign-In before inviting testers@gootester.com."
+      "Download your live Closed Testing release from the Play Store on a device and verify end-to-end Google Sign-In before inviting gootester-community@googlegroups.com."
     ],
     faqs: [
       {
@@ -1080,7 +1080,7 @@ adb shell am start -W -a android.intent.action.VIEW \\
         heading: "6. Verifying Asset Links Before Inviting Your 12 Closed Testers",
         paragraphs: [
           "Because updating `/.well-known/assetlinks.json` is purely a web-server deployment, you can publish your Play App Signing `SHA-256` fingerprint to production the moment Play Console initializes your app—even while your initial Closed Testing release is still `In review`!",
-          "That proactive sequence guarantees that when your Closed Testing track flips to `Available to testers` and you add `testers@gootester.com` via Google Groups, every single tester's device verifies your domain cleanly at first install (`verified` on Day 1).",
+          "That proactive sequence guarantees that when your Closed Testing track flips to `Available to testers` and you add `gootester-community@googlegroups.com` via Google Groups, every single tester's device verifies your domain cleanly at first install (`verified` on Day 1).",
           "Seamless magic-link login and deep-link navigation mean higher multi-screen tester retention, cleaner Android Vitals session logs, and zero 'Broken Functionality' surprises when you submit for Production Access after Day 14."
         ],
         callout: {
@@ -1096,7 +1096,7 @@ adb shell am start -W -a android.intent.action.VIEW \\
       "Confirm curl -i https://<domain>/.well-known/assetlinks.json returns HTTP 200 OK directly with Content-Type: application/json and zero redirects.",
       "Remove staging or localhost host entries from release AndroidManifest.xml autoVerify intent-filters.",
       "Verify Play Console > Grow > Deep links reports zero domain verification or manifest configuration errors.",
-      "Run adb shell pm get-app-links <package> on a Play-installed physical device to confirm 'verified' status before inviting testers@gootester.com."
+      "Run adb shell pm get-app-links <package> on a Play-installed physical device to confirm 'verified' status before inviting gootester-community@googlegroups.com."
     ],
     faqs: [
       {
@@ -1306,7 +1306,7 @@ bundletool get-size total \\
         heading: "6. Catching Shrinking Regressions During Your 14-Day Closed Test",
         paragraphs: [
           "Aggressive code and resource shrinking significantly boosts install conversion and cold-start speed, yet it also introduces two release-only failure modes: `ClassNotFoundException` from over-pruned reflection classes and `Resources$NotFoundException` from stripped dynamic drawables across specific screen densities or locales.",
-          "Running your shrunk `.aab` through a 14-day closed test with `testers@gootester.com` exercises real device-specific split APK combinations (`mdpi`/`xhdpi`/`xxhdpi`/`xxxhdpi` across diverse OEM skins) that single-device `adb` sideloading misses.",
+          "Running your shrunk `.aab` through a 14-day closed test with `gootester-community@googlegroups.com` exercises real device-specific split APK combinations (`mdpi`/`xhdpi`/`xxhdpi`/`xxxhdpi` across diverse OEM skins) that single-device `adb` sideloading misses.",
           "Pair your human tester cohort with a physical-device ADB QA diagnostic pass to verify zero `Resources$NotFoundException` crashes, lower RAM Proportional Set Size (PSS) from WebP decoding, and crisp startup metrics—giving you compelling quantitative optimization wins to cite in Question 2 of your Production Access application."
         ]
       }
@@ -1317,7 +1317,7 @@ bundletool get-size total \\
       "Configure androidResources.localeFilters to strip unused transitive library translations and restrict abiFilters to needed device architectures.",
       "Convert bulky PNG/JPEG graphics to WebP, adopt VectorDrawables for UI icons, and set ndk.debugSymbolLevel = \"FULL\".",
       "Add res/raw/keep.xml rules for any assets looked up dynamically via resources.getIdentifier() so resource shrinking never causes runtime crashes.",
-      "Offload datasets or game packs exceeding 200 MB into Play Asset Delivery modules and validate real Play CDN installs with testers@gootester.com."
+      "Offload datasets or game packs exceeding 200 MB into Play Asset Delivery modules and validate real Play CDN installs with gootester-community@googlegroups.com."
     ],
     faqs: [
       {
@@ -1334,7 +1334,7 @@ bundletool get-size total \\
       },
       {
         question: "Why should I test Play Feature Delivery and Play Asset Delivery on Closed Testing instead of just adb install?",
-        answer: "Plain adb install cannot simulate Google Play's cloud split delivery, deferred fast-follow queues, or cellular download consent dialogs. Publishing to a Closed Testing track with testers@gootester.com tests genuine Play Store CDN delivery end-to-end before public launch."
+        answer: "Plain adb install cannot simulate Google Play's cloud split delivery, deferred fast-follow queues, or cellular download consent dialogs. Publishing to a Closed Testing track with gootester-community@googlegroups.com tests genuine Play Store CDN delivery end-to-end before public launch."
       }
     ],
     relatedSlugs: [

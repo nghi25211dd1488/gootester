@@ -30,7 +30,7 @@ export const CLUSTER_2_TROUBLESHOOTING_ARTICLES = [
       "closed testing opt-in 404",
       "play console troubleshooting",
       "android closed testing url",
-      "testers@gootester.com",
+      "gootester-community@googlegroups.com",
       "12 testers 14 days"
     ],
     heroImage: {
@@ -47,7 +47,7 @@ export const CLUSTER_2_TROUBLESHOOTING_ARTICLES = [
     },
     keyTakeaways: [
       "Google Play deliberately returns a generic HTTP 404 ('App not available') on web opt-in links whenever the active browser account lacks track entitlement, hiding confidential pre-release package identifiers from unauthorized visitors.",
-      "Adding testers@gootester.com to your Closed Testing track does not take effect immediately upon clicking Save; you must also visit Publishing Overview and submit the pending configuration change for Google review.",
+      "Adding gootester-community@googlegroups.com to your Closed Testing track does not take effect immediately upon clicking Save; you must also visit Publishing Overview and submit the pending configuration change for Google review.",
       "When a tester successfully clicks 'Become a tester' on the web opt-in screen but encounters 'Item not found' inside the Android Play Store app, the root cause is almost always country availability or device account mismatch.",
       "Initial app submissions on personal Play Console accounts require completing every App Content declaration and passing Google's initial binary and metadata review before the web opt-in link activates for external testers.",
       "Paid apps block closed testing installations unless testers receive promotional codes, or the developer temporarily configures the app as free or enables License Testing for the tester group."
@@ -108,7 +108,7 @@ export const CLUSTER_2_TROUBLESHOOTING_ARTICLES = [
           {
             title: "Cause 2: Google Group Added Locally But Not Sent for Review",
             detail:
-              "Configuring testers@gootester.com in Closed Testing -> Testers and clicking Save leaves the change staged in Publishing Overview until explicitly submitted."
+              "Configuring gootester-community@googlegroups.com in Closed Testing -> Testers and clicking Save leaves the change staged in Publishing Overview until explicitly submitted."
           },
           {
             title: "Cause 3: Initial App Submission Still Awaiting First Google Review",
@@ -141,7 +141,7 @@ export const CLUSTER_2_TROUBLESHOOTING_ARTICLES = [
         id: "fixing-google-group-and-publishing-overview-sync",
         heading: "3. Verifying Google Group Binding and Publishing Overview Commits",
         paragraphs: [
-          "To eliminate Causes 2 and 3, navigate to Play Console -> Test and release -> Testing -> Closed testing -> Manage track, and open the Testers tab. Confirm that the radio selector is set to 'Google Groups' rather than 'Email lists', and verify that testers@gootester.com is listed cleanly without trailing whitespace or protocol prefixes. If you recently typed the address into the input field, remember that you must press Enter to crystallize the chip before clicking Save.",
+          "To eliminate Causes 2 and 3, navigate to Play Console -> Test and release -> Testing -> Closed testing -> Manage track, and open the Testers tab. Confirm that the radio selector is set to 'Google Groups' rather than 'Email lists', and verify that gootester-community@googlegroups.com is listed cleanly without trailing whitespace or protocol prefixes. If you recently typed the address into the input field, remember that you must press Enter to crystallize the chip before clicking Save.",
           "Next, open Publishing Overview from the left-hand navigation menu. Inspect the 'Changes ready to send for review' and 'Changes in review' panels. Whenever you modify tester groups, track countries, or store listing assets on an unpublished or actively reviewed app, Play Console batches those edits into a staging buffer. Until you click 'Send changes for review'—and, if Managed Publishing is enabled, subsequently publish the approved items—Google Play's opt-in servers continue reading the older snapshot.",
           "Finally, verify that your Closed Testing track displays an 'Active' status badge alongside a rolled-out release containing at least one valid Android App Bundle (.aab). If your release badge still says 'Draft' or 'In review', external testers outside your internal account list cannot access the opt-in screen yet. Always wait for the track status to transition to Active before starting your 14-day testing countdown."
         ],
@@ -193,18 +193,18 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         heading: "6. Using GOOtester Setup Verification to Catch 404s Before Your 14-Day Clock Starts",
         paragraphs: [
           "Attempting to start a 14-day closed test while your track suffers from a hidden 404 or regional catalog lock wastes precious release calendar days. If testers cannot opt in or download your app on Day 1, Google Play Console's continuous 12-tester opt-in counter remains at zero, forcing you to restart the entire two-week qualification window once you discover the configuration mistake.",
-          "GOOtester eliminates this false-start risk through a mandatory Setup Verification preflight phase before assigning your dedicated cohort of physical Android testers. When you paste your package name and Web Opt-In URL into the GOOtester dashboard, our verification engine checks whether testers@gootester.com can resolve the opt-in endpoint and whether the Play Store catalog entry responds across global regions.",
+          "GOOtester eliminates this false-start risk through a mandatory Setup Verification preflight phase before assigning your dedicated cohort of physical Android testers. When you paste your package name and Web Opt-In URL into the GOOtester dashboard, our verification engine checks whether gootester-community@googlegroups.com can resolve the opt-in endpoint and whether the Play Store catalog entry responds across global regions.",
           "Only after your track passes automated and human preflight verification does GOOtester dispatch your app to the 12+ physical testing fleet and initialize your 14-day telemetry ledger. If any of the seven root causes above are detected during setup, the dashboard provides an immediate, specific remediation step so you can fix the Play Console setting in minutes rather than losing days."
         ],
         callout: {
           tone: "success",
           title: "Zero-Risk Preflight Gate",
-          body: "Your 14-day testing window in GOOtester never burns campaign days while your opt-in URL returns a 404. Our preflight gate confirms live Google Group entitlement for testers@gootester.com before Day 1 begins."
+          body: "Your 14-day testing window in GOOtester never burns campaign days while your opt-in URL returns a 404. Our preflight gate confirms live Google Group entitlement for gootester-community@googlegroups.com before Day 1 begins."
         }
       }
     ],
     checklist: [
-      "Confirm testers@gootester.com is selected under Closed Testing -> Testers -> Google Groups and saved with a visible chip.",
+      "Confirm gootester-community@googlegroups.com is selected under Closed Testing -> Testers -> Google Groups and saved with a visible chip.",
       "Open Google Play Console Publishing Overview and verify zero pending changes remain in 'Changes ready to send for review'.",
       "Check that your Closed Testing track status displays 'Active' and its latest release badge reads 'Available to selected testers'.",
       "Verify that all 170+ countries and regions are enabled on the specific Closed Testing track under the Countries / regions tab.",
@@ -218,7 +218,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
           "Google Play's /apps/testing/<package> endpoint requires an authenticated Google session belonging to an authorized tester group before it renders the opt-in card. In an unauthenticated incognito window—or when signed into an account not yet added to your Closed Testing track—Google intentionally returns a 404 error to conceal unreleased package identifiers."
       },
       {
-        question: "How long does it take for the opt-in URL to work after I add testers@gootester.com in Play Console?",
+        question: "How long does it take for the opt-in URL to work after I add gootester-community@googlegroups.com in Play Console?",
         answer:
           "If your app has already passed its initial Google review and you submit the group change through Publishing Overview, Google Group entitlement typically propagates within 5 to 20 minutes. If your app is a brand-new submission awaiting its very first Play Console review, the opt-in URL activates only after that initial review completes (usually 24 to 72 hours)."
       },
@@ -246,7 +246,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
       "Why Google Groups is the architectural standard for 14-day closed testing, how to migrate away from static CSV lists without losing track history, and how zero-credential permission boundaries protect your developer account.",
     metaTitle: "Google Groups vs Email Lists in Play Console Closed Testing — GOOtester",
     metaDescription:
-      "Compare Google Groups vs Email Lists in Google Play Console Closed Testing. Learn zero-credential tester onboarding with testers@gootester.com in 5 minutes.",
+      "Compare Google Groups vs Email Lists in Google Play Console Closed Testing. Learn zero-credential tester onboarding with gootester-community@googlegroups.com in 5 minutes.",
     category: "play-console-troubleshooting",
     categoryLabel: "Play Console Setup & Error Troubleshooting",
     publishedAt: "2026-11-25",
@@ -260,7 +260,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
     tags: [
       "google groups closed testing",
       "play console email lists",
-      "testers@gootester.com",
+      "gootester-community@googlegroups.com",
       "zero credential testing",
       "play console permissions",
       "android closed testing setup"
@@ -275,11 +275,11 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
       src: "/assets/blog/google-groups-vs-email-lists-play-console-closed-testing-diagram.svg",
       alt: "Zero-credential security boundary between the developer's Play Console account and GOOtester's Google Group",
       caption:
-        "Zero-credential authorization model: testers@gootester.com grants download and opt-in rights on the Closed track without exposing Play Console admin access."
+        "Zero-credential authorization model: gootester-community@googlegroups.com grants download and opt-in rights on the Closed track without exposing Play Console admin access."
     },
     keyTakeaways: [
       "Google Play Console supports two mutually exclusive access control mechanisms on Closed Testing tracks—Email Lists and Google Groups—and only one mode can remain active on a track at any given moment.",
-      "Binding a single Google Group address (testers@gootester.com) allows tester roster additions or device replacements dynamically without triggering a new Publishing Overview review cycle inside Play Console.",
+      "Binding a single Google Group address (gootester-community@googlegroups.com) allows tester roster additions or device replacements dynamically without triggering a new Publishing Overview review cycle inside Play Console.",
       "Static CSV Email Lists require collecting raw personal email addresses upfront and submitting a Play Console configuration update every time a backup tester is added during the 14-day window.",
       "Adding a Google Group to your Closed Testing track grants members strictly the right to opt into and download your pre-release app from Google Play; it grants zero access to your Play Console dashboard.",
       "Switching an active Closed Testing track from Email Lists to Google Groups preserves your existing uploaded Android App Bundles, release notes, and version history."
@@ -291,15 +291,15 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         paragraphs: [
           "When configuring a Closed Testing track in Google Play Console, developers encounter a fundamental architectural choice under the Testers tab: 'Email lists' versus 'Google Groups'. While both options ultimately gate who can click 'Become a tester' at your Web Opt-In URL, they operate very differently under the hood and carry major operational consequences during a 14-day production access campaign.",
           "With Email Lists, Play Console stores a static array of individual Google account addresses inside your track configuration state. Every time you add or remove an address from that list, Play Console treats the edit as a track configuration mutation that must be saved and, in many cases, pushed through Publishing Overview before the new tester can access the opt-in link and download the release binary onto their device.",
-          "With Google Groups, Play Console delegates membership resolution dynamically to Google's directory infrastructure. Instead of managing dozens of individual emails inside Play Console, you bind one group identifier—such as testers@gootester.com—a single time. Whenever a verified tester inside that group visits your Web Opt-In URL, Google Play verifies group membership in real time and grants immediate opt-in eligibility without requiring another Play Console form save."
+          "With Google Groups, Play Console delegates membership resolution dynamically to Google's directory infrastructure. Instead of managing dozens of individual emails inside Play Console, you bind one group identifier—such as gootester-community@googlegroups.com—a single time. Whenever a verified tester inside that group visits your Web Opt-In URL, Google Play verifies group membership in real time and grants immediate opt-in eligibility without requiring another Play Console form save."
         ],
         table: {
-          headers: ["Capability / Dimension", "Static CSV Email Lists", "Google Groups (testers@gootester.com)"],
+          headers: ["Capability / Dimension", "Static CSV Email Lists", "Google Groups (gootester-community@googlegroups.com)"],
           rows: [
             [
               "Initial Setup Effort",
               "Manual collection, formatting, and CSV upload of 12–20 individual emails",
-              "Paste a single address (testers@gootester.com) and save once"
+              "Paste a single address (gootester-community@googlegroups.com) and save once"
             ],
             [
               "Adding Backup Testers Mid-Test",
@@ -336,15 +336,15 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
           "Static CSV lists lock your tester roster behind Play Console's Publishing Overview queue whenever a replacement tester is needed.",
           "Collecting raw personal email addresses on public forums exposes participants to spam and creates unnecessary PII handling burdens.",
           "Play Console allows only one active mode per Closed Testing track: selecting Email Lists automatically disables Google Groups until switched.",
-          "Using Google Groups with testers@gootester.com ensures a built-in safety buffer of verified testers without manual CSV administration."
+          "Using Google Groups with gootester-community@googlegroups.com ensures a built-in safety buffer of verified testers without manual CSV administration."
         ]
       },
       {
         id: "step-by-step-google-group-configuration",
-        heading: "3. Step-by-Step: Binding testers@gootester.com to Your Closed Testing Track",
+        heading: "3. Step-by-Step: Binding gootester-community@googlegroups.com to Your Closed Testing Track",
         paragraphs: [
           "Configuring your Closed Testing track for Google Groups takes less than three minutes and requires only one permanent entry. Start by opening Google Play Console, selecting your application, and navigating to Test and release -> Testing -> Closed testing in the left sidebar. Locate your active closed track—typically named 'Closed testing - Alpha'—and click 'Manage track'.",
-          "Switch to the 'Testers' tab at the top of the track workspace. Select the 'Google Groups' radio button. In the 'Enter Google Group email address' input box, enter testers@gootester.com and press the Enter key (or click Add) so that the address renders as an attached pill badge beneath the input field. Merely typing the text without pressing Enter before clicking Save is a common UI pitfall that leaves the group list empty.",
+          "Switch to the 'Testers' tab at the top of the track workspace. Select the 'Google Groups' radio button. In the 'Enter Google Group email address' input box, enter gootester-community@googlegroups.com and press the Enter key (or click Add) so that the address renders as an attached pill badge beneath the input field. Merely typing the text without pressing Enter before clicking Save is a common UI pitfall that leaves the group list empty.",
           "Click 'Save' in the bottom-right corner, then scroll down to the 'How testers join your test' section and click 'Copy link' next to the Web URL (https://play.google.com/apps/testing/<your.package.name>). Finally, navigate to Publishing Overview in the left menu and submit any queued changes for review so the Google Group binding propagates to Google Play's production edge."
         ],
         numberedSteps: [
@@ -359,9 +359,9 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
               "Open the Testers tab and switch the radio selector from 'Email lists' to 'Google Groups'."
           },
           {
-            title: "Add testers@gootester.com as a Confirmed Chip",
+            title: "Add gootester-community@googlegroups.com as a Confirmed Chip",
             detail:
-              "Type testers@gootester.com into the field, press Enter so it appears as a confirmed chip, and click Save."
+              "Type gootester-community@googlegroups.com into the field, press Enter so it appears as a confirmed chip, and click Save."
           },
           {
             title: "Commit Track Changes in Publishing Overview",
@@ -375,8 +375,8 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         heading: "4. Switching From Email Lists to Google Groups Without Losing Release History",
         paragraphs: [
           "Developers who already uploaded an Android App Bundle (.aab) to a Closed Testing track while using Email Lists often worry that switching the Testers tab to Google Groups will wipe out their uploaded release or force them to increment their versionCode. In Google Play Console's data model, release artifacts and tester authorization lists are stored as independent track properties.",
-          "When you toggle your Closed Testing track from 'Email lists' to 'Google Groups', add testers@gootester.com, and save, your active release binary, release notes, and roll-out state remain completely intact. You do not need to re-upload your .aab, rebuild your Gradle project, or create a brand-new testing track just to adopt Google Groups for your 14-day production access campaign.",
-          "However, be aware of one crucial nuance: because 'Email lists' and 'Google Groups' are mutually exclusive radio buttons on a single track, switching from Email Lists to Google Groups replaces the authorization source for that track. If you amass 12+ testers through testers@gootester.com, that single Google Group easily satisfies and exceeds the entire 12-tester threshold on its own, while maintaining a clean, centralized authorization boundary across all fourteen consecutive days."
+          "When you toggle your Closed Testing track from 'Email lists' to 'Google Groups', add gootester-community@googlegroups.com, and save, your active release binary, release notes, and roll-out state remain completely intact. You do not need to re-upload your .aab, rebuild your Gradle project, or create a brand-new testing track just to adopt Google Groups for your 14-day production access campaign.",
+          "However, be aware of one crucial nuance: because 'Email lists' and 'Google Groups' are mutually exclusive radio buttons on a single track, switching from Email Lists to Google Groups replaces the authorization source for that track. If you amass 12+ testers through gootester-community@googlegroups.com, that single Google Group easily satisfies and exceeds the entire 12-tester threshold on its own, while maintaining a clean, centralized authorization boundary across all fourteen consecutive days."
         ],
         callout: {
           tone: "info",
@@ -389,15 +389,15 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         heading: "5. Zero-Credential Security: Why You Never Share Play Console Access",
         paragraphs: [
           "A dangerous anti-pattern promoted by low-quality freelance gigs is asking developers to invite an external agency email under Play Console -> Users and permissions with 'Admin' or 'Release manager' privileges. Granting third parties direct user access to your Google Play Developer account creates severe security, policy, and account-association risks under Google Play's Developer Program Policies.",
-          "Google Groups on a Closed Testing track operate on an entirely separate, zero-credential consumer entitlement plane. Adding testers@gootester.com under Closed testing -> Manage track -> Testers grants zero access to your Play Console dashboard, zero visibility into your financial or payout reports, and zero ability to modify store listings or upload binaries.",
-          "The sole permission granted to testers@gootester.com is identical to giving a beta customer a private download pass: members of the group can open your public Web Opt-In URL, click 'Become a tester', and install your signed app from the Google Play Store onto their physical Android devices. Your developer account credentials, signing keys, and Users & Permissions roster remain 100% under your exclusive control."
+          "Google Groups on a Closed Testing track operate on an entirely separate, zero-credential consumer entitlement plane. Adding gootester-community@googlegroups.com under Closed testing -> Manage track -> Testers grants zero access to your Play Console dashboard, zero visibility into your financial or payout reports, and zero ability to modify store listings or upload binaries.",
+          "The sole permission granted to gootester-community@googlegroups.com is identical to giving a beta customer a private download pass: members of the group can open your public Web Opt-In URL, click 'Become a tester', and install your signed app from the Google Play Store onto their physical Android devices. Your developer account credentials, signing keys, and Users & Permissions roster remain 100% under your exclusive control."
         ],
         codeBlock: {
           language: "json",
           filename: "zero-credential-permission-boundary.json",
           code: `{
   "configurationLocation": "Play Console -> Testing -> Closed testing -> Manage track -> Testers",
-  "googleGroupAddress": "testers@gootester.com",
+  "googleGroupAddress": "gootester-community@googlegroups.com",
   "grantedCapabilities": [
     "View Web Opt-In consent screen at https://play.google.com/apps/testing/<package>",
     "Download Play-signed closed track APK splits via official Google Play Store app",
@@ -415,21 +415,21 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         id: "gootester-preflight-validation-engine",
         heading: "6. Automated Preflight Verification With GOOtester",
         paragraphs: [
-          "Once you bind testers@gootester.com to your Closed Testing track and commit the update in Publishing Overview, GOOtester's onboarding flow verifies the configuration before dispatching your app to the testing fleet. Simply submit your Android package name (for example, com.example.myapp) and your Web Opt-In link inside the GOOtester dashboard to trigger real-time entitlement inspection.",
-          "During the Setup Verification stage, GOOtester probes the opt-in endpoint under the testers@gootester.com identity umbrella to confirm that Google Play renders the active 'Become a tester' screen rather than a 404 page. Simultaneously, our diagnostic checks validate that your Play Store listing resolves across international regions, that your release badge is actively rolled out, and that no paid-app paywall blocks installation.",
+          "Once you bind gootester-community@googlegroups.com to your Closed Testing track and commit the update in Publishing Overview, GOOtester's onboarding flow verifies the configuration before dispatching your app to the testing fleet. Simply submit your Android package name (for example, com.example.myapp) and your Web Opt-In link inside the GOOtester dashboard to trigger real-time entitlement inspection.",
+          "During the Setup Verification stage, GOOtester probes the opt-in endpoint under the gootester-community@googlegroups.com identity umbrella to confirm that Google Play renders the active 'Become a tester' screen rather than a 404 page. Simultaneously, our diagnostic checks validate that your Play Store listing resolves across international regions, that your release badge is actively rolled out, and that no paid-app paywall blocks installation.",
           "This architectural combination—Google Groups for frictionless, dynamic tester authorization plus automated preflight verification—turns what used to be a chaotic multi-day spreadsheet chore into a predictable, five-minute engineering setup. As soon as verification passes, 12+ real testers on physical Android smartphones opt in and maintain continuous daily compliance for the full 14-day window until your Production access button unlocks."
         ],
         callout: {
           tone: "success",
           title: "Five-Minute Onboarding Standard",
-          body: "Add testers@gootester.com once in Closed Testing -> Testers -> Google Groups, commit in Publishing Overview, and submit your Web Opt-In link in GOOtester to begin verified physical-device testing."
+          body: "Add gootester-community@googlegroups.com once in Closed Testing -> Testers -> Google Groups, commit in Publishing Overview, and submit your Web Opt-In link in GOOtester to begin verified physical-device testing."
         }
       }
     ],
     checklist: [
       "Verify you are editing a Closed Testing track (such as Alpha) and NOT the Internal Testing track, which lacks Google Groups support.",
       "Confirm the 'Google Groups' radio button is selected under Closed testing -> Manage track -> Testers.",
-      "Ensure testers@gootester.com appears as a saved chip below the input box rather than unsaved text inside the field.",
+      "Ensure gootester-community@googlegroups.com appears as a saved chip below the input box rather than unsaved text inside the field.",
       "Never add external testing services under Play Console -> Users and permissions; keep your developer account 100% zero-credential.",
       "Check Publishing Overview to confirm your Google Group configuration change is not sitting unsubmitted in the draft queue.",
       "Copy the exact Web Opt-In URL (https://play.google.com/apps/testing/<package>) from the bottom of the Testers tab."
@@ -441,19 +441,19 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
           "If you only see an Email Lists option and no Google Groups radio button, you are currently viewing the Internal Testing track rather than a Closed Testing track. Navigate to Test and release -> Testing -> Closed testing, select your Alpha track (or create a new Closed Testing track), and open the Testers tab there."
       },
       {
-        question: "Does adding testers@gootester.com give anyone access to my Google Play Console account?",
+        question: "Does adding gootester-community@googlegroups.com give anyone access to my Google Play Console account?",
         answer:
           "No. Adding a Google Group under Closed testing -> Testers only authorizes members of that group to opt in and download your app from the Google Play Store as beta testers. It provides zero access to your Play Console dashboard, settings, financials, or Users and permissions."
       },
       {
         question: "Can I use both an Email List and a Google Group at the same time on the same Closed Testing track?",
         answer:
-          "Google Play Console treats 'Email lists' and 'Google Groups' as mutually exclusive radio buttons on any single Closed Testing track. However, a single Google Group like testers@gootester.com already contains all 12+ verified testers required to satisfy Google's 14-day closed testing requirement."
+          "Google Play Console treats 'Email lists' and 'Google Groups' as mutually exclusive radio buttons on any single Closed Testing track. However, a single Google Group like gootester-community@googlegroups.com already contains all 12+ verified testers required to satisfy Google's 14-day closed testing requirement."
       },
       {
         question: "Do I have to upload a new Android App Bundle (.aab) if I switch my track from Email Lists to Google Groups?",
         answer:
-          "No. Your uploaded releases and your tester authorization mode are stored separately on the track. Switching the radio button to Google Groups, adding testers@gootester.com, and saving preserves your existing active .aab release without requiring a versionCode bump."
+          "No. Your uploaded releases and your tester authorization mode are stored separately on the track. Switching the radio button to Google Groups, adding gootester-community@googlegroups.com, and saving preserves your existing active .aab release without requiring a versionCode bump."
       }
     ],
     relatedSlugs: [
@@ -513,7 +513,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         heading: "1. The 'Saved But Not Live' Illusion in Google Play Console",
         paragraphs: [
           "Modern web applications train developers to expect that clicking a primary blue 'Save' button immediately applies a configuration change. Google Play Console breaks this assumption by implementing a distributed, multi-page staging model similar to a Git working tree: local form saves write to a draft workspace, while the Publishing Overview dashboard controls when those staged commits are actually dispatched to Google's review and distribution pipeline.",
-          "Consequently, hundreds of developers add testers@gootester.com to their Closed Testing track, click Save, copy the Web Opt-In link, and wait days wondering why every tester receives an HTTP 404 error. When they finally open Publishing Overview in the left navigation bar, they discover their Google Group addition sitting untouched under the heading 'Changes ready to send for review'.",
+          "Consequently, hundreds of developers add gootester-community@googlegroups.com to their Closed Testing track, click Save, copy the Web Opt-In link, and wait days wondering why every tester receives an HTTP 404 error. When they finally open Publishing Overview in the left navigation bar, they discover their Google Group addition sitting untouched under the heading 'Changes ready to send for review'.",
           "Understanding why Google designed Play Console this way prevents endless frustration. Because a single release often touches multiple surfaces—store listing screenshots, content ratings, target countries, and binary tracks—Play Console lets you batch those edits together so Google's policy scanner can evaluate them as an atomic transaction. The downside is that an unsubmitted batch freezes your closed test before Day 1 even starts."
         ],
         table: {
@@ -597,7 +597,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         paragraphs: [
           "Another subtle trap inside Publishing Overview is review queue contamination. When you submit multiple changes together in one batch, Google's review pipeline evaluates the entire batch according to its highest-risk item. A routine Google Group addition or minor bug-fix .aab on a Closed Testing track normally passes automated verification rapidly once the app has passed its initial review.",
           "However, if you simultaneously edit your main Store Listing title, upload new promotional screenshots, alter your Data Safety questionnaire, or add a restricted Android permission like FOREGROUND_SERVICE_LOCATION in the same batch, the entire transaction is routed into a deeper policy review queue that can take several days.",
-          "If your primary goal today is unlocking your Web Opt-In URL so your 12+ testers can start Day 1, keep your Publishing Overview submission laser-focused. Commit your Google Group binding (testers@gootester.com), your 170+ country availability selection, and your stable Closed Testing .aab release first, without layering non-essential cosmetic store listing experiments on top while the submission is in flight."
+          "If your primary goal today is unlocking your Web Opt-In URL so your 12+ testers can start Day 1, keep your Publishing Overview submission laser-focused. Commit your Google Group binding (gootester-community@googlegroups.com), your 170+ country availability selection, and your stable Closed Testing .aab release first, without layering non-essential cosmetic store listing experiments on top while the submission is in flight."
         ],
         bullets: [
           "Submit essential Closed Testing track configurations (Testers, Countries, and active AAB) as a clean, self-contained batch.",
@@ -612,7 +612,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         paragraphs: [
           "When you create a brand-new application in Google Play Console, its top-level header displays an app status of 'Draft'. An app remains in Draft status until you complete the initial setup checklist—including Privacy Policy, App Access credentials (if your app has a login screen), Ads declaration, Content Rating questionnaire, Target Audience, Data Safety, and Government/Financial features—and roll out your first release to a track.",
           "Many developers upload an .aab to Closed Testing and click 'Save as draft' on the release page instead of clicking 'Next' -> 'Save and publish' (or 'Send changes for review'). A draft release inside a Closed Testing track does not activate the track, does not register with Google Play's testing entitlement graph, and never generates a working external opt-in page.",
-          "You can verify whether your Closed Testing release is genuinely active by checking the release status badge under Test and release -> Testing -> Closed testing -> Manage track -> Releases. The status must transition out of 'Draft' into 'In review' and finally to 'Available to selected testers' (with the top-level track status reading 'Active') before external testers in testers@gootester.com can opt in and download the app."
+          "You can verify whether your Closed Testing release is genuinely active by checking the release status badge under Test and release -> Testing -> Closed testing -> Manage track -> Releases. The status must transition out of 'Draft' into 'In review' and finally to 'Available to selected testers' (with the top-level track status reading 'Active') before external testers in gootester-community@googlegroups.com can opt in and download the app."
         ],
         codeBlock: {
           language: "text",
@@ -636,7 +636,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
   Track Status:        Active
   Release Badge:       Available to selected testers (Full rollout)
   Publishing Overview: 0 changes ready to send / 0 changes ready to publish
-  Opt-In URL:          HTTP 200 ("Become a tester" active for testers@gootester.com)`
+  Opt-In URL:          HTTP 200 ("Become a tester" active for gootester-community@googlegroups.com)`
         }
       },
       {
@@ -732,7 +732,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
       "Google Play's Web Opt-In page (/apps/testing/<package>) does not check the tester's Play Store country, allowing a tester in any region to click 'Become a tester' even when their country is blocked from downloading the app.",
       "When a tester's Google Play Store account country is missing from your Closed Testing track's Countries / regions list, clicking 'Download it on Google Play' results in 'Item not found' or 'Not available in your country'.",
       "Closed Testing tracks can either inherit country availability from your Production configuration or maintain an independent track-level country list; leaving Production empty while inheriting results in zero testable countries.",
-      "Enabling all 170+ countries and regions on your Closed Testing track only exposes the app to members of your authorized Google Group (testers@gootester.com), never to the general public.",
+      "Enabling all 170+ countries and regions on your Closed Testing track only exposes the app to members of your authorized Google Group (gootester-community@googlegroups.com), never to the general public.",
       "After your 14-day closed test finishes and you prepare your Production launch, you can restrict your Production track strictly to your target commercial markets without affecting past testing telemetry."
     ],
     sections: [
@@ -742,7 +742,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         paragraphs: [
           "One of the most confusing diagnostic scenarios in Google Play Closed Testing occurs when a developer restricts their app to a single domestic country—for example, only the United States, Germany, or India—and then invites a globally distributed cohort of 12+ testers. Every single tester opens the Web Opt-In link in Chrome, clicks 'Become a tester', and receives a green confirmation message stating they are now enrolled in the test.",
           "Yet the moment testers outside that single selected country tap 'Download it on Google Play' to install the binary on their physical Android smartphones, the Google Play Store app rejects the request with 'Item not found' or 'This item isn't available in your country'. To the developer, the opt-in link clearly worked; to the tester, the app does not exist in the store.",
-          "This paradox happens because Google Play separates testing consent from regional store catalog fulfillment. The web opt-in service at play.google.com/apps/testing/<package> checks only whether the authenticated Google account belongs to testers@gootester.com. By contrast, the Android Google Play Store client resolves catalog entries against the user's permanently bound Play Store payment profile country and filters out any package lacking an active regional availability flag on that track."
+          "This paradox happens because Google Play separates testing consent from regional store catalog fulfillment. The web opt-in service at play.google.com/apps/testing/<package> checks only whether the authenticated Google account belongs to gootester-community@googlegroups.com. By contrast, the Android Google Play Store client resolves catalog entries against the user's permanently bound Play Store payment profile country and filters out any package lacking an active regional availability flag on that track."
         ],
         table: {
           headers: ["Validation Checkpoint", "Evaluates Google Group?", "Evaluates Play Store Country?", "Behavior When Country Is Missing"],
@@ -804,7 +804,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
         heading: "3. Why Enabling All 170+ Countries During Closed Testing Is Completely Safe",
         paragraphs: [
           "Developers building localized apps—such as a hyper-local transit guide, a regional delivery utility, or a language-specific education tool—sometimes hesitate to enable all countries during their 14-day closed test. They worry either that random users abroad will download the app and leave 1-star reviews, or that they will be permanently locked into global distribution when they graduate to Production.",
-          "Neither fear applies to Google Play Closed Testing. First, while an app is exclusively in Closed Testing, it does not appear in public Google Play Store search results or top charts anywhere in the world. Only authenticated accounts belonging to your approved Google Group (testers@gootester.com) who also possess your direct opt-in link can view the listing, and any feedback they submit goes solely to your private Play Console Testing Feedback inbox—never to public star ratings.",
+          "Neither fear applies to Google Play Closed Testing. First, while an app is exclusively in Closed Testing, it does not appear in public Google Play Store search results or top charts anywhere in the world. Only authenticated accounts belonging to your approved Google Group (gootester-community@googlegroups.com) who also possess your direct opt-in link can view the listing, and any feedback they submit goes solely to your private Play Console Testing Feedback inbox—never to public star ratings.",
           "Second, country availability is completely malleable when you transition to Production. Once you complete your 14-day closed test with 12+ testers and Google approves your Production access application, you can configure your Production track's Countries / regions list to include strictly the one or two commercial countries where you want public customers to download the app."
         ],
         callout: {
@@ -843,7 +843,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
 
 1. Tester taps "Download it on Google Play" after clicking "Become a tester" on the web.
 2. Android Play Store app sends request with:
-   - Authenticated Google Account OAuth token (verified in testers@gootester.com)
+   - Authenticated Google Account OAuth token (verified in gootester-community@googlegroups.com)
    - Device Profile configuration (SDK 34, arm64-v8a, screen density)
    - Google Play Account Profile Country (e.g., US, DE, GB, JP, BR, IN, SG)
 3. Play Store Catalog Engine intersects Account Profile Country with Track Countries / Regions:
@@ -878,7 +878,7 @@ adb shell am start -a android.intent.action.VIEW -d "market://details?id=com.exa
       {
         question: "If I select all countries and regions for Closed Testing, can the general public in those countries see or download my app?",
         answer:
-          "No. In Closed Testing, your app remains completely invisible in public Google Play Store search results across every country. Only users who are explicitly members of your approved Google Group (testers@gootester.com) and who open your Web Opt-In link can access and install the app."
+          "No. In Closed Testing, your app remains completely invisible in public Google Play Store search results across every country. Only users who are explicitly members of your approved Google Group (gootester-community@googlegroups.com) and who open your Web Opt-In link can access and install the app."
       },
       {
         question: "Can I restrict my app back to just one or two countries when I publish to Production after the 14-day test?",
@@ -1211,7 +1211,7 @@ keytool -export -rfc -keystore new-upload-key.jks -alias upload -file upload_cer
         paragraphs: [
           "Google Play Console gives developers of upfront Paid Apps two official mechanisms to let closed testers install the app without paying: **Promotional Codes** and **Price Sales ($0.00 temporary discount)**, both located under Monetize with Play -> Promo codes or App pricing -> Sales.",
           "When you create a Paid App Promo Code promotion in Play Console, you can generate up to 500 one-time redemption codes per quarter covering the paid app download itself. Each tester who redeems a code inside the Google Play Store app receives a permanent, genuine purchase entitlement for your package ID at $0.00 cost and immediately downloads the active Closed Testing build.",
-          "Alternatively, for apps that have already passed initial setup and permit promotional sales, scheduling a temporary $0.00 Sale changes the Play Store purchase button to '$0.00 (Free Sale)' for the duration of the window, allowing every opted-in member of testers@gootester.com to tap Install directly without entering individual promo codes."
+          "Alternatively, for apps that have already passed initial setup and permit promotional sales, scheduling a temporary $0.00 Sale changes the Play Store purchase button to '$0.00 (Free Sale)' for the duration of the window, allowing every opted-in member of gootester-community@googlegroups.com to tap Install directly without entering individual promo codes."
         ],
         numberedSteps: [
           {
@@ -1240,9 +1240,9 @@ keytool -export -rfc -keystore new-upload-key.jks -alias upload -file upload_cer
         id: "configuring-license-testing-for-play-billing-v7",
         heading: "4. Configuring License Testing for Google Play Billing Library v7+ and Subscriptions",
         paragraphs: [
-          "Now let's examine apps that are free to download from the Play Store but monetize inside the app through one-time In-App Products (`inapp`) or recurring Subscriptions (`subs`) using Google Play Billing Library v7+. Because the Play Store listing itself is free, all 12+ members of testers@gootester.com can opt in and download the app immediately without any Play Store paywall.",
+          "Now let's examine apps that are free to download from the Play Store but monetize inside the app through one-time In-App Products (`inapp`) or recurring Subscriptions (`subs`) using Google Play Billing Library v7+. Because the Play Store listing itself is free, all 12+ members of gootester-community@googlegroups.com can opt in and download the app immediately without any Play Store paywall.",
           "The next question is how to test the actual in-app checkout flow without charging real credit cards. Google Play solves this through **License Testing**, configured at the developer account level under Settings (or Setup) -> License testing in the left sidebar of Play Console. Accounts listed as License Testers do not see real credit cards during an in-app purchase flow; instead, the Google Play Billing sheet displays 'Test card, always approves' and 'Test card, always declines'.",
-          "Note an architectural distinction inside Play Console: while Closed Testing tracks accept Google Groups (`testers@gootester.com`), the account-level License Testing table accepts individual email lists (up to 1,000 addresses). Therefore, combine two layers: put your own engineering QA accounts into License Testing to verify the 'Test card, always approves' BillingClient callbacks, and provide a pre-unlocked demo login or sandbox bypass toggle inside your app so all 12+ closed testers and Google's review team can explore your premium screens."
+          "Note an architectural distinction inside Play Console: while Closed Testing tracks accept Google Groups (`gootester-community@googlegroups.com`), the account-level License Testing table accepts individual email lists (up to 1,000 addresses). Therefore, combine two layers: put your own engineering QA accounts into License Testing to verify the 'Test card, always approves' BillingClient callbacks, and provide a pre-unlocked demo login or sandbox bypass toggle inside your app so all 12+ closed testers and Google's review team can explore your premium screens."
         ],
         codeBlock: {
           language: "kotlin",
@@ -1329,9 +1329,9 @@ object EntitlementEvaluator {
           "Be very careful: Google Play enforces a strict policy that once an app is published as Free, it cannot later be changed to an upfront Paid download price (though you can always sell In-App Purchases and Subscriptions inside a free-to-download app). If you require an upfront Paid download price at Production launch, keep the app as Paid and issue Play Console Promo Codes for your closed testers."
       },
       {
-        question: "Can I add a Google Group like testers@gootester.com directly into the License Testing list?",
+        question: "Can I add a Google Group like gootester-community@googlegroups.com directly into the License Testing list?",
         answer:
-          "Google Play Console's Closed Testing tracks support Google Groups (`testers@gootester.com`), whereas the account-level Settings -> License testing screen only accepts individual email lists. The recommended pattern is using `testers@gootester.com` on the Closed Testing track paired with a pre-unlocked demo account or free tier for feature testing, while adding your own QA emails to License Testing to test mock credit cards."
+          "Google Play Console's Closed Testing tracks support Google Groups (`gootester-community@googlegroups.com`), whereas the account-level Settings -> License testing screen only accepts individual email lists. The recommended pattern is using `gootester-community@googlegroups.com` on the Closed Testing track paired with a pre-unlocked demo account or free tier for feature testing, while adding your own QA emails to License Testing to test mock credit cards."
       },
       {
         question: "Why did my test subscription or in-app purchase automatically refund itself after 3 minutes?",
