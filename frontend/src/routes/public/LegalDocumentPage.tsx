@@ -66,10 +66,10 @@ export const LegalDocumentPage: React.FC = () => {
         <div className="gt-container-public gt-stack-lg">
           <div className="gt-row-between">
             <div>
-              <div className="gt-row">
-                <h1 id="legal-doc-heading" className="gt-page-title">
-                  {doc.title}
-                </h1>
+              <h1 id="legal-doc-heading" className="gt-page-title">
+                {doc.title}
+              </h1>
+              <div className="gt-legal-meta-row">
                 <StatusChip
                   status={explicitlyUnapproved ? "pending" : "verified"}
                   label={
@@ -81,10 +81,11 @@ export const LegalDocumentPage: React.FC = () => {
                   }
                   tone={explicitlyUnapproved ? "warning" : "success"}
                 />
+                <p className="gt-small gt-muted gt-legal-version-line">
+                  Policy version: <span className="gt-mono">{versionStr || "v2026.1"}</span>
+                </p>
               </div>
               <p className="gt-small gt-muted gt-mt-xs">
-                Policy version: <span className="gt-mono">{versionStr || "v2026.1"}</span>
-                {" · "}
                 {doc.summary}
               </p>
             </div>
@@ -98,14 +99,6 @@ export const LegalDocumentPage: React.FC = () => {
               </Link>
             </div>
           </div>
-
-          {explicitlyUnapproved ? (
-            <AlertBanner
-              tone="warning"
-              title="Approval-gated legal text"
-              message={`${doc.lastReviewedNote} Live commercial purchases require owner-approved legal terms and jurisdiction confirmation.`}
-            />
-          ) : null}
 
           <div className="gt-split-layout">
             <article className="gt-legal-article">
@@ -140,6 +133,14 @@ export const LegalDocumentPage: React.FC = () => {
               </Card>
             </aside>
           </div>
+
+          {explicitlyUnapproved ? (
+            <AlertBanner
+              tone="warning"
+              title="Approval-gated legal text"
+              message={`${doc.lastReviewedNote} Live commercial purchases require owner-approved legal terms and jurisdiction confirmation.`}
+            />
+          ) : null}
         </div>
       </section>
     </PublicLayout>

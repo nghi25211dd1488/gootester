@@ -39,19 +39,6 @@ export const PricingPage: React.FC = () => {
             </p>
           </div>
 
-          {policyUnapproved ? (
-            <AlertBanner
-              tone="info"
-              title="Commercial legal terms pending owner publication sign-off"
-              message="Review the current Terms of Service and Retest & Refund Policy before purchasing. Production billing stays gated until owner approval is recorded."
-              action={
-                <Link to="/legal/terms" className="gt-cta-link gt-cta-secondary">
-                  Review terms
-                </Link>
-              }
-            />
-          ) : null}
-
           {summaryQuery.isLoading ? (
             <div className="gt-grid-3">
               <div className="gt-plan-card gt-plan-card--skeleton"><Skeleton lines={8} /></div>
@@ -69,7 +56,7 @@ export const PricingPage: React.FC = () => {
                 </Button>
               }
             />
-          ) : tiers.length === 0 || allUnavailable ? (
+          ) : tiers.length === 0 ? (
             <AlertBanner
               tone="warning"
               title="No plans currently open for new campaigns"
@@ -220,6 +207,33 @@ export const PricingPage: React.FC = () => {
                 </table>
               </div>
             </Card>
+          ) : null}
+
+          {/* SERVICE STATUS NOTICES (rendered below plan grid + comparison table to prevent above-the-fold CLS) */}
+          {allUnavailable ? (
+            <AlertBanner
+              tone="warning"
+              title="No plans currently open for new campaigns"
+              message="Closed testing capacity is currently unavailable for immediate purchase. Contact support to check upcoming availability."
+              action={
+                <Link to="/support" className="gt-cta-link gt-cta-secondary">
+                  Contact support
+                </Link>
+              }
+            />
+          ) : null}
+
+          {policyUnapproved ? (
+            <AlertBanner
+              tone="info"
+              title="Commercial legal terms pending owner publication sign-off"
+              message="Review the current Terms of Service and Retest & Refund Policy before purchasing. Production billing stays gated until owner approval is recorded."
+              action={
+                <Link to="/legal/terms" className="gt-cta-link gt-cta-secondary">
+                  Review terms
+                </Link>
+              }
+            />
           ) : null}
 
           {/* SERVICE LIMITATIONS & TERMS */}

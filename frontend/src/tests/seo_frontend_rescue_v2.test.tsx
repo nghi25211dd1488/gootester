@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { z } from "zod";
@@ -12,8 +12,10 @@ import {
 } from "../api/schemas";
 import { extractSafeApiError } from "../api/safeError";
 import { apiClient } from "../api/client";
+import type { PublicSummaryResponse } from "../api/types";
 import { AuthProvider } from "../hooks/useAuth";
 import { AppRouter, preloadRouteForPathname } from "../app/router";
+import { isStagingHostname } from "../lib/seoHead";
 import {
   BLOG_TOPIC_SEO,
   CANONICAL_GOOGLE_GROUP,
@@ -22,9 +24,11 @@ import {
 } from "../../../src/lib/seo_titles.js";
 import { FAQ_ITEMS } from "../content/copy";
 
-function renderAppAt(path: string) {
+function renderAppAt(path: string, summaryResponse?: PublicSummaryResponse) {
   vi.spyOn(apiClient, "getMe").mockResolvedValue({ ok: true, authenticated: false, user: null });
-  vi.spyOn(apiClient, "getPublicSummary").mockReturnValue(new Promise(() => {}));
+  vi.spyOn(apiClient, "getPublicSummary").mockReturnValue(
+    summaryResponse ? Promise.resolve(summaryResponse) : new Promise(() => {})
+  );
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
   });
@@ -191,5 +195,93 @@ describe("SEO/GEO Rescue V2 — Frontend Performance, WRS Hydration, CSP & Conte
       BLOG_TOPIC_SEO["policy-compliance"]?.description
     );
     unmount();
+  });
+
+  it("CLS guard: /legal/privacy isolates policy version on a single nowrap row and places unapproved banner below .gt-split-layout", async () => {
+    const unapprovedSummary: PublicSummaryResponse = {
+      ok: true,
+      platform: "gootester",
+      api_version: "12.2",
+      payment_provider: "dodo",
+      payment_environment: "test",
+      default_google_group: CANONICAL_GOOGLE_GROUP,
+      capabilities: {
+        automated_device_qa: true,
+        human_closed_testing_coordination: true,
+        automated_runs_count_as_human_testers: false,
+        production_approval_guaranteed: false
+      },
+      observed_approved_devices: 1,
+      total_registered_devices: 1,
+      scope_note: "test",
+      as_of: "2026-11-27T00:00:00Z",
+      policy_versions: {
+        terms: "v12-draft-pending-owner-approval",
+        privacy: "v12-draft-pending-owner-approval",
+        refund: "v12-draft-pending-owner-approval",
+        owner_approved: false
+      },
+      pricing: {
+        basic: { name: "Basic", amount_cents: 600, currency: "USD", testers_target: 12, duration_days: 14, buffer_days: 0, available: false },
+        standard: { name: "Standard", amount_cents: 1200, currency: "USD", testers_target: 15, duration_days: 14, buffer_days: 2, available: false },
+        premium: { name: "Premium", amount_cents: 2000, currency: "USD", testers_target: 25, duration_days: 21, buffer_days: 3, available: false }
+      }
+    };
+
+    await preloadRouteForPathname("/legal/privacy");
+    const { container, unmount } = renderAppAt("/legal/privacy", unapprovedSummary);
+    await waitFor(() => {
+      expect(container.textContent).toContain("v12-draft-pending-owner-approval");
+    });
+    expect(container.querySelector(".gt-legal-version-line")).not.toBeNull();
+    const splitLayout = container.querySelector(".gt-split-layout");
+    const alertBanner = container.querySelector('[role="alert"]');
+    expect(splitLayout).not.toBeNull();
+    expect(alertBanner).not.toBeNull();
+    // AlertBanner must appear AFTER .gt-split-layout in DOM order (zero above-the-fold CLS)
+    expect(
+      Boolean(
+        splitLayout &&
+          alertBanner &&
+          (splitLayout.compareDocumentPosition(alertBanner) & Node.DOCUMENT_POSITION_FOLLOWING)
+      )
+    ).toBe(true);
+    unmount();
+
+    // Pricing page: keeps all 3 .gt-plan-card cards when allUnavailable=true & places status banners below grid
+    await preloadRouteForPathname("/pricing");
+    const pricing = renderAppAt("/pricing", unapprovedSummary);
+    await waitFor(() => {
+      expect(pricing.container.querySelectorAll("article.gt-plan-card").length).toBe(3);
+    });
+    const grid = pricing.container.querySelector(".gt-grid-3");
+    const unavailBanner = pricing.container.querySelector('[role="alert"]');
+    const policyBanner = pricing.container.querySelector('[role="status"]');
+    expect(grid).not.toBeNull();
+    expect(unavailBanner).not.toBeNull();
+    expect(policyBanner).not.toBeNull();
+    expect(
+      Boolean(
+        grid &&
+          unavailBanner &&
+          (grid.compareDocumentPosition(unavailBanner) & Node.DOCUMENT_POSITION_FOLLOWING)
+      )
+    ).toBe(true);
+    expect(
+      Boolean(
+        grid &&
+          policyBanner &&
+          (grid.compareDocumentPosition(policyBanner) & Node.DOCUMENT_POSITION_FOLLOWING)
+      )
+    ).toBe(true);
+    pricing.unmount();
+  });
+
+  it("isStagingHostname detects staging.* hostnames so CSR never emits staging canonical tags", () => {
+    expect(isStagingHostname("staging.gootester.com")).toBe(true);
+    expect(isStagingHostname("staging-dashboard.gootester.com")).toBe(true);
+    expect(isStagingHostname("staging-admin.gootester.com")).toBe(true);
+    expect(isStagingHostname("gootester.com")).toBe(false);
+    expect(isStagingHostname("dashboard.gootester.com")).toBe(false);
   });
 });

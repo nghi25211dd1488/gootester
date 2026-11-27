@@ -12,6 +12,10 @@ function normalizeCanonicalPath(raw: string): string {
   return cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
 }
 
+export function isStagingHostname(hostname: string | undefined | null): boolean {
+  return Boolean(hostname && /^staging(?:[.-]|$)/i.test(hostname));
+}
+
 export function applySeoHead({ title, description, canonicalPath }: SeoHeadUpdate): void {
   if (typeof document === "undefined") return;
 
@@ -30,6 +34,12 @@ export function applySeoHead({ title, description, canonicalPath }: SeoHeadUpdat
   }
 
   if (canonicalPath) {
+    if (typeof window !== "undefined" && isStagingHostname(window.location.hostname)) {
+      const existing = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (existing) existing.remove();
+      return;
+    }
+
     const norm = normalizeCanonicalPath(canonicalPath);
     const canonicalUrl = `${CANONICAL_PUBLIC_ORIGIN}${norm === "/" ? "/" : norm}`;
     let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
