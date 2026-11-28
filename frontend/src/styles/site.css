@@ -1381,6 +1381,12 @@
   overflow-x: clip;
 }
 
+.gt-lp .gt-mono {
+  word-break: normal;
+  overflow-wrap: break-word;
+  white-space: nowrap;
+}
+
 .gt-lp-section {
   padding-block: clamp(56px, 7vw, 96px);
 }
@@ -1548,8 +1554,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
+  padding: 8px 14px;
+  border-radius: 16px;
   background-color: #FFFFFF;
   border: 1px solid #DCE3DA;
   font-size: 12.5px;
@@ -1605,6 +1611,7 @@
   position: relative;
   width: 100%;
   min-height: 410px;
+  padding: 12px 0 38px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1835,13 +1842,13 @@
 }
 
 .gt-lp-float-chip--top {
-  top: 48px;
-  left: -6px;
+  top: 40px;
+  left: -12px;
 }
 
 .gt-lp-float-chip--bottom {
-  bottom: 34px;
-  right: -6px;
+  bottom: 0;
+  right: -14px;
 }
 
 .gt-lp-hero-visual[data-paused="false"] .gt-lp-float-chip--top {
@@ -3222,9 +3229,10 @@ a.gt-lp-marquee-pill:hover {
 }
 
 /* ---------- Landing Page Responsive Breakpoints ---------- */
-@media (max-width: 1120px) {
+@media (max-width: 1220px) {
   .gt-lp-hero-stage {
     min-height: auto;
+    padding: 0;
     flex-direction: column;
     gap: 12px;
   }
@@ -3314,6 +3322,13 @@ a.gt-lp-marquee-pill:hover {
 
   .gt-lp-cal-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .gt-lp .gt-mono {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 

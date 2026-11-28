@@ -558,8 +558,8 @@ export const LandingPage: React.FC = () => {
                     <Cpu size={16} />
                   </span>
                   <div className="gt-lp-float-text">
-                    <strong>Separate ARM64 ADB QA</strong>
-                    <span>Hardware crashes &amp; RAM logged apart</span>
+                    <strong>Separate ARM64 QA</strong>
+                    <span>Crashes &amp; RAM logged apart</span>
                   </div>
                 </div>
               </div>
