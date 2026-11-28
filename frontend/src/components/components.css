@@ -1553,7 +1553,7 @@ html {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--gt-space-4) var(--gt-space-4) var(--gt-space-12);
+  padding: var(--gt-space-2) var(--gt-space-4) var(--gt-space-6);
 }
 
 .gt-auth-wrap {
@@ -1562,7 +1562,7 @@ html {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--gt-space-4);
+  gap: var(--gt-space-3);
 }
 
 .gt-auth-card {
@@ -1570,7 +1570,7 @@ html {
   background-color: var(--gt-color-surface);
   border: 1px solid var(--gt-color-border);
   border-radius: 20px;
-  padding: var(--gt-space-8) var(--gt-space-6);
+  padding: var(--gt-space-6) var(--gt-space-6);
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.04),
     0 18px 40px -18px rgba(15, 23, 42, 0.12);
@@ -1579,7 +1579,7 @@ html {
 .gt-auth-card__brand {
   display: flex;
   justify-content: center;
-  margin-bottom: var(--gt-space-5);
+  margin-bottom: var(--gt-space-3);
 }
 
 .gt-auth-steps {

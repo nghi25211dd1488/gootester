@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ChevronRight,
@@ -12,13 +13,21 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   Shield,
-  Sun
+  Sun,
+  Terminal,
+  Wallet
 } from "lucide-react";
 import { useConsoleAuth } from "../lib/auth";
-import { getInitials } from "../lib/format";
+import { formatWalletMoney, getInitials } from "../lib/format";
+import type { CustomerOverviewResponse } from "../lib/types";
 import { ButtonLink, Drawer, useToast } from "./Primitives";
+
+const CommandPalette = lazy(() =>
+  import("./CommandPalette").then((m) => ({ default: m.CommandPalette }))
+);
 
 export interface BreadcrumbItem {
   label: string;
@@ -35,6 +44,7 @@ export interface ConsoleShellProps {
 
 const NAV_ITEMS = [
   { to: "/app", label: "My Apps", icon: LayoutGrid, exact: true },
+  { to: "/app/tools", label: "Dev Tools", icon: Terminal, exact: false },
   { to: "/app/billing", label: "Billing", icon: CreditCard, exact: false },
   { to: "/app/support", label: "Support", icon: HelpCircle, exact: false },
   { to: "/app/settings", label: "Settings", icon: Settings, exact: false }
@@ -45,6 +55,17 @@ const FOCUS_STEPS = [
   { num: 2, label: "App & Setup" },
   { num: 3, label: "14-Day Testing" }
 ] as const;
+
+const BrandWordmark: React.FC = () => (
+  <>
+    <span className="c-brand-mark" aria-hidden="true">
+      G
+    </span>
+    <span className="c-brand-word">
+      GOOtester<span className="c-brand-dot" aria-hidden="true">.</span>
+    </span>
+  </>
+);
 
 const AccountMenu: React.FC = () => {
   const { user, logout, logoutAll, switchAccount } = useConsoleAuth();
@@ -184,8 +205,29 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
   const { user, isAdmin, theme, toggleTheme, logout, switchAccount } = useConsoleAuth();
   const { pushToast } = useToast();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [drawerBusy, setDrawerBusy] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // Read overview from boot/query cache cleanly with zero extra HTTP fetches
+  const cachedOverview = queryClient.getQueryData<CustomerOverviewResponse>(["console", "overview"]);
+  const apps = cachedOverview?.recent_apps ?? [];
+  const portfolio = cachedOverview?.portfolio_summary ?? null;
+  const readyPlansCount = cachedOverview?.counts?.available_plans ?? cachedOverview?.available_entitlements?.length ?? 0;
+  const firstReadyPlanId = cachedOverview?.available_entitlements?.[0]?.id ?? null;
+
+  // Global Cmd+K / Ctrl+K shortcut for Command Palette
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const isNavActive = (to: string, exact: boolean): boolean => {
     if (exact) {
@@ -205,6 +247,19 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
     }
   };
 
+  const cmdButton = (
+    <button
+      type="button"
+      className="c-cmdk-trigger"
+      aria-label="Open command palette"
+      onClick={() => setPaletteOpen(true)}
+    >
+      <Search size={14} aria-hidden="true" />
+      <span className="c-cmdk-trigger-label">Quick jump</span>
+      <kbd className="c-kbd">⌘K</kbd>
+    </button>
+  );
+
   if (mode === "focus") {
     return (
       <div className="c-shell">
@@ -216,16 +271,14 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
                 My Apps
               </Link>
               <Link to="/app" className="c-brand c-desktop-only">
-                <span className="c-brand-mark" aria-hidden="true">
-                  GT
-                </span>
-                <span>GOOtester</span>
+                <BrandWordmark />
               </Link>
             </div>
 
             <FocusStepper activeStep={activeStep} className="c-stepper-desktop" />
 
             <div className="c-topbar-right">
+              <div className="c-desktop-only">{cmdButton}</div>
               <button
                 type="button"
                 className="c-icon-btn c-desktop-only"
@@ -244,6 +297,11 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 
           <main className="c-canvas c-canvas-focus">{children}</main>
         </div>
+        {paletteOpen ? (
+          <Suspense fallback={null}>
+            <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} apps={apps} />
+          </Suspense>
+        ) : null}
       </div>
     );
   }
@@ -254,10 +312,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
       <aside className="c-sidebar" aria-label="Console navigation">
         <div className="c-sidebar-head">
           <Link to="/app" className="c-brand">
-            <span className="c-brand-mark" aria-hidden="true">
-              GT
-            </span>
-            <span>GOOtester</span>
+            <BrandWordmark />
           </Link>
         </div>
 
@@ -284,6 +339,41 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
           })}
         </nav>
 
+        {/* Live Status Strip from Boot Cache (0 extra RTT) */}
+        {cachedOverview ? (
+          <div className="c-sidebar-status" aria-label="Account and lab quick status">
+            {readyPlansCount > 0 && firstReadyPlanId ? (
+              <Link to={`/app/setup/${encodeURIComponent(firstReadyPlanId)}`} className="c-sidebar-status-row" data-tone="brand">
+                <span className="c-sidebar-status-key">Ready Plans</span>
+                <span className="c-sidebar-status-val">{readyPlansCount} waiting</span>
+              </Link>
+            ) : (
+              <Link to="/app/billing" className="c-sidebar-status-row">
+                <span className="c-sidebar-status-key">
+                  <Wallet size={12} aria-hidden="true" />
+                  Wallet
+                </span>
+                <span className="c-sidebar-status-val">
+                  {formatWalletMoney(portfolio?.wallet_balance_cents ?? 0, portfolio?.wallet_currency ?? "USD")}
+                </span>
+              </Link>
+            )}
+            {(portfolio?.active_bundle_slots ?? 0) > 0 ? (
+              <Link to="/app/billing" className="c-sidebar-status-row">
+                <span className="c-sidebar-status-key">Bundle Slots</span>
+                <span className="c-sidebar-status-val">{portfolio?.active_bundle_slots} left</span>
+              </Link>
+            ) : null}
+            <div className="c-sidebar-status-row">
+              <span className="c-sidebar-status-key">ARM64 Lab</span>
+              <span className="c-sidebar-lab-state" data-online={portfolio?.device_lab_online ? "true" : "false"}>
+                <span className="c-pulse-dot" aria-hidden="true" />
+                {portfolio?.device_lab_online ? "Online" : "Standby"}
+              </span>
+            </div>
+          </div>
+        ) : null}
+
         <div className="c-sidebar-foot">
           {isAdmin ? (
             <a href="/admin" className="c-nav-link">
@@ -309,10 +399,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
         <header className="c-topbar">
           <div className="c-topbar-left">
             <Link to="/app" className="c-brand c-mobile-only">
-              <span className="c-brand-mark" aria-hidden="true">
-                GT
-              </span>
-              <span>GOOtester</span>
+              <BrandWordmark />
             </Link>
 
             <nav className="c-breadcrumbs" aria-label="Breadcrumb">
@@ -334,7 +421,8 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
           </div>
 
           <div className="c-topbar-right">
-            {/* Desktop controls */}
+            {cmdButton}
+
             <button
               type="button"
               className="c-icon-btn c-desktop-only"
@@ -432,6 +520,12 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
           </div>
         </div>
       </Drawer>
+
+      {paletteOpen ? (
+        <Suspense fallback={null}>
+          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} apps={apps} />
+        </Suspense>
+      ) : null}
     </div>
   );
 };

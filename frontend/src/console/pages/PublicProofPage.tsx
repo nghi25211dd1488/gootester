@@ -124,9 +124,11 @@ export const PublicProofPage: React.FC = () => {
           <div className="c-proof-brand-group">
             <a href="/" className="c-brand">
               <span className="c-brand-mark" aria-hidden="true">
-                GT
+                G
               </span>
-              <span>GOOtester</span>
+              <span className="c-brand-word">
+                GOOtester<span className="c-brand-dot" aria-hidden="true">.</span>
+              </span>
             </a>
             <StatusBadge label="Verified Read-Only Proof" tone="success" />
           </div>

@@ -265,6 +265,13 @@ export interface OverviewActionItem {
   action: { label: string; href: string };
 }
 
+export interface OverviewAppQaSummary {
+  verified_runs: number;
+  measured_crashes: number;
+  measured_anrs: number;
+  last_qa_at: string | null;
+}
+
 export interface OverviewAppSummary {
   id: string;
   campaign_id: string;
@@ -281,10 +288,28 @@ export interface OverviewAppSummary {
   payment_state: PaymentState;
   setup_state: SetupState;
   delivery_state: string;
+  observed_days?: number | null;
+  observed_opt_ins?: number | null;
+  assigned_testers?: number | null;
+  active_participation_count?: number | null;
+  qa_summary?: OverviewAppQaSummary | null;
   service_clock: { elapsed_days: number | null; target_days: number; started_at: string } | null;
   google_outcome: { state: string; consecutive_days: number | null } | null;
   next_action: NextAction;
   updated_at: string;
+}
+
+export interface PortfolioSummary {
+  total_verified_human_testers: number;
+  wallet_balance_cents: number;
+  wallet_currency: string;
+  active_bundle_slots: number;
+  active_bundles_count: number;
+  total_qa_runs: number;
+  total_measured_crashes: number;
+  device_lab_online: boolean;
+  device_last_heartbeat_at: string | null;
+  automated_runs_count_as_human_testers: false;
 }
 
 export interface CustomerOverviewResponse {
@@ -300,6 +325,7 @@ export interface CustomerOverviewResponse {
   pending_orders: OrderSummary[];
   recent_apps: OverviewAppSummary[];
   total_apps: number;
+  portfolio_summary?: PortfolioSummary | null;
   as_of: string;
 }
 

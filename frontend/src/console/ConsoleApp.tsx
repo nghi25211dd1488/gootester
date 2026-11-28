@@ -17,6 +17,7 @@ const CampaignPage = lazy(() => import("./pages/CampaignPage").then((m) => ({ de
 const BillingPage = lazy(() => import("./pages/BillingPage").then((m) => ({ default: m.BillingPage })));
 const SupportPage = lazy(() => import("./pages/SupportPage").then((m) => ({ default: m.SupportPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const ToolsPage = lazy(() => import("./pages/ToolsPage").then((m) => ({ default: m.ToolsPage })));
 const PublicProofPage = lazy(() => import("./pages/PublicProofPage").then((m) => ({ default: m.PublicProofPage })));
 
 const PageLoadingFallback: React.FC = () => (
@@ -179,6 +180,7 @@ export const ConsoleRoutes: React.FC<{ embedded?: boolean }> = ({ embedded = fal
         <Route path={r("campaigns/:id")} element={<CampaignPage />} />
         <Route path={r("billing")} element={<BillingPage />} />
         <Route path={r("billing/orders/:orderId")} element={<BillingPage />} />
+        <Route path={r("tools")} element={<ToolsPage />} />
         <Route path={r("support")} element={<SupportPage />} />
         <Route path={r("settings")} element={<SettingsPage />} />
 

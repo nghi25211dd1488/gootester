@@ -19,7 +19,7 @@ import type {
   ReadinessSignalItem,
   StreakShieldSummary
 } from "../lib/types";
-import { Button, Card, ProgressBar, StatusBadge } from "./Primitives";
+import { Button, Card, StatusBadge } from "./Primitives";
 
 export interface PlayReadinessCardProps {
   campaignId: string;
@@ -97,6 +97,22 @@ function getTabActionLabel(tab: ReadinessNextAction["target_tab"]): string {
   }
 }
 
+function mapSignalToTab(key: string): "overview" | "setup" | "qa" | "production" {
+  switch (key) {
+    case "human_buffer":
+    case "feedback_loop":
+    case "device_stability":
+      return "qa";
+    case "build_iterations":
+      return "setup";
+    case "setup_and_kit":
+      return "production";
+    case "streak_continuity":
+    default:
+      return "overview";
+  }
+}
+
 function selectTopAction(actions: ReadinessNextAction[]): ReadinessNextAction | null {
   if (!actions || actions.length === 0) return null;
   const rank: Record<ReadinessNextAction["priority"], number> = { high: 0, medium: 1, low: 2 };
@@ -128,6 +144,14 @@ export const PlayReadinessCard: React.FC<PlayReadinessCardProps> = ({
   const coach = data.iteration_coach;
   const topAction = selectTopAction(data.next_actions);
 
+  const shieldSegments = Array.from({ length: Math.max(12, Math.min(25, shield.target_testers || 15)) }, (_, i) => {
+    const idx = i + 1;
+    if (idx <= shield.active_testers && idx <= (shield.floor_testers || 12)) return "active";
+    if (idx <= shield.active_testers) return "buffer";
+    if (idx <= shield.active_testers + shield.unreplaced_dropouts) return "dropped";
+    return "empty";
+  });
+
   if (compact) {
     return (
       <Card tight className="c-readiness-card c-readiness-compact">
@@ -135,13 +159,23 @@ export const PlayReadinessCard: React.FC<PlayReadinessCardProps> = ({
           <div className="c-readiness-head">
             <div className="c-readiness-score-wrap">
               <div
-                className="c-readiness-score-badge c-readiness-score-badge-sm"
-                data-band={data.band}
+                className="c-ring-wrap c-ring-wrap--md"
                 role="img"
                 aria-label={`Google Play Readiness Score: ${clampedScore} out of 100`}
               >
-                <span className="c-readiness-score-num">{clampedScore}</span>
-                <span className="c-readiness-score-den">/100</span>
+                <svg viewBox="0 0 96 96" className="c-ring c-ring--md" aria-hidden="true">
+                  <circle className="c-ring-track" cx="48" cy="48" r="40" />
+                  <circle
+                    className={`c-ring-arc c-ring-arc--${clampedScore}`}
+                    data-band={data.band}
+                    cx="48"
+                    cy="48"
+                    r="40"
+                  />
+                </svg>
+                <span className="c-ring-center" aria-hidden="true">
+                  <span className="c-ring-num">{clampedScore}</span>
+                </span>
               </div>
               <div className="c-readiness-title-block">
                 <div className="c-row">
@@ -200,17 +234,28 @@ export const PlayReadinessCard: React.FC<PlayReadinessCardProps> = ({
   return (
     <Card className="c-readiness-card">
       <div className="c-stack">
-        {/* Score Header */}
+        {/* Circular SVG Ring Gauge Score Header */}
         <div className="c-readiness-head">
           <div className="c-readiness-score-wrap">
             <div
-              className="c-readiness-score-badge"
-              data-band={data.band}
+              className="c-ring-wrap"
               role="img"
               aria-label={`Google Play Readiness Score: ${clampedScore} out of 100`}
             >
-              <span className="c-readiness-score-num">{clampedScore}</span>
-              <span className="c-readiness-score-den">/100</span>
+              <svg viewBox="0 0 96 96" className="c-ring c-ring--lg" aria-hidden="true">
+                <circle className="c-ring-track" cx="48" cy="48" r="40" />
+                <circle
+                  className={`c-ring-arc c-ring-arc--${clampedScore}`}
+                  data-band={data.band}
+                  cx="48"
+                  cy="48"
+                  r="40"
+                />
+              </svg>
+              <span className="c-ring-center" aria-hidden="true">
+                <span className="c-ring-num">{clampedScore}</span>
+                <span className="c-ring-den">/100</span>
+              </span>
             </div>
 
             <div className="c-readiness-title-block">
@@ -228,13 +273,7 @@ export const PlayReadinessCard: React.FC<PlayReadinessCardProps> = ({
           </div>
         </div>
 
-        <ProgressBar
-          value={clampedScore}
-          max={100}
-          label={`Google Play Readiness progress: ${clampedScore} out of 100`}
-        />
-
-        {/* 14-Day Streak Shield Strip */}
+        {/* 14-Day Streak Shield Strip + Visual Floor Meter */}
         <div
           className="c-shield-bar"
           data-status={shield.status}
@@ -250,6 +289,12 @@ export const PlayReadinessCard: React.FC<PlayReadinessCardProps> = ({
               <ShieldAlert size={17} className="c-shield-icon" aria-hidden="true" />
             )}
             <span>{shieldInfo.title}</span>
+          </div>
+
+          <div className="c-shield-segments" aria-hidden="true">
+            {shieldSegments.map((seg, i) => (
+              <span key={i} className="c-shield-seg" data-state={seg} />
+            ))}
           </div>
 
           <div className="c-shield-metrics">
@@ -276,35 +321,47 @@ export const PlayReadinessCard: React.FC<PlayReadinessCardProps> = ({
           </div>
         </div>
 
-        {/* 6-Signal Readiness Grid */}
+        {/* 6 Clickable Readiness Signals */}
         <ul className="c-signal-grid" aria-label="Google Play readiness signals">
           {data.signals.map((sig) => {
             const srStatus = getSignalStatusText(sig.status);
+            const targetTab = mapSignalToTab(sig.key);
             return (
               <li key={sig.key} className="c-signal-item" data-status={sig.status}>
-                <div className="c-signal-top">
-                  <span className="c-signal-label-wrap">
-                    {sig.status === "pass" ? (
-                      <CheckCircle2 size={15} className="c-signal-icon" aria-hidden="true" />
-                    ) : sig.status === "warning" ? (
-                      <AlertTriangle size={15} className="c-signal-icon" aria-hidden="true" />
-                    ) : sig.status === "blocker" ? (
-                      <ShieldAlert size={15} className="c-signal-icon" aria-hidden="true" />
-                    ) : sig.status === "info" ? (
-                      <Info size={15} className="c-signal-icon" aria-hidden="true" />
-                    ) : (
-                      <Circle size={15} className="c-signal-icon" aria-hidden="true" />
-                    )}
-                    <span className="c-signal-label">
-                      {sig.label}
-                      <span className="c-sr-only"> ({srStatus})</span>
+                <button
+                  type="button"
+                  className="c-signal-btn"
+                  onClick={() => onOpenTab(targetTab)}
+                >
+                  <div className="c-signal-top">
+                    <span className="c-signal-label-wrap">
+                      {sig.status === "pass" ? (
+                        <CheckCircle2 size={15} className="c-signal-icon" aria-hidden="true" />
+                      ) : sig.status === "warning" ? (
+                        <AlertTriangle size={15} className="c-signal-icon" aria-hidden="true" />
+                      ) : sig.status === "blocker" ? (
+                        <ShieldAlert size={15} className="c-signal-icon" aria-hidden="true" />
+                      ) : sig.status === "info" ? (
+                        <Info size={15} className="c-signal-icon" aria-hidden="true" />
+                      ) : (
+                        <Circle size={15} className="c-signal-icon" aria-hidden="true" />
+                      )}
+                      <span className="c-signal-label">
+                        {sig.label}
+                        <span className="c-sr-only"> ({srStatus})</span>
+                      </span>
                     </span>
-                  </span>
-                  <span className="c-signal-score">
-                    {sig.score}/{sig.max_score}
-                  </span>
-                </div>
-                <p className="c-signal-detail">{sig.detail}</p>
+                    <span className="c-signal-score">
+                      {sig.score}/{sig.max_score}
+                    </span>
+                  </div>
+                  <p className="c-signal-detail">{sig.detail}</p>
+                  {targetTab !== "overview" ? (
+                    <span className="c-signal-action-hint">
+                      {getTabActionLabel(targetTab)} <ArrowRight size={11} aria-hidden="true" />
+                    </span>
+                  ) : null}
+                </button>
               </li>
             );
           })}

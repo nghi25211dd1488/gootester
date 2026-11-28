@@ -114,6 +114,79 @@ async function runSelectBatch(env, statements) {
   return await Promise.all(statements.map((stmt) => stmt.all()));
 }
 
+/**
+ * V17 Single-RTT batch with an optional, failure-tolerant tail.
+ * Fast path: required + optional statements execute in ONE D1 .batch() RPC.
+ * Fallback (DB.batch throws, e.g. pre-0013 databases missing optional tables, or DB.batch absent):
+ * required statements run via runSelectBatch (errors propagate as before) and each optional
+ * statement runs individually, degrading to an empty result set instead of failing the overview.
+ */
+export async function runSelectBatchWithOptionalTail(env, requiredStatements, optionalStatements = []) {
+  const required = Array.isArray(requiredStatements) ? requiredStatements : [];
+  const optional = Array.isArray(optionalStatements) ? optionalStatements : [];
+  if (env?.DB && typeof env.DB.batch === "function") {
+    try {
+      const all = await env.DB.batch([...required, ...optional]);
+      const rows = Array.isArray(all) ? all : [];
+      return {
+        requiredResults: rows.slice(0, required.length),
+        optionalResults: rows.slice(required.length)
+      };
+    } catch (_) {
+      // Fall through to the isolated fallback path below.
+    }
+  }
+  const requiredResults = await runSelectBatch(env, required);
+  const optionalResults = await Promise.all(
+    optional.map((stmt) => {
+      try {
+        return Promise.resolve(stmt.all()).catch(() => ({ results: [] }));
+      } catch (_) {
+        return Promise.resolve({ results: [] });
+      }
+    })
+  );
+  return { requiredResults, optionalResults };
+}
+
+const OVERVIEW_OPTIONAL_TAIL_DEVICE_LAB_SQL = `SELECT COUNT(*) AS online_count, MAX(last_heartbeat_at) AS last_heartbeat_at
+     FROM registered_devices
+     WHERE status = 'active'
+       AND owner_approved = 1
+       AND last_heartbeat_at IS NOT NULL
+       AND last_heartbeat_at >= datetime('now', '-10 minutes')`;
+
+/**
+ * Builds the 4 indexed optional overview tail SELECTs (O1 wallet, O2 bundles, O3 per-campaign
+ * verified QA summary, O4 physical ARM64 lab status). `userIdSql` is either "?" (bound to userId)
+ * or a scalar subquery containing exactly one "?" placeholder (bound to sessionHash).
+ */
+function buildOverviewOptionalTailStatements(env, userIdSql, bindValue) {
+  return [
+    env.DB.prepare(
+      `SELECT COALESCE(SUM(delta_cents), 0) AS balance_cents FROM credit_wallet_ledger WHERE user_id = ${userIdSql}`
+    ).bind(bindValue),
+    env.DB.prepare(
+      `SELECT COALESCE(SUM(remaining_slots), 0) AS remaining_slots, COUNT(*) AS active_bundles
+       FROM app_credit_bundles
+       WHERE user_id = ${userIdSql} AND status = 'active' AND remaining_slots > 0`
+    ).bind(bindValue),
+    env.DB.prepare(
+      `SELECT r.campaign_id,
+              COUNT(*) AS verified_runs,
+              SUM(CASE WHEN r.crash_status = 'measured' THEN COALESCE(r.crash_count, 0) ELSE 0 END) AS measured_crashes,
+              SUM(CASE WHEN r.anr_status = 'measured' THEN COALESCE(r.anr_count, 0) ELSE 0 END) AS measured_anrs,
+              MAX(COALESCE(r.completed_at, r.started_at)) AS last_qa_at
+       FROM qa_runs r
+       INNER JOIN campaigns c ON c.id = r.campaign_id
+       WHERE c.user_id = ${userIdSql}
+         AND r.evidence_status = 'verified'
+       GROUP BY r.campaign_id`
+    ).bind(bindValue),
+    env.DB.prepare(OVERVIEW_OPTIONAL_TAIL_DEVICE_LAB_SQL)
+  ];
+}
+
 function isNonProductionAppEnv(env = {}) {
   const appEnv = String(env?.APP_ENV || "").trim().toLowerCase();
   return appEnv === "local" || appEnv === "test" || appEnv === "staging";
@@ -3286,8 +3359,22 @@ function assembleCustomerOverviewFromBatchResults(
     assignmentsRes,
     optInEventsRes
   ],
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  optionalTailResults = []
 ) {
+  const [walletRes, bundlesRes, qaSummaryRes, deviceLabRes] = Array.isArray(optionalTailResults)
+    ? optionalTailResults
+    : [];
+  const qaSummaryByCamp = new Map();
+  for (const q of qaSummaryRes?.results || []) {
+    if (!q || !q.campaign_id) continue;
+    qaSummaryByCamp.set(q.campaign_id, {
+      verified_runs: Math.max(0, Number(q.verified_runs || 0)),
+      measured_crashes: Math.max(0, Number(q.measured_crashes || 0)),
+      measured_anrs: Math.max(0, Number(q.measured_anrs || 0)),
+      last_qa_at: q.last_qa_at || null
+    });
+  }
   const campEntByCamp = new Map((campEntRes?.results || []).map((e) => [e.campaign_id, e]));
   const latestOrderByCamp = new Map();
   for (const o of ordersRes?.results || []) {
@@ -3329,6 +3416,9 @@ function assembleCustomerOverviewFromBatchResults(
 
   const appSummaries = [];
   const activeAppKeys = new Set();
+  let activeVerifiedHumanTesters = 0;
+  let totalQaRuns = 0;
+  let totalMeasuredCrashes = 0;
 
   for (const c of campsRes?.results || []) {
     const ce = campEntByCamp.get(c.id) || null;
@@ -3459,9 +3549,22 @@ function assembleCustomerOverviewFromBatchResults(
       (h) => h.enrollment_status === "opted_in_verified" || h.enrollment_status === "opted_in_reported"
     ).length;
 
-    if (["setup_incomplete", "recruiting", "active_testing", "paused", "review_hold"].includes(dim.service_state) && (dim.payment_state === "paid_verified" || dim.payment_state === "waived_admin")) {
+    const isActiveApp =
+      ["setup_incomplete", "recruiting", "active_testing", "paused", "review_hold"].includes(dim.service_state) &&
+      (dim.payment_state === "paid_verified" || dim.payment_state === "waived_admin");
+    if (isActiveApp) {
       activeAppKeys.add(c.application_id || c.app_package || c.id);
+      activeVerifiedHumanTesters += observedOptIns;
     }
+
+    const qaSummary = qaSummaryByCamp.get(c.id) || {
+      verified_runs: 0,
+      measured_crashes: 0,
+      measured_anrs: 0,
+      last_qa_at: null
+    };
+    totalQaRuns += qaSummary.verified_runs;
+    totalMeasuredCrashes += qaSummary.measured_crashes;
 
     appSummaries.push({
       id: c.application_id || c.id,
@@ -3494,6 +3597,7 @@ function assembleCustomerOverviewFromBatchResults(
         : null,
       google_outcome: dec ? { state: dec.decision_state, consecutive_days: dec.google_reported_consecutive_days ?? null } : null,
       next_action: dim.next_action,
+      qa_summary: qaSummary,
       updated_at: c.updated_at || c.created_at
     });
   }
@@ -3599,6 +3703,24 @@ function assembleCustomerOverviewFromBatchResults(
       action: { label: "Choose a plan", href: "/app/plans" }
     };
 
+  const walletRow = walletRes?.results?.[0] || null;
+  const bundlesRow = bundlesRes?.results?.[0] || null;
+  const deviceRow = deviceLabRes?.results?.[0] || null;
+  const deviceOnlineCount = Math.max(0, Number(deviceRow?.online_count || 0));
+  const portfolioSummary = {
+    // Consented human closed testers only (automated ARM64 QA runs never count as human testers).
+    total_verified_human_testers: activeVerifiedHumanTesters,
+    wallet_balance_cents: Math.max(0, Number(walletRow?.balance_cents || 0)),
+    wallet_currency: "USD",
+    active_bundle_slots: Math.max(0, Number(bundlesRow?.remaining_slots || 0)),
+    active_bundles_count: Math.max(0, Number(bundlesRow?.active_bundles || 0)),
+    total_qa_runs: totalQaRuns,
+    total_measured_crashes: totalMeasuredCrashes,
+    device_lab_online: deviceOnlineCount > 0,
+    device_last_heartbeat_at: deviceRow?.last_heartbeat_at || null,
+    automated_runs_count_as_human_testers: false
+  };
+
   return {
     ok: true,
     status: 200,
@@ -3612,8 +3734,9 @@ function assembleCustomerOverviewFromBatchResults(
     available_entitlements: availableEntitlements,
     ready_entitlements: availableEntitlements,
     pending_orders: pendingOrders,
-    recent_apps: appSummaries.slice(0, 5),
+    recent_apps: appSummaries.slice(0, 25),
     total_apps: appSummaries.length,
+    portfolio_summary: portfolioSummary,
     as_of: nowIso()
   };
 }
@@ -3623,7 +3746,7 @@ export async function getCustomerOverviewV122(env, user) {
   if (!verifiedCheck.ok) return verifiedCheck;
 
   const nowMs = Date.now();
-  const batchResults = await runSelectBatch(env, [
+  const { requiredResults: batchResults, optionalResults } = await runSelectBatchWithOptionalTail(env, [
     env.DB.prepare("SELECT * FROM campaigns WHERE user_id = ? AND status != 'archived' ORDER BY updated_at DESC LIMIT 100")
       .bind(user.id),
     env.DB.prepare("SELECT * FROM campaign_entitlements WHERE user_id = ?").bind(user.id),
@@ -3671,9 +3794,9 @@ export async function getCustomerOverviewV122(env, user) {
          AND toe.verification_state NOT IN ('invalidated', 'legacy_unverified')
        ORDER BY toe.observed_at ASC`
     ).bind(user.id)
-  ]);
+  ], buildOverviewOptionalTailStatements(env, "?", user.id));
 
-  return assembleCustomerOverviewFromBatchResults(batchResults, nowMs);
+  return assembleCustomerOverviewFromBatchResults(batchResults, nowMs, optionalResults);
 }
 
 /**
@@ -3689,12 +3812,8 @@ export async function getConsoleHtmlBootSingleBatch(env, sessionHash) {
     "(SELECT s2.user_id FROM sessions s2 JOIN users u2 ON u2.id = s2.user_id WHERE s2.session_hash = ? AND s2.revoked_at IS NULL AND s2.expires_at > datetime('now') AND (s2.idle_expires_at IS NULL OR s2.idle_expires_at > datetime('now')) AND (u2.account_state IS NULL OR LOWER(TRIM(u2.account_state)) = 'active') AND u2.email_verified = 1 LIMIT 1)";
 
   const nowMs = Date.now();
-  const [
-    sessionRes,
-    identitiesRes,
-    groupRes,
-    ...overviewBatchResults
-  ] = await runSelectBatch(env, [
+  const { requiredResults: bootRequiredResults, optionalResults: bootOptionalResults } =
+    await runSelectBatchWithOptionalTail(env, [
     env.DB.prepare(
       `SELECT s.session_hash,
               (s.step_up_at IS NOT NULL AND s.step_up_at >= datetime('now', '-300 seconds')) AS fresh_idp_stepup_int,
@@ -3773,7 +3892,8 @@ export async function getConsoleHtmlBootSingleBatch(env, sessionHash) {
          AND toe.verification_state NOT IN ('invalidated', 'legacy_unverified')
        ORDER BY toe.observed_at ASC`
     ).bind(sessionHash)
-  ]);
+  ], buildOverviewOptionalTailStatements(env, activeSessionUserSubquery, sessionHash));
+  const [sessionRes, identitiesRes, groupRes, ...overviewBatchResults] = bootRequiredResults;
 
   const row = sessionRes?.results?.[0] || null;
   if (!row) {
@@ -3813,7 +3933,7 @@ export async function getConsoleHtmlBootSingleBatch(env, sessionHash) {
 
   const rawGroup = String(groupRes?.results?.[0]?.value || "").trim();
   const defaultGoogleGroup = rawGroup || "gootester-community@googlegroups.com";
-  const overviewRes = assembleCustomerOverviewFromBatchResults(overviewBatchResults, nowMs);
+  const overviewRes = assembleCustomerOverviewFromBatchResults(overviewBatchResults, nowMs, bootOptionalResults);
 
   return {
     user,
@@ -3831,6 +3951,7 @@ export async function getConsoleHtmlBootSingleBatch(env, sessionHash) {
         pending_orders: overviewRes.pending_orders,
         recent_apps: overviewRes.recent_apps,
         total_apps: overviewRes.total_apps,
+        portfolio_summary: overviewRes.portfolio_summary || null,
         as_of: overviewRes.as_of
       },
       default_google_group: defaultGoogleGroup

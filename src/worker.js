@@ -550,6 +550,7 @@ async function buildFastHtmlConsoleBoot(env, user) {
         pending_orders: overviewRes.pending_orders,
         recent_apps: overviewRes.recent_apps,
         total_apps: overviewRes.total_apps,
+        portfolio_summary: overviewRes.portfolio_summary || null,
         as_of: overviewRes.as_of
       }
     : null;
@@ -3078,6 +3079,7 @@ const workerExport = {
                 pending_orders: overviewRes.pending_orders,
                 recent_apps: overviewRes.recent_apps,
                 total_apps: overviewRes.total_apps,
+                portfolio_summary: overviewRes.portfolio_summary || null,
                 as_of: overviewRes.as_of
               }
             : null;

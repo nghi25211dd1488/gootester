@@ -45,7 +45,7 @@ const TIER_DESCRIPTIONS: Record<PlanTier, string[]> = {
     "Priority feedback & Production Access answer co-pilot"
   ],
   premium: [
-    "20+ real human testers with extended continuity buffer",
+    "25 real human testers with extended continuity buffer",
     "21-day extended coverage & faster feedback cycles",
     "Automated real-device QA checks & screenshot gallery",
     "Priority support & retest coverage support"

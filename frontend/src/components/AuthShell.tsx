@@ -91,7 +91,7 @@ export const AuthShell: React.FC<AuthShellProps> = ({
 
           <p className="gt-auth-trust-strip">
             <ShieldCheck size={14} aria-hidden="true" />
-            <span>Protected by Cloudflare Edge · 6-Digit Email OTP · HttpOnly Sessions</span>
+            <span>Protected by Cloudflare Edge · 6-Digit Email OTP · Encrypted Sessions</span>
           </p>
         </div>
       </main>

@@ -6,10 +6,13 @@ import {
   Ban,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Circle,
   Clock,
+  Copy,
   Image as ImageIcon,
   Loader2,
   Play,
@@ -18,6 +21,7 @@ import {
 import { Button, Card, Modal, ProgressBar, Skeleton, StatusBadge, useToast } from "./Primitives";
 import { consoleApi, createTrackedObjectUrl, revokeTrackedObjectUrl } from "../lib/api";
 import { formatDateTime, formatPlanName } from "../lib/format";
+import { fetchWithConcurrency } from "../pages/campaign/campaignHelpers";
 import {
   ConsoleApiError,
   type CampaignLiveStatusResponse,
@@ -167,14 +171,24 @@ function getJobBadge(
   return { label: "Recorded", tone: "neutral" };
 }
 
+function extractCopyableDetail(detail: string): string | null {
+  const trimmed = detail.trim();
+  if (/^https:\/\/\S+$/i.test(trimmed)) return trimmed;
+  if (/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(trimmed)) return trimmed;
+  return null;
+}
+
 export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaignId, onOpenTab }) => {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
 
-  // Visibility-aware polling: pause polling when browser tab is hidden
+  // Visibility-aware polling
   const [isTabVisible, setIsTabVisible] = useState<boolean>(() =>
     typeof document !== "undefined" ? document.visibilityState !== "hidden" : true
   );
+  const [checklistExpanded, setChecklistExpanded] = useState(false);
+  const [selectedSlotNum, setSelectedSlotNum] = useState<number | null>(null);
+  const [copiedStepKey, setCopiedStepKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -268,7 +282,7 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
     }
   };
 
-  // Safe blob fetching & keyboard Lightbox for live preview screenshots
+  // Safe 4x bounded-parallel blob fetching & keyboard Lightbox for live preview screenshots
   const previewShots: LiveScreenshotItem[] = useMemo(
     () => (data?.latest_screenshots ?? []).slice(0, 6),
     [data?.latest_screenshots]
@@ -284,18 +298,18 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
     const controller = new AbortController();
 
     const loadPreviews = async () => {
-      for (const shot of previewShots) {
-        if (blobUrlsRef.current[shot.id]) continue;
-        try {
+      const pending = previewShots.filter((s) => !blobUrlsRef.current[s.id]);
+      await fetchWithConcurrency(
+        pending,
+        async (shot) => {
           const blob = await consoleApi.fetchArtifactBlob(shot.id, controller.signal);
           if (cancelled) return;
           const url = createTrackedObjectUrl(blob);
           blobUrlsRef.current[shot.id] = url;
           setBlobUrls((prev) => ({ ...prev, [shot.id]: url }));
-        } catch {
-          // Skip individual preview fetch failure without disrupting live status
-        }
-      }
+        },
+        4
+      );
     };
     void loadPreviews();
 
@@ -329,7 +343,33 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxIdx, previewShots.length]);
 
-  // Loading & graceful fallback when endpoint is unavailable
+  const handleCopyDetail = async (stepKey: string, val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopiedStepKey(stepKey);
+      pushToast({ title: "Copied to clipboard", description: val, tone: "success" });
+      window.setTimeout(() => setCopiedStepKey((cur) => (cur === stepKey ? null : cur)), 1600);
+    } catch {
+      pushToast({ title: "Copy failed", description: "Copy the value from Play Setup.", tone: "danger" });
+    }
+  };
+
+  // Pick a smart default slot to inspect (running > last completed > first slot)
+  const slots = data?.live_job?.accounts ?? [];
+  const activeSlot: LiveAccountSlot | null = useMemo(() => {
+    if (slots.length === 0) return null;
+    if (selectedSlotNum !== null) {
+      const explicit = slots.find((s) => s.slot === selectedSlotNum);
+      if (explicit) return explicit;
+    }
+    return (
+      slots.find((s) => s.status === "running") ??
+      [...slots].reverse().find((s) => s.status === "completed") ??
+      slots[0] ??
+      null
+    );
+  }, [selectedSlotNum, slots]);
+
   if (liveQuery.isLoading) {
     return (
       <Card>
@@ -403,9 +443,10 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
   const activeShot: LiveScreenshotItem | null =
     lightboxIdx !== null ? (previewShots[lightboxIdx] ?? null) : null;
 
+  const runBtnVariant = data.setup_checklist.all_complete && data.manual_run.allowed ? "primary" : "secondary";
+
   return (
     <>
-      {/* Unified Live Mission Control: Header + 5-Step Setup Checklist + Real-Time Device Testing */}
       <Card className="c-live-card">
         <div className="c-stack">
           <div className="c-live-topbar">
@@ -420,7 +461,7 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
               </span>
               <Button
                 size="sm"
-                variant={data.manual_run.allowed ? "primary" : "secondary"}
+                variant={runBtnVariant}
                 disabled={!data.manual_run.allowed || triggeringQa}
                 loading={triggeringQa}
                 title={!data.manual_run.allowed && data.manual_run.reason ? data.manual_run.reason : undefined}
@@ -440,19 +481,44 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
                   {data.setup_checklist.completed_count} of {data.setup_checklist.total_count} complete
                 </span>
               </div>
-              {!data.setup_checklist.all_complete ? (
-                <Button size="sm" variant="primary" onClick={() => onOpenTab("setup")}>
-                  Finish setup
-                  <ArrowRight size={14} aria-hidden="true" />
-                </Button>
-              ) : (
-                <StatusBadge label="Setup complete" tone="success" />
-              )}
+              <div className="c-row">
+                {data.setup_checklist.all_complete ? (
+                  <>
+                    <StatusBadge label="Setup complete" tone="success" />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setChecklistExpanded((v) => !v)}
+                    >
+                      {checklistExpanded ? (
+                        <>
+                          Compact <ChevronUp size={13} aria-hidden="true" />
+                        </>
+                      ) : (
+                        <>
+                          Details <ChevronDown size={13} aria-hidden="true" />
+                        </>
+                      )}
+                    </Button>
+                  </>
+                ) : (
+                  <Button size="sm" variant="primary" onClick={() => onOpenTab("setup")}>
+                    Finish setup
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
             </div>
 
-            <ol className="c-checklist-grid" aria-label="Setup and launch readiness checklist">
+            <ol
+              className="c-checklist-grid"
+              data-compact={data.setup_checklist.all_complete && !checklistExpanded ? "true" : "false"}
+              aria-label="Setup and launch readiness checklist"
+            >
               {data.setup_checklist.steps.map((step) => {
                 const statusSr = getChecklistStatusLabel(step.status);
+                const copyVal = extractCopyableDetail(step.detail);
+                const expanded = checklistExpanded || !data.setup_checklist.all_complete;
                 return (
                   <li key={step.key} className="c-checklist-step" data-status={step.status}>
                     {step.status === "done" ? (
@@ -469,7 +535,27 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
                         {step.label}
                         <span className="c-sr-only"> ({statusSr})</span>
                       </span>
-                      <span className="c-checklist-detail">{step.detail}</span>
+                      <span
+                        className="c-checklist-detail"
+                        data-expanded={checklistExpanded ? "true" : "false"}
+                        title={step.detail}
+                      >
+                        {step.detail}
+                      </span>
+                      {copyVal && expanded ? (
+                        <button
+                          type="button"
+                          className="c-checklist-copy-btn"
+                          onClick={() => void handleCopyDetail(step.key, copyVal)}
+                        >
+                          {copiedStepKey === step.key ? (
+                            <Check size={11} aria-hidden="true" />
+                          ) : (
+                            <Copy size={11} aria-hidden="true" />
+                          )}
+                          {copiedStepKey === step.key ? "Copied" : "Copy"}
+                        </button>
+                      ) : null}
                     </div>
                   </li>
                 );
@@ -477,7 +563,7 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
             </ol>
           </div>
 
-          {/* Plan-Enforced Live Account Progress + Live Device Health & Screenshots */}
+          {/* Plan-Enforced Live Account Progress + Interactive Slot Inspector + Screenshots */}
           {showProgressCard ? (
             <>
               <div className="c-divider" />
@@ -508,12 +594,13 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
                         <div className="c-row-between">
                           <div className="c-live-progress-meta">
                             <strong>
-                              {liveJob.completed_accounts} of {liveJob.target_accounts} accounts completed ({safeProgressPct}%)
+                              {liveJob.completed_accounts} of {liveJob.target_accounts} accounts completed (
+                              {safeProgressPct}%)
                             </strong>
                             {liveJob.stopped_by_plan_limit ? (
                               <span className="c-live-autostop-note">
-                                {liveJob.completed_accounts}/{liveJob.target_accounts} completed — stopped automatically per plan
-                                limit
+                                {liveJob.completed_accounts}/{liveJob.target_accounts} completed — stopped automatically
+                                per plan limit
                               </span>
                             ) : liveJob.verified_accounts > 0 ? (
                               <span className="c-subtle">{liveJob.verified_accounts} verified</span>
@@ -540,27 +627,36 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
                               {liveJob.accounts.map((slot) => {
                                 const tooltip = buildSlotTooltip(slot);
                                 const slotText = slot.anonymous_smoke ? "Smoke" : `#${slot.slot}`;
+                                const isSelected = activeSlot?.slot === slot.slot;
                                 return (
                                   <div
                                     key={`${slot.slot}-${slot.opaque_id}`}
                                     role="listitem"
-                                    className="c-slot-pill"
+                                    className="c-slot-listitem"
                                     data-status={slot.status}
-                                    title={tooltip}
-                                    aria-label={tooltip}
                                   >
-                                    {slot.status === "completed" ? (
-                                      <Check size={12} aria-hidden="true" />
-                                    ) : slot.status === "running" ? (
-                                      <Loader2 size={12} className="c-spin" aria-hidden="true" />
-                                    ) : slot.status === "blocked" ? (
-                                      <Ban size={12} aria-hidden="true" />
-                                    ) : slot.status === "failed" ? (
-                                      <X size={12} aria-hidden="true" />
-                                    ) : (
-                                      <Clock size={12} aria-hidden="true" />
-                                    )}
-                                    <span>{slotText}</span>
+                                    <button
+                                      type="button"
+                                      className="c-slot-tile"
+                                      data-status={slot.status}
+                                      aria-pressed={isSelected}
+                                      title={tooltip}
+                                      aria-label={tooltip}
+                                      onClick={() => setSelectedSlotNum(slot.slot)}
+                                    >
+                                      {slot.status === "completed" ? (
+                                        <Check size={12} aria-hidden="true" />
+                                      ) : slot.status === "running" ? (
+                                        <Loader2 size={12} className="c-spin" aria-hidden="true" />
+                                      ) : slot.status === "blocked" ? (
+                                        <Ban size={12} aria-hidden="true" />
+                                      ) : slot.status === "failed" ? (
+                                        <X size={12} aria-hidden="true" />
+                                      ) : (
+                                        <Clock size={12} aria-hidden="true" />
+                                      )}
+                                      <span>{slotText}</span>
+                                    </button>
                                   </div>
                                 );
                               })}
@@ -575,13 +671,70 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
                                 {slotCounts.failed ? <span>{slotCounts.failed} failed</span> : null}
                               </div>
                             ) : null}
+
+                            {/* Interactive Slot Inspector (Accessible on Touch & Desktop) */}
+                            {activeSlot ? (
+                              <div className="c-slot-inspector" role="region" aria-label="Selected slot details">
+                                <div className="c-row-between">
+                                  <div className="c-row">
+                                    <strong>
+                                      {activeSlot.anonymous_smoke
+                                        ? "Anonymous Device Smoke Check"
+                                        : activeSlot.label || `Device Account #${activeSlot.slot}`}
+                                    </strong>
+                                    <StatusBadge
+                                      label={getSlotStatusText(activeSlot.status)}
+                                      tone={
+                                        activeSlot.status === "completed"
+                                          ? "success"
+                                          : activeSlot.status === "running"
+                                            ? "info"
+                                            : activeSlot.status === "blocked" || activeSlot.status === "failed"
+                                              ? "warning"
+                                              : "neutral"
+                                      }
+                                    />
+                                  </div>
+                                  <span className="c-subtle">
+                                    Automated real-device QA · Separate from human testers
+                                  </span>
+                                </div>
+
+                                <div className="c-slot-inspector-grid">
+                                  <div className="c-slot-inspector-meta">
+                                    <span className="c-slot-inspector-label">Mode</span>
+                                    <span className="c-slot-inspector-val">
+                                      {activeSlot.anonymous_smoke ? "Guest / Smoke" : "Signed-in Device Session"}
+                                    </span>
+                                  </div>
+                                  <div className="c-slot-inspector-meta">
+                                    <span className="c-slot-inspector-label">Duration</span>
+                                    <span className="c-slot-inspector-val">
+                                      {formatDurationMs(activeSlot.duration_ms) || "—"}
+                                    </span>
+                                  </div>
+                                  <div className="c-slot-inspector-meta">
+                                    <span className="c-slot-inspector-label">Verification</span>
+                                    <span className="c-slot-inspector-val">
+                                      {activeSlot.verified ? "Evidence Verified" : "Pending"}
+                                    </span>
+                                  </div>
+                                  <div className="c-slot-inspector-meta">
+                                    <span className="c-slot-inspector-label">Last Activity</span>
+                                    <span className="c-slot-inspector-val">
+                                      {formatDateTime(activeSlot.completed_at || activeSlot.started_at)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : null}
                           </div>
                         ) : null}
                       </div>
                     ) : (
                       <p className="c-muted">
-                        No automated device check has run yet. Select Run QA Check above or upload an APK build in Play Setup to
-                        begin live verification.
+                        No automated device check has run yet. Select Run QA Check above or upload an APK build in Play
+                        Setup to begin live verification.
                       </p>
                     )}
 
@@ -632,7 +785,7 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
                     </div>
                   </div>
 
-                  {/* Auto-Refreshing Live Screenshots Thumbnail Strip (Right column on desktop >=1024px) */}
+                  {/* Auto-Refreshing Live Screenshots Thumbnail Strip */}
                   {previewShots.length > 0 ? (
                     <div className="c-stack-xs">
                       <h3 className="c-live-subhead">Latest device screenshots</h3>
@@ -660,7 +813,10 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
                                   <ImageIcon size={18} />
                                 </div>
                               )}
-                              <span className="c-live-thumb-meta">{formatDateTime(shot.created_at)}</span>
+                              <span className="c-live-thumb-meta">
+                                {shot.case_id ? `${shot.case_id} · ` : ""}
+                                {formatDateTime(shot.created_at)}
+                              </span>
                             </button>
                           );
                         })}
@@ -697,7 +853,9 @@ export const LiveTestingTracker: React.FC<LiveTestingTrackerProps> = ({ campaign
               <Skeleton variant="card" />
             )}
             <div className="c-row-between">
-              <span className="c-subtle">Captured {formatDateTime(activeShot.created_at)}</span>
+              <span className="c-subtle">
+                {activeShot.case_id ? `${activeShot.case_id} · ` : ""}Captured {formatDateTime(activeShot.created_at)}
+              </span>
               {previewShots.length > 1 ? (
                 <div className="c-row">
                   <Button

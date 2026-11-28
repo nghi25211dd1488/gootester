@@ -602,7 +602,7 @@ export const LoginPage: React.FC = () => {
           </FormField>
 
           <div className="gt-row-between">
-            <span className="gt-small gt-muted">HttpOnly cookie session</span>
+            <span className="gt-small gt-muted">Encrypted developer session</span>
             <Link to="/forgot-password" className="gt-small">
               Forgot password?
             </Link>

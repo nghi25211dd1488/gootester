@@ -437,6 +437,7 @@ export const BillingPage: React.FC = () => {
                             <Button
                               size="sm"
                               variant={canAfford ? "primary" : "secondary"}
+                              className="c-wallet-tier-btn"
                               disabled={!canAfford || redeemingTier !== null}
                               loading={redeemingTier === tierOption.tier}
                               onClick={() => void handleRedeemWalletPlan(tierOption.tier)}

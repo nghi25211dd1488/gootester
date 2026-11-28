@@ -30,7 +30,7 @@ import {
   createSessionForUserV12,
   getSessionCookieName
 } from "../src/lib/auth_security.js";
-import { getCustomerOverviewV122 } from "../src/lib/commerce_v122.js";
+import { getConsoleHtmlBootSingleBatch, getCustomerOverviewV122 } from "../src/lib/commerce_v122.js";
 import { SECURITY_HEADERS } from "../src/lib/crypto_utils.js";
 import { getCampaignDetailInternal } from "../src/lib/v12b_routes.js";
 
@@ -728,6 +728,231 @@ test("CONSISTENCY-1: overview and detail agree on service_clock, observed_days, 
     assert.equal(rev2Ov.service_clock.service_end_at, rev2Detail.human_testing.service_clock.service_end_at);
     assert.equal(rev2Ov.observed_opt_ins, rev2Detail.human_testing.confirmed_opt_in_count);
     assert.equal(rev2Ov.observed_opt_ins, 1);
+  } finally {
+    db.close();
+  }
+});
+
+// ============================================================================
+// 4b. V17 Portfolio Summary, Per-App QA Summary & Optional-Tail Graceful Fallback
+// ============================================================================
+
+async function seedV17PortfolioFixture(db, userId) {
+  const sixDaysAgoIso = new Date(Date.now() - 6 * 86400_000).toISOString();
+  const eightDaysAheadIso = new Date(Date.now() + 8 * 86400_000).toISOString();
+  await db
+    .prepare(
+      `INSERT INTO campaigns (
+         id, user_id, app_package, app_name, plan_tier, price_usd, payment_status,
+         google_group, play_optin_url, group_confirmed, status, current_day, target_days,
+         setup_state, delivery_state, provenance
+       ) VALUES (
+         'camp_v17_pf_01', ?, 'com.example.v17portfolio', 'V17 Portfolio App', 'basic', 14, 'paid',
+         'gootester-community@googlegroups.com', 'https://play.google.com/apps/testing/com.example.v17portfolio', 1, 'active', 6, 14,
+         'ready_for_recruitment', 'ongoing', 'v12_verified'
+       )`
+    )
+    .bind(userId)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO campaign_entitlements (id, campaign_id, user_id, source_type, plan_tier, testers_target, duration_days, buffer_days, status)
+       VALUES ('ent_v17_pf_1', 'camp_v17_pf_01', ?, 'dodo_paid', 'basic', 12, 14, 0, 'active')`
+    )
+    .bind(userId)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO service_windows (
+         id, campaign_id, attempt_no, plan_tier, service_days, buffer_days, terms_version,
+         status, setup_ready_at, recruitment_started_at, started_at, service_end_at, buffer_end_at
+       ) VALUES ('sw_v17_pf_1', 'camp_v17_pf_01', 1, 'basic', 14, 0, 'v12-2026-11-25', 'active', ?, ?, ?, ?, ?)`
+    )
+    .bind(sixDaysAgoIso, sixDaysAgoIso, sixDaysAgoIso, eightDaysAheadIso, eightDaysAheadIso)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO testers (
+         id, pseudonym_alias, status, consent_state, consent_version, consented_at,
+         identity_verified, regions_json, device_class, capacity_limit, provenance
+       ) VALUES ('tes_v17_pf_1', 'V17Tester-1', 'active', 'consented', 'v12a-1', ?, 1, '["US"]', 'android_14', 3, 'operator_verified')`
+    )
+    .bind(sixDaysAgoIso)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO tester_assignments (
+         id, campaign_id, service_window_id, attempt_no, tester_id, pseudonym_alias, state, assigned_at
+       ) VALUES ('ta_v17_pf_1', 'camp_v17_pf_01', 'sw_v17_pf_1', 1, 'tes_v17_pf_1', 'V17Tester-1', 'active_observed', ?)`
+    )
+    .bind(sixDaysAgoIso)
+    .run();
+  for (let d = 6; d >= 0; d -= 1) {
+    await db
+      .prepare(
+        `INSERT INTO tester_optin_events (
+           id, campaign_id, assignment_id, tester_id, event_type, observed_at, source, verification_state, provenance
+         ) VALUES (?, 'camp_v17_pf_01', 'ta_v17_pf_1', 'tes_v17_pf_1', ?, ?, 'operator_observed', 'verified_source', 'operator_verified')`
+      )
+      .bind(`toe_v17_pf_d${d}`, d === 6 ? "opt_in" : "participation", new Date(Date.now() - d * 86400_000).toISOString())
+      .run();
+  }
+  // Physical ARM64 lab device with a fresh heartbeat (owner-approved + active)
+  await db
+    .prepare(
+      `INSERT INTO registered_devices (device_id, label, secret_hash, status, owner_approved, last_heartbeat_at)
+       VALUES ('dev_v17_pf_arm64', 'ARM64 Lab', 'hash_v17_synthetic', 'active', 1, datetime('now'))`
+    )
+    .run();
+  // 2 verified QA runs (1 measured crash, 2 measured ANRs) + 1 non-verified run that must be excluded
+  const runs = [
+    ["qr_v17_pf_1", "qj_v17_pf_1", "verified", 1, "measured", 0, "measured"],
+    ["qr_v17_pf_2", "qj_v17_pf_2", "verified", 3, "not_measured", 2, "measured"],
+    ["qr_v17_pf_3", "qj_v17_pf_3", "pending", 9, "measured", 9, "measured"]
+  ];
+  for (const [runId, jobId, evidence, crashes, crashStatus, anrs, anrStatus] of runs) {
+    await db
+      .prepare(
+        `INSERT INTO qa_jobs (id, campaign_id, release_id, app_package, status, aggregate_outcome)
+         VALUES (?, 'camp_v17_pf_01', NULL, 'com.example.v17portfolio', 'succeeded', 'complete')`
+      )
+      .bind(jobId)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO qa_runs (
+           id, job_id, attempt_no, campaign_id, release_id, device_id, outcome, evidence_status,
+           crash_count, crash_status, anr_count, anr_status, started_at, completed_at
+         ) VALUES (?, ?, 1, 'camp_v17_pf_01', NULL, 'dev_v17_pf_arm64', 'passed', ?, ?, ?, ?, ?, datetime('now', '-1 hour'), datetime('now'))`
+      )
+      .bind(runId, jobId, evidence, crashes, crashStatus, anrs, anrStatus)
+      .run();
+  }
+  // Wallet ledger ($2 welcome + $3 admin grant) and one active 5-pack bundle with 4 remaining slots
+  await db
+    .prepare(
+      `INSERT INTO credit_wallet_ledger (id, user_id, delta_cents, entry_type, reference_id)
+       VALUES ('cwl_v17_1', ?, 200, 'referral_welcome', 'ref_v17_1'), ('cwl_v17_2', ?, 300, 'admin_grant', 'adm_v17_1')`
+    )
+    .bind(userId, userId)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO app_credit_bundles (
+         id, user_id, bundle_code, plan_tier, total_slots, remaining_slots, discount_pct,
+         unit_price_cents, total_amount_cents, wallet_bonus_cents, currency, status, environment
+       ) VALUES ('acb_v17_1', ?, 'pack5_standard', 'standard', 5, 4, 20, 2400, 9600, 0, 'USD', 'active', 'test')`
+    )
+    .bind(userId)
+    .run();
+}
+
+test("PORTFOLIO-1: overview + HTML boot expose portfolio_summary and per-app qa_summary in ONE batch, separating humans from automated QA", async () => {
+  const db = createMigratedD1();
+  try {
+    const env = makeEnv(db);
+    await seedUser(db, { id: "usr_v17_pf", email: "v17-portfolio@example.test", emailVerified: 1 });
+    await seedV17PortfolioFixture(db, "usr_v17_pf");
+    const user = { id: "usr_v17_pf", email: "v17-portfolio@example.test", email_verified: 1, role: "customer" };
+
+    let batchCalls = 0;
+    let maxBatchLen = 0;
+    const origBatch = db.batch.bind(db);
+    db.batch = async (stmts) => {
+      batchCalls += 1;
+      maxBatchLen = Math.max(maxBatchLen, stmts.length);
+      return origBatch(stmts);
+    };
+
+    const overview = await getCustomerOverviewV122(env, user);
+    assert.equal(overview.ok, true);
+    assert.equal(batchCalls, 1, "overview + optional tail must execute in exactly ONE D1 batch RPC");
+    assert.equal(maxBatchLen, 15, "11 required + 4 optional tail SELECTs");
+
+    const app = overview.recent_apps.find((a) => a.campaign_id === "camp_v17_pf_01");
+    assert.ok(app);
+    assert.deepEqual(Object.keys(app.qa_summary).sort(), ["last_qa_at", "measured_anrs", "measured_crashes", "verified_runs"]);
+    assert.equal(app.qa_summary.verified_runs, 2, "only evidence_status=verified runs count");
+    assert.equal(app.qa_summary.measured_crashes, 1, "not_measured crash counts must never be summed");
+    assert.equal(app.qa_summary.measured_anrs, 2);
+    assert.ok(app.qa_summary.last_qa_at);
+
+    const ps = overview.portfolio_summary;
+    assert.ok(ps);
+    assert.equal(ps.total_verified_human_testers, 1, "only verified consented humans count");
+    assert.equal(ps.automated_runs_count_as_human_testers, false);
+    assert.equal(ps.wallet_balance_cents, 500);
+    assert.equal(ps.wallet_currency, "USD");
+    assert.equal(ps.active_bundle_slots, 4);
+    assert.equal(ps.active_bundles_count, 1);
+    assert.equal(ps.total_qa_runs, 2);
+    assert.equal(ps.total_measured_crashes, 1);
+    assert.equal(ps.device_lab_online, true);
+    assert.ok(ps.device_last_heartbeat_at);
+    // Backward-compatible fields preserved
+    for (const key of ["counts", "primary_action", "actionable_items", "available_entitlements", "ready_entitlements", "pending_orders", "recent_apps", "total_apps", "as_of"]) {
+      assert.ok(key in overview, `overview must preserve ${key}`);
+    }
+
+    // /api/app/boot forwards portfolio_summary inside overview
+    const auth = await createAuthedCookie(env, "usr_v17_pf");
+    const bootResp = await worker.fetch(new Request(`${ORIGIN}/api/app/boot`, { headers: { Cookie: auth.cookieHeader } }), env, {
+      waitUntil() {}
+    });
+    assert.equal(bootResp.status, 200);
+    const bootJson = await bootResp.json();
+    assert.equal(bootJson.overview.portfolio_summary.wallet_balance_cents, 500);
+    assert.equal(bootJson.overview.portfolio_summary.device_lab_online, true);
+    assert.equal(bootJson.overview.recent_apps[0].qa_summary.verified_runs, 2);
+
+    // HTML single-RTT boot (getConsoleHtmlBootSingleBatch) carries the same enrichment in ONE batch
+    batchCalls = 0;
+    maxBatchLen = 0;
+    const htmlBoot = await getConsoleHtmlBootSingleBatch(env, auth.sessionHash);
+    assert.equal(batchCalls, 1, "HTML boot must stay single-RTT");
+    assert.equal(maxBatchLen, 18, "3 session/identity/group + 11 overview + 4 optional tail SELECTs");
+    assert.equal(htmlBoot.boot.overview.portfolio_summary.total_verified_human_testers, 1);
+    assert.equal(htmlBoot.boot.overview.portfolio_summary.active_bundle_slots, 4);
+    assert.equal(htmlBoot.boot.overview.recent_apps[0].qa_summary.measured_anrs, 2);
+  } finally {
+    db.close();
+  }
+});
+
+test("PORTFOLIO-2: optional wallet/bundle tables absent (pre-0013) degrade gracefully without failing overview or boot", async () => {
+  const db = createMigratedD1();
+  try {
+    const env = makeEnv(db);
+    await seedUser(db, { id: "usr_v17_fb", email: "v17-fallback@example.test", emailVerified: 1 });
+    await seedV17PortfolioFixture(db, "usr_v17_fb");
+    // Simulate a pre-0013 database: optional tables are missing entirely
+    db.prepare("ALTER TABLE credit_wallet_ledger RENAME TO credit_wallet_ledger_absent_v17").run();
+    db.prepare("ALTER TABLE app_credit_bundles RENAME TO app_credit_bundles_absent_v17").run();
+    const user = { id: "usr_v17_fb", email: "v17-fallback@example.test", email_verified: 1, role: "customer" };
+
+    const overview = await getCustomerOverviewV122(env, user);
+    assert.equal(overview.ok, true);
+    assert.equal(overview.portfolio_summary.wallet_balance_cents, 0);
+    assert.equal(overview.portfolio_summary.active_bundle_slots, 0);
+    assert.equal(overview.portfolio_summary.active_bundles_count, 0);
+    // Remaining optional queries still succeed individually in the fallback path
+    assert.equal(overview.portfolio_summary.total_qa_runs, 2);
+    assert.equal(overview.portfolio_summary.device_lab_online, true);
+    assert.equal(overview.recent_apps[0].qa_summary.verified_runs, 2);
+    assert.equal(overview.portfolio_summary.total_verified_human_testers, 1);
+
+    const auth = await createAuthedCookie(env, "usr_v17_fb");
+    const htmlBoot = await getConsoleHtmlBootSingleBatch(env, auth.sessionHash);
+    assert.ok(htmlBoot.boot, "HTML boot must still succeed when optional tables are absent");
+    assert.equal(htmlBoot.boot.overview.portfolio_summary.wallet_balance_cents, 0);
+    assert.equal(htmlBoot.boot.overview.recent_apps.length, 1);
+
+    // No DB.batch at all (mock DB): optional tail still runs statement-by-statement
+    const noBatchDb = { prepare: db.prepare.bind(db) };
+    const noBatchOverview = await getCustomerOverviewV122({ DB: noBatchDb }, user);
+    assert.equal(noBatchOverview.ok, true);
+    assert.equal(noBatchOverview.portfolio_summary.total_qa_runs, 2);
+    assert.equal(noBatchOverview.portfolio_summary.wallet_balance_cents, 0);
   } finally {
     db.close();
   }

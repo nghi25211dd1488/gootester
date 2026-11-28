@@ -1,0 +1,395 @@
+/* ==========================================================================
+   Wave V17 Campaign Mission Control Styles (Lazy-loaded with CampaignPage)
+   Zero inline styles, WCAG 2.2 AA contrast, Light + [data-theme="dark"]
+   ========================================================================== */
+
+/* Mission Control 2-Column Overview Grid */
+.c-mission-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  min-width: 0;
+}
+
+.c-mission-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Campaign Header Copy Package Pill */
+.c-pkg-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  color: var(--c-muted);
+  font-family: var(--c-font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 100%;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.c-pkg-copy-btn:hover {
+  border-color: var(--c-border-strong);
+  color: var(--c-ink);
+  background: var(--c-surface);
+}
+
+/* Smart Setup Checklist with Single-Line Ellipsis (never breaks .com mid-word) */
+.c-checklist-grid[data-compact="true"] .c-checklist-step {
+  padding: 6px 8px;
+}
+
+.c-checklist-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.c-checklist-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  display: block;
+}
+
+.c-checklist-detail[data-expanded="true"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.c-checklist-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  width: fit-content;
+}
+
+.c-checklist-copy-btn:hover {
+  border-color: var(--c-border-strong);
+}
+
+/* Interactive Slot Matrix + Inline Slot Inspector */
+.c-slot-listitem {
+  min-width: 0;
+}
+
+.c-slot-tile {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 29px;
+  padding: 4px 6px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  color: var(--c-subtle);
+  font-family: var(--c-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 110ms ease, border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+
+.c-slot-tile:hover {
+  border-color: var(--c-border-strong);
+  transform: translateY(-1px);
+}
+
+.c-slot-tile[aria-pressed="true"] {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 1px;
+}
+
+.c-slot-tile[data-status="completed"] {
+  background: var(--c-success-bg);
+  border-color: var(--c-success-border);
+  color: var(--c-success-ink);
+}
+
+.c-slot-tile[data-status="running"] {
+  background: var(--c-info-bg);
+  border-color: var(--c-info-border);
+  color: var(--c-info-ink);
+  box-shadow: 0 0 0 1px var(--c-info-border);
+}
+
+.c-slot-tile[data-status="blocked"] {
+  background: var(--c-warning-bg);
+  border-color: var(--c-warning-border);
+  color: var(--c-warning-ink);
+}
+
+.c-slot-tile[data-status="failed"] {
+  background: var(--c-danger-bg);
+  border-color: var(--c-danger-border);
+  color: var(--c-danger-ink);
+}
+
+.c-slot-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--c-radius);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+}
+
+.c-slot-inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  font-size: 12px;
+}
+
+.c-slot-inspector-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.c-slot-inspector-label {
+  font-size: 11px;
+  color: var(--c-muted);
+}
+
+.c-slot-inspector-val {
+  font-weight: 600;
+  color: var(--c-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clickable Readiness Signals inside PlayReadinessCard */
+.c-signal-item {
+  padding: 0;
+}
+
+.c-signal-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.c-signal-btn:hover {
+  background: rgba(21, 51, 37, 0.03);
+}
+
+html[data-theme="dark"] .c-signal-btn:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.c-signal-action-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-muted);
+  margin-top: 2px;
+}
+
+/* Streak Shield Segmented Visual Track */
+.c-shield-segments {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+}
+
+.c-shield-seg {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--c-border);
+}
+
+.c-shield-seg[data-state="active"] {
+  background: var(--c-live-green);
+}
+
+.c-shield-seg[data-state="buffer"] {
+  background: var(--c-live-blue);
+}
+
+.c-shield-seg[data-state="dropped"] {
+  background: var(--c-live-amber);
+}
+
+/* Interactive Calendar Day Inspector in Overview */
+.c-cal-cell {
+  cursor: pointer;
+}
+
+.c-cal-cell[data-selected="true"] {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 1px;
+}
+
+.c-cal-detail-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 7px 10px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  font-size: 12px;
+  color: var(--c-ink);
+}
+
+/* QA Tab Hardware Vitals Strip */
+.c-vitals-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.c-vital-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+  min-width: 0;
+}
+
+.c-vital-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-muted);
+}
+
+.c-vital-val {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--c-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-vital-val[data-alert="true"] {
+  color: var(--c-danger-ink);
+}
+
+/* Side-by-Side Lightbox Screenshot Comparison */
+.c-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.c-compare-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+}
+
+.c-shot-case-badge {
+  display: inline-block;
+  font-family: var(--c-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--c-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* Production Kit Pre-Submission Gate Checklist */
+.c-gate-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.c-gate-item {
+  padding: 8px 10px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
+}
+
+.c-gate-item[data-checked="true"] {
+  border-color: var(--c-success-border);
+  background: var(--c-success-bg);
+}
+
+@media (min-width: 640px) {
+  .c-slot-inspector-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .c-vitals-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .c-compare-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .c-mission-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .c-vitals-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-pulse-dot,
+  .c-ring-arc,
+  .c-slot-tile {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media print {
+  .c-mission-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

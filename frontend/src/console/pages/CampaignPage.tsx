@@ -1,272 +1,54 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Download,
-  FileArchive,
-  Image as ImageIcon,
-  Printer,
-  RefreshCw,
-  RotateCcw,
-  ShieldCheck,
-  Sparkles,
-  Upload
-} from "lucide-react";
-import { ApkPolicyAuditCard } from "../components/ApkPolicyAuditCard";
+import { Check, Copy, RefreshCw } from "lucide-react";
+import "./campaign/campaign.css";
 import { ConsoleShell } from "../components/ConsoleShell";
-import { LiveTestingTracker } from "../components/LiveTestingTracker";
-import { PlayReadinessCard } from "../components/PlayReadinessCard";
-import { ShareProofCard } from "../components/ShareProofCard";
 import {
   Alert,
   Button,
   ButtonLink,
-  Card,
-  CopyBox,
-  DayCalendar,
   Drawer,
-  EmptyState,
   FormField,
   Modal,
-  ProgressBar,
   Skeleton,
   StatusBadge,
   useToast
 } from "../components/Primitives";
-import { consoleApi, createTrackedObjectUrl, revokeTrackedObjectUrl } from "../lib/api";
+import { consoleApi } from "../lib/api";
 import type { ApkPlayPolicyAudit } from "../lib/apkParser";
 import { useConsoleAuth } from "../lib/auth";
 import {
   buildMarkdownReport,
   createIdempotencyKey,
-  formatDate,
-  formatDateTime,
   formatPlanName,
   getAppMonogram,
   getPlainAppStatus,
   triggerTextDownload,
   validatePlayOptInUrl
 } from "../lib/format";
-import {
-  ConsoleApiError,
-  type CampaignArtifactItem,
-  type CampaignTesterBrief,
-  type GoogleOutcomeState
-} from "../lib/types";
+import { ConsoleApiError, type CampaignTesterBrief, type GoogleOutcomeState } from "../lib/types";
+import { CampaignOverviewTab } from "./campaign/CampaignOverviewTab";
+import { parseCampaignTab, type CampaignTab } from "./campaign/campaignHelpers";
 
-type CampaignTab = "overview" | "setup" | "qa" | "production";
+const CampaignSetupTab = lazy(() =>
+  import("./campaign/CampaignSetupTab").then((m) => ({ default: m.CampaignSetupTab }))
+);
+const CampaignQaTab = lazy(() =>
+  import("./campaign/CampaignQaTab").then((m) => ({ default: m.CampaignQaTab }))
+);
+const CampaignProductionTab = lazy(() =>
+  import("./campaign/CampaignProductionTab").then((m) => ({ default: m.CampaignProductionTab }))
+);
 
-function parseTab(raw: string | null): CampaignTab {
-  const v = (raw || "").toLowerCase();
-  if (v === "setup" || v === "qa" || v === "production") return v;
-  return "overview";
-}
+const TabSkeleton: React.FC = () => (
+  <div className="c-stack" role="status" aria-live="polite" aria-label="Loading workspace tab">
+    <Skeleton variant="title" />
+    <Skeleton variant="card" />
+    <Skeleton variant="card" />
+  </div>
+);
 
-function plainActivityLabel(type: string): string {
-  switch (type) {
-    case "human_enrollment":
-      return "Human tester enrolled";
-    case "human_checkin":
-      return "Human tester daily check-in";
-    case "qa_run":
-      return "Automated device QA check";
-    case "setup_preflight":
-      return "Play Console link check";
-    case "google_decision":
-      return "Google Play status updated";
-    default:
-      return "Testing activity recorded";
-  }
-}
-
-function plainEnrollmentStatus(status: string): { label: string; tone: "success" | "info" | "warning" | "neutral" } {
-  if (status === "opted_in_verified") return { label: "Verified Opt-in", tone: "success" };
-  if (status === "opted_in_reported") return { label: "Opted In", tone: "info" };
-  if (status === "assigned") return { label: "Invited", tone: "neutral" };
-  if (status === "dropped") return { label: "Left Test", tone: "warning" };
-  return { label: "Pending", tone: "neutral" };
-}
-
-/* ---------- Screenshot Gallery with Safe Blob Fetching & Keyboard Lightbox ---------- */
-const ScreenshotsGallery: React.FC<{ campaignId: string }> = ({ campaignId }) => {
-  const artifactsQuery = useQuery({
-    queryKey: ["console", "artifacts", campaignId],
-    queryFn: ({ signal }) => consoleApi.getArtifacts(campaignId, "screenshot", signal)
-  });
-
-  const screenshots = useMemo(() => {
-    const items = artifactsQuery.data?.artifacts ?? [];
-    return items.filter(
-      (a) => a.content_type?.startsWith("image/") || a.kind?.toLowerCase().includes("screenshot")
-    );
-  }, [artifactsQuery.data?.artifacts]);
-
-  const [blobUrls, setBlobUrls] = useState<Record<string, string>>({});
-  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
-  const blobUrlsRef = useRef<Record<string, string>>({});
-
-  useEffect(() => {
-    if (screenshots.length === 0) return;
-    let cancelled = false;
-    const controller = new AbortController();
-
-    const loadAll = async () => {
-      for (const item of screenshots.slice(0, 16)) {
-        if (blobUrlsRef.current[item.id]) continue;
-        try {
-          const blob = await consoleApi.fetchArtifactBlob(item.id, controller.signal);
-          if (cancelled) return;
-          const url = createTrackedObjectUrl(blob);
-          blobUrlsRef.current[item.id] = url;
-          setBlobUrls((prev) => ({ ...prev, [item.id]: url }));
-        } catch {
-          // skip individual failed screenshot without breaking gallery
-        }
-      }
-    };
-    void loadAll();
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [screenshots]);
-
-  // Revoke all blob URLs created by this gallery on unmount
-  useEffect(() => {
-    return () => {
-      for (const url of Object.values(blobUrlsRef.current)) {
-        revokeTrackedObjectUrl(url);
-      }
-      blobUrlsRef.current = {};
-    };
-  }, []);
-
-  // Keyboard navigation in lightbox
-  useEffect(() => {
-    if (lightboxIdx === null) return;
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === "ArrowRight") {
-        setLightboxIdx((i) => (i === null ? null : (i + 1) % screenshots.length));
-      } else if (ev.key === "ArrowLeft") {
-        setLightboxIdx((i) => (i === null ? null : (i - 1 + screenshots.length) % screenshots.length));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lightboxIdx, screenshots.length]);
-
-  if (artifactsQuery.isLoading) {
-    return (
-      <div className="c-gallery">
-        <Skeleton variant="card" />
-        <Skeleton variant="card" />
-      </div>
-    );
-  }
-
-  if (screenshots.length === 0) {
-    return (
-      <p className="c-muted">
-        No device screenshots captured yet. Upload an APK build in Play Setup to run automated visual checks.
-      </p>
-    );
-  }
-
-  const activeItem: CampaignArtifactItem | null =
-    lightboxIdx !== null ? (screenshots[lightboxIdx] ?? null) : null;
-
-  return (
-    <>
-      <div className="c-gallery">
-        {screenshots.map((item, idx) => {
-          const url = blobUrls[item.id];
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className="c-shot-card"
-              onClick={() => setLightboxIdx(idx)}
-              aria-label={`View screenshot ${idx + 1}${item.observed_version_name ? ` (v${item.observed_version_name})` : ""}`}
-            >
-              {url ? (
-                <img
-                  src={url}
-                  alt={`Automated device check screenshot ${idx + 1}`}
-                  className="c-shot-thumb"
-                  loading="lazy"
-                />
-              ) : (
-                <div className="c-shot-thumb" aria-hidden="true" />
-              )}
-              <div className="c-shot-caption">
-                <div>{item.observed_version_name ? `v${item.observed_version_name}` : "Device Check"}</div>
-                <div className="c-subtle">{formatDateTime(item.created_at)}</div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      <Modal
-        open={lightboxIdx !== null && Boolean(activeItem)}
-        onClose={() => setLightboxIdx(null)}
-        title={
-          activeItem
-            ? `Screenshot ${(lightboxIdx ?? 0) + 1} of ${screenshots.length}${activeItem.observed_version_name ? ` · v${activeItem.observed_version_name}` : ""}`
-            : "Screenshot"
-        }
-        wide
-      >
-        {activeItem ? (
-          <div className="c-stack">
-            {blobUrls[activeItem.id] ? (
-              <img
-                src={blobUrls[activeItem.id]}
-                alt="Full size automated device screenshot"
-                className="c-lightbox-img"
-              />
-            ) : (
-              <Skeleton variant="card" />
-            )}
-            <div className="c-row-between">
-              <span className="c-subtle">Captured {formatDateTime(activeItem.created_at)}</span>
-              {screenshots.length > 1 ? (
-                <div className="c-row">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      setLightboxIdx((i) => (i === null ? 0 : (i - 1 + screenshots.length) % screenshots.length))
-                    }
-                  >
-                    <ChevronLeft size={15} aria-hidden="true" />
-                    Previous
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setLightboxIdx((i) => (i === null ? 0 : (i + 1) % screenshots.length))}
-                  >
-                    Next
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-      </Modal>
-    </>
-  );
-};
-
-/* ---------- Main Campaign Page ---------- */
 export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTab }) => {
   const { id: campaignId = "" } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -275,7 +57,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
   const { pushToast } = useToast();
 
   const activeTab: CampaignTab = searchParams.get("tab")
-    ? parseTab(searchParams.get("tab"))
+    ? parseCampaignTab(searchParams.get("tab"))
     : defaultTab || "overview";
 
   const setTab = (next: CampaignTab) => {
@@ -317,6 +99,9 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
   const detail = detailQuery.data;
   const campaign = detail?.campaign;
 
+  // --- Copy Package ID pill feedback ---
+  const [pkgCopied, setPkgCopied] = useState(false);
+
   // --- Play Setup tab state ---
   const [optInUrl, setOptInUrl] = useState("");
   const [groupConfirmed, setGroupConfirmed] = useState(false);
@@ -332,7 +117,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
     setGroupConfirmed(Boolean(detail.setup?.group_saved_attested));
   }, [detail]);
 
-  // --- Tester Brief state (properly hydrated from GET /tester-brief!) ---
+  // --- Tester Brief state ---
   const [briefPricing, setBriefPricing] = useState<NonNullable<CampaignTesterBrief["app_pricing"]>>("free");
   const [briefLogin, setBriefLogin] = useState<NonNullable<CampaignTesterBrief["login_method"]>>("none");
   const [briefAccessNotes, setBriefAccessNotes] = useState("");
@@ -360,7 +145,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
     setBriefReleaseNotes(brief.release_notes_for_testers || brief.release_notes || "");
   }, [briefQuery.data, campaignId]);
 
-  // --- APK Upload state (with explicit Retry + Clear Error — zero deadlock!) ---
+  // --- APK Upload & Scan state ---
   const [selectedApk, setSelectedApk] = useState<File | null>(null);
   const [apkMeta, setApkMeta] = useState<{ versionName: string; versionCode?: number; sha256?: string } | null>(null);
   const [apkScan, setApkScan] = useState<{
@@ -588,7 +373,6 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
       ]);
       pushToast({ title: "Google Play track synced", tone: "success" });
     } catch (err) {
-      // Never clear saJson on error!
       setSyncErr({
         message: err instanceof ConsoleApiError ? err.message : "Could not sync with Google Play Console.",
         requestId: err instanceof ConsoleApiError ? err.requestId : undefined
@@ -679,7 +463,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
-      pushToast({ title: "Answer copied", tone: "success" });
+      pushToast({ title: key === "__all_answers__" ? "All answers copied" : "Answer copied", tone: "success" });
       window.setTimeout(() => setCopiedKey(null), 2000);
     } catch {
       pushToast({ title: "Copy failed", description: "Select and copy the text manually.", tone: "danger" });
@@ -715,24 +499,11 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
   };
 
   const feedbackItems = feedbackQuery.data?.items ?? detail?.feedback ?? [];
-  const filteredFeedback = useMemo(() => {
-    if (fbFilter === "open") return feedbackItems.filter((f) => f.status !== "resolved");
-    if (fbFilter === "resolved") return feedbackItems.filter((f) => f.status === "resolved");
-    return feedbackItems;
-  }, [feedbackItems, fbFilter]);
-
   const googleGroupEmail = detail?.setup?.google_group || campaign?.google_group || defaultGoogleGroup || "";
 
-  // Compute progress cleanly
   const targetDays = detail?.human_testing.service_target_days || campaign?.service_days || 14;
   const elapsedDays = detail?.human_testing.service_clock?.elapsed_days ?? detail?.human_testing.observed_days ?? 0;
   const clampedDays = Math.min(targetDays, Math.max(0, elapsedDays));
-  const progressPct =
-    campaign?.service_state === "setup_incomplete"
-      ? 10
-      : campaign?.service_state === "recruiting"
-        ? 20
-        : Math.round((clampedDays / Math.max(1, targetDays)) * 100);
 
   const progressHeadline =
     campaign?.service_state === "setup_incomplete" || campaign?.setup_state === "missing"
@@ -740,37 +511,6 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
       : campaign?.service_state === "recruiting"
         ? "Waiting for testers to join"
         : `Day ${clampedDays} of ${targetDays}`;
-
-  // Determine single contextual Next Step
-  const nextStep = useMemo(() => {
-    if (!campaign) return null;
-    if (campaign.service_state === "setup_incomplete" || campaign.setup_state === "missing" || campaign.setup_state === "draft") {
-      return {
-        title: "Finish your Google Play Closed Testing setup",
-        description: "Add the testing Google Group and paste your Closed Testing opt-in URL to begin recruiting testers.",
-        cta: "Go to Play Setup",
-        onClick: () => setTab("setup")
-      };
-    }
-    const openFeedbackCount = (detail?.feedback ?? []).filter((f) => f.status === "open").length;
-    if (openFeedbackCount > 0) {
-      return {
-        title: `Review ${openFeedbackCount} open tester feedback ${openFeedbackCount === 1 ? "item" : "items"}`,
-        description: "Acknowledging and addressing tester feedback strengthens your Production Access application.",
-        cta: "Review feedback",
-        onClick: () => setTab("qa")
-      };
-    }
-    if (campaign.service_state === "ready_for_play_apply" || campaign.service_state === "completed") {
-      return {
-        title: "Your Production Access Kit is ready",
-        description: "Review and copy your evidence-backed Google Play questionnaire drafts and export your summary.",
-        cta: "Open Production Kit",
-        onClick: () => setTab("production")
-      };
-    }
-    return null;
-  }, [campaign, detail?.feedback]);
 
   const statusBadge = campaign ? getPlainAppStatus(campaign.service_state, campaign.setup_state) : null;
 
@@ -817,7 +557,7 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
 
         {detail && campaign ? (
           <>
-            {/* Crisp App Header */}
+            {/* Crisp Command Header */}
             <div className={activeTab === "production" ? "c-page-head c-print-hide" : "c-page-head"}>
               <div className="c-app-identity">
                 <span className="c-monogram" aria-hidden="true">
@@ -828,8 +568,30 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                     <h1 className="c-page-title">{campaign.app_name}</h1>
                     {statusBadge ? <StatusBadge label={statusBadge.label} tone={statusBadge.tone} /> : null}
                     <StatusBadge label={formatPlanName(campaign.tier)} tone="neutral" />
+                    {campaign.version_name ? (
+                      <span className="c-plan-pill">v{campaign.version_name}</span>
+                    ) : null}
                   </div>
-                  <p className="c-app-pkg">{campaign.app_package}</p>
+                  <div className="c-row">
+                    <button
+                      type="button"
+                      className="c-pkg-copy-btn"
+                      aria-label="Copy package ID"
+                      onClick={() => {
+                        void navigator.clipboard
+                          ?.writeText(campaign.app_package)
+                          .then(() => {
+                            setPkgCopied(true);
+                            pushToast({ title: "Package ID copied", description: campaign.app_package, tone: "success" });
+                            window.setTimeout(() => setPkgCopied(false), 1500);
+                          })
+                          .catch(() => null);
+                      }}
+                    >
+                      <span>{campaign.app_package}</span>
+                      {pkgCopied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -873,872 +635,104 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
               ))}
             </div>
 
-            {/* ==================== TAB 1: OVERVIEW ==================== */}
-            {activeTab === "overview" ? (
-              <div className="c-stack">
-                {/* Real-Time Live Testing Mission Control */}
-                <LiveTestingTracker campaignId={campaignId} onOpenTab={(tab) => setTab(tab)} />
+            <Suspense fallback={<TabSkeleton />}>
+              {activeTab === "overview" ? (
+                <CampaignOverviewTab
+                  campaignId={campaignId}
+                  detail={detail}
+                  targetDays={targetDays}
+                  progressHeadline={progressHeadline}
+                  onSelectTab={setTab}
+                />
+              ) : null}
 
-                {/* 2-Column Bento Workspace: Readiness (Left) + Progress/Calendar/Status/Activity (Right) */}
-                <div className="c-bento-2">
-                  {/* Left Column: Google Play Readiness Score & 14-Day Streak Shield */}
-                  <PlayReadinessCard campaignId={campaignId} onOpenTab={(tab) => setTab(tab)} />
+              {activeTab === "setup" ? (
+                <CampaignSetupTab
+                  googleGroupEmail={googleGroupEmail}
+                  optInUrl={optInUrl}
+                  onOptInUrlChange={(val) => {
+                    setOptInUrl(val);
+                    if (setupUrlErr) setSetupUrlErr(null);
+                  }}
+                  setupUrlErr={setupUrlErr}
+                  groupConfirmed={groupConfirmed}
+                  onGroupConfirmedChange={setGroupConfirmed}
+                  savingSetup={savingSetup}
+                  setupErr={setupErr}
+                  onSaveSetup={(ev) => void handleSaveSetup(ev)}
+                  onOpenSyncModal={() => setSyncModalOpen(true)}
+                  apkInputRef={apkInputRef}
+                  selectedApk={selectedApk}
+                  apkMeta={apkMeta}
+                  apkScan={apkScan}
+                  autoRunQa={autoRunQa}
+                  onAutoRunQaChange={setAutoRunQa}
+                  uploadingApk={uploadingApk}
+                  uploadPct={uploadPct}
+                  uploadErr={uploadErr}
+                  onPickApk={(file) => void handlePickApk(file)}
+                  onUploadApk={() => void handleUploadApk()}
+                  onClearApkError={handleClearApkError}
+                  briefLoading={briefQuery.isLoading}
+                  briefPricing={briefPricing}
+                  onBriefPricingChange={setBriefPricing}
+                  briefLogin={briefLogin}
+                  onBriefLoginChange={setBriefLogin}
+                  briefAccessNotes={briefAccessNotes}
+                  onBriefAccessNotesChange={setBriefAccessNotes}
+                  briefReleaseNotes={briefReleaseNotes}
+                  onBriefReleaseNotesChange={setBriefReleaseNotes}
+                  savingBrief={savingBrief}
+                  briefErr={briefErr}
+                  onSaveBrief={(ev) => void handleSaveBrief(ev)}
+                />
+              ) : null}
 
-                  {/* Right Column: Progress + Calendar + Next Step/Play Status + Recent Activity */}
-                  <div className="c-stack">
-                    {/* Progress & 14-day calendar */}
-                    <Card>
-                      <div className="c-stack-sm">
-                        <div className="c-row-between">
-                          <div>
-                            <h2 className="c-section-title">{progressHeadline}</h2>
-                            <p className="c-subtle">
-                              Target: {detail.human_testing.target_testers}+ real human testers for {targetDays} consecutive
-                              days.
-                            </p>
-                          </div>
-                          {detail.human_testing.estimated_end_date ? (
-                            <span className="c-subtle">Est. finish {formatDate(detail.human_testing.estimated_end_date)}</span>
-                          ) : null}
-                        </div>
+              {activeTab === "qa" ? (
+                <CampaignQaTab
+                  campaignId={campaignId}
+                  detail={detail}
+                  feedbackItems={feedbackItems}
+                  fbFilter={fbFilter}
+                  onFbFilterChange={setFbFilter}
+                  fbNotes={fbNotes}
+                  onFbNoteChange={(id, note) => setFbNotes((prev) => ({ ...prev, [id]: note }))}
+                  fbBusyId={fbBusyId}
+                  fbErr={fbErr}
+                  onDismissFbErr={() => setFbErr(null)}
+                  onFeedbackUpdate={(id, st) => void handleFeedbackUpdate(id, st)}
+                />
+              ) : null}
 
-                        <ProgressBar value={progressPct} label={`Closed testing progress: ${progressHeadline}`} />
-
-                        <div className="c-stats-grid">
-                          <div className="c-stat-box">
-                            <div className="c-stat-label">Real Human Testers</div>
-                            <div className="c-stat-value">
-                              {detail.human_testing.confirmed_opt_in_count ?? 0} / {detail.human_testing.target_testers}
-                            </div>
-                          </div>
-                          <div className="c-stat-box">
-                            <div className="c-stat-label">Observed Active Days</div>
-                            <div className="c-stat-value">
-                              {detail.human_testing.observed_days ?? 0} / {targetDays}
-                            </div>
-                          </div>
-                          <div className="c-stat-box">
-                            <div className="c-stat-label">Tester Feedback</div>
-                            <div className="c-stat-value">{detail.feedback.length}</div>
-                          </div>
-                          <div className="c-stat-box">
-                            <div className="c-stat-label">Automated QA Runs</div>
-                            <div className="c-stat-value">{detail.qa_summary.run_count ?? 0}</div>
-                          </div>
-                        </div>
-
-                        <DayCalendar days={detail.day_calendar} targetDays={targetDays} />
-                      </div>
-                    </Card>
-
-                    {/* Compact Two-column: Next Step + Separate Honest Google Play Status */}
-                    <div className="c-grid-2">
-                      <Card tight>
-                        <div className="c-stack-xs">
-                          <h2 className="c-section-title">Next step</h2>
-                          {nextStep ? (
-                            <>
-                              <p className="c-alert-title">{nextStep.title}</p>
-                              <p className="c-muted">{nextStep.description}</p>
-                              <div>
-                                <Button variant="primary" size="sm" onClick={nextStep.onClick}>
-                                  {nextStep.cta}
-                                </Button>
-                              </div>
-                            </>
-                          ) : (
-                            <>
-                              <p className="c-alert-title">No action needed right now</p>
-                              <p className="c-muted">
-                                Your closed testing setup is active and we are tracking human tester check-ins daily.
-                              </p>
-                            </>
-                          )}
-                        </div>
-                      </Card>
-
-                      <Card subtle tight>
-                        <div className="c-stack-xs">
-                          <div className="c-row-between">
-                            <h2 className="c-section-title">Google Play Status</h2>
-                            <StatusBadge
-                              label={
-                                detail.latest_google_decision?.decision_state === "reported_approved"
-                                  ? "Approved"
-                                  : detail.latest_google_decision?.decision_state === "reported_submitted"
-                                    ? "Submitted"
-                                    : detail.latest_google_decision?.decision_state === "reported_rejected"
-                                      ? "More Testing Needed"
-                                      : "Not Submitted Yet"
-                              }
-                              tone={
-                                detail.latest_google_decision?.decision_state === "reported_approved"
-                                  ? "success"
-                                  : detail.latest_google_decision?.decision_state === "reported_rejected"
-                                    ? "warning"
-                                    : "neutral"
-                              }
-                            />
-                          </div>
-                          <p className="c-muted">
-                            Google Play tracks your official 14-day closed testing timer and makes all Production Access
-                            decisions independently in your Play Console.
-                          </p>
-                          {detail.latest_google_decision?.google_reported_consecutive_days != null ? (
-                            <p className="c-subtle">
-                              Play Console consecutive days reported:{" "}
-                              <strong>{detail.latest_google_decision.google_reported_consecutive_days}</strong>
-                            </p>
-                          ) : null}
-                          <div>
-                            <Button variant="secondary" size="sm" onClick={() => setTab("production")}>
-                              Update Google Play status
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    </div>
-
-                    {/* Recent Verified Activity Feed (Latest 5 items) */}
-                    <Card tight>
-                      <div className="c-stack-xs">
-                        <h2 className="c-section-title">Recent activity</h2>
-                        {detail.evidence_rows.length === 0 ? (
-                          <p className="c-muted">Activity will appear here as testers opt in and daily checks run.</p>
-                        ) : (
-                          <div className="c-stack-xs">
-                            {detail.evidence_rows.slice(0, 5).map((ev) => (
-                              <div key={ev.id} className="c-row-between c-card c-card-subtle c-card-tight">
-                                <div>
-                                  <div className="c-alert-title">{plainActivityLabel(ev.type)}</div>
-                                  <div className="c-subtle">
-                                    {ev.summary || (ev.subject_alias ? `Participant ${ev.subject_alias}` : "Recorded")}
-                                  </div>
-                                </div>
-                                <span className="c-subtle">{formatDateTime(ev.observed_at)}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </Card>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {/* ==================== TAB 2: PLAY SETUP ==================== */}
-            {activeTab === "setup" ? (
-              <div className="c-stack">
-                <div className="c-bento-2">
-                  {/* Left: Google Play Closed Testing Track */}
-                  <Card>
-                    <form className="c-stack-sm" onSubmit={(ev) => void handleSaveSetup(ev)} noValidate>
-                      <div className="c-row-between">
-                        <h2 className="c-section-title">Google Play Closed Testing track</h2>
-                        <Button size="sm" variant="secondary" onClick={() => setSyncModalOpen(true)}>
-                          <Sparkles size={14} aria-hidden="true" />
-                          Auto-Sync with Play
-                        </Button>
-                      </div>
-
-                      <div className="c-stack-xs">
-                        <span className="c-label">Official testing Google Group</span>
-                        {googleGroupEmail ? (
-                          <CopyBox value={googleGroupEmail} label="Google Group address" />
-                        ) : (
-                          <Alert tone="warning">Testing Google Group address is not configured yet.</Alert>
-                        )}
-                      </div>
-
-                      <FormField
-                        label="Closed Testing opt-in URL"
-                        error={setupUrlErr}
-                        hint="Use the web opt-in link from Play Console → Closed testing → Testers."
-                      >
-                        {(fp) => (
-                          <input
-                            {...fp}
-                            type="url"
-                            className="c-input c-mono"
-                            value={optInUrl}
-                            onChange={(e) => {
-                              setOptInUrl(e.target.value);
-                              if (setupUrlErr) setSetupUrlErr(null);
-                            }}
-                          />
-                        )}
-                      </FormField>
-
-                      <label className="c-checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={groupConfirmed}
-                          onChange={(e) => setGroupConfirmed(e.target.checked)}
-                        />
-                        <span>I have added the Google Group above and saved changes in Google Play Console.</span>
-                      </label>
-
-                      {setupErr ? (
-                        <Alert tone="danger" requestId={setupErr.requestId}>
-                          {setupErr.message}
-                        </Alert>
-                      ) : null}
-
-                      <div>
-                        <Button type="submit" variant="primary" loading={savingSetup}>
-                          Save Play Console setup
-                        </Button>
-                      </div>
-                    </form>
-                  </Card>
-
-                  {/* Right: Upload New APK Build + Pre-Flight Policy Scan */}
-                  <Card>
-                    <div className="c-stack-sm">
-                      <div>
-                        <h2 className="c-section-title">Upload new APK build (optional)</h2>
-                        <p className="c-subtle">
-                          Upload a universal .apk to run automated real-device smoke checks and capture screenshots.
-                          Automated checks are separate from real human testers.
-                        </p>
-                      </div>
-
-                      <div className="c-dropzone">
-                        <input
-                          ref={apkInputRef}
-                          type="file"
-                          accept=".apk"
-                          className="c-file-input"
-                          disabled={uploadingApk}
-                          aria-label="Choose an APK file to upload"
-                          onChange={(e) => void handlePickApk(e.target.files?.[0])}
-                        />
-                        <div className="c-stack-xs">
-                          <div className="c-row">
-                            <FileArchive size={16} aria-hidden="true" />
-                            <strong>{selectedApk ? selectedApk.name : "Drop or choose a universal .apk file"}</strong>
-                          </div>
-                          <span className="c-subtle">
-                            {selectedApk
-                              ? `${(selectedApk.size / (1024 * 1024)).toFixed(1)} MB${apkMeta?.versionName ? ` · v${apkMeta.versionName}` : ""}`
-                              : "Up to 150 MB · Inspected locally before upload"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {apkScan ? (
-                        <ApkPolicyAuditCard
-                          audit={apkScan.audit}
-                          targetSdk={apkScan.targetSdk}
-                          minSdk={apkScan.minSdk}
-                          permissionsCount={apkScan.permissionsCount}
-                          nativeAbis={apkScan.nativeAbis}
-                          fileName={apkScan.fileName}
-                        />
-                      ) : null}
-
-                      {apkScan?.audit.overall_status === "blocker" ? (
-                        <Alert tone="danger" title="Google Play policy blocker detected">
-                          This APK has {apkScan.audit.blocker_count}{" "}
-                          {apkScan.audit.blocker_count === 1 ? "blocker" : "blockers"} (such as a debuggable build, an
-                          unsupported targetSdkVersion, or missing 64-bit arm64-v8a libraries) that Google Play Console
-                          will reject. Fix the highlighted issues before publishing to Play Console.
-                        </Alert>
-                      ) : null}
-
-                      <label className="c-checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={autoRunQa}
-                          disabled={uploadingApk}
-                          onChange={(e) => setAutoRunQa(e.target.checked)}
-                        />
-                        <span>Automatically run real-device smoke &amp; screenshot checks after upload</span>
-                      </label>
-
-                      {uploadingApk ? (
-                        <div className="c-stack-xs">
-                          <div className="c-row-between">
-                            <span className="c-subtle">Uploading build...</span>
-                            <span className="c-subtle">{uploadPct}%</span>
-                          </div>
-                          <ProgressBar value={uploadPct} label="APK upload progress" />
-                        </div>
-                      ) : null}
-
-                      {uploadErr ? (
-                        <Alert tone="danger" title="Upload failed">
-                          <div className="c-stack-xs">
-                            <span>{uploadErr}</span>
-                            <div className="c-row">
-                              {selectedApk ? (
-                                <Button size="sm" variant="primary" onClick={() => void handleUploadApk()}>
-                                  <RotateCcw size={14} aria-hidden="true" />
-                                  Retry upload
-                                </Button>
-                              ) : null}
-                              <Button size="sm" variant="secondary" onClick={handleClearApkError}>
-                                Clear error
-                              </Button>
-                            </div>
-                          </div>
-                        </Alert>
-                      ) : null}
-
-                      <div className="c-row">
-                        <Button
-                          variant="primary"
-                          disabled={!selectedApk || uploadingApk}
-                          loading={uploadingApk}
-                          onClick={() => void handleUploadApk()}
-                        >
-                          <Upload size={15} aria-hidden="true" />
-                          Upload APK build
-                        </Button>
-                        {selectedApk && !uploadingApk ? (
-                          <Button variant="ghost" onClick={handleClearApkError}>
-                            Clear selection
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                  </Card>
-                </div>
-
-                {/* Tester Brief / Release Notes (Hydrated from GET /tester-brief!) */}
-                <Card>
-                  <form className="c-stack-sm" onSubmit={(ev) => void handleSaveBrief(ev)}>
-                    <div>
-                      <h2 className="c-section-title">Tester instructions &amp; release notes</h2>
-                      <p className="c-subtle">
-                        Shared with real human testers so they can log in and focus on your latest changes.
-                      </p>
-                    </div>
-
-                    {briefQuery.isLoading ? (
-                      <Skeleton variant="card" />
-                    ) : (
-                      <>
-                        <div className="c-grid-2">
-                          <FormField label="App pricing">
-                            {(fp) => (
-                              <select
-                                {...fp}
-                                className="c-select"
-                                value={briefPricing}
-                                onChange={(e) =>
-                                  setBriefPricing(e.target.value as NonNullable<CampaignTesterBrief["app_pricing"]>)
-                                }
-                              >
-                                <option value="free">Free app</option>
-                                <option value="freemium_paywall">Free with in-app purchases</option>
-                                <option value="paid_promo_codes">Paid app (promo codes)</option>
-                              </select>
-                            )}
-                          </FormField>
-
-                          <FormField label="Sign-in method">
-                            {(fp) => (
-                              <select
-                                {...fp}
-                                className="c-select"
-                                value={briefLogin}
-                                onChange={(e) =>
-                                  setBriefLogin(e.target.value as NonNullable<CampaignTesterBrief["login_method"]>)
-                                }
-                              >
-                                <option value="none">No sign-in required</option>
-                                <option value="email_password">Email &amp; password</option>
-                                <option value="google_signin">Sign in with Google</option>
-                                <option value="magic_link">Email magic link</option>
-                                <option value="invite_code">Invite code</option>
-                                <option value="phone_sms_otp">Phone SMS code</option>
-                              </select>
-                            )}
-                          </FormField>
-                        </div>
-
-                        <div className="c-grid-2">
-                          <FormField label="Demo account & access notes">
-                            {(fp) => (
-                              <textarea
-                                {...fp}
-                                className="c-textarea"
-                                placeholder="Provide a sandbox test account if login is required..."
-                                value={briefAccessNotes}
-                                onChange={(e) => setBriefAccessNotes(e.target.value)}
-                              />
-                            )}
-                          </FormField>
-
-                          <FormField label="Release notes & testing focus">
-                            {(fp) => (
-                              <textarea
-                                {...fp}
-                                className="c-textarea"
-                                placeholder="What changed in your newest build?"
-                                value={briefReleaseNotes}
-                                onChange={(e) => setBriefReleaseNotes(e.target.value)}
-                              />
-                            )}
-                          </FormField>
-                        </div>
-
-                        {briefErr ? <Alert tone="danger">{briefErr}</Alert> : null}
-
-                        <div>
-                          <Button type="submit" variant="secondary" loading={savingBrief}>
-                            Save tester instructions
-                          </Button>
-                        </div>
-                      </>
-                    )}
-                  </form>
-                </Card>
-              </div>
-            ) : null}
-
-            {/* ==================== TAB 3: TESTERS & QA ==================== */}
-            {activeTab === "qa" ? (
-              <div className="c-bento-2">
-                {/* Left Column: Real Human Testers + Tester Feedback */}
-                <div className="c-stack">
-                  <Card>
-                    <div className="c-stack-sm">
-                      <div className="c-row-between">
-                        <div>
-                          <h2 className="c-section-title">Real Human Testers</h2>
-                          <p className="c-subtle">
-                            {detail.human_testing.confirmed_opt_in_count ?? 0} of {detail.human_testing.target_testers}{" "}
-                            target human testers observed in your closed testing track.
-                          </p>
-                        </div>
-                        <StatusBadge
-                          label={`${detail.human_enrollments.length} enrolled`}
-                          tone={detail.human_enrollments.length > 0 ? "success" : "neutral"}
-                        />
-                      </div>
-
-                      {detail.human_enrollments.length === 0 ? (
-                        <p className="c-muted">
-                          Human testers will appear here once onboarding begins after your Play Console track is verified.
-                        </p>
-                      ) : (
-                        <div className="c-table-wrap">
-                          <table className="c-table">
-                            <thead>
-                              <tr>
-                                <th>Tester</th>
-                                <th>Status</th>
-                                <th>Joined</th>
-                                <th>Latest note</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {detail.human_enrollments.map((h) => {
-                                const st = plainEnrollmentStatus(h.enrollment_status);
-                                return (
-                                  <tr key={h.id}>
-                                    <td data-label="Tester">
-                                      <strong>{h.participant_ref}</strong>
-                                    </td>
-                                    <td data-label="Status">
-                                      <StatusBadge label={st.label} tone={st.tone} />
-                                    </td>
-                                    <td data-label="Joined">{formatDate(h.recorded_at)}</td>
-                                    <td data-label="Latest note">{h.feedback_summary || "Active check-in"}</td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  </Card>
-
-                  {/* Tester Feedback */}
-                  <Card>
-                    <div className="c-stack-sm">
-                      <div className="c-row-between">
-                        <div>
-                          <h2 className="c-section-title">Tester Feedback</h2>
-                          <p className="c-subtle">
-                            Track bug reports and suggestions from human testers and note what you fixed.
-                          </p>
-                        </div>
-                        <div className="c-row" role="group" aria-label="Filter feedback">
-                          {(["all", "open", "resolved"] as const).map((f) => (
-                            <Button
-                              key={f}
-                              size="sm"
-                              variant={fbFilter === f ? "primary" : "secondary"}
-                              onClick={() => setFbFilter(f)}
-                            >
-                              {f === "all" ? "All" : f === "open" ? "Open" : "Resolved"}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {fbErr ? (
-                        <Alert tone="danger" onDismiss={() => setFbErr(null)}>
-                          {fbErr}
-                        </Alert>
-                      ) : null}
-
-                      {filteredFeedback.length === 0 ? (
-                        <p className="c-muted">No feedback items match this filter yet.</p>
-                      ) : (
-                        <div className="c-stack-sm">
-                          {filteredFeedback.map((item) => {
-                            const isResolved = item.status === "resolved";
-                            const isBusy = fbBusyId === item.id;
-                            return (
-                              <div key={item.id} className="c-card c-card-subtle c-card-tight c-stack-sm">
-                                <div className="c-row-between">
-                                  <div className="c-row">
-                                    <strong>{item.participant_alias}</strong>
-                                    <StatusBadge
-                                      label={isResolved ? "Resolved" : item.status === "acknowledged" ? "Acknowledged" : "Open"}
-                                      tone={isResolved ? "success" : item.status === "acknowledged" ? "info" : "warning"}
-                                    />
-                                    <StatusBadge label={item.severity} tone={item.severity === "blocker" ? "danger" : "neutral"} />
-                                  </div>
-                                  <span className="c-subtle">{formatDateTime(item.observed_at || item.created_at)}</span>
-                                </div>
-
-                                <p className="c-msg-body">{item.body}</p>
-
-                                {item.customer_note ? (
-                                  <p className="c-subtle">
-                                    <strong>Your fix note:</strong> {item.customer_note}
-                                  </p>
-                                ) : null}
-
-                                <div className="c-inline-form">
-                                  <input
-                                    type="text"
-                                    className="c-input"
-                                    aria-label={`Fix note for feedback from ${item.participant_alias}`}
-                                    placeholder="Optional note on what you fixed..."
-                                    value={fbNotes[item.id] ?? item.customer_note ?? ""}
-                                    disabled={isBusy}
-                                    onChange={(e) =>
-                                      setFbNotes((prev) => ({ ...prev, [item.id]: e.target.value }))
-                                    }
-                                  />
-                                  {!isResolved ? (
-                                    <Button
-                                      size="sm"
-                                      variant="primary"
-                                      loading={isBusy}
-                                      onClick={() => void handleFeedbackUpdate(item.id, "resolved")}
-                                    >
-                                      Mark resolved
-                                    </Button>
-                                  ) : (
-                                    <Button
-                                      size="sm"
-                                      variant="secondary"
-                                      loading={isBusy}
-                                      onClick={() => void handleFeedbackUpdate(item.id, "acknowledged")}
-                                    >
-                                      Re-open
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  </Card>
-                </div>
-
-                {/* Right Column: Automated Real-Device QA Checks + Visual Screenshots Gallery */}
-                <Card>
-                  <div className="c-stack-sm">
-                    <div>
-                      <h2 className="c-section-title">Automated Real-Device QA Checks</h2>
-                      <p className="c-subtle">
-                        Automated device checks complement — and are counted separately from — your real human testers.
-                      </p>
-                    </div>
-
-                    <div className="c-stats-grid">
-                      <div className="c-stat-box">
-                        <div className="c-stat-label">Checks Completed</div>
-                        <div className="c-stat-value">{detail.qa_summary.run_count ?? 0}</div>
-                      </div>
-                      <div className="c-stat-box">
-                        <div className="c-stat-label">Passed</div>
-                        <div className="c-stat-value">{detail.qa_summary.passed_count}</div>
-                      </div>
-                      <div className="c-stat-box">
-                        <div className="c-stat-label">Observed Crashes</div>
-                        <div className="c-stat-value">
-                          {detail.qa_summary.observed_crashes ?? "—"}
-                        </div>
-                      </div>
-                      <div className="c-stat-box">
-                        <div className="c-stat-label">Observed ANRs</div>
-                        <div className="c-stat-value">{detail.qa_summary.observed_anrs ?? "—"}</div>
-                      </div>
-                    </div>
-
-                    <div className="c-stack-xs">
-                      <div className="c-row">
-                        <ImageIcon size={15} aria-hidden="true" />
-                        <h3 className="c-section-title">Visual Screenshots Gallery</h3>
-                      </div>
-                      <ScreenshotsGallery campaignId={campaignId} />
-                    </div>
-                  </div>
-                </Card>
-              </div>
-            ) : null}
-
-            {/* ==================== TAB 4: PRODUCTION KIT ==================== */}
-            {activeTab === "production" ? (
-              <div className="c-stack">
-                {/* Print-Only Executive Report Header */}
-                <div className="c-print-only c-print-header">
-                  <div className="c-print-brand">GOOtester · Closed Testing Executive Report</div>
-                  <div className="c-print-title">{campaign.app_name}</div>
-                  <div className="c-print-meta">
-                    <span className="c-mono">{campaign.app_package}</span> · {formatPlanName(campaign.tier)} Plan (
-                    {targetDays} days) · Generated {formatDateTime(detail.as_of)}
-                  </div>
-                  <div className="c-print-meta">
-                    Real Human Testers: {detail.human_testing.confirmed_opt_in_count ?? 0} /{" "}
-                    {detail.human_testing.target_testers} ({detail.human_testing.observed_days ?? 0} of {targetDays}{" "}
-                    observed days) · Automated Device QA Checks (separate): {detail.qa_summary.run_count ?? 0} runs (
-                    {detail.qa_summary.passed_count} passed)
-                  </div>
-                </div>
-
-                <div className="c-print-hide">
-                  <Alert tone="info" title="Prepare your Google Play Production Access application">
-                    Use these evidence-backed drafts to answer Google Play&apos;s Production Access questionnaire in
-                    your own words. Google Play makes final approval decisions independently.
-                  </Alert>
-                </div>
-
-                {/* Compact Executive Readiness Summary (visible on screen + print/PDF) */}
-                <PlayReadinessCard campaignId={campaignId} onOpenTab={(tab) => setTab(tab)} compact />
-
-                {/* Export Toolbar + Shareable Proof Link side-by-side */}
-                <div className="c-bento-2 c-print-hide">
-                  <Card tight>
-                    <div className="c-stack-sm">
-                      <div>
-                        <h2 className="c-section-title">Export closed testing report</h2>
-                        <p className="c-subtle">Keep a record of your testing timeline, feedback, and answers.</p>
-                      </div>
-                      <div className="c-row">
-                        <Button size="sm" variant="secondary" onClick={handleExportMarkdown}>
-                          <Download size={14} aria-hidden="true" />
-                          Markdown
-                        </Button>
-                        <Button size="sm" variant="secondary" onClick={handleExportJson}>
-                          <Download size={14} aria-hidden="true" />
-                          JSON
-                        </Button>
-                        <Button size="sm" variant="secondary" onClick={() => window.print()}>
-                          <Printer size={14} aria-hidden="true" />
-                          Print
-                        </Button>
-                      </div>
-                    </div>
-                  </Card>
-
-                  {/* Shareable Read-Only Proof Link Controls */}
-                  <ShareProofCard campaignId={campaignId} />
-                </div>
-
-                {/* ONE unified editable Google Play Answer Co-Pilot (2x2 Bento Grid on Desktop, 1-col on Print) */}
-                <Card>
-                  <div className="c-stack-sm">
-                    <div>
-                      <h2 className="c-section-title">Google Play Answer Co-Pilot</h2>
-                      <p className="c-subtle c-print-hide">
-                        Edit any draft below to match your app&apos;s exact updates, then copy straight into Play Console.
-                      </p>
-                    </div>
-
-                    {answersQuery.isLoading ? (
-                      <div className="c-bento-2">
-                        <Skeleton variant="card" />
-                        <Skeleton variant="card" />
-                      </div>
-                    ) : answersQuery.data && answersQuery.data.sections.length > 0 ? (
-                      <div className="c-bento-2">
-                        {answersQuery.data.sections.map((sec) => {
-                          const value = editedAnswers[sec.key] ?? sec.answer_text;
-                          const words = value.trim() ? value.trim().split(/\s+/).length : 0;
-                          return (
-                            <div key={sec.key} className="c-card c-card-subtle c-card-tight c-stack-xs">
-                              <div className="c-row-between">
-                                <label htmlFor={`ans-${sec.key}`} className="c-section-title">
-                                  {sec.question_title}
-                                </label>
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  className="c-print-hide"
-                                  onClick={() => void handleCopyAnswer(sec.key, value)}
-                                >
-                                  {copiedKey === sec.key ? (
-                                    <Check size={14} aria-hidden="true" />
-                                  ) : (
-                                    <Copy size={14} aria-hidden="true" />
-                                  )}
-                                  {copiedKey === sec.key ? "Copied" : "Copy"}
-                                </Button>
-                              </div>
-                              <textarea
-                                id={`ans-${sec.key}`}
-                                className="c-textarea c-textarea-tall c-print-hide"
-                                value={value}
-                                onChange={(e) =>
-                                  setEditedAnswers((prev) => ({ ...prev, [sec.key]: e.target.value }))
-                                }
-                              />
-                              <div className="c-print-only c-print-answer">{value}</div>
-                              <div className="c-subtle c-print-hide">
-                                {words} words · {value.length} characters
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : detail.honest_report_draft?.draft_answers?.length ? (
-                      <div className="c-bento-2">
-                        {detail.honest_report_draft.draft_answers.map((item, idx) => {
-                          const key = `draft_${idx}`;
-                          const value = editedAnswers[key] ?? item.evidence_backed_draft;
-                          return (
-                            <div key={key} className="c-card c-card-subtle c-card-tight c-stack-xs">
-                              <div className="c-row-between">
-                                <label htmlFor={`ans-${key}`} className="c-section-title">
-                                  {item.question}
-                                </label>
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  className="c-print-hide"
-                                  onClick={() => void handleCopyAnswer(key, value)}
-                                >
-                                  {copiedKey === key ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                                  {copiedKey === key ? "Copied" : "Copy"}
-                                </Button>
-                              </div>
-                              <textarea
-                                id={`ans-${key}`}
-                                className="c-textarea c-print-hide"
-                                value={value}
-                                onChange={(e) =>
-                                  setEditedAnswers((prev) => ({ ...prev, [key]: e.target.value }))
-                                }
-                              />
-                              <div className="c-print-only c-print-answer">{value}</div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <EmptyState
-                        icon={<ShieldCheck size={20} aria-hidden="true" />}
-                        title="Drafts will populate as testing runs"
-                        description="Once human tester check-ins and feedback are recorded, your custom answers will appear here."
-                      />
-                    )}
-                  </div>
-                </Card>
-
-                {/* Google Play Submission Outcome Tracker + Retest/Refund */}
-                <Card className="c-print-hide">
-                  <form className="c-stack" onSubmit={(ev) => void handleSaveDecision(ev)}>
-                    <div className="c-row-between">
-                      <div>
-                        <h2 className="c-section-title">Google Play Submission Outcome</h2>
-                        <p className="c-subtle">
-                          Let us know when you submit for Production Access or receive a decision from Google Play.
-                        </p>
-                      </div>
-                      <Button size="sm" variant="secondary" onClick={() => setRetestOpen(true)}>
-                        Request retest or refund
-                      </Button>
-                    </div>
-
-                    <div className="c-grid-2">
-                      <FormField label="Submission status">
-                        {(fp) => (
-                          <select
-                            {...fp}
-                            className="c-select"
-                            value={decisionState}
-                            onChange={(e) =>
-                              setDecisionState(e.target.value as Exclude<GoogleOutcomeState, "verified_outcome">)
-                            }
-                          >
-                            <option value="not_reported">Not submitted yet</option>
-                            <option value="reported_submitted">Submitted — awaiting Google Play review</option>
-                            <option value="reported_approved">Approved for Production Access</option>
-                            <option value="reported_rejected">Rejected — Google requested more testing</option>
-                          </select>
-                        )}
-                      </FormField>
-
-                      <FormField label="Play Console consecutive days (optional)">
-                        {(fp) => (
-                          <input
-                            {...fp}
-                            type="number"
-                            min={0}
-                            max={365}
-                            className="c-input"
-                            placeholder="e.g. 14"
-                            value={googleDays}
-                            onChange={(e) => setGoogleDays(e.target.value)}
-                          />
-                        )}
-                      </FormField>
-                    </div>
-
-                    <FormField label="Notes (optional)">
-                      {(fp) => (
-                        <textarea
-                          {...fp}
-                          className="c-textarea"
-                          placeholder="Any notes from Google Play Console..."
-                          value={decisionNotes}
-                          onChange={(e) => setDecisionNotes(e.target.value)}
-                        />
-                      )}
-                    </FormField>
-
-                    {decisionErr ? <Alert tone="danger">{decisionErr}</Alert> : null}
-
-                    <div>
-                      <Button type="submit" variant="primary" loading={savingDecision}>
-                        <CheckCircle2 size={15} aria-hidden="true" />
-                        Save Play Console outcome
-                      </Button>
-                    </div>
-                  </form>
-                </Card>
-
-                {/* Print-Only Honest Disclosure Footer */}
-                <div className="c-print-only c-print-footer">
-                  Prepared by GOOtester. Automated real-device QA checks are tracked separately from real human closed
-                  testers. Google Play makes all final Production Access approval decisions independently.
-                </div>
-              </div>
-            ) : null}
+              {activeTab === "production" ? (
+                <CampaignProductionTab
+                  campaignId={campaignId}
+                  campaign={campaign}
+                  detail={detail}
+                  targetDays={targetDays}
+                  answersLoading={answersQuery.isLoading}
+                  answersData={answersQuery.data ?? null}
+                  editedAnswers={editedAnswers}
+                  onEditAnswer={(key, val) => setEditedAnswers((prev) => ({ ...prev, [key]: val }))}
+                  onResetAnswers={() => setEditedAnswers({})}
+                  copiedKey={copiedKey}
+                  onCopyAnswer={(key, text) => void handleCopyAnswer(key, text)}
+                  onExportMarkdown={handleExportMarkdown}
+                  onExportJson={handleExportJson}
+                  decisionState={decisionState}
+                  onDecisionStateChange={setDecisionState}
+                  googleDays={googleDays}
+                  onGoogleDaysChange={setGoogleDays}
+                  decisionNotes={decisionNotes}
+                  onDecisionNotesChange={setDecisionNotes}
+                  savingDecision={savingDecision}
+                  decisionErr={decisionErr}
+                  onSaveDecision={(ev) => void handleSaveDecision(ev)}
+                  onOpenRetest={() => setRetestOpen(true)}
+                  onSelectTab={setTab}
+                />
+              ) : null}
+            </Suspense>
           </>
         ) : null}
       </div>
@@ -1853,7 +847,10 @@ export const CampaignPage: React.FC<{ defaultTab?: CampaignTab }> = ({ defaultTa
                 <div key={req.id} className="c-card c-card-subtle c-card-tight c-stack-xs">
                   <div className="c-row-between">
                     <strong>{req.request_type === "retest" ? "Retest request" : "Refund request"}</strong>
-                    <StatusBadge label={req.state} tone={req.state === "accepted" || req.state === "resolved" ? "success" : "warning"} />
+                    <StatusBadge
+                      label={req.state}
+                      tone={req.state === "accepted" || req.state === "resolved" ? "success" : "warning"}
+                    />
                   </div>
                   <p className="c-muted">{req.reason}</p>
                   {req.decision_reason ? <p className="c-subtle">Decision: {req.decision_reason}</p> : null}
