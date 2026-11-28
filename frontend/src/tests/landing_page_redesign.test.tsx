@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -101,6 +101,22 @@ describe("LandingPage Redesign — 12tester Visual Architecture & GOOtester Cont
     // Strict CSP invariant: ZERO inline style attributes across the entire rendered DOM
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
 
+    // 3D mascot image renders cleanly in Hero / Bento / Finale with non-empty alt on primary cards
+    const mascot3dImgs = Array.from(
+      container.querySelectorAll('img[src="/assets/brand/mascot-goo-3d.png"]')
+    ) as HTMLImageElement[];
+    expect(mascot3dImgs.length).toBeGreaterThanOrEqual(2);
+    const heroMascot = container.querySelector(
+      '.gt-lp-phone-card img[src="/assets/brand/mascot-goo-3d.png"]'
+    ) as HTMLImageElement | null;
+    expect(heroMascot).not.toBeNull();
+    expect((heroMascot?.getAttribute("alt") || "").trim().length).toBeGreaterThan(5);
+    const finaleMascot = container.querySelector(
+      '.gt-lp-finale-badge img[src="/assets/brand/mascot-goo-3d.png"]'
+    ) as HTMLImageElement | null;
+    expect(finaleMascot).not.toBeNull();
+    expect((finaleMascot?.getAttribute("alt") || "").trim().length).toBeGreaterThan(5);
+
     // Zero raw **bold** markdown leakage in prose
     const proseClone = container.cloneNode(true) as HTMLElement;
     proseClone.querySelectorAll("code, pre").forEach((el) => el.remove());
@@ -192,14 +208,29 @@ describe("LandingPage Redesign — 12tester Visual Architecture & GOOtester Cont
     const user = userEvent.setup();
     const { container } = renderLanding();
 
-    // Hero Pause motion toggle
+    // Hero Pause motion toggle + InteractiveEarthGlobe canvas verification
     const heroPauseBtn = screen.getByRole("button", { name: /Pause motion/i });
     const heroVisual = container.querySelector(".gt-lp-hero-visual");
+    const globeCanvas = container.querySelector(".gt-lp-hero-visual canvas.gt-lp-globe-canvas");
+    expect(globeCanvas).not.toBeNull();
+    expect(globeCanvas).toHaveAttribute("width", "840");
+    expect(globeCanvas).toHaveAttribute("height", "840");
+    expect(globeCanvas).toHaveAttribute("data-paused", "false");
     expect(heroPauseBtn).toHaveAttribute("aria-pressed", "false");
     expect(heroVisual).toHaveAttribute("data-paused", "false");
+
+    // Pointer drag interaction works safely without throwing or injecting inline styles
+    if (globeCanvas) {
+      fireEvent.pointerDown(globeCanvas, { clientX: 120, pointerId: 1 });
+      fireEvent.pointerMove(globeCanvas, { clientX: 165, pointerId: 1 });
+      fireEvent.pointerUp(globeCanvas, { clientX: 165, pointerId: 1 });
+    }
+
     await user.click(heroPauseBtn);
     expect(heroPauseBtn).toHaveAttribute("aria-pressed", "true");
     expect(heroVisual).toHaveAttribute("data-paused", "true");
+    expect(globeCanvas).toHaveAttribute("data-paused", "true");
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
 
     // Marquee Pause toggle
     const marqueePauseBtn = screen.getByRole("button", { name: /Pause stack and capability marquee/i });
@@ -212,9 +243,12 @@ describe("LandingPage Redesign — 12tester Visual Architecture & GOOtester Cont
 
     // Timeline Pause toggle
     const timelinePauseBtn = screen.getByRole("button", { name: /Pause timeline/i });
+    const timelineBox = container.querySelector(".gt-lp-timeline-box");
     expect(timelinePauseBtn).toHaveAttribute("aria-pressed", "false");
+    expect(timelineBox).toHaveAttribute("data-paused", "false");
     await user.click(timelinePauseBtn);
     expect(timelinePauseBtn).toHaveAttribute("aria-pressed", "true");
+    expect(timelineBox).toHaveAttribute("data-paused", "true");
 
     // Interactive Day-by-Day tabs & 16-day tile activation
     const tab1 = screen.getByRole("tab", { name: /Day 1 Setup/i });

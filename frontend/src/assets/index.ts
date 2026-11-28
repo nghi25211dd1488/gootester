@@ -70,6 +70,13 @@ export const BRAND_ASSETS = {
     height: 280,
     alt: "Goo mascot holding an app testing checklist"
   },
+  mascotGoo3d: {
+    id: "mascot-goo-3d",
+    src: "/assets/brand/mascot-goo-3d.png",
+    width: 256,
+    height: 256,
+    alt: "GOOtester 3D Goo mascot"
+  },
   mascotEmpty: {
     id: "mascot-empty",
     src: "/assets/brand/mascot-empty.svg",

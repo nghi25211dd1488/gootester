@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Check,
+  CheckCheck,
   CheckCircle2,
   Cpu,
   ExternalLink,
@@ -33,6 +34,7 @@ import {
   Skeleton,
   StatusChip
 } from "../../components";
+import { InteractiveEarthGlobe } from "../../components/InteractiveEarthGlobe";
 import { SEO_COUNTS } from "virtual:seo-counts";
 import { CANONICAL_GOOGLE_GROUP } from "../../../../src/lib/seo_titles.js";
 import { BRAND_ASSETS } from "../../assets";
@@ -493,8 +495,6 @@ export const LandingPage: React.FC = () => {
               aria-label="Illustrative preview of the 14-day closed testing journey"
             >
               <div className="gt-lp-hero-stage">
-                <div className="gt-lp-globe" aria-hidden="true" />
-
                 <div className="gt-lp-float-chip gt-lp-float-chip--top">
                   <span className="gt-lp-float-icon" aria-hidden="true">
                     <CheckCircle2 size={16} />
@@ -505,51 +505,77 @@ export const LandingPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="gt-lp-phone-card">
-                  <div className="gt-lp-phone-notch" aria-hidden="true" />
-                  <img
-                    src={BRAND_ASSETS.mascotHero.src}
-                    width={BRAND_ASSETS.mascotHero.width}
-                    height={BRAND_ASSETS.mascotHero.height}
-                    alt={BRAND_ASSETS.mascotHero.alt}
-                    className="gt-lp-phone-mascot"
-                    loading="eager"
-                    decoding="async"
-                  />
-                  <p className="gt-lp-phone-kicker">Google Play closed testing</p>
-                  <p className="gt-lp-phone-title">Real testers. All 14 days.</p>
+                <div className="gt-lp-phone-stage-center">
+                  <InteractiveEarthGlobe paused={motionPaused} className="gt-lp-globe-canvas" />
 
-                  <div className="gt-lp-ring-wrap">
-                    <svg className="gt-lp-ring-svg" viewBox="0 0 100 100" aria-hidden="true">
-                      <circle className="gt-lp-ring-track" cx="50" cy="50" r="42" />
-                      <circle className="gt-lp-ring-arc" cx="50" cy="50" r="42" />
-                    </svg>
-                    <div className="gt-lp-ring-center">
-                      <span className="gt-lp-ring-num">14/14</span>
-                      <span className="gt-lp-ring-sub">days · Illustrative</span>
-                    </div>
-                    <span className="gt-lp-ring-check" aria-hidden="true">
-                      <Check size={13} strokeWidth={3} />
-                    </span>
+                  <div className="gt-lp-ornament gt-lp-ornament--tr" aria-hidden="true">
+                    <Smartphone size={18} strokeWidth={1.8} />
+                  </div>
+                  <div className="gt-lp-ornament gt-lp-ornament--bl" aria-hidden="true">
+                    <ShieldCheck size={18} strokeWidth={1.8} />
                   </div>
 
-                  <div className="gt-lp-phone-testers-row">
-                    <div className="gt-lp-avatar-stack" aria-hidden="true">
-                      {HERO_PREVIEW_TESTERS.map((item) => (
-                        <span key={item.initial} className={item.tone}>
-                          {item.initial}
+                  <div className="gt-lp-phone-card">
+                    <div className="gt-lp-phone-screen">
+                      <div className="gt-lp-phone-sheen" aria-hidden="true" />
+                      <div className="gt-lp-phone-statusbar" aria-hidden="true">
+                        <span className="gt-lp-phone-time">9:41</span>
+                        <span className="gt-lp-phone-notch" />
+                        <span className="gt-lp-phone-sys">
+                          <span className="gt-lp-phone-bars">
+                            <span />
+                            <span />
+                            <span />
+                          </span>
+                          <span className="gt-lp-phone-battery" />
                         </span>
-                      ))}
-                    </div>
-                    <div className="gt-lp-phone-testers-meta">
-                      <strong>12–25 testers</strong>
-                      <span>Consented Android phones</span>
-                    </div>
-                  </div>
+                      </div>
 
-                  <div className="gt-lp-phone-footer-bar">
-                    <ShieldCheck size={14} aria-hidden="true" />
-                    <span>Illustrative preview · 14-day workflow</span>
+                      <img
+                        src={BRAND_ASSETS.mascotGoo3d.src}
+                        width={BRAND_ASSETS.mascotGoo3d.width}
+                        height={BRAND_ASSETS.mascotGoo3d.height}
+                        alt={BRAND_ASSETS.mascotGoo3d.alt}
+                        className="gt-lp-phone-mascot"
+                        loading="eager"
+                        decoding="async"
+                      />
+                      <p className="gt-lp-phone-kicker">Google Play closed testing</p>
+                      <p className="gt-lp-phone-title">Real testers. All 14 days.</p>
+
+                      <div className="gt-lp-ring-wrap">
+                        <svg className="gt-lp-ring-svg" viewBox="0 0 100 100" aria-hidden="true">
+                          <circle className="gt-lp-ring-track" cx="50" cy="50" r="43" />
+                          <circle className="gt-lp-ring-arc" cx="50" cy="50" r="43" />
+                        </svg>
+                        <div className="gt-lp-ring-center">
+                          <span className="gt-lp-ring-num">14/14</span>
+                          <span className="gt-lp-ring-sub">days · Illustrative</span>
+                        </div>
+                        <span className="gt-lp-ring-check" aria-hidden="true">
+                          <Check size={13} strokeWidth={3} />
+                        </span>
+                      </div>
+
+                      <div className="gt-lp-phone-testers-row">
+                        <div className="gt-lp-avatar-stack" aria-hidden="true">
+                          {HERO_PREVIEW_TESTERS.map((item) => (
+                            <span key={item.initial} className={item.tone}>
+                              {item.initial}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="gt-lp-phone-testers-meta">
+                          <strong>12–25 testers</strong>
+                          <span>Consented Android phones</span>
+                        </div>
+                      </div>
+
+                      <div className="gt-lp-phone-footer-bar">
+                        <ShieldCheck size={14} aria-hidden="true" />
+                        <span>Illustrative preview · 14-day workflow</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -710,9 +736,31 @@ export const LandingPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="gt-lp-orbit" aria-label="Illustrative orbital diagram showing your app connected to pseudonymous human testers">
-                  <div className="gt-lp-orbit-ring-a" aria-hidden="true" />
-                  <div className="gt-lp-orbit-ring-b" aria-hidden="true" />
+                <div
+                  className="gt-lp-orbit"
+                  data-paused={motionPaused ? "true" : "false"}
+                  aria-label="Illustrative orbital diagram showing your app connected to pseudonymous human testers"
+                >
+                  <svg className="gt-lp-orbit-svg" viewBox="0 0 320 200" aria-hidden="true">
+                    <ellipse
+                      className="gt-lp-orbit-ring-a"
+                      cx="160"
+                      cy="100"
+                      rx="124"
+                      ry="62"
+                      transform="rotate(-14 160 100)"
+                    />
+                    <ellipse
+                      className="gt-lp-orbit-ring-b"
+                      cx="160"
+                      cy="100"
+                      rx="124"
+                      ry="62"
+                      transform="rotate(16 160 100)"
+                    />
+                  </svg>
+                  <span className="gt-lp-orbit-bead gt-lp-orbit-bead--lime" aria-hidden="true" />
+                  <span className="gt-lp-orbit-bead gt-lp-orbit-bead--lavender" aria-hidden="true" />
                   <span className="gt-lp-orbit-node gt-lp-orbit-node--a" aria-hidden="true">A</span>
                   <span className="gt-lp-orbit-node gt-lp-orbit-node--r" aria-hidden="true">R</span>
                   <span className="gt-lp-orbit-node gt-lp-orbit-node--j" aria-hidden="true">J</span>
@@ -723,10 +771,10 @@ export const LandingPage: React.FC = () => {
 
                   <div className="gt-lp-orbit-app">
                     <img
-                      src={BRAND_ASSETS.logoMark.src}
-                      width={BRAND_ASSETS.logoMark.width}
-                      height={BRAND_ASSETS.logoMark.height}
-                      alt={BRAND_ASSETS.logoMark.alt}
+                      src={BRAND_ASSETS.mascotGoo3d.src}
+                      width={BRAND_ASSETS.mascotGoo3d.width}
+                      height={BRAND_ASSETS.mascotGoo3d.height}
+                      alt={BRAND_ASSETS.mascotGoo3d.alt}
                       className="gt-lp-orbit-app-img"
                       loading="lazy"
                       decoding="async"
@@ -758,15 +806,30 @@ export const LandingPage: React.FC = () => {
                   <div className="gt-lp-copilot-q">
                     Production Answer Co-Pilot: what changed between v1.0 and v1.2?
                   </div>
-                  <div className="gt-lp-copilot-a">
-                    <div className="gt-lp-copilot-a-head">
-                      <span>Play Readiness Score · Co-Pilot</span>
-                      <span className="gt-lp-copilot-score">6 signals checked</span>
+                  <div className="gt-lp-copilot-a-wrap">
+                    <div className="gt-lp-copilot-a">
+                      <div className="gt-lp-copilot-a-head">
+                        <span>Play Readiness Score · Co-Pilot</span>
+                        <span className="gt-lp-copilot-score">6 signals checked</span>
+                      </div>
+                      <p className="gt-lp-copilot-a-body">
+                        Version 1.2.0 resolved the Day-4 onboarding crash reported by tester notes;
+                        separate physical ARM64 ADB QA recorded 0 crashes across smoke runs.
+                      </p>
+                      <span className="gt-lp-copilot-read" aria-hidden="true">
+                        <CheckCheck size={15} />
+                      </span>
                     </div>
-                    <p className="gt-lp-copilot-a-body">
-                      Version 1.2.0 resolved the Day-4 onboarding crash reported by tester notes;
-                      separate physical ARM64 ADB QA recorded 0 crashes across smoke runs.
-                    </p>
+                    <img
+                      src={BRAND_ASSETS.mascotGoo3d.src}
+                      width={BRAND_ASSETS.mascotGoo3d.width}
+                      height={BRAND_ASSETS.mascotGoo3d.height}
+                      alt=""
+                      aria-hidden="true"
+                      className="gt-lp-copilot-mascot"
+                      loading="lazy"
+                      decoding="async"
+                    />
                   </div>
                 </div>
 
@@ -816,7 +879,7 @@ export const LandingPage: React.FC = () => {
         {/* 5. DEEP FOREST-GREEN INTERACTIVE DAY-BY-DAY TIMELINE */}
         <section id="how-it-works" className="gt-lp-section" aria-labelledby="how-it-works-heading">
           <div className="gt-container-public">
-            <div className="gt-lp-timeline-box">
+            <div className="gt-lp-timeline-box" data-paused={timelinePaused ? "true" : "false"}>
               <div className="gt-lp-timeline-head">
                 <h2 id="how-it-works-heading" className="gt-lp-timeline-h2">
                   Your test,
@@ -849,6 +912,7 @@ export const LandingPage: React.FC = () => {
                 {TIMELINE_STAGES.map((stage, idx) => {
                   const isActive = idx === activeStageIdx;
                   const isReached = idx <= activeStageIdx;
+                  const isCompleted = idx < activeStageIdx;
                   return (
                     <button
                       key={stage.id}
@@ -859,10 +923,16 @@ export const LandingPage: React.FC = () => {
                       aria-controls="lp-timeline-tabpanel"
                       tabIndex={isActive ? 0 : -1}
                       data-reached={isReached ? "true" : "false"}
+                      data-completed={isCompleted ? "true" : "false"}
                       className="gt-lp-tab"
                       onClick={() => setActiveStageIdx(idx)}
                       onKeyDown={(ev) => handleTimelineTabKeyDown(ev, idx)}
                     >
+                      <span
+                        key={isActive ? `progress-${activeStageIdx}` : `idle-${stage.id}`}
+                        className="gt-lp-tab-progress"
+                        aria-hidden="true"
+                      />
                       <span className="gt-lp-tab-day">{stage.dayLabel}</span>
                       <span className="gt-lp-tab-label">{stage.shortLabel}</span>
                     </button>
@@ -876,7 +946,7 @@ export const LandingPage: React.FC = () => {
                 aria-labelledby={`lp-tab-${activeStage.id}`}
                 className="gt-lp-timeline-panel"
               >
-                <div>
+                <div key={activeStage.id} className="gt-lp-stage-content">
                   <p className="gt-lp-stage-kicker">{activeStage.kicker}</p>
                   <h3 className="gt-lp-stage-h3">{activeStage.heading}</h3>
                   <p className="gt-lp-stage-copy">{activeStage.summary}</p>
@@ -898,9 +968,9 @@ export const LandingPage: React.FC = () => {
                   <div className="gt-lp-journey-top">
                     <span className="gt-lp-journey-brand">
                       <img
-                        src={BRAND_ASSETS.logoMark.src}
-                        width={BRAND_ASSETS.logoMark.width}
-                        height={BRAND_ASSETS.logoMark.height}
+                        src={BRAND_ASSETS.mascotGoo3d.src}
+                        width={BRAND_ASSETS.mascotGoo3d.width}
+                        height={BRAND_ASSETS.mascotGoo3d.height}
                         alt=""
                         aria-hidden="true"
                       />
@@ -1421,13 +1491,14 @@ export const LandingPage: React.FC = () => {
             <div className="gt-lp-finale-banner">
               <div className="gt-lp-finale-arc gt-lp-finale-arc--left" aria-hidden="true" />
               <div className="gt-lp-finale-arc gt-lp-finale-arc--right" aria-hidden="true" />
+              <div className="gt-lp-finale-arc gt-lp-finale-arc--outer" aria-hidden="true" />
 
               <div className="gt-lp-finale-badge">
                 <img
-                  src={BRAND_ASSETS.mascotProductionReady.src}
-                  width={BRAND_ASSETS.mascotProductionReady.width}
-                  height={BRAND_ASSETS.mascotProductionReady.height}
-                  alt={BRAND_ASSETS.mascotProductionReady.alt}
+                  src={BRAND_ASSETS.mascotGoo3d.src}
+                  width={BRAND_ASSETS.mascotGoo3d.width}
+                  height={BRAND_ASSETS.mascotGoo3d.height}
+                  alt={BRAND_ASSETS.mascotGoo3d.alt}
                   loading="lazy"
                   decoding="async"
                 />
