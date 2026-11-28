@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Menu } from "lucide-react";
+import { ArrowRight, Menu } from "lucide-react";
 import { SEO_COUNTS } from "virtual:seo-counts";
 import { getCoreRouteSeo } from "../../../src/lib/seo_titles.js";
 import type { PublicHeaderProps } from "../design/component-contracts";
@@ -83,8 +83,9 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ user, currentPath })
                     Admin Ops
                   </SafeLink>
                 ) : null}
-                <SafeLink to="/app" className="gt-btn gt-btn--primary gt-btn--sm">
-                  Open Console
+                <SafeLink to="/app" className="gt-btn gt-btn--primary gt-btn--sm gt-public-header__cta">
+                  <span>Open Console</span>
+                  <ArrowRight size={15} aria-hidden="true" />
                 </SafeLink>
                 {isSignedInVerified ? (
                   <SafeLink to="/login?switch=1" className="gt-btn gt-btn--ghost gt-btn--sm">
@@ -109,8 +110,9 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ user, currentPath })
                 <SafeLink to="/login" className="gt-btn gt-btn--ghost gt-btn--sm">
                   Log in
                 </SafeLink>
-                <SafeLink to="/register" className="gt-btn gt-btn--primary gt-btn--sm">
-                  Get started
+                <SafeLink to="/register" className="gt-btn gt-btn--primary gt-btn--sm gt-public-header__cta">
+                  <span>Get started</span>
+                  <ArrowRight size={15} aria-hidden="true" />
                 </SafeLink>
               </>
             )}

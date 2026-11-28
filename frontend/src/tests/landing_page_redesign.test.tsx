@@ -1,0 +1,276 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import axe from "axe-core";
+import { apiClient } from "../api/client";
+import type { PublicSummaryResponse } from "../api/types";
+import { AuthProvider } from "../hooks/useAuth";
+import { LandingPage } from "../routes/public/LandingPage";
+import { CANONICAL_GOOGLE_GROUP } from "../../../src/lib/seo_titles.js";
+import { FAQ_ITEMS } from "../content/copy";
+
+function makeSummaryResponse(overrides: Partial<PublicSummaryResponse> = {}): PublicSummaryResponse {
+  return {
+    ok: true,
+    platform: "gootester",
+    api_version: "12.2",
+    payment_provider: "dodo",
+    payment_environment: "test",
+    default_google_group: CANONICAL_GOOGLE_GROUP,
+    capabilities: {
+      automated_device_qa: true,
+      human_closed_testing_coordination: true,
+      automated_runs_count_as_human_testers: false,
+      production_approval_guaranteed: false
+    },
+    observed_approved_devices: 2,
+    total_registered_devices: 2,
+    scope_note: "Capacity assigned from verified availability.",
+    as_of: "2026-11-28T08:00:00Z",
+    pricing: {
+      basic: {
+        name: "Basic",
+        amount_cents: 600,
+        currency: "USD",
+        testers_target: 12,
+        duration_days: 14,
+        buffer_days: 0,
+        available: true
+      },
+      standard: {
+        name: "Standard",
+        amount_cents: 1200,
+        currency: "USD",
+        testers_target: 15,
+        duration_days: 14,
+        buffer_days: 2,
+        available: true
+      },
+      premium: {
+        name: "Premium",
+        amount_cents: 2000,
+        currency: "USD",
+        testers_target: 25,
+        duration_days: 21,
+        buffer_days: 3,
+        available: true
+      }
+    },
+    ...overrides
+  };
+}
+
+function renderLanding(summaryImpl?: () => Promise<PublicSummaryResponse>) {
+  vi.spyOn(apiClient, "getMe").mockResolvedValue({ ok: true, authenticated: false, user: null });
+  vi.spyOn(apiClient, "getPublicSummary").mockImplementation(
+    summaryImpl ?? (async () => makeSummaryResponse())
+  );
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay: 0 }, mutations: { retry: false } }
+  });
+  return render(
+    <QueryClientProvider client={qc}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/"]}>
+          <LandingPage />
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+
+describe("LandingPage Redesign — 12tester Visual Architecture & GOOtester Contracts", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renders synchronous <h1 id='landing-hero-heading'>, zero Loading... flash, zero inline [style], zero raw markdown, and truthful disclaimers", async () => {
+    const { container } = renderLanding();
+
+    const h1 = container.querySelector("h1#landing-hero-heading");
+    expect(h1).not.toBeNull();
+    expect(h1?.textContent).toMatch(/12–25 real/i);
+    expect(container.textContent).not.toContain("Loading...");
+
+    await waitFor(() => {
+      expect(screen.getByText("$12")).toBeInTheDocument();
+    });
+
+    // Strict CSP invariant: ZERO inline style attributes across the entire rendered DOM
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+
+    // Zero raw **bold** markdown leakage in prose
+    const proseClone = container.cloneNode(true) as HTMLElement;
+    proseClone.querySelectorAll("code, pre").forEach((el) => el.remove());
+    expect(proseClone.textContent || "").not.toMatch(/\*\*[^*\n]+\*\*/);
+
+    // Canonical Google Group, Vibe-Coding hub link & Refund link invariants
+    const text = container.textContent || "";
+    expect(text).toContain(CANONICAL_GOOGLE_GROUP);
+    expect(text).toContain("Illustrative");
+    expect(container.querySelectorAll('a[href="/vibe-coding-android-publishing"]').length).toBeGreaterThanOrEqual(1);
+    expect(container.querySelectorAll('a[href="/legal/refund"]').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('a[href="/legal/refunds"]')).toHaveLength(0);
+
+    // Forbidden truthfulness & competitor strings
+    const lower = text.toLowerCase();
+    for (const forbidden of [
+      "guaranteed approval",
+      "100% approval",
+      "money-back guarantee",
+      "applime",
+      "12tester.com",
+      "razorpay",
+      "10,000 apps",
+      "testers@gootester.com"
+    ]) {
+      expect(lower).not.toContain(forbidden);
+    }
+  });
+
+  it("hydrates live server pricing (Basic, highlighted Standard, Premium) and degrades cleanly on error without fake prices", async () => {
+    const first = renderLanding();
+
+    await waitFor(() => {
+      expect(screen.getByText("$6")).toBeInTheDocument();
+      expect(screen.getByText("$12")).toBeInTheDocument();
+      expect(screen.getByText("$20")).toBeInTheDocument();
+    });
+
+    // Hero primary CTA & Finale CTA hydrate truthfully to "Get testers from $6"
+    const liveCtas = screen.getAllByRole("link", { name: /Get testers from \$6/i });
+    expect(liveCtas).toHaveLength(2);
+
+    expect(screen.getByText("Best value")).toBeInTheDocument();
+    const featuredCard = first.container.querySelector(".gt-lp-tier-card--featured");
+    expect(featuredCard).not.toBeNull();
+    expect(featuredCard?.textContent).toContain("Standard");
+    expect(featuredCard?.textContent).toContain("15 testers");
+    first.unmount();
+
+    // Loading state shows 3 CLS-safe skeleton cards & falls back to "Get started" (no $6)
+    const pending = renderLanding(() => new Promise(() => {}));
+    expect(pending.container.querySelectorAll(".gt-plan-card--skeleton")).toHaveLength(3);
+    expect(pending.container.querySelector(".gt-lp-hero .gt-lp-pill-primary")?.textContent).toContain("Get started");
+    expect(pending.container.querySelector(".gt-lp-hero .gt-lp-pill-primary")?.textContent).not.toContain("$6");
+    pending.unmount();
+
+    // Error state: zero fake fallback plan prices rendered & Hero CTA falls back to "Get started"
+    const errored = renderLanding(() => Promise.reject(new Error("Network offline")));
+    await waitFor(
+      () => {
+        expect(screen.getByText(/Live pricing temporarily unavailable/i)).toBeInTheDocument();
+      },
+      { timeout: 3000 }
+    );
+    const pricingSection = errored.container.querySelector("section#pricing");
+    expect(pricingSection?.textContent || "").not.toMatch(/\$6\b|\$12\b|\$20\b/);
+    const erroredHeroCta = errored.container.querySelector(".gt-lp-hero .gt-lp-pill-primary");
+    expect(erroredHeroCta?.textContent).toContain("Get started");
+    expect(erroredHeroCta?.textContent).not.toContain("$6");
+    errored.unmount();
+
+    // Capacity-paused tier renders unavailable CTA honestly
+    const paused = renderLanding(async () =>
+      makeSummaryResponse({
+        pricing: {
+          basic: { name: "Basic", amount_cents: 600, currency: "USD", testers_target: 12, duration_days: 14, buffer_days: 0, available: true },
+          standard: { name: "Standard", amount_cents: 1200, currency: "USD", testers_target: 15, duration_days: 14, buffer_days: 2, available: false },
+          premium: { name: "Premium", amount_cents: 2000, currency: "USD", testers_target: 25, duration_days: 21, buffer_days: 3, available: true }
+        }
+      })
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /Capacity unavailable · Contact support/i })).toBeInTheDocument();
+    });
+    paused.unmount();
+  });
+
+  it("switches interactive Day-by-Day timeline tabs and toggles Pause motion, Marquee Pause, and Pause timeline", async () => {
+    const user = userEvent.setup();
+    const { container } = renderLanding();
+
+    // Hero Pause motion toggle
+    const heroPauseBtn = screen.getByRole("button", { name: /Pause motion/i });
+    const heroVisual = container.querySelector(".gt-lp-hero-visual");
+    expect(heroPauseBtn).toHaveAttribute("aria-pressed", "false");
+    expect(heroVisual).toHaveAttribute("data-paused", "false");
+    await user.click(heroPauseBtn);
+    expect(heroPauseBtn).toHaveAttribute("aria-pressed", "true");
+    expect(heroVisual).toHaveAttribute("data-paused", "true");
+
+    // Marquee Pause toggle
+    const marqueePauseBtn = screen.getByRole("button", { name: /Pause stack and capability marquee/i });
+    const marqueeStack = container.querySelector(".gt-lp-marquee-stack");
+    expect(marqueePauseBtn).toHaveAttribute("aria-pressed", "false");
+    expect(marqueeStack).toHaveAttribute("data-paused", "false");
+    await user.click(marqueePauseBtn);
+    expect(marqueePauseBtn).toHaveAttribute("aria-pressed", "true");
+    expect(marqueeStack).toHaveAttribute("data-paused", "true");
+
+    // Timeline Pause toggle
+    const timelinePauseBtn = screen.getByRole("button", { name: /Pause timeline/i });
+    expect(timelinePauseBtn).toHaveAttribute("aria-pressed", "false");
+    await user.click(timelinePauseBtn);
+    expect(timelinePauseBtn).toHaveAttribute("aria-pressed", "true");
+
+    // Interactive Day-by-Day tabs & 16-day tile activation
+    const tab1 = screen.getByRole("tab", { name: /Day 1 Setup/i });
+    const tab2 = screen.getByRole("tab", { name: /Day 7 Real feedback/i });
+    const tab4 = screen.getByRole("tab", { name: /Day 16\+ Built-in buffer/i });
+    expect(tab1).toHaveAttribute("aria-selected", "true");
+    expect(container.querySelectorAll('.gt-lp-cal-tile[data-active="true"]')).toHaveLength(1);
+
+    await user.click(tab2);
+    expect(tab2).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(/Review real feedback and ship an iterative v2 build/i);
+    expect(container.querySelectorAll('.gt-lp-cal-tile[data-active="true"]')).toHaveLength(7);
+
+    // Keyboard End key jumps to Day 16+ buffer stage
+    tab2.focus();
+    await user.keyboard("{End}");
+    expect(tab4).toHaveAttribute("aria-selected", "true");
+    expect(container.querySelectorAll('.gt-lp-cal-tile[data-active="true"]')).toHaveLength(16);
+  });
+
+  it("toggles FAQ accordion items cleanly and updates Account Eligibility Quick-Check", async () => {
+    const user = userEvent.setup();
+    renderLanding();
+
+    const firstFaqBtn = screen.getByRole("button", { name: FAQ_ITEMS[0]!.question });
+    const secondFaqBtn = screen.getByRole("button", { name: FAQ_ITEMS[1]!.question });
+    expect(firstFaqBtn).toHaveAttribute("aria-expanded", "true");
+    expect(secondFaqBtn).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(secondFaqBtn);
+    expect(secondFaqBtn).toHaveAttribute("aria-expanded", "true");
+    expect(firstFaqBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(/As long as your project builds a valid Android App Bundle/i)).toBeInTheDocument();
+
+    // Collapse active FAQ item
+    await user.click(secondFaqBtn);
+    expect(secondFaqBtn).toHaveAttribute("aria-expanded", "false");
+
+    // Eligibility advisor updates recommendation
+    await user.click(screen.getByRole("button", { name: /Organization \(D-U-N-S\)/i }));
+    expect(screen.getByText(/Exempt from mandatory 12-tester gate/i)).toBeInTheDocument();
+  });
+
+  it("passes axe-core WCAG 2.2 AA check with 0 violations", async () => {
+    const { container } = renderLanding();
+
+    await waitFor(() => {
+      expect(screen.getByText("$12")).toBeInTheDocument();
+    });
+
+    const results = await axe.run(container, {
+      rules: {
+        // jsdom does not compute visual CSS color contrast; contrast is enforced in design tokens & site.css
+        "color-contrast": { enabled: false }
+      }
+    });
+    expect(results.violations).toEqual([]);
+  });
+});
