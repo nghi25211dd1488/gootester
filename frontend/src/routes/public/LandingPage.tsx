@@ -6,7 +6,6 @@ import {
   ArrowUpRight,
   BookOpen,
   Check,
-  CheckCheck,
   CheckCircle2,
   Cpu,
   ExternalLink,
@@ -34,6 +33,8 @@ import {
   Skeleton,
   StatusChip
 } from "../../components";
+import { BentoCohortWorkbench } from "../../components/BentoCohortWorkbench";
+import { BentoReadinessWorkbench } from "../../components/BentoReadinessWorkbench";
 import { InteractiveEarthGlobe } from "../../components/InteractiveEarthGlobe";
 import { SEO_COUNTS } from "virtual:seo-counts";
 import { CANONICAL_GOOGLE_GROUP } from "../../../../src/lib/seo_titles.js";
@@ -271,6 +272,7 @@ const TIMELINE_STAGES = [
 ] as const;
 
 const CALENDAR_DAYS = Array.from({ length: 16 }, (_, idx) => idx + 1);
+const STREAK_SHIELD_SEGMENTS = Array.from({ length: 14 }, (_, idx) => idx + 1);
 
 const HERO_PREVIEW_TESTERS = [
   { initial: "A", tone: "gt-lp-avatar-dot" },
@@ -723,7 +725,7 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="gt-lp-bento-grid">
-              {/* Left Sage Card: Orbital Diagram */}
+              {/* Left Sage Card: Interactive Cohort & 14-Day Streak Shield Simulator */}
               <article className="gt-lp-bento-panel gt-lp-bento-panel--sage">
                 <div>
                   <span className="gt-lp-bento-icon" aria-hidden="true">
@@ -736,60 +738,18 @@ export const LandingPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div
-                  className="gt-lp-orbit"
-                  data-paused={motionPaused ? "true" : "false"}
-                  aria-label="Illustrative orbital diagram showing your app connected to pseudonymous human testers"
-                >
-                  <svg className="gt-lp-orbit-svg" viewBox="0 0 320 200" aria-hidden="true">
-                    <ellipse
-                      className="gt-lp-orbit-ring-a"
-                      cx="160"
-                      cy="100"
-                      rx="124"
-                      ry="62"
-                      transform="rotate(-14 160 100)"
-                    />
-                    <ellipse
-                      className="gt-lp-orbit-ring-b"
-                      cx="160"
-                      cy="100"
-                      rx="124"
-                      ry="62"
-                      transform="rotate(16 160 100)"
-                    />
-                  </svg>
-                  <span className="gt-lp-orbit-bead gt-lp-orbit-bead--lime" aria-hidden="true" />
-                  <span className="gt-lp-orbit-bead gt-lp-orbit-bead--lavender" aria-hidden="true" />
-                  <span className="gt-lp-orbit-node gt-lp-orbit-node--a" aria-hidden="true">A</span>
-                  <span className="gt-lp-orbit-node gt-lp-orbit-node--r" aria-hidden="true">R</span>
-                  <span className="gt-lp-orbit-node gt-lp-orbit-node--j" aria-hidden="true">J</span>
-                  <span className="gt-lp-orbit-node gt-lp-orbit-node--m" aria-hidden="true">M</span>
-                  <span className="gt-lp-orbit-check" aria-hidden="true">
-                    <Check size={14} strokeWidth={3} />
-                  </span>
-
-                  <div className="gt-lp-orbit-app">
-                    <img
-                      src={BRAND_ASSETS.mascotGoo3d.src}
-                      width={BRAND_ASSETS.mascotGoo3d.width}
-                      height={BRAND_ASSETS.mascotGoo3d.height}
-                      alt={BRAND_ASSETS.mascotGoo3d.alt}
-                      className="gt-lp-orbit-app-img"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <span className="gt-lp-orbit-app-label">Your app</span>
-                  </div>
-                </div>
+                <BentoCohortWorkbench paused={motionPaused} />
 
                 <p className="gt-lp-bento-caption">
                   <Lock size={13} aria-hidden="true" />
-                  <span>Your Play Console stays yours. Zero passwords shared.</span>
+                  <span>
+                    Illustrative cohort simulator · Your Play Console stays yours. Zero passwords
+                    shared.
+                  </span>
                 </p>
               </article>
 
-              {/* Right Lavender Card: Play Readiness Score & Production Answer Co-Pilot */}
+              {/* Right Lavender Card: Interactive Play Readiness Score & 3-Question Co-Pilot */}
               <article className="gt-lp-bento-panel gt-lp-bento-panel--lavender">
                 <div>
                   <span className="gt-lp-bento-icon" aria-hidden="true">
@@ -802,76 +762,97 @@ export const LandingPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="gt-lp-copilot-preview">
-                  <div className="gt-lp-copilot-q">
-                    Production Answer Co-Pilot: what changed between v1.0 and v1.2?
-                  </div>
-                  <div className="gt-lp-copilot-a-wrap">
-                    <div className="gt-lp-copilot-a">
-                      <div className="gt-lp-copilot-a-head">
-                        <span>Play Readiness Score · Co-Pilot</span>
-                        <span className="gt-lp-copilot-score">6 signals checked</span>
-                      </div>
-                      <p className="gt-lp-copilot-a-body">
-                        Version 1.2.0 resolved the Day-4 onboarding crash reported by tester notes;
-                        separate physical ARM64 ADB QA recorded 0 crashes across smoke runs.
-                      </p>
-                      <span className="gt-lp-copilot-read" aria-hidden="true">
-                        <CheckCheck size={15} />
-                      </span>
-                    </div>
-                    <img
-                      src={BRAND_ASSETS.mascotGoo3d.src}
-                      width={BRAND_ASSETS.mascotGoo3d.width}
-                      height={BRAND_ASSETS.mascotGoo3d.height}
-                      alt=""
-                      aria-hidden="true"
-                      className="gt-lp-copilot-mascot"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </div>
-                </div>
+                <BentoReadinessWorkbench />
 
                 <p className="gt-lp-bento-caption">
                   <FileCheck2 size={13} aria-hidden="true" />
-                  <span>Illustrative workflow preview</span>
+                  <span>
+                    Illustrative readiness workbench · Google Play solely decides Production Access.
+                  </span>
                 </p>
               </article>
             </div>
 
-            {/* Row 2: 3 Compact Borderless Icon Columns */}
+            {/* Row 2: 3 Tactile Bento Mini-Dashboard Cards */}
             <div className="gt-lp-subfeatures">
-              <div className="gt-lp-subfeature-item">
-                <span className="gt-lp-subfeature-icon" aria-hidden="true">
-                  <Shield size={18} />
-                </span>
+              <article className="gt-lp-subfeature-item">
+                <div className="gt-lp-subfeature-top">
+                  <span className="gt-lp-subfeature-icon" aria-hidden="true">
+                    <Shield size={18} />
+                  </span>
+                  <span className="gt-lp-subfeature-tag">Auto-Backfill</span>
+                </div>
                 <h3 className="gt-lp-subfeature-title">14-Day Streak Shield</h3>
                 <p className="gt-lp-subfeature-desc">
                   Standby replacement buffer steps in when any participant drops out, protecting
                   Google&apos;s 12-tester consecutive continuity threshold.
                 </p>
-              </div>
-              <div className="gt-lp-subfeature-item">
-                <span className="gt-lp-subfeature-icon" aria-hidden="true">
-                  <Users size={18} />
-                </span>
+                <div className="gt-lp-subfeature-widget">
+                  <div className="gt-lp-streak-bar" aria-hidden="true">
+                    {STREAK_SHIELD_SEGMENTS.map((day) => (
+                      <span
+                        key={day}
+                        className={`gt-lp-streak-seg ${day === 6 ? "gt-lp-streak-seg--backfill" : ""}`}
+                      />
+                    ))}
+                  </div>
+                  <div className="gt-lp-streak-meta">
+                    <span>Days 1–14 continuity</span>
+                    <strong>12/12 min protected</strong>
+                  </div>
+                </div>
+              </article>
+
+              <article className="gt-lp-subfeature-item">
+                <div className="gt-lp-subfeature-top">
+                  <span className="gt-lp-subfeature-icon" aria-hidden="true">
+                    <Users size={18} />
+                  </span>
+                  <span className="gt-lp-subfeature-tag">One-Time Plans</span>
+                </div>
                 <h3 className="gt-lp-subfeature-title">Built-in dropout buffer</h3>
                 <p className="gt-lp-subfeature-desc">
                   Pick 12, 15, or 25 consented human testers across 14 to 24 service days with zero
                   recurring subscriptions.
                 </p>
-              </div>
-              <div className="gt-lp-subfeature-item">
-                <span className="gt-lp-subfeature-icon" aria-hidden="true">
-                  <Cpu size={18} />
-                </span>
+                <div className="gt-lp-subfeature-widget">
+                  <div className="gt-lp-tier-chips">
+                    <span className="gt-lp-tier-mini-chip">12 Basic</span>
+                    <span className="gt-lp-tier-mini-chip gt-lp-tier-mini-chip--featured">
+                      15 Standard +2d
+                    </span>
+                    <span className="gt-lp-tier-mini-chip">25 Premium +3d</span>
+                  </div>
+                </div>
+              </article>
+
+              <article className="gt-lp-subfeature-item">
+                <div className="gt-lp-subfeature-top">
+                  <span className="gt-lp-subfeature-icon" aria-hidden="true">
+                    <Cpu size={18} />
+                  </span>
+                  <span className="gt-lp-subfeature-tag">Client-Side + ARM64</span>
+                </div>
                 <h3 className="gt-lp-subfeature-title">Zero-upload APK &amp; ADB QA</h3>
                 <p className="gt-lp-subfeature-desc">
                   Client-side 16 KB / API 36 bundle checks in your browser plus separate physical
                   ARM64 device screenshots and crash logs.
                 </p>
-              </div>
+                <div className="gt-lp-subfeature-widget">
+                  <div className="gt-lp-qa-badges">
+                    <span className="gt-lp-qa-badge">16 KB Aligned</span>
+                    <span className="gt-lp-qa-badge">API 36</span>
+                    <span className="gt-lp-qa-badge">Real ARM64 Logs</span>
+                  </div>
+                  <Link
+                    to="/tools/android-15-16kb-bundle-auditor"
+                    className="gt-lp-subfeature-link"
+                  >
+                    <span>Open 16 KB Bundle Auditor</span>
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </Link>
+                </div>
+              </article>
             </div>
           </div>
         </section>

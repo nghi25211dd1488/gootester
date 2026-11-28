@@ -1308,26 +1308,27 @@ html {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--gt-space-4);
+  gap: var(--gt-space-3);
   min-height: var(--gt-layout-header-height);
 }
 
 .gt-public-nav {
   display: flex;
   align-items: center;
-  gap: var(--gt-space-1);
+  gap: 2px;
 }
 
 .gt-public-nav__link {
   display: inline-flex;
   align-items: center;
   min-height: 38px;
-  padding: 0 var(--gt-space-3);
+  padding: 0 10px;
   border-radius: var(--gt-radius-pill);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 580;
   color: #163327;
   text-decoration: none;
+  white-space: nowrap;
   transition: background-color var(--gt-motion-fast-ms) ease, color var(--gt-motion-fast-ms) ease;
 }
 
@@ -1346,13 +1347,19 @@ html {
 .gt-public-header__actions {
   display: flex;
   align-items: center;
-  gap: var(--gt-space-2);
+  gap: 6px;
   flex-shrink: 0;
+}
+
+.gt-public-header__actions .gt-btn {
+  white-space: nowrap;
 }
 
 .gt-public-header__actions .gt-btn--ghost {
   border-radius: var(--gt-radius-pill);
+  padding-inline: 10px;
   color: #163327;
+  white-space: nowrap;
 }
 
 .gt-public-header__actions .gt-btn--ghost:hover:not(:disabled) {
@@ -1365,8 +1372,9 @@ html {
   border-color: #163327;
   color: #F8FAF7;
   border-radius: var(--gt-radius-pill);
-  padding-inline: 18px;
+  padding-inline: 16px;
   min-height: 40px;
+  white-space: nowrap;
 }
 
 .gt-public-header__actions .gt-btn--primary:hover:not(:disabled),
@@ -1461,13 +1469,39 @@ html {
   color: #44594E;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
   .gt-public-header__inner {
     gap: var(--gt-space-2);
   }
   .gt-public-nav__link {
-    padding: 0 var(--gt-space-2);
-    font-size: 13.5px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .gt-public-header__actions {
+    gap: 4px;
+  }
+  .gt-public-header__actions .gt-btn--ghost {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .gt-public-header .gt-public-header__cta {
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 1020px) {
+  .gt-public-nav__link {
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+  .gt-public-header__actions .gt-btn--ghost {
+    padding-inline: 6px;
+    font-size: 12.5px;
+  }
+  .gt-public-header .gt-public-header__cta {
+    padding-inline: 10px;
+    font-size: 12.5px;
   }
 }
 

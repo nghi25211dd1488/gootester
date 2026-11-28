@@ -259,7 +259,9 @@ describe("LandingPage Redesign — 12tester Visual Architecture & GOOtester Cont
 
     await user.click(tab2);
     expect(tab2).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel")).toHaveTextContent(/Review real feedback and ship an iterative v2 build/i);
+    expect(screen.getByRole("tabpanel", { name: /Day 7 Real feedback/i })).toHaveTextContent(
+      /Review real feedback and ship an iterative v2 build/i
+    );
     expect(container.querySelectorAll('.gt-lp-cal-tile[data-active="true"]')).toHaveLength(7);
 
     // Keyboard End key jumps to Day 16+ buffer stage
@@ -267,6 +269,116 @@ describe("LandingPage Redesign — 12tester Visual Architecture & GOOtester Cont
     await user.keyboard("{End}");
     expect(tab4).toHaveAttribute("aria-selected", "true");
     expect(container.querySelectorAll('.gt-lp-cal-tile[data-active="true"]')).toHaveLength(16);
+  });
+
+  it("drives BentoCohortWorkbench simulation modes, Streak Shield backfill, and device slot inspector", async () => {
+    const user = userEvent.setup();
+    const { container } = renderLanding();
+
+    // Window header & default Standard (15) mode
+    expect(screen.getByText("Closed Track Cohort")).toBeInTheDocument();
+    expect(screen.getByText("com.yourapp.android")).toBeInTheDocument();
+    expect(screen.getByText("Zero Passwords")).toBeInTheDocument();
+
+    const basicBtn = screen.getByRole("button", { name: "Basic (12)" });
+    const standardBtn = screen.getByRole("button", { name: "Standard (15)" });
+    const dropoutBtn = screen.getByRole("button", { name: "Simulate Dropout" });
+
+    expect(standardBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/15 \/ 12 min · \+3 Buffer Active/i)).toBeInTheDocument();
+    expect(container.querySelectorAll(".gt-lp-cohort-matrix .gt-lp-slot-btn")).toHaveLength(15);
+
+    // Switch to Basic (12) -> standby slots #13-#15 show Buffer locked state
+    await user.click(basicBtn);
+    expect(basicBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/12 \/ 12 min · Exact threshold/i)).toBeInTheDocument();
+    const standby13Btn = screen.getByRole("button", { name: /#13.*Standby #13/i });
+    await user.click(standby13Btn);
+    expect(standby13Btn).toHaveAttribute("aria-pressed", "true");
+    const inspector = container.querySelector(".gt-lp-cohort-inspector");
+    expect(inspector).not.toBeNull();
+    expect(inspector?.textContent).toContain("Standby #13");
+    expect(inspector?.textContent).toContain("Basic (12)");
+    expect(inspector?.textContent).toContain("Physical ARM64 QA: Tracked apart");
+
+    // Switch back to Standard (15)
+    await user.click(standardBtn);
+    expect(standardBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/15 \/ 12 min · \+3 Buffer Active/i)).toBeInTheDocument();
+
+    // Switch to Simulate Dropout -> #07 Dropped Day 6, Streak Shield Banner + #13 Auto-Backfill
+    await user.click(dropoutBtn);
+    expect(dropoutBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/14 \/ 12 min · Streak Protected/i)).toBeInTheDocument();
+    expect(screen.getByText(/Streak Shield -> Standby #13 auto-activated/i)).toBeInTheDocument();
+
+    const slot07Btn = screen.getByRole("button", { name: /#07.*Moto Edge/i });
+    expect(slot07Btn.textContent).toContain("Dropped Day 6");
+    expect(standby13Btn.textContent).toContain("Auto-Backfill");
+
+    await user.click(slot07Btn);
+    expect(slot07Btn).toHaveAttribute("aria-pressed", "true");
+    expect(inspector?.textContent).toContain("#07 · Moto Edge");
+    expect(inspector?.textContent).toContain("Android 14");
+    expect(inspector?.textContent).toContain(CANONICAL_GOOGLE_GROUP);
+    expect(inspector?.textContent).toContain("Backfilled by Standby #13");
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("drives BentoReadinessWorkbench live gauge, signal toggles, Q1/Q2/Q3 Co-Pilot tabs, and tactile mini-cards", async () => {
+    const user = userEvent.setup();
+    const { container } = renderLanding();
+
+    // Default 100/100 Strong evidence kit
+    expect(screen.getByText("100/100")).toBeInTheDocument();
+    expect(screen.getByText("Strong evidence kit")).toBeInTheDocument();
+    expect(container.querySelector(".gt-lp-gauge-arc--100")).not.toBeNull();
+
+    // Toggle Iterative v2 AAB off -> score drops 100 -> 80 and badge switches to Ship fixes first
+    const v2Toggle = screen.getByRole("button", { name: /Iterative v2 AAB/i });
+    expect(v2Toggle).toHaveAttribute("aria-pressed", "true");
+    await user.click(v2Toggle);
+    expect(v2Toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("80/100")).toBeInTheDocument();
+    expect(screen.getByText("Ship fixes first")).toBeInTheDocument();
+    expect(container.querySelector(".gt-lp-gauge-arc--80")).not.toBeNull();
+
+    // Switch Q1 -> Q2 -> Q3 Co-Pilot tabs
+    const q1Tab = screen.getByRole("tab", { name: "Q1 Recruitment" });
+    const q2Tab = screen.getByRole("tab", { name: "Q2 Engagement" });
+    const q3Tab = screen.getByRole("tab", { name: "Q3 Changes" });
+    const copilotPanel = screen.getByRole("tabpanel", { name: /Q1 Recruitment/i });
+    expect(q1Tab).toHaveAttribute("aria-selected", "true");
+    expect(copilotPanel).toHaveTextContent(CANONICAL_GOOGLE_GROUP);
+
+    await user.click(q2Tab);
+    expect(q2Tab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: /Q2 Engagement/i })).toHaveTextContent(
+      /attributable notes by versionCode/i
+    );
+
+    await user.click(q3Tab);
+    expect(q3Tab).toHaveAttribute("aria-selected", "true");
+    const q3Panel = screen.getByRole("tabpanel", { name: /Q3 Changes/i });
+    expect(q3Panel).toHaveTextContent(/Version 1\.2\.0 resolved the Day-4 onboarding crash/i);
+    // Inline warning appears when Iterative v2 AAB is toggled off on Q3 Changes
+    expect(q3Panel).toHaveTextContent(/Iterative v2 AAB is toggled off/i);
+
+    // Toggling additional signals below 60 triggers High rejection risk
+    await user.click(screen.getByRole("button", { name: /0 Fatal Crashes/i }));
+    await user.click(screen.getByRole("button", { name: /16 KB \/ API 36/i }));
+    expect(screen.getByText("50/100")).toBeInTheDocument();
+    expect(screen.getByText("High rejection risk")).toBeInTheDocument();
+    expect(container.querySelector(".gt-lp-gauge-arc--50")).not.toBeNull();
+
+    // Upgraded tactile Bento mini-dashboard cards underneath
+    expect(screen.getByText("Auto-Backfill")).toBeInTheDocument();
+    expect(screen.getByText("12/12 min protected")).toBeInTheDocument();
+    expect(screen.getByText("15 Standard +2d")).toBeInTheDocument();
+    expect(
+      container.querySelector('.gt-lp-subfeature-link[href="/tools/android-15-16kb-bundle-auditor"]')
+    ).not.toBeNull();
+    expect(container.querySelectorAll("[style]")).toHaveLength(0);
   });
 
   it("toggles FAQ accordion items cleanly and updates Account Eligibility Quick-Check", async () => {
