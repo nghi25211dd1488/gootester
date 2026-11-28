@@ -1160,6 +1160,35 @@ html[data-theme="dark"] .c-brand-dot {
   border-bottom-color: var(--c-primary);
 }
 
+@media (max-width: 639px) {
+  .c-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    overflow-x: visible;
+    border-bottom: 0;
+    padding: 4px;
+    border-radius: var(--c-radius);
+    background: var(--c-surface-subtle);
+    border: 1px solid var(--c-border);
+  }
+
+  .c-tab {
+    justify-content: center;
+    padding: 8px 10px;
+    border-bottom: 0;
+    margin-bottom: 0;
+    border-radius: var(--c-radius-sm);
+    font-size: 12.5px;
+  }
+
+  .c-tab[aria-selected="true"] {
+    background: var(--c-surface);
+    color: var(--c-ink);
+    box-shadow: var(--c-shadow-sm);
+  }
+}
+
 /* ---------- KPI / Stat Grid ---------- */
 .c-stats-grid {
   display: grid;
@@ -4195,7 +4224,6 @@ a.c-sidebar-status-row:hover {
 }
 .c-filter-search {
   width: 100%;
-  max-width: 340px;
 }
 .c-app-card {
   display: flex;
@@ -4225,11 +4253,12 @@ a.c-sidebar-status-row:hover {
 }
 .c-app-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
   align-items: center;
 }
 .c-app-ring-cell {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -4298,6 +4327,16 @@ a.c-sidebar-status-row:hover {
     align-items: center;
     justify-content: space-between;
   }
+  .c-filter-search {
+    max-width: 340px;
+  }
+  .c-app-metrics {
+    grid-template-columns: minmax(200px, 1.45fr) minmax(105px, 0.85fr) minmax(130px, 1fr);
+    gap: 14px;
+  }
+  .c-app-ring-cell {
+    grid-column: auto;
+  }
   .c-cmdk-trigger-label {
     display: inline;
   }
@@ -4312,10 +4351,11 @@ a.c-sidebar-status-row:hover {
     justify-content: space-between;
   }
   .c-app-card .c-app-identity {
-    flex: 1.25;
+    flex: 1;
+    min-width: 240px;
   }
   .c-app-card .c-app-metrics {
-    flex: 1.35;
+    flex: 1.55;
   }
   .c-workbench-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

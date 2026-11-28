@@ -41,7 +41,18 @@
   background: var(--c-surface);
 }
 
-/* Smart Setup Checklist with Single-Line Ellipsis (never breaks .com mid-word) */
+/* Smart Setup Checklist inside Mission Control (clean horizontal rows) */
+.c-mission-col .c-checklist-grid {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.c-mission-col .c-checklist-step {
+  align-items: center;
+  padding: 7px 10px;
+  gap: 9px;
+}
+
 .c-checklist-grid[data-compact="true"] .c-checklist-step {
   padding: 6px 8px;
 }
@@ -78,6 +89,10 @@
   font-weight: 600;
   cursor: pointer;
   width: fit-content;
+}
+
+.c-mission-col .c-checklist-copy-btn {
+  margin-top: 0;
 }
 
 .c-checklist-copy-btn:hover {
@@ -180,12 +195,14 @@
 }
 
 /* Clickable Readiness Signals inside PlayReadinessCard */
-.c-signal-item {
+.c-signal-item:has(.c-signal-btn) {
   padding: 0;
 }
 
 .c-signal-btn {
   width: 100%;
+  height: 100%;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -213,7 +230,8 @@ html[data-theme="dark"] .c-signal-btn:hover {
   font-size: 11px;
   font-weight: 600;
   color: var(--c-muted);
-  margin-top: 2px;
+  margin-top: auto;
+  padding-top: 4px;
 }
 
 /* Streak Shield Segmented Visual Track */
@@ -228,6 +246,10 @@ html[data-theme="dark"] .c-signal-btn:hover {
   height: 6px;
   border-radius: 999px;
   background: var(--c-border);
+}
+
+html[data-theme="dark"] .c-shield-seg[data-state="empty"] {
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .c-shield-seg[data-state="active"] {
@@ -353,8 +375,23 @@ html[data-theme="dark"] .c-signal-btn:hover {
 }
 
 @media (min-width: 640px) {
+  .c-mission-col .c-checklist-copy {
+    display: grid;
+    grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 10px;
+  }
+
+  .c-mission-col .c-checklist-copy-btn {
+    justify-self: end;
+  }
+
   .c-slot-inspector-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .c-live-device-split .c-slot-inspector-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .c-vitals-strip {
@@ -372,6 +409,10 @@ html[data-theme="dark"] .c-signal-btn:hover {
   .c-mission-grid {
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     align-items: start;
+  }
+
+  .c-mission-col .c-checklist-grid {
+    grid-template-columns: 1fr;
   }
 
   .c-vitals-strip {
