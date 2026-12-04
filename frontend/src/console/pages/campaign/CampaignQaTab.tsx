@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Columns2, Image as ImageIcon } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, Columns2, Image as ImageIcon, KeyRound, Plus, Trash2 } from "lucide-react";
 import { Alert, Button, Card, Modal, Skeleton, StatusBadge } from "../../components/Primitives";
 import { consoleApi, createTrackedObjectUrl, revokeTrackedObjectUrl } from "../../lib/api";
 import { formatDate, formatDateTime } from "../../lib/format";
@@ -265,6 +265,289 @@ const ScreenshotsGallery: React.FC<{ campaignId: string }> = ({ campaignId }) =>
         ) : null}
       </Modal>
     </>
+  );
+};
+
+const MultiAccountPoolSection: React.FC<{ campaignId: string }> = ({ campaignId }) => {
+  const queryClient = useQueryClient();
+  const poolQuery = useQuery({
+    queryKey: ["console", "qa-pool", campaignId],
+    queryFn: ({ signal }) => consoleApi.getCampaignQaPool(campaignId, signal)
+  });
+
+  const [opaqueId, setOpaqueId] = useState("");
+  const [recipeMode, setRecipeMode] = useState<"ui_credential_form" | "deeplink_token_auth" | "intent_qa_fixture">(
+    "ui_credential_form"
+  );
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [deeplinkUri, setDeeplinkUri] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [poolErr, setPoolErr] = useState<string | null>(null);
+  const [poolOk, setPoolOk] = useState<string | null>(null);
+
+  const accounts = poolQuery.data?.accounts ?? [];
+  const rollups = poolQuery.data?.daily_rollups ?? [];
+  const qaConfig = poolQuery.data?.qa_config;
+
+  const handleAddAccount = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    setPoolErr(null);
+    setPoolOk(null);
+    const cleanId = opaqueId.trim() || `qa_acct_${String(accounts.length + 1).padStart(2, "0")}`;
+    const credentials: Record<string, string> = {};
+    if (recipeMode === "ui_credential_form") {
+      if (!username.trim() || !password.trim()) {
+        setPoolErr("Enter both test username/email and password for UI login rotation.");
+        return;
+      }
+      credentials.username = username.trim();
+      credentials.password = password;
+    } else if (recipeMode === "deeplink_token_auth") {
+      if (!deeplinkUri.trim()) {
+        setPoolErr("Enter a deep-link authentication URI.");
+        return;
+      }
+      credentials.deeplink_uri = deeplinkUri.trim();
+    }
+    setSaving(true);
+    try {
+      await consoleApi.provisionCampaignQaAccounts(campaignId, {
+        opaque_id: cleanId,
+        display_label: cleanId,
+        login_recipe_mode: recipeMode,
+        ...(Object.keys(credentials).length > 0 ? { credentials } : {})
+      });
+      setOpaqueId("");
+      setUsername("");
+      setPassword("");
+      setDeeplinkUri("");
+      setPoolOk(`Encrypted test account "${cleanId}" added to P780 rotation pool.`);
+      await queryClient.invalidateQueries({ queryKey: ["console", "qa-pool", campaignId] });
+    } catch (err) {
+      setPoolErr(err instanceof Error ? err.message : "Could not save test account.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteAccount = async (accountId: string) => {
+    setPoolErr(null);
+    try {
+      await consoleApi.deleteCampaignQaAccount(campaignId, accountId);
+      await queryClient.invalidateQueries({ queryKey: ["console", "qa-pool", campaignId] });
+    } catch (err) {
+      setPoolErr(err instanceof Error ? err.message : "Could not delete account.");
+    }
+  };
+
+  return (
+    <div className="c-stack">
+      {/* Daily Automated Patrol Timeline (Day 1 -> Day N) */}
+      <div className="c-stack-xs">
+        <div className="c-row-between">
+          <h3 className="c-section-title">Daily Automation Timeline</h3>
+          <StatusBadge
+            label={`${rollups.length} day(s) logged`}
+            tone={rollups.length > 0 ? "success" : "neutral"}
+          />
+        </div>
+        {rollups.length === 0 ? (
+          <p className="c-subtle">
+            Daily P780 reports will populate here automatically after the first completed patrol.
+          </p>
+        ) : (
+          <div className="c-table-wrap">
+            <table className="c-table">
+              <thead>
+                <tr>
+                  <th>Date (UTC)</th>
+                  <th>Day</th>
+                  <th>Status</th>
+                  <th>Accounts</th>
+                  <th>Vitals</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rollups.slice(0, 14).map((row) => (
+                  <tr key={row.id}>
+                    <td data-label="Date">{row.patrol_date}</td>
+                    <td data-label="Day">Day {row.day_number}</td>
+                    <td data-label="Status">
+                      <StatusBadge
+                        label={
+                          row.outcome === "smoke_passed"
+                            ? "Smoke Passed"
+                            : row.outcome === "passed"
+                              ? "Passed"
+                              : row.outcome === "missed_offline"
+                                ? "Device Offline"
+                                : row.outcome
+                        }
+                        tone={
+                          row.outcome === "passed" || row.outcome === "smoke_passed"
+                            ? "success"
+                            : row.outcome === "failed"
+                              ? "danger"
+                              : "warning"
+                        }
+                      />
+                    </td>
+                    <td data-label="Accounts">
+                      {row.session_mode === "anonymous_smoke"
+                        ? "Guest smoke"
+                        : `${row.accounts_passed}/${row.accounts_planned || row.accounts_passed}`}
+                      {row.screenshots_count > 0 ? ` · ${row.screenshots_count} shots` : ""}
+                    </td>
+                    <td data-label="Vitals">
+                      {row.ram_pss_mb != null ? `${Math.round(row.ram_pss_mb)} MB` : "—"}
+                      {row.jank_pct != null ? ` · ${row.jank_pct.toFixed(1)}% jank` : ""}
+                      {row.crash_count != null ? ` · ${row.crash_count} crash` : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Encrypted Multi-Account Test Pool for P780 Rotation */}
+      <div className="c-stack-xs">
+        <div className="c-row-between">
+          <div className="c-row">
+            <KeyRound size={15} aria-hidden="true" />
+            <h3 className="c-section-title">P780 Multi-Account Rotation Pool</h3>
+          </div>
+          <StatusBadge
+            label={
+              accounts.length > 0
+                ? `${accounts.length} account(s) · Target ${qaConfig?.target_accounts_per_day ?? 12}/day`
+                : "Guest Smoke Mode (0 accounts)"
+            }
+            tone={accounts.length > 0 ? "success" : "info"}
+          />
+        </div>
+        <p className="c-subtle">
+          Add app-scoped test accounts (encrypted with AES-256-GCM at rest) so P780 automatically clears sessions, logs in
+          sequentially, and captures per-account evidence every day of your contract.
+        </p>
+
+        {poolErr ? (
+          <Alert tone="danger" onDismiss={() => setPoolErr(null)}>
+            {poolErr}
+          </Alert>
+        ) : null}
+        {poolOk ? (
+          <Alert tone="success" onDismiss={() => setPoolOk(null)}>
+            {poolOk}
+          </Alert>
+        ) : null}
+
+        <form className="c-card c-card-subtle c-card-tight c-stack-sm" onSubmit={(ev) => void handleAddAccount(ev)}>
+          <div className="c-grid-2">
+            <input
+              type="text"
+              className="c-input c-mono"
+              placeholder={`Account ID (e.g. qa_acct_${String(accounts.length + 1).padStart(2, "0")})`}
+              value={opaqueId}
+              onChange={(e) => setOpaqueId(e.target.value)}
+            />
+            <select
+              className="c-select"
+              value={recipeMode}
+              onChange={(e) =>
+                setRecipeMode(e.target.value as "ui_credential_form" | "deeplink_token_auth" | "intent_qa_fixture")
+              }
+            >
+              <option value="ui_credential_form">UI Login Form (Email/Password)</option>
+              <option value="deeplink_token_auth">Deep-Link Token Auth</option>
+              <option value="intent_qa_fixture">QA Intent Fixture</option>
+            </select>
+          </div>
+
+          {recipeMode === "ui_credential_form" ? (
+            <div className="c-grid-2">
+              <input
+                type="text"
+                className="c-input"
+                placeholder="Test login email / username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+              />
+              <input
+                type="password"
+                className="c-input"
+                placeholder="Test password (AES-256-GCM encrypted)"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+          ) : recipeMode === "deeplink_token_auth" ? (
+            <input
+              type="text"
+              className="c-input c-mono"
+              placeholder="myapp://auth?token=..."
+              value={deeplinkUri}
+              onChange={(e) => setDeeplinkUri(e.target.value)}
+            />
+          ) : null}
+
+          <div className="c-row-between">
+            <span className="c-subtle">Credentials are encrypted immediately and never displayed again.</span>
+            <Button type="submit" size="sm" variant="primary" loading={saving}>
+              <Plus size={14} aria-hidden="true" />
+              Add Test Account
+            </Button>
+          </div>
+        </form>
+
+        {accounts.length > 0 ? (
+          <div className="c-table-wrap">
+            <table className="c-table">
+              <thead>
+                <tr>
+                  <th>Account ID</th>
+                  <th>Mode</th>
+                  <th>Status</th>
+                  <th>Runs</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {accounts.map((acc) => (
+                  <tr key={acc.id}>
+                    <td data-label="Account ID" className="c-mono">
+                      {acc.opaque_id}
+                    </td>
+                    <td data-label="Mode">{acc.login_recipe_mode}</td>
+                    <td data-label="Status">
+                      <StatusBadge
+                        label={acc.status}
+                        tone={acc.status === "available" ? "success" : acc.status === "quarantined" ? "danger" : "info"}
+                      />
+                    </td>
+                    <td data-label="Runs">
+                      {acc.successful_runs} ok / {acc.failed_runs} err
+                    </td>
+                    <td>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleDeleteAccount(acc.id)}
+                        aria-label={`Remove ${acc.opaque_id}`}
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 };
 
@@ -553,6 +836,8 @@ export const CampaignQaTab: React.FC<CampaignQaTabProps> = ({
             </div>
             <ScreenshotsGallery campaignId={campaignId} />
           </div>
+
+          <MultiAccountPoolSection campaignId={campaignId} />
         </div>
       </Card>
     </div>

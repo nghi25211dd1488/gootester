@@ -274,13 +274,16 @@ def isolate_session_between_accounts(
     *,
     previous_pid: Optional[int] = None,
     allow_app_data_isolation: bool = True,
+    allow_protected_session_clear: bool = False,
+    android_user_id: Optional[int] = None,
     authorized_packages: Optional[Iterable[str]] = None,
     runtime_permissions: Optional[Sequence[str]] = None,
     runner_fn: Optional[RunnerFn] = None,
 ) -> dict[str, Any]:
     """
     Zero Cross-Account Contamination Isolation:
-    - Strictly refuses `pm clear` on `PROTECTED_RESIDENT_PACKAGES`.
+    - Refuses `pm clear` on `PROTECTED_RESIDENT_PACKAGES` on User 0 unless explicitly opted-in via
+      `allow_protected_session_clear=True` or running inside an isolated Android Secondary User (`android_user_id > 0`).
     - Runs `am force-stop <pkg>` + compound `pm clear <pkg>` + runtime permission re-grant
       (`DEFAULT_SAFE_RUNTIME_PERMISSIONS` / `runtime_permissions`).
     - Confirms old process terminated before next account launches.
@@ -294,7 +297,8 @@ def isolate_session_between_accounts(
             "pid_stopped": False,
         }
 
-    if is_protected_resident_package(package_name):
+    is_secondary_user = isinstance(android_user_id, int) and android_user_id > 0
+    if is_protected_resident_package(package_name) and not is_secondary_user and not allow_protected_session_clear:
         return {
             "ok": True,
             "reason_code": "PROTECTED_RESIDENT_SKIP_CLEAR",
@@ -303,6 +307,36 @@ def isolate_session_between_accounts(
             "permissions_regranted": [],
             "previous_pid": previous_pid,
             "pid_stopped": False,
+        }
+
+    if is_secondary_user:
+        user_str = str(android_user_id)
+        safe_adb_exec(serial, "shell", "am", "force-stop", "--user", user_str, package_name, timeout=8, runner_fn=runner_fn)
+        rc_clr, _, _ = safe_adb_exec(
+            serial,
+            "shell",
+            "pm",
+            "clear",
+            "--user",
+            user_str,
+            package_name,
+            timeout=10,
+            runner_fn=runner_fn,
+            allow_app_data_isolation=allow_app_data_isolation,
+            authorized_packages=authorized_packages if authorized_packages is not None else [package_name],
+        )
+        pid_now, _ = get_app_pid(serial, package_name, runner_fn=runner_fn)
+        pid_stopped = pid_now is None or (previous_pid is not None and pid_now != previous_pid)
+        return {
+            "ok": rc_clr == 0,
+            "reason_code": "OK" if rc_clr == 0 else f"PM_CLEAR_USER_FAILED:rc={rc_clr}",
+            "protected_package": False,
+            "android_user_id": android_user_id,
+            "data_cleared": rc_clr == 0,
+            "permissions_regranted": [],
+            "previous_pid": previous_pid,
+            "pid_after_clear": pid_now,
+            "pid_stopped": pid_stopped,
         }
 
     safe_adb_exec(serial, "shell", "am", "force-stop", package_name, timeout=8, runner_fn=runner_fn)
@@ -586,13 +620,13 @@ def execute_login_recipe(
             nodes_pre,
             package_name,
             preferred_res_id=account.username_res_id,
-            keywords=("email", "username", "user_id", "login_id", "account"),
+            keywords=("email", "username", "user_id", "login_id", "account", "tên đăng nhập", "tài khoản", "số điện thoại"),
         )
         pass_node = _find_ui_node(
             nodes_pre,
             package_name,
             preferred_res_id=account.password_res_id,
-            keywords=("password", "passwd", "passcode"),
+            keywords=("password", "passwd", "passcode", "mật khẩu"),
         )
         submit_node = _find_ui_node(
             nodes_pre,
@@ -601,7 +635,7 @@ def execute_login_recipe(
             keywords=tuple(
                 [account.submit_text.lower()] if account.submit_text else []
             )
-            + ("sign in", "log in", "login", "submit", "continue"),
+            + ("sign in", "log in", "login", "submit", "continue", "đăng nhập", "tiếp tục"),
             clickable_only=True,
         )
 

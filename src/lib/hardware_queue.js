@@ -1217,6 +1217,15 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
       const completedSet = new Set(alreadyCompleted);
       const remainingIdentities = requestedIdentities.filter((id) => !completedSet.has(id));
 
+      let qaConfig = null;
+      try {
+        qaConfig = await env.DB.prepare("SELECT * FROM campaign_qa_config WHERE campaign_id = ? LIMIT 1")
+          .bind(cand.campaign_id)
+          .first();
+      } catch {
+        qaConfig = null;
+      }
+
       // V12-F (F-03) + P1-11: Sweep expired account leases & cooldowns BEFORE checking pool availability
       // so expired leased/quarantined accounts never cause permanent pool starvation deadlock.
       let leasedAccountRecipes = null;
@@ -1234,8 +1243,14 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
           const wantPrimary = Math.max(
             1,
             Math.min(
-              20,
-              Number(cand.rotation_count || remainingIdentities.length || requestedIdentities.length || 1)
+              25,
+              Number(
+                qaConfig?.target_accounts_per_day ||
+                  cand.rotation_count ||
+                  remainingIdentities.length ||
+                  requestedIdentities.length ||
+                  poolRowCount
+              )
             )
           );
           const leaseRes = await leaseAccountsForJob(env, {
@@ -1287,6 +1302,19 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
           lifecycle_policy: cand.lifecycle_policy || "patrol_hot_cache",
           login_recipe_mode: cand.login_recipe_mode || "intent_qa_fixture",
           ...(leasedAccountRecipes ? { leased_account_recipes: leasedAccountRecipes } : {}),
+          ...(qaConfig
+            ? {
+                qa_config: {
+                  login_recipe_mode: qaConfig.login_recipe_mode || "auto",
+                  target_accounts_per_day: Number(qaConfig.target_accounts_per_day || 12),
+                  android_user_id:
+                    qaConfig.android_user_id !== null && qaConfig.android_user_id !== undefined
+                      ? Number(qaConfig.android_user_id)
+                      : null,
+                  allow_session_clear: Number(qaConfig.allow_session_clear ?? 1) === 1,
+                },
+              }
+            : {}),
           apk_r2_key: cand.apk_r2_key || release?.apk_r2_key || null,
           apk_sha256: cand.apk_sha256 || release?.apk_sha256 || null,
           apk_size_bytes: release?.apk_size_bytes ?? null,

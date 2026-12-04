@@ -564,6 +564,63 @@ def default_session_verifier(
                 verified_at=now_iso,
             )
 
+    # BP-06: Real production Android apps using `ui_credential_form` or `deeplink_token_auth`
+    # do not ship custom `qa_active_identity` staging fixtures. After isolated `pm clear` +
+    # recipe execution, verify that the app cleanly reached authenticated foreground UI with a
+    # live PID, visible app UI nodes, zero security challenges, zero auth error banners, and
+    # (for `ui_credential_form`) no remaining password input field.
+    if (
+        login_recipe_mode in ("ui_credential_form", "deeplink_token_auth")
+        and foreground_package == package_name
+        and observed_pid is not None
+        and observed_pid > 0
+        and ui_nodes
+    ):
+        app_nodes = [n for n in ui_nodes if str(n.get("pkg") or "").strip() == package_name]
+        if app_nodes:
+            auth_error_keywords = (
+                "invalid password",
+                "incorrect password",
+                "wrong password",
+                "login failed",
+                "authentication failed",
+                "invalid credentials",
+                "account not found",
+                "sai mật khẩu",
+                "đăng nhập thất bại",
+                "tài khoản không tồn tại",
+            )
+            still_password_field = False
+            auth_error_hit = False
+            for n in app_nodes:
+                blob = f"{n.get('res_id') or ''} {n.get('text') or ''} {n.get('desc') or ''}".lower()
+                if any(kw in blob for kw in auth_error_keywords):
+                    auth_error_hit = True
+                    break
+                if login_recipe_mode == "ui_credential_form":
+                    res_low = str(n.get("res_id") or "").lower()
+                    if any(pk in res_low for pk in ("password", "passwd", "passcode")):
+                        still_password_field = True
+            if not auth_error_hit and not still_password_field:
+                return SessionVerificationResult(
+                    status="verified",
+                    expected_opaque_id=identity.id,
+                    observed_opaque_id=identity.id,
+                    observed_pid=observed_pid,
+                    method=f"{login_recipe_mode}_post_login",
+                    reason=f"verified_authenticated_ui_after_{login_recipe_mode}",
+                    verified_at=now_iso,
+                )
+            return SessionVerificationResult(
+                status="unverified",
+                expected_opaque_id=identity.id,
+                observed_opaque_id=None,
+                observed_pid=observed_pid,
+                method=f"{login_recipe_mode}_post_login",
+                reason="auth_error_detected" if auth_error_hit else "login_form_still_present",
+                verified_at=now_iso,
+            )
+
     return SessionVerificationResult(
         status="unverified",
         expected_opaque_id=identity.id,
@@ -2263,6 +2320,29 @@ def run_v12c_qa_job(
                 )
 
         agg_outcome = ledger.compute_aggregate_outcome()
+        counts_now = ledger.compute_counts()
+        all_explicit_guest = bool(
+            ledger.records
+            and all(
+                rec.anonymous_smoke
+                and (
+                    rec.reason_code == "anonymous_guest_flow"
+                    or (rec.opaque_id == "qa_smoke_01" and rec.state == "completed")
+                )
+                for rec in ledger.records
+            )
+        )
+        if (
+            allow_anonymous_smoke
+            and agg_outcome == "blocked"
+            and all_explicit_guest
+            and int(counts_now.get("anonymous_smoke_count") or 0) > 0
+            and int(counts_now.get("failed_count") or 0) == 0
+            and int(counts_now.get("blocked_count") or 0) == 0
+            and int(counts_now.get("cancelled_count") or 0) == 0
+            and int(counts_now.get("skipped_count") or 0) == 0
+        ):
+            agg_outcome = "complete"
         return _finalize_v12c_result(
             job_id=job_id,
             attempt_no=attempt_no,

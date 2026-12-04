@@ -821,6 +821,119 @@ export const consoleApi = {
     });
   },
 
+  getCampaignQaPool(campaignId: string, signal?: AbortSignal) {
+    return consoleFetch<{
+      ok: true;
+      campaign_id: string;
+      accounts: Array<{
+        id: string;
+        opaque_id: string;
+        display_label: string;
+        account_tier: string;
+        login_recipe_mode: string;
+        has_encrypted_credentials: boolean;
+        status: string;
+        quarantine_reason: string | null;
+        successful_runs: number;
+        failed_runs: number;
+        last_used_at: string | null;
+      }>;
+      pool_health: {
+        total_accounts?: number;
+        available_count?: number;
+        quarantined_count?: number;
+      } | null;
+      qa_config: {
+        campaign_id: string;
+        login_recipe_mode: string;
+        target_accounts_per_day: number;
+        android_user_id: number | null;
+        allow_session_clear: number;
+        daily_digest_enabled: number;
+        auto_report_enabled: number;
+      };
+      daily_rollups: Array<{
+        id: string;
+        patrol_date: string;
+        day_number: number;
+        session_mode: string;
+        outcome: string;
+        accounts_planned: number;
+        accounts_passed: number;
+        accounts_failed: number;
+        accounts_blocked: number;
+        screenshots_count: number;
+        ram_pss_mb: number | null;
+        jank_pct: number | null;
+        crash_count: number | null;
+        anr_count: number | null;
+        summary_note: string | null;
+      }>;
+    }>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/qa-pool`, { signal });
+  },
+
+  provisionCampaignQaAccounts(
+    campaignId: string,
+    payload: {
+      opaque_id?: string;
+      display_label?: string;
+      login_recipe_mode?: string;
+      credentials?: Record<string, string>;
+      accounts?: Array<{
+        opaque_id: string;
+        display_label?: string;
+        login_recipe_mode: string;
+        credentials?: Record<string, string>;
+      }>;
+    }
+  ) {
+    return consoleFetch<{
+      ok: true;
+      campaign_id: string;
+      provisioned_count: number;
+      accounts: Array<{ id: string; opaque_id: string; display_label: string; login_recipe_mode: string; status: string }>;
+      errors: Array<{ opaque_id: string | null; code?: string; error?: string }>;
+    }>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/qa-pool`, {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  deleteCampaignQaAccount(campaignId: string, accountId: string) {
+    return consoleFetch<{ ok: true; deleted: boolean; account_id: string }>(
+      `/api/app/campaigns/${encodeURIComponent(campaignId)}/qa-pool/${encodeURIComponent(accountId)}`,
+      { method: "DELETE" }
+    );
+  },
+
+  updateCampaignQaConfig(
+    campaignId: string,
+    payload: {
+      login_recipe_mode: string;
+      target_accounts_per_day: number;
+      android_user_id?: number | null;
+      allow_session_clear?: boolean;
+      daily_digest_enabled?: boolean;
+      auto_report_enabled?: boolean;
+    }
+  ) {
+    return consoleFetch<{
+      ok: true;
+      campaign_id: string;
+      qa_config: {
+        login_recipe_mode: string;
+        target_accounts_per_day: number;
+        android_user_id: number | null;
+        allow_session_clear: number;
+        daily_digest_enabled: number;
+        auto_report_enabled: number;
+      };
+    }>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/qa-config`, {
+      method: "PUT",
+      body: payload
+    });
+  },
+
   playAutoSync(campaignId: string, payload: { service_account_json: string; track?: string; auto_launch?: boolean }) {
     return consoleFetch<{
       ok: true;

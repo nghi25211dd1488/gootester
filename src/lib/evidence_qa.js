@@ -1092,23 +1092,44 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     const jobIdCandidate = randomId("job_", 10);
     const launchJobIdemKey = `launch:${camp.id}:${release.id}`;
 
-    // Wave 2: If campaign has 0 active rows in qa_account_pool, enable clean P780 anonymous guest smoke
-    // (allow_anonymous_smoke = 1, login_recipe_mode = 'anonymous_guest_flow', requested_identities_json = NULL)
-    // so cold-start/crash/RAM/jank/screenshot checks never stall on EMPTY_IDENTITY_INVENTORY (NEVER counts as human!).
+    // Wave 2 + V18 (BP-04): Inspect campaign `qa_account_pool` & `campaign_qa_config` to resolve the real
+    // login recipe (`ui_credential_form` / `deeplink_token_auth` / `intent_qa_fixture`) instead of hardcoding!
+    // Only fall back to `anonymous_guest_flow` when 0 pool accounts exist (NEVER counts as human testers!).
     let activePoolCount = 0;
+    let poolPrimaryRecipe = null;
     try {
-      const poolRow = await env.DB.prepare(
-        `SELECT COUNT(*) AS cnt FROM qa_account_pool
-         WHERE campaign_id = ? AND status IN ('available', 'leased', 'cooldown')`
+      const poolStats = await env.DB.prepare(
+        `SELECT login_recipe_mode, COUNT(*) AS cnt
+         FROM qa_account_pool
+         WHERE campaign_id = ? AND status IN ('available', 'leased', 'cooldown')
+         GROUP BY login_recipe_mode
+         ORDER BY cnt DESC`
       )
         .bind(camp.id)
-        .first();
-      activePoolCount = Number(poolRow?.cnt || 0);
+        .all();
+      const rows = poolStats?.results || [];
+      activePoolCount = rows.reduce((sum, r) => sum + Number(r.cnt || 0), 0);
+      poolPrimaryRecipe = rows[0]?.login_recipe_mode || null;
     } catch {
       activePoolCount = 0;
     }
-    const allowAnonSmoke = activePoolCount === 0 ? 1 : 0;
-    const launchLoginRecipe = activePoolCount === 0 ? "anonymous_guest_flow" : "intent_qa_fixture";
+    let qaConfig = null;
+    try {
+      qaConfig = await env.DB.prepare("SELECT * FROM campaign_qa_config WHERE campaign_id = ? LIMIT 1")
+        .bind(camp.id)
+        .first();
+    } catch {
+      qaConfig = null;
+    }
+    const configuredRecipe =
+      qaConfig?.login_recipe_mode && qaConfig.login_recipe_mode !== "auto" && qaConfig.login_recipe_mode !== "android_multi_user"
+        ? qaConfig.login_recipe_mode
+        : null;
+    const allowAnonSmoke = activePoolCount === 0 && configuredRecipe !== "intent_qa_fixture" ? 1 : 0;
+    const launchLoginRecipe =
+      allowAnonSmoke === 1
+        ? "anonymous_guest_flow"
+        : configuredRecipe || poolPrimaryRecipe || "ui_credential_form";
 
     let insertRes;
     try {

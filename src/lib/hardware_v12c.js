@@ -1698,6 +1698,11 @@ export async function computeJobIdentityAggregation(env, job, options = {}) {
   }
 
   let aggregateOutcome;
+  let isCleanAnonymousSmoke = false;
+  const isExplicitGuestSmokeJob =
+    Number(job.allow_anonymous_smoke || 0) === 1 &&
+    String(job.login_recipe_mode || "").trim() === "anonymous_guest_flow";
+
   if (options.evidenceRejected) {
     aggregateOutcome = "failed";
   } else if (job.status === "canceled" || (counts.cancelled > 0 && counts.completed === 0 && counts.failed === 0 && counts.blocked === 0)) {
@@ -1713,6 +1718,20 @@ export async function computeJobIdentityAggregation(env, job, options = {}) {
     !anyCaseFailed
   ) {
     aggregateOutcome = "complete";
+  } else if (
+    isExplicitGuestSmokeJob &&
+    counts.anonymous_smoke > 0 &&
+    counts.failed === 0 &&
+    counts.blocked === 0 &&
+    counts.skipped === 0 &&
+    counts.cancelled === 0 &&
+    !anyCaseFailed
+  ) {
+    // BP-05: Explicitly scheduled guest smoke runs that pass every case with 0 crashes/ANRs/blocks
+    // complete cleanly instead of falsely stamping `inconclusive / BLOCKED` (while keeping `counts.completed = 0`
+    // and `counts.anonymous_smoke >= 1` so verified-identity and human-tester counts are NEVER inflated!).
+    aggregateOutcome = "complete";
+    isCleanAnonymousSmoke = true;
   } else if (counts.completed > 0) {
     aggregateOutcome = "partial";
   } else if (counts.failed > 0 || anyCaseFailed) {
@@ -1736,6 +1755,12 @@ export async function computeJobIdentityAggregation(env, job, options = {}) {
     counts,
     aggregate_outcome: aggregateOutcome,
     mapped_job_status: mappedJobStatus,
+    smoke_passed: isCleanAnonymousSmoke,
+    session_mode: isCleanAnonymousSmoke
+      ? "anonymous_smoke"
+      : counts.completed > 0
+        ? "multi_account_verified"
+        : "anonymous_smoke",
     any_case_failed: anyCaseFailed,
     effective_identities: [...effectiveByOpaque.values()],
   };

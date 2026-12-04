@@ -4518,6 +4518,201 @@ const workerExport = {
           return mapResultToResponse(request, res, requestId, corsHeaders, { "Cache-Control": "no-store" });
         }
 
+        // Wave V18 (BP-04 / BP-06 / BP-07): Customer Self-Serve Encrypted QA Account Pool, Config & Daily Rollups
+        const qaPoolDeleteMatch = /^\/api\/app\/campaigns\/([^/]+)\/qa-pool\/([^/]+)$/.exec(url.pathname);
+        if (qaPoolDeleteMatch) {
+          if (method !== "DELETE") {
+            return methodNotAllowed(request, ["DELETE"], requestId, corsHeaders);
+          }
+          const campaignId = decodeURIComponent(qaPoolDeleteMatch[1]);
+          const accountId = decodeURIComponent(qaPoolDeleteMatch[2]);
+          const camp = await env.DB.prepare("SELECT id, user_id FROM campaigns WHERE id = ? LIMIT 1")
+            .bind(campaignId)
+            .first();
+          if (!camp) return errorEnvelope(request, 404, "CAMPAIGN_NOT_FOUND", "Campaign not found.", requestId, corsHeaders);
+          if (user.role !== "admin" && camp.user_id !== user.id) {
+            return errorEnvelope(request, 403, "FORBIDDEN", "Not authorized for this campaign.", requestId, corsHeaders);
+          }
+          const delRes = await env.DB.prepare(
+            "DELETE FROM qa_account_pool WHERE id = ? AND campaign_id = ?"
+          )
+            .bind(accountId, campaignId)
+            .run();
+          if (Number(delRes?.meta?.changes ?? delRes?.changes ?? 0) === 0) {
+            return errorEnvelope(request, 404, "ACCOUNT_NOT_FOUND", "QA test account not found.", requestId, corsHeaders);
+          }
+          return jsonEnvelope(request, { deleted: true, account_id: accountId, campaign_id: campaignId }, 200, requestId, corsHeaders);
+        }
+
+        const qaPoolMatch = /^\/api\/app\/campaigns\/([^/]+)\/qa-pool$/.exec(url.pathname);
+        if (qaPoolMatch) {
+          const campaignId = decodeURIComponent(qaPoolMatch[1]);
+          const camp = await env.DB.prepare("SELECT id, user_id, plan_tier FROM campaigns WHERE id = ? LIMIT 1")
+            .bind(campaignId)
+            .first();
+          if (!camp) return errorEnvelope(request, 404, "CAMPAIGN_NOT_FOUND", "Campaign not found.", requestId, corsHeaders);
+          if (user.role !== "admin" && camp.user_id !== user.id) {
+            return errorEnvelope(request, 403, "FORBIDDEN", "Not authorized for this campaign.", requestId, corsHeaders);
+          }
+          if (method === "GET") {
+            const [accountsRes, healthRes, cfgRow, rollupsRes] = await Promise.all([
+              listPoolAccounts(env, { campaign_id: campaignId }).catch(() => ({ ok: true, accounts: [] })),
+              getAccountPoolHealthSummary(env, campaignId).catch(() => null),
+              env.DB.prepare("SELECT * FROM campaign_qa_config WHERE campaign_id = ? LIMIT 1")
+                .bind(campaignId)
+                .first()
+                .catch(() => null),
+              env.DB.prepare(
+                `SELECT * FROM campaign_qa_daily_rollups
+                 WHERE campaign_id = ?
+                 ORDER BY patrol_date DESC
+                 LIMIT 60`
+              )
+                .bind(campaignId)
+                .all()
+                .catch(() => ({ results: [] })),
+            ]);
+            return jsonEnvelope(
+              request,
+              {
+                campaign_id: campaignId,
+                accounts: accountsRes?.accounts || [],
+                pool_health: healthRes || null,
+                qa_config: cfgRow || {
+                  campaign_id: campaignId,
+                  login_recipe_mode: "auto",
+                  target_accounts_per_day: camp.plan_tier === "premium" ? 25 : camp.plan_tier === "basic" ? 12 : 15,
+                  android_user_id: null,
+                  allow_session_clear: 1,
+                  daily_digest_enabled: 1,
+                  auto_report_enabled: 1,
+                },
+                daily_rollups: rollupsRes?.results || [],
+              },
+              200,
+              requestId,
+              corsHeaders
+            );
+          }
+          if (method === "POST") {
+            const parsedBody = await readValidatedJson(request, 65536);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const items = Array.isArray(parsedBody.data?.accounts)
+              ? parsedBody.data.accounts.slice(0, 25)
+              : [parsedBody.data];
+            const created = [];
+            const errors = [];
+            for (const item of items) {
+              const res = await provisionPoolAccount(
+                env,
+                user,
+                { ...item, campaign_id: campaignId },
+                { clientIp, requestId }
+              );
+              if (res.ok) created.push(res.account);
+              else errors.push({ opaque_id: item?.opaque_id || null, code: res.code, error: res.error });
+            }
+            if (created.length === 0 && errors.length > 0) {
+              return errorEnvelope(
+                request,
+                422,
+                errors[0].code || "QA_POOL_PROVISION_FAILED",
+                errors[0].error || "Could not provision test account.",
+                requestId,
+                corsHeaders
+              );
+            }
+            return jsonEnvelope(
+              request,
+              { campaign_id: campaignId, provisioned_count: created.length, accounts: created, errors },
+              201,
+              requestId,
+              corsHeaders
+            );
+          }
+          return methodNotAllowed(request, ["GET", "POST"], requestId, corsHeaders);
+        }
+
+        const qaConfigMatch = /^\/api\/app\/campaigns\/([^/]+)\/qa-config$/.exec(url.pathname);
+        if (qaConfigMatch) {
+          if (method !== "PUT" && method !== "POST") {
+            return methodNotAllowed(request, ["PUT", "POST"], requestId, corsHeaders);
+          }
+          const campaignId = decodeURIComponent(qaConfigMatch[1]);
+          const camp = await env.DB.prepare("SELECT id, user_id, plan_tier FROM campaigns WHERE id = ? LIMIT 1")
+            .bind(campaignId)
+            .first();
+          if (!camp) return errorEnvelope(request, 404, "CAMPAIGN_NOT_FOUND", "Campaign not found.", requestId, corsHeaders);
+          if (user.role !== "admin" && camp.user_id !== user.id) {
+            return errorEnvelope(request, 403, "FORBIDDEN", "Not authorized for this campaign.", requestId, corsHeaders);
+          }
+          const parsedBody = await readValidatedJson(request, 8192);
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const validModes = new Set([
+            "auto",
+            "ui_credential_form",
+            "deeplink_token_auth",
+            "intent_qa_fixture",
+            "android_multi_user",
+            "anonymous_guest_flow",
+          ]);
+          const rawMode = String(parsedBody.data?.login_recipe_mode || "auto").trim();
+          const loginMode = validModes.has(rawMode) ? rawMode : "auto";
+          const targetAccts = Math.min(25, Math.max(1, Math.round(Number(parsedBody.data?.target_accounts_per_day || 12))));
+          const rawUserId = parsedBody.data?.android_user_id;
+          const androidUserId =
+            rawUserId !== null && rawUserId !== undefined && Number.isInteger(Number(rawUserId)) && Number(rawUserId) >= 0
+              ? Number(rawUserId)
+              : null;
+          const allowSessionClear = parsedBody.data?.allow_session_clear === false ? 0 : 1;
+          const dailyDigestEnabled = parsedBody.data?.daily_digest_enabled === false ? 0 : 1;
+          const autoReportEnabled = parsedBody.data?.auto_report_enabled === false ? 0 : 1;
+          const uiSelectorsJson =
+            parsedBody.data?.ui_selectors && typeof parsedBody.data.ui_selectors === "object"
+              ? JSON.stringify(parsedBody.data.ui_selectors).slice(0, 4000)
+              : null;
+          const nowIso = new Date().toISOString();
+
+          await env.DB.prepare(
+            `INSERT INTO campaign_qa_config (
+               campaign_id, login_recipe_mode, target_accounts_per_day, android_user_id,
+               allow_session_clear, daily_digest_enabled, auto_report_enabled, ui_selectors_json,
+               created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(campaign_id) DO UPDATE SET
+               login_recipe_mode = excluded.login_recipe_mode,
+               target_accounts_per_day = excluded.target_accounts_per_day,
+               android_user_id = excluded.android_user_id,
+               allow_session_clear = excluded.allow_session_clear,
+               daily_digest_enabled = excluded.daily_digest_enabled,
+               auto_report_enabled = excluded.auto_report_enabled,
+               ui_selectors_json = COALESCE(excluded.ui_selectors_json, campaign_qa_config.ui_selectors_json),
+               updated_at = excluded.updated_at`
+          )
+            .bind(
+              campaignId,
+              loginMode,
+              targetAccts,
+              androidUserId,
+              allowSessionClear,
+              dailyDigestEnabled,
+              autoReportEnabled,
+              uiSelectorsJson,
+              nowIso,
+              nowIso
+            )
+            .run();
+
+          const savedCfg = await env.DB.prepare("SELECT * FROM campaign_qa_config WHERE campaign_id = ? LIMIT 1")
+            .bind(campaignId)
+            .first();
+          return jsonEnvelope(request, { campaign_id: campaignId, qa_config: savedCfg }, 200, requestId, corsHeaders);
+        }
+
         // ===================================================================
         // Wave V16: Shareable Proof Links, Referrals, Wallet & Credit Bundles
         // ===================================================================
