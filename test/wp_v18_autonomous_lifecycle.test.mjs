@@ -532,6 +532,19 @@ test("V18-04 & V18-05 (BP-04/06/08/09b): Self-serve encrypted QA pool honors ui_
     assert.equal(provJson.data.provisioned_count, 3);
     assert.ok(!JSON.stringify(provJson).includes("SecretPassword!01"), "Plaintext passwords MUST NEVER appear in API responses");
 
+    // 2b. GET /qa-pool MUST list all 3 encrypted accounts with zero plaintext leak
+    const listPoolResp = await worker.fetch(
+      new Request(`${ORIGIN}/api/app/campaigns/camp_v18_pool/qa-pool`, {
+        method: "GET",
+        headers: { Cookie: aliceCookie },
+      }),
+      env
+    );
+    assert.equal(listPoolResp.status, 200);
+    const listPoolJson = await listPoolResp.json();
+    assert.equal(listPoolJson.data.accounts.length, 3, "GET /qa-pool MUST return all provisioned accounts");
+    assert.ok(!JSON.stringify(listPoolJson).includes("SecretPassword!01"));
+
     // 3. Configure Android Secondary User 10 + target 15/day via PUT /qa-config
     const cfgResp = await worker.fetch(
       new Request(`${ORIGIN}/api/app/campaigns/camp_v18_pool/qa-config`, {

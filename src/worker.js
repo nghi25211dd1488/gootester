@@ -4650,7 +4650,7 @@ const workerExport = {
           }
           if (method === "GET") {
             const [accountsRes, healthRes, cfgRow, rollupsRes] = await Promise.all([
-              listPoolAccounts(env, { campaign_id: campaignId }).catch(() => ({ ok: true, accounts: [] })),
+              listPoolAccounts(env, user, { campaignId }).catch(() => ({ ok: true, accounts: [] })),
               getAccountPoolHealthSummary(env, campaignId).catch(() => null),
               env.DB.prepare("SELECT * FROM campaign_qa_config WHERE campaign_id = ? LIMIT 1")
                 .bind(campaignId)
