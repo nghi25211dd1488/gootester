@@ -794,15 +794,22 @@ export async function createDodoCheckoutOrder(
 // Server-to-Server Authoritative Dodo Lookup
 // ============================================================================
 
-async function fetchAuthoritativeDodoPayment(env, environment, { sessionId = "", paymentId = "" }, fetchFn = fetch) {
+async function fetchAuthoritativeDodoPayment(
+  env,
+  environment,
+  { sessionId = "", paymentId = "", subscriptionId = "" },
+  fetchFn = fetch
+) {
   const apiKey = getDodoApiKey(env, environment);
   if (!apiKey) {
     return { ok: false, retryable: true, code: "PAYMENT_API_KEY_MISSING" };
   }
   const apiBase = getDodoApiBase(environment);
   let resolvedPaymentId = paymentId;
+  let resolvedSubscriptionId = subscriptionId;
+  let sessionObj = null;
 
-  // Prefer session lookup first when sessionId is present to bind payment to stored checkout session
+  // Prefer session lookup first when sessionId is present to bind payment/subscription to stored checkout session
   if (sessionId) {
     let sessResp;
     try {
@@ -819,10 +826,12 @@ async function fetchAuthoritativeDodoPayment(env, environment, { sessionId = "",
     }
     if (sessResp.ok) {
       const sessData = await sessResp.json().catch(() => ({}));
+      sessionObj = sessData;
       const sessPayId = typeof sessData?.payment_id === "string" ? sessData.payment_id.trim() : "";
-      if (sessPayId) {
-        resolvedPaymentId = sessPayId;
-      } else if (!resolvedPaymentId) {
+      const sessSubId = typeof sessData?.subscription_id === "string" ? sessData.subscription_id.trim() : "";
+      if (sessPayId) resolvedPaymentId = sessPayId;
+      if (sessSubId) resolvedSubscriptionId = sessSubId;
+      if (!resolvedPaymentId && !resolvedSubscriptionId) {
         return {
           ok: true,
           settled: false,
@@ -830,9 +839,59 @@ async function fetchAuthoritativeDodoPayment(env, environment, { sessionId = "",
           session: sessData
         };
       }
-      // If session response lacks payment_id but caller already provided a stored paymentId,
-      // fall through to authoritative GET /payments/:paymentId below.
     }
+  }
+
+  // BP-01: Support Dodo Subscription checkouts when checkout returns subscription_id without immediate payment_id
+  if (!resolvedPaymentId && resolvedSubscriptionId) {
+    let subResp;
+    try {
+      subResp = await fetchFn(`${apiBase}/subscriptions/${encodeURIComponent(resolvedSubscriptionId)}`, withFetchTimeout({
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiKey}` }
+      }));
+    } catch (_) {
+      return { ok: false, retryable: true, code: "PROVIDER_SUBSCRIPTION_LOOKUP_TIMEOUT" };
+    }
+    if (subResp.status >= 500 || subResp.status === 429) {
+      return { ok: false, retryable: true, code: "PROVIDER_SUBSCRIPTION_LOOKUP_RETRYABLE" };
+    }
+    if (!subResp.ok) {
+      return { ok: false, retryable: false, code: "PROVIDER_SUBSCRIPTION_NOT_FOUND" };
+    }
+    const sub = await subResp.json().catch(() => null);
+    if (!sub || typeof sub !== "object") {
+      return { ok: false, retryable: false, code: "PROVIDER_SUBSCRIPTION_MALFORMED" };
+    }
+    const subStatus = String(sub.status || "").trim().toLowerCase();
+    const isSubActive = subStatus === "active";
+    const subPayId =
+      (typeof sub.payment_id === "string" && sub.payment_id.trim()) ||
+      (typeof sub.latest_payment_id === "string" && sub.latest_payment_id.trim()) ||
+      `subpay_${resolvedSubscriptionId}`;
+    const normalizedPayment = isSubActive
+      ? {
+          payment_id: subPayId,
+          subscription_id: resolvedSubscriptionId,
+          status: "succeeded",
+          subscription_status: subStatus,
+          total_amount: sub.recurring_pre_tax_amount ?? sub.amount ?? sub.total_amount ?? null,
+          currency: sub.currency || "USD",
+          product_id: sub.product_id || null,
+          customer: sub.customer || null,
+          metadata: sub.metadata || sessionObj?.metadata || {},
+          current_period_start: sub.previous_billing_date || sub.created_at || null,
+          current_period_end: sub.next_billing_date || null,
+        }
+      : null;
+    return {
+      ok: true,
+      settled: isSubActive,
+      is_subscription: true,
+      subscription: sub,
+      payment: normalizedPayment,
+      session: sessionObj
+    };
   }
 
   if (!resolvedPaymentId) {
@@ -861,7 +920,7 @@ async function fetchAuthoritativeDodoPayment(env, environment, { sessionId = "",
     return { ok: false, retryable: false, code: "PROVIDER_PAYMENT_MALFORMED" };
   }
 
-  return { ok: true, settled: payment.status === "succeeded", payment };
+  return { ok: true, settled: payment.status === "succeeded", payment, session: sessionObj };
 }
 
 // ============================================================================
@@ -1440,6 +1499,21 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
     };
   }
 
+  // 4b. BP-01: Full Dodo Subscription Lifecycle (`subscription.active`, `subscription.renewed`,
+  // `subscription.on_hold`, `subscription.cancelled`/`canceled`, `subscription.expired`, `subscription.failed`)
+  if (eventType.startsWith("subscription.")) {
+    return reconcileDodoSubscriptionEvent(env, {
+      eventType,
+      eventId,
+      eventRec,
+      eventEnv,
+      source,
+      initialData,
+      clientIp,
+      requestId,
+    });
+  }
+
   // 5. Resolve authoritative payment object
   // CRITICAL: `checkout.completed` alone NEVER fulfills without authoritative payment lookup confirming `status === 'succeeded'`!
   let authoritativePayment = null;
@@ -1447,7 +1521,8 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
   if (eventType === "checkout.completed") {
     const sessionId = typeof initialData?.session_id === "string" ? initialData.session_id.trim() : "";
     const payId = typeof initialData?.payment_id === "string" ? initialData.payment_id.trim() : "";
-    if (!sessionId && !payId) {
+    const subId = typeof initialData?.subscription_id === "string" ? initialData.subscription_id.trim() : "";
+    if (!sessionId && !payId && !subId) {
       await markPaymentEventStatus(env, eventRec.rowId, "processed_pending_settlement", initialOrderId || null, null);
       return {
         ok: true,
@@ -1458,7 +1533,12 @@ export async function reconcileDodoPayment(env, input, fetchFn = fetch) {
       };
     }
 
-    const lookup = await fetchAuthoritativeDodoPayment(env, eventEnv, { sessionId, paymentId: payId }, fetchFn);
+    const lookup = await fetchAuthoritativeDodoPayment(
+      env,
+      eventEnv,
+      { sessionId, paymentId: payId, subscriptionId: subId },
+      fetchFn
+    );
     if (!lookup.ok) {
       if (lookup.retryable) {
         await markPaymentEventStatus(env, eventRec.rowId, "retryable_error", initialOrderId || null, payId || null);
@@ -3722,5 +3802,839 @@ export async function adminApproveSettledDiscrepancy(
     proof_source: proofSource,
     approved_by: adminUser.id,
     reason
+  };
+}
+
+// ============================================================================
+// BP-01: Full Dodo Subscription Lifecycle & Webhook Diagnostics (Wave V18)
+// ============================================================================
+
+async function resolvePlanTierFromSubscription(env, { metaPlanTier = "", productId = "", order = null, existingSub = null } = {}) {
+  const candidates = [
+    order?.plan_tier,
+    existingSub?.plan_tier,
+    metaPlanTier,
+  ];
+  for (const c of candidates) {
+    const clean = typeof c === "string" ? c.trim().toLowerCase() : "";
+    if (clean && PRICING_PLANS_V12[clean]) return clean;
+  }
+  const cleanProd = typeof productId === "string" ? productId.trim() : "";
+  if (cleanProd) {
+    const settings = await getDodoSettings(env).catch(() => ({}));
+    if (settings.dodo_product_basic === cleanProd) return "basic";
+    if (settings.dodo_product_standard === cleanProd) return "standard";
+    if (settings.dodo_product_premium === cleanProd) return "premium";
+  }
+  return "standard";
+}
+
+function addDaysToIso(baseIso, days) {
+  const baseMs = Date.parse(baseIso || "");
+  const startMs = Number.isFinite(baseMs) ? baseMs : Date.now();
+  return new Date(startMs + Math.max(1, Number(days || 14)) * 24 * 60 * 60 * 1000).toISOString();
+}
+
+async function reconcileDodoSubscriptionEvent(
+  env,
+  {
+    eventType,
+    eventId = null,
+    eventRec = null,
+    eventEnv = "live",
+    source = "webhook",
+    initialData = {},
+    clientIp = "0.0.0.0",
+    requestId = null,
+  }
+) {
+  const cleanEventType = String(eventType || "").trim().toLowerCase();
+  const data = initialData && typeof initialData === "object" ? initialData : {};
+  const subId =
+    (typeof data.subscription_id === "string" && data.subscription_id.trim()) ||
+    (typeof data.id === "string" && data.id.trim()) ||
+    "";
+
+  if (!subId) {
+    await markPaymentEventStatus(env, eventRec?.rowId, "review_required");
+    return {
+      ok: false,
+      status: 400,
+      code: "MISSING_SUBSCRIPTION_ID",
+      message: "Subscription event payload lacks subscription_id.",
+    };
+  }
+
+  const meta = data.metadata && typeof data.metadata === "object" ? data.metadata : {};
+  const metaOrderId = typeof meta.order_id === "string" ? meta.order_id.trim() : "";
+  const metaUserId = typeof meta.user_id === "string" ? meta.user_id.trim() : "";
+  const metaCampaignId = typeof meta.campaign_id === "string" ? meta.campaign_id.trim() : "";
+  const metaPlanTier = typeof meta.plan_tier === "string" ? meta.plan_tier.trim().toLowerCase() : "";
+  const customerEmailRaw =
+    (typeof data.customer?.email === "string" && data.customer.email.trim()) ||
+    (typeof data.customer_email === "string" && data.customer_email.trim()) ||
+    "";
+  const customerEmail = customerEmailRaw.toLowerCase();
+  const customerId =
+    (typeof data.customer?.customer_id === "string" && data.customer.customer_id.trim()) ||
+    (typeof data.customer_id === "string" && data.customer_id.trim()) ||
+    null;
+  const productId = typeof data.product_id === "string" ? data.product_id.trim() : null;
+  const paymentId =
+    (typeof data.payment_id === "string" && data.payment_id.trim()) ||
+    (typeof data.latest_payment_id === "string" && data.latest_payment_id.trim()) ||
+    `subpay_${subId}`;
+  const currency = String(data.currency || "USD").trim().toUpperCase() || "USD";
+  const periodStart =
+    (typeof data.previous_billing_date === "string" && data.previous_billing_date.trim()) ||
+    (typeof data.current_period_start === "string" && data.current_period_start.trim()) ||
+    new Date().toISOString();
+  const periodEnd =
+    (typeof data.next_billing_date === "string" && data.next_billing_date.trim()) ||
+    (typeof data.current_period_end === "string" && data.current_period_end.trim()) ||
+    null;
+
+  // Lookup existing subscription, order, and customer user
+  const existingSub = await env.DB.prepare("SELECT * FROM dodo_subscriptions WHERE id = ? LIMIT 1")
+    .bind(subId)
+    .first()
+    .catch(() => null);
+
+  let order = null;
+  const candidateOrderId = metaOrderId || existingSub?.order_id || "";
+  if (candidateOrderId) {
+    order = await env.DB.prepare("SELECT * FROM payment_orders WHERE id = ? LIMIT 1")
+      .bind(candidateOrderId)
+      .first()
+      .catch(() => null);
+  }
+
+  let user = null;
+  const candidateUserId = order?.user_id || existingSub?.user_id || metaUserId || "";
+  if (candidateUserId) {
+    user = await env.DB.prepare("SELECT id, email, name FROM users WHERE id = ? LIMIT 1")
+      .bind(candidateUserId)
+      .first()
+      .catch(() => null);
+  }
+  if (!user && customerEmail) {
+    user = await env.DB.prepare("SELECT id, email, name FROM users WHERE LOWER(email) = ? LIMIT 1")
+      .bind(customerEmail)
+      .first()
+      .catch(() => null);
+  }
+
+  if (!user) {
+    await markPaymentEventStatus(env, eventRec?.rowId, "unmatched_order", candidateOrderId || null, paymentId);
+    await writeRedactedAuditLog(env, {
+      actorType: source,
+      eventType: "subscription.unmatched_customer",
+      targetId: subId,
+      ipAddress: clientIp,
+      requestId,
+      metadata: {
+        event_type: cleanEventType,
+        subscription_id: subId,
+        order_id: candidateOrderId || null,
+        product_id: productId,
+        environment: eventEnv,
+      },
+      outcome: "review_required",
+    });
+    return {
+      ok: false,
+      status: 404,
+      code: "SUBSCRIPTION_USER_NOT_FOUND",
+      lifecycle_state: "review_required",
+      subscription_id: subId,
+      message: "No matching internal GOOtester user found for this Dodo subscription.",
+    };
+  }
+
+  const planTier = await resolvePlanTierFromSubscription(env, {
+    metaPlanTier,
+    productId,
+    order,
+    existingSub,
+  });
+  const plan = PRICING_PLANS_V12[planTier] || PRICING_PLANS_V12.standard;
+  const rawAmt = Number(data.recurring_pre_tax_amount ?? data.total_amount ?? data.amount ?? plan.amount_cents);
+  const amountCents = Number.isFinite(rawAmt) && rawAmt >= 0 ? Math.round(rawAmt) : plan.amount_cents;
+  const resolvedCampaignId = metaCampaignId || order?.campaign_id || existingSub?.campaign_id || null;
+
+  // Idempotency guard for exact replayed subscription event
+  if (eventId && existingSub?.last_event_id && existingSub.last_event_id === eventId) {
+    await markPaymentEventStatus(env, eventRec?.rowId, "processed", existingSub.order_id || null, paymentId);
+    return {
+      ok: true,
+      status: 200,
+      duplicate: true,
+      subscription_id: subId,
+      order_id: existingSub.order_id || null,
+      entitlement_id: existingSub.entitlement_id || null,
+      campaign_id: existingSub.campaign_id || resolvedCampaignId,
+      subscription_status: existingSub.status,
+      lifecycle_state: existingSub.status === "active" ? "paid" : existingSub.status,
+      fulfillment_state: existingSub.entitlement_id ? "fulfilled" : "pending",
+    };
+  }
+
+  // A. Activation & Renewal Events (`subscription.active`, `subscription.renewed`, `subscription.plan_changed`)
+  if (
+    cleanEventType === "subscription.active" ||
+    cleanEventType === "subscription.renewed" ||
+    cleanEventType === "subscription.plan_changed"
+  ) {
+    const isRenewal = cleanEventType === "subscription.renewed" && Boolean(existingSub);
+    const nextRenewalCount = isRenewal
+      ? Number(existingSub?.renewal_count || 0) + 1
+      : Number(existingSub?.renewal_count || 0);
+
+    let orderId = order?.id || existingSub?.order_id || null;
+    let entitlementId = existingSub?.entitlement_id || null;
+    let fulfilledNow = false;
+    let renewedWindowId = null;
+
+    // 1. Ensure a paid order + settlement receipt + service_entitlement exists for initial activation
+    if (!entitlementId) {
+      if (orderId) {
+        const existingEnt = await env.DB.prepare(
+          "SELECT id FROM service_entitlements WHERE order_id = ? LIMIT 1"
+        )
+          .bind(orderId)
+          .first()
+          .catch(() => null);
+        if (existingEnt?.id) {
+          entitlementId = existingEnt.id;
+        }
+      }
+
+      if (!entitlementId) {
+        if (!orderId) {
+          orderId = `ord_sub_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+          const reqKey = `dodo_sub_${subId}`;
+          const reqHash = await sha256Hex(`${subId}:${user.id}:${plan.tier}:${amountCents}`);
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO payment_orders (
+               id, user_id, user_email, campaign_id, plan_tier, amount_usd, credits_granted,
+               provider, dodo_payment_id, dodo_product_id, webhook_id, status,
+               created_at, paid_at, environment, amount_cents, currency, quantity,
+               lifecycle_state, terms_version, target_testers_snapshot, service_days_snapshot,
+               buffer_days_snapshot, request_key, request_hash, fulfillment_state,
+               discount_cents, order_flow, refund_hold_state, order_revision
+             ) VALUES (?, ?, ?, ?, ?, ?, 1, 'dodopayments', ?, ?, ?, 'paid',
+                       datetime('now'), datetime('now'), ?, ?, ?, 1,
+                       'paid', ?, ?, ?, ?, ?, ?, 'fulfilled', 0, 'purchase_first_v1', 'none', 1)`
+          )
+            .bind(
+              orderId,
+              user.id,
+              user.email || customerEmail || "unknown@gootester.local",
+              resolvedCampaignId,
+              plan.tier,
+              Math.round(amountCents / 100),
+              paymentId,
+              productId,
+              eventId,
+              eventEnv,
+              amountCents,
+              currency,
+              plan.terms_version,
+              plan.target_testers,
+              plan.service_days,
+              plan.buffer_days,
+              reqKey,
+              reqHash
+            )
+            .run();
+        }
+
+        const existingReceipt = await env.DB.prepare(
+          "SELECT id FROM order_settlement_receipts WHERE order_id = ? LIMIT 1"
+        )
+          .bind(orderId)
+          .first()
+          .catch(() => null);
+        const receiptId = existingReceipt?.id || `osr_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+        if (!existingReceipt) {
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO order_settlement_receipts (
+               id, order_id, user_id, order_flow, source_type, provider, environment,
+               provider_payment_id, amount_cents, currency, verified_event_id, settled_at
+             ) VALUES (?, ?, ?, 'purchase_first_v1', 'dodo_paid', 'dodopayments', ?, ?, ?, ?, ?, datetime('now'))`
+          )
+            .bind(receiptId, orderId, user.id, eventEnv, paymentId, amountCents, currency, eventId)
+            .run();
+        }
+
+        entitlementId = `sent_sub_${Date.now().toString(36)}_${randomOpaqueToken("", 6)}`;
+        const ledgerReason = `Dodo ${eventEnv} subscription ${subId} (${plan.name}) activation`;
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO service_entitlements (
+               id, order_id, settlement_receipt_id, user_id, source_type, plan_snapshot_id,
+               plan_tier, amount_cents, currency, target_testers, service_days, buffer_days,
+               terms_version, state, hold_state, valid_until, revision, granted_at, updated_at
+             ) VALUES (?, ?, ?, ?, 'dodo_paid', ?, ?, ?, ?, ?, ?, ?, ?, 'available', 'none', ?, 1, datetime('now'), datetime('now'))`
+          ).bind(
+            entitlementId,
+            orderId,
+            receiptId,
+            user.id,
+            order?.plan_snapshot_id || null,
+            plan.tier,
+            amountCents,
+            currency,
+            order?.target_testers_snapshot ?? plan.target_testers,
+            order?.service_days_snapshot ?? plan.service_days,
+            order?.buffer_days_snapshot ?? plan.buffer_days,
+            order?.terms_version || plan.terms_version,
+            periodEnd
+          ),
+          env.DB.prepare(
+            `INSERT INTO credit_ledger (user_id, campaign_id, order_id, plan_tier, delta, balance_after, reason)
+             VALUES (?, ?, ?, ?, 1, COALESCE((SELECT SUM(delta) FROM credit_ledger WHERE user_id = ?), 0) + 1, ?)`
+          ).bind(user.id, resolvedCampaignId, orderId, plan.tier, user.id, ledgerReason),
+          env.DB.prepare(
+            `UPDATE payment_orders
+             SET status = 'paid',
+                 lifecycle_state = 'paid',
+                 fulfillment_state = 'fulfilled',
+                 dodo_payment_id = COALESCE(dodo_payment_id, ?),
+                 webhook_id = COALESCE(webhook_id, ?),
+                 paid_at = COALESCE(paid_at, datetime('now')),
+                 order_revision = COALESCE(order_revision, 1) + 1
+             WHERE id = ? AND status NOT IN ('refunded', 'partially_refunded', 'disputed')`
+          ).bind(paymentId, eventId, orderId),
+        ]);
+        fulfilledNow = true;
+      }
+    }
+
+    // 2. On renewal (or recovery from on_hold), clear holds and open/extend the active contract window!
+    if (entitlementId) {
+      await env.DB.prepare(
+        `UPDATE service_entitlements
+         SET hold_state = 'none',
+             hold_reason = NULL,
+             state = CASE WHEN state IN ('revoked', 'expired', 'completed') THEN 'in_service' ELSE state END,
+             valid_until = COALESCE(?, valid_until),
+             revision = revision + 1,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      )
+        .bind(periodEnd, entitlementId)
+        .run()
+        .catch(() => {});
+    }
+
+    // Resolve bound campaign via entitlement_bindings if not passed directly
+    let boundCampaignId = resolvedCampaignId;
+    if (!boundCampaignId && entitlementId) {
+      const bindRow = await env.DB.prepare(
+        "SELECT campaign_id FROM entitlement_bindings WHERE entitlement_id = ? LIMIT 1"
+      )
+        .bind(entitlementId)
+        .first()
+        .catch(() => null);
+      if (bindRow?.campaign_id) boundCampaignId = bindRow.campaign_id;
+    }
+
+    if (boundCampaignId) {
+      await env.DB.prepare(
+        `UPDATE campaign_entitlements
+         SET status = 'active', updated_at = datetime('now')
+         WHERE campaign_id = ? AND status NOT IN ('refunded', 'disputed')`
+      )
+        .bind(boundCampaignId)
+        .run()
+        .catch(() => {});
+
+      await env.DB.prepare(
+        `UPDATE campaigns
+         SET payment_status = 'paid',
+             service_state = CASE WHEN service_state = 'review_hold' THEN 'in_service' ELSE service_state END,
+             status = CASE WHEN status IN ('paused', 'completed') THEN 'active' ELSE status END,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      )
+        .bind(boundCampaignId)
+        .run()
+        .catch(() => {});
+
+      if (isRenewal) {
+        const latestWin = await env.DB.prepare(
+          "SELECT * FROM service_windows WHERE campaign_id = ? ORDER BY attempt_no DESC LIMIT 1"
+        )
+          .bind(boundCampaignId)
+          .first()
+          .catch(() => null);
+        const nowIso = new Date().toISOString();
+        const nextEndIso = periodEnd || addDaysToIso(nowIso, plan.service_days + plan.buffer_days);
+        if (latestWin && ["active", "pending_start"].includes(String(latestWin.status || ""))) {
+          await env.DB.prepare(
+            `UPDATE service_windows
+             SET service_end_at = ?,
+                 service_days = service_days + ?,
+                 updated_at = ?
+             WHERE id = ?`
+          )
+            .bind(nextEndIso, plan.service_days, nowIso, latestWin.id)
+            .run()
+            .catch(() => {});
+          renewedWindowId = latestWin.id;
+        } else {
+          const nextAttempt = Number(latestWin?.attempt_no || 0) + 1;
+          renewedWindowId = `swin_${Date.now().toString(36)}_${randomOpaqueToken("", 5)}`;
+          const serviceEndIso = addDaysToIso(nowIso, plan.service_days);
+          const bufferEndIso = periodEnd || addDaysToIso(nowIso, plan.service_days + plan.buffer_days);
+          await env.DB.prepare(
+            `INSERT INTO service_windows (
+               id, campaign_id, attempt_no, plan_tier, service_days, buffer_days, terms_version,
+               status, setup_ready_at, recruitment_started_at, started_at, service_end_at, buffer_end_at,
+               started_by, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              renewedWindowId,
+              boundCampaignId,
+              nextAttempt,
+              plan.tier,
+              plan.service_days,
+              plan.buffer_days,
+              plan.terms_version,
+              nowIso,
+              nowIso,
+              nowIso,
+              serviceEndIso,
+              bufferEndIso,
+              "dodo_subscription_renewal",
+              nowIso,
+              nowIso
+            )
+            .run()
+            .catch(() => {});
+        }
+      }
+    }
+
+    // 3. Upsert authoritative `dodo_subscriptions` row
+    await env.DB.prepare(
+      `INSERT INTO dodo_subscriptions (
+         id, user_id, user_email, order_id, entitlement_id, campaign_id,
+         plan_tier, dodo_product_id, dodo_customer_id, environment, status,
+         billing_interval, amount_cents, currency, current_period_start, current_period_end,
+         renewal_count, last_payment_id, last_event_id, last_event_type, metadata_json,
+         created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+       ON CONFLICT(id) DO UPDATE SET
+         order_id = COALESCE(excluded.order_id, dodo_subscriptions.order_id),
+         entitlement_id = COALESCE(excluded.entitlement_id, dodo_subscriptions.entitlement_id),
+         campaign_id = COALESCE(excluded.campaign_id, dodo_subscriptions.campaign_id),
+         plan_tier = excluded.plan_tier,
+         dodo_product_id = COALESCE(excluded.dodo_product_id, dodo_subscriptions.dodo_product_id),
+         dodo_customer_id = COALESCE(excluded.dodo_customer_id, dodo_subscriptions.dodo_customer_id),
+         status = 'active',
+         amount_cents = excluded.amount_cents,
+         currency = excluded.currency,
+         current_period_start = COALESCE(excluded.current_period_start, dodo_subscriptions.current_period_start),
+         current_period_end = COALESCE(excluded.current_period_end, dodo_subscriptions.current_period_end),
+         renewal_count = excluded.renewal_count,
+         last_payment_id = COALESCE(excluded.last_payment_id, dodo_subscriptions.last_payment_id),
+         last_event_id = COALESCE(excluded.last_event_id, dodo_subscriptions.last_event_id),
+         last_event_type = excluded.last_event_type,
+         metadata_json = excluded.metadata_json,
+         updated_at = datetime('now')`
+    )
+      .bind(
+        subId,
+        user.id,
+        user.email || customerEmail || null,
+        orderId,
+        entitlementId,
+        boundCampaignId,
+        plan.tier,
+        productId,
+        customerId,
+        eventEnv,
+        String(data.payment_frequency_interval || data.billing_interval || "monthly").toLowerCase(),
+        amountCents,
+        currency,
+        periodStart,
+        periodEnd,
+        nextRenewalCount,
+        paymentId,
+        eventId,
+        cleanEventType,
+        JSON.stringify(meta)
+      )
+      .run();
+
+    await markPaymentEventStatus(env, eventRec?.rowId, "processed", orderId, paymentId);
+    await writeRedactedAuditLog(env, {
+      userId: user.id,
+      actorType: source,
+      eventType: isRenewal ? "subscription.renewed" : "subscription.activated",
+      targetId: subId,
+      ipAddress: clientIp,
+      requestId,
+      metadata: {
+        subscription_id: subId,
+        order_id: orderId,
+        entitlement_id: entitlementId,
+        campaign_id: boundCampaignId,
+        plan_tier: plan.tier,
+        renewal_count: nextRenewalCount,
+        renewed_window_id: renewedWindowId,
+        environment: eventEnv,
+      },
+      outcome: "success",
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      settled: true,
+      fulfilled: fulfilledNow || isRenewal,
+      is_subscription: true,
+      subscription_id: subId,
+      subscription_status: "active",
+      renewal_count: nextRenewalCount,
+      renewed_window_id: renewedWindowId,
+      order_id: orderId,
+      entitlement_id: entitlementId,
+      campaign_id: boundCampaignId,
+      plan_tier: plan.tier,
+      lifecycle_state: "paid",
+      fulfillment_state: "fulfilled",
+    };
+  }
+
+  // B. Hold / Failure Events (`subscription.on_hold`, `subscription.failed`)
+  if (cleanEventType === "subscription.on_hold" || cleanEventType === "subscription.failed") {
+    const nextSubStatus = cleanEventType === "subscription.failed" ? "failed" : "on_hold";
+    await env.DB.prepare(
+      `INSERT INTO dodo_subscriptions (
+         id, user_id, user_email, order_id, entitlement_id, campaign_id,
+         plan_tier, dodo_product_id, dodo_customer_id, environment, status,
+         amount_cents, currency, current_period_start, current_period_end,
+         last_payment_id, last_event_id, last_event_type, metadata_json,
+         created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+       ON CONFLICT(id) DO UPDATE SET
+         status = excluded.status,
+         last_event_id = COALESCE(excluded.last_event_id, dodo_subscriptions.last_event_id),
+         last_event_type = excluded.last_event_type,
+         updated_at = datetime('now')`
+    )
+      .bind(
+        subId,
+        user.id,
+        user.email || customerEmail || null,
+        existingSub?.order_id || order?.id || null,
+        existingSub?.entitlement_id || null,
+        resolvedCampaignId,
+        plan.tier,
+        productId,
+        customerId,
+        eventEnv,
+        nextSubStatus,
+        amountCents,
+        currency,
+        periodStart,
+        periodEnd,
+        paymentId,
+        eventId,
+        cleanEventType,
+        JSON.stringify(meta)
+      )
+      .run();
+
+    if (existingSub?.entitlement_id) {
+      await env.DB.prepare(
+        `UPDATE service_entitlements
+         SET hold_state = 'review_required',
+             hold_reason = 'SUBSCRIPTION_ON_HOLD',
+             updated_at = datetime('now')
+         WHERE id = ?`
+      )
+        .bind(existingSub.entitlement_id)
+        .run()
+        .catch(() => {});
+    }
+    if (resolvedCampaignId) {
+      await env.DB.prepare(
+        `UPDATE campaigns
+         SET service_state = 'review_hold', updated_at = datetime('now')
+         WHERE id = ?`
+      )
+        .bind(resolvedCampaignId)
+        .run()
+        .catch(() => {});
+    }
+
+    await markPaymentEventStatus(env, eventRec?.rowId, "processed", existingSub?.order_id || null, paymentId);
+    await writeRedactedAuditLog(env, {
+      userId: user.id,
+      actorType: source,
+      eventType: `subscription.${nextSubStatus}`,
+      targetId: subId,
+      ipAddress: clientIp,
+      requestId,
+      metadata: {
+        subscription_id: subId,
+        entitlement_id: existingSub?.entitlement_id || null,
+        campaign_id: resolvedCampaignId,
+        qa_evidence_preserved: true,
+      },
+      outcome: "success",
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      is_subscription: true,
+      subscription_id: subId,
+      subscription_status: nextSubStatus,
+      campaign_id: resolvedCampaignId,
+      lifecycle_state: "review_required",
+    };
+  }
+
+  // C. Cancellation / Expiration Events (`subscription.cancelled`, `subscription.canceled`, `subscription.expired`)
+  if (
+    cleanEventType === "subscription.cancelled" ||
+    cleanEventType === "subscription.canceled" ||
+    cleanEventType === "subscription.expired"
+  ) {
+    const nextSubStatus = cleanEventType === "subscription.expired" ? "expired" : "cancelled";
+    await env.DB.prepare(
+      `INSERT INTO dodo_subscriptions (
+         id, user_id, user_email, order_id, entitlement_id, campaign_id,
+         plan_tier, dodo_product_id, dodo_customer_id, environment, status,
+         amount_cents, currency, current_period_start, current_period_end,
+         last_payment_id, last_event_id, last_event_type, metadata_json,
+         created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+       ON CONFLICT(id) DO UPDATE SET
+         status = excluded.status,
+         last_event_id = COALESCE(excluded.last_event_id, dodo_subscriptions.last_event_id),
+         last_event_type = excluded.last_event_type,
+         updated_at = datetime('now')`
+    )
+      .bind(
+        subId,
+        user.id,
+        user.email || customerEmail || null,
+        existingSub?.order_id || order?.id || null,
+        existingSub?.entitlement_id || null,
+        resolvedCampaignId,
+        plan.tier,
+        productId,
+        customerId,
+        eventEnv,
+        nextSubStatus,
+        amountCents,
+        currency,
+        periodStart,
+        periodEnd,
+        paymentId,
+        eventId,
+        cleanEventType,
+        JSON.stringify(meta)
+      )
+      .run();
+
+    // If explicitly expired (paid period finished), complete entitlement; if cancelled mid-cycle,
+    // allow paid service_window to run until its paid service_end_at without cutting off paid days.
+    if (nextSubStatus === "expired" && existingSub?.entitlement_id) {
+      await env.DB.prepare(
+        `UPDATE service_entitlements
+         SET state = CASE WHEN state IN ('available', 'bound', 'in_service') THEN 'expired' ELSE state END,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      )
+        .bind(existingSub.entitlement_id)
+        .run()
+        .catch(() => {});
+    }
+
+    await markPaymentEventStatus(env, eventRec?.rowId, "processed", existingSub?.order_id || null, paymentId);
+    await writeRedactedAuditLog(env, {
+      userId: user.id,
+      actorType: source,
+      eventType: `subscription.${nextSubStatus}`,
+      targetId: subId,
+      ipAddress: clientIp,
+      requestId,
+      metadata: {
+        subscription_id: subId,
+        campaign_id: resolvedCampaignId,
+        preserved_paid_window: nextSubStatus === "cancelled",
+      },
+      outcome: "success",
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      is_subscription: true,
+      subscription_id: subId,
+      subscription_status: nextSubStatus,
+      campaign_id: resolvedCampaignId,
+    };
+  }
+
+  // Other informational subscription events (e.g., subscription.updated) — acknowledge and log
+  await markPaymentEventStatus(env, eventRec?.rowId, "processed", existingSub?.order_id || null, paymentId);
+  return {
+    ok: true,
+    status: 200,
+    is_subscription: true,
+    subscription_id: subId,
+    event_type: cleanEventType,
+  };
+}
+
+/**
+ * Authoritatively pull a Dodo subscription by ID from the Dodo REST API and reconcile it locally.
+ */
+export async function reconcileDodoSubscriptionById(
+  env,
+  subscriptionId,
+  { fetchFn = fetch, clientIp = "0.0.0.0", requestId = null, source = "admin_reconcile" } = {}
+) {
+  const cleanSubId = typeof subscriptionId === "string" ? subscriptionId.trim() : "";
+  if (!cleanSubId) {
+    return { ok: false, status: 400, code: "SUBSCRIPTION_ID_REQUIRED", message: "subscription_id is required." };
+  }
+  const settings = await getDodoSettings(env);
+  const environment = resolveDodoEnvironment(env, settings);
+  const apiKey = getDodoApiKey(env, environment);
+  if (!apiKey) {
+    return { ok: false, status: 400, code: "PAYMENT_API_KEY_MISSING", message: "Dodo API key missing." };
+  }
+  const apiBase = getDodoApiBase(environment);
+  let resp;
+  try {
+    resp = await fetchFn(
+      `${apiBase}/subscriptions/${encodeURIComponent(cleanSubId)}`,
+      withFetchTimeout({ method: "GET", headers: { Authorization: `Bearer ${apiKey}` } })
+    );
+  } catch {
+    return { ok: false, status: 503, code: "PROVIDER_SUBSCRIPTION_LOOKUP_TIMEOUT", message: "Dodo API timeout." };
+  }
+  if (!resp.ok) {
+    return {
+      ok: false,
+      status: resp.status === 404 ? 404 : 502,
+      code: "PROVIDER_SUBSCRIPTION_LOOKUP_FAILED",
+      message: `Dodo API returned HTTP ${resp.status} for subscription ${cleanSubId}.`,
+    };
+  }
+  const subData = await resp.json().catch(() => null);
+  if (!subData || typeof subData !== "object") {
+    return { ok: false, status: 502, code: "PROVIDER_SUBSCRIPTION_MALFORMED", message: "Malformed Dodo subscription response." };
+  }
+  const subStatus = String(subData.status || "").trim().toLowerCase();
+  const mappedEventType =
+    subStatus === "active"
+      ? "subscription.active"
+      : subStatus === "on_hold"
+        ? "subscription.on_hold"
+        : subStatus === "cancelled" || subStatus === "canceled"
+          ? "subscription.cancelled"
+          : subStatus === "expired"
+            ? "subscription.expired"
+            : "subscription.failed";
+
+  return reconcileDodoSubscriptionEvent(env, {
+    eventType: mappedEventType,
+    eventId: `admin_sync_${cleanSubId}_${Date.now()}`,
+    eventRec: null,
+    eventEnv: environment,
+    source,
+    initialData: { ...subData, subscription_id: subData.subscription_id || cleanSubId },
+    clientIp,
+    requestId,
+  });
+}
+
+/**
+ * Admin Webhook & Billing Diagnostics Summary (BP-01)
+ */
+export async function getDodoWebhookDiagnostics(env, publicOrigin = "https://gootester.com") {
+  const settings = await getDodoSettings(env);
+  const environment = resolveDodoEnvironment(env, settings);
+  const webhookKey =
+    environment === "test" && env.DODO_PAYMENTS_TEST_WEBHOOK_KEY
+      ? env.DODO_PAYMENTS_TEST_WEBHOOK_KEY
+      : env.DODO_PAYMENTS_WEBHOOK_KEY;
+  const apiKey = getDodoApiKey(env, environment);
+
+  const [eventsStats, subsStats, recentRejections, pendingOrders] = await Promise.all([
+    env.DB.prepare(
+      `SELECT process_status, COUNT(*) AS cnt, MAX(received_at) AS last_at
+       FROM payment_events GROUP BY process_status`
+    )
+      .all()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT status, COUNT(*) AS cnt, MAX(updated_at) AS last_at
+       FROM dodo_subscriptions GROUP BY status`
+    )
+      .all()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT id, created_at, event_type, metadata_json
+       FROM audit_logs
+       WHERE event_type IN ('payment.webhook_rejected', 'subscription.unmatched_customer', 'payment.unmatched_order')
+       ORDER BY id DESC LIMIT 10`
+    )
+      .all()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT id, user_email, plan_tier, amount_cents, lifecycle_state, dodo_session_id, dodo_payment_id, created_at
+       FROM payment_orders
+       WHERE provider = 'dodopayments'
+       ORDER BY created_at DESC LIMIT 10`
+    )
+      .all()
+      .catch(() => ({ results: [] })),
+  ]);
+
+  return {
+    ok: true,
+    status: 200,
+    environment,
+    webhook_endpoint: `${publicOrigin.replace(/\/+$/, "")}/api/webhooks/dodopayments`,
+    api_key_configured: Boolean(apiKey),
+    webhook_key_configured: Boolean(webhookKey),
+    supported_events: [
+      "payment.succeeded",
+      "checkout.completed",
+      "payment.failed",
+      "payment.cancelled",
+      "payment.expired",
+      "refund.succeeded",
+      "dispute.opened",
+      "dispute.won",
+      "dispute.lost",
+      "subscription.active",
+      "subscription.renewed",
+      "subscription.on_hold",
+      "subscription.cancelled",
+      "subscription.expired",
+      "subscription.failed",
+    ],
+    products: {
+      basic: settings.dodo_product_basic || null,
+      standard: settings.dodo_product_standard || null,
+      premium: settings.dodo_product_premium || null,
+    },
+    payment_events_summary: eventsStats?.results || [],
+    subscriptions_summary: subsStats?.results || [],
+    recent_webhook_rejections: recentRejections?.results || [],
+    recent_dodo_orders: pendingOrders?.results || [],
   };
 }

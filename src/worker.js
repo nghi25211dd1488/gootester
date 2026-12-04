@@ -124,9 +124,11 @@ import {
   createDodoCheckoutOrder,
   getDodoApiBase,
   getDodoSettings,
+  getDodoWebhookDiagnostics,
   getPaymentDiscrepancyReport,
   grantAdminWaiver,
   handleDodoWebhook,
+  reconcileDodoSubscriptionById,
   reconcileOrphanOrders,
   resolveDodoEnvironment,
   verifyDodoCheckoutReturn
@@ -5574,6 +5576,37 @@ const workerExport = {
             outcome: "success"
           });
           return jsonEnvelope(request, { updated_keys: updatedKeys }, 200, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/dodo/diagnostics") {
+          if (method !== "GET") return methodNotAllowed(request, ["GET"], requestId, corsHeaders);
+          const diag = await getDodoWebhookDiagnostics(env, publicOrigin);
+          return mapResultToResponse(request, diag, requestId, corsHeaders);
+        }
+
+        if (url.pathname === "/api/admin/dodo/reconcile") {
+          if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+          const parsedBody = await readValidatedJson(request, 4096, { allowEmpty: true });
+          if (!parsedBody.ok) {
+            return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+          }
+          const stepUp = await verifyAdminStepUp(env, user, request, { consume: true, fetchFn });
+          if (!stepUp.ok) return mapResultToResponse(request, stepUp, requestId, corsHeaders);
+          const subId = typeof parsedBody.data?.subscription_id === "string" ? parsedBody.data.subscription_id.trim() : "";
+          if (subId) {
+            const subRes = await reconcileDodoSubscriptionById(env, subId, {
+              fetchFn,
+              clientIp,
+              requestId,
+              source: "admin_reconcile"
+            });
+            return mapResultToResponse(request, subRes, requestId, corsHeaders);
+          }
+          const orphanRes = await reconcileOrphanOrders(env, {
+            fetchFn,
+            limit: Number(parsedBody.data?.limit || 50)
+          });
+          return mapResultToResponse(request, orphanRes, requestId, corsHeaders);
         }
 
         if (url.pathname === "/api/admin/dodo/sync") {

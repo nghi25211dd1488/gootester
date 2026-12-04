@@ -85,6 +85,12 @@ export const MIGRATION_FILES = [
     filePath: path.join(MIGRATIONS_DIR, '0013_v16_growth_and_proof.sql'),
     afterBackfill: true,
   },
+  {
+    version: '0014_v18_autonomous_lifecycle',
+    filename: '0014_v18_autonomous_lifecycle.sql',
+    filePath: path.join(MIGRATIONS_DIR, '0014_v18_autonomous_lifecycle.sql'),
+    afterBackfill: true,
+  },
 ];
 
 export const LEGACY_TABLES = [
@@ -178,6 +184,9 @@ export const V12_TABLES = [
   'referral_redemptions',
   'credit_wallet_ledger',
   'app_credit_bundles',
+  'dodo_subscriptions',
+  'campaign_qa_daily_rollups',
+  'campaign_qa_config',
 ];
 
 const PLAN_TERMS_SNAPSHOT_DEFAULTS = Object.freeze({

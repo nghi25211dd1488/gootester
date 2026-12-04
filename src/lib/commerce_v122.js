@@ -2760,6 +2760,15 @@ export async function bindEntitlementToAppV122(
     throw err;
   }
 
+  await env.DB.prepare(
+    `UPDATE dodo_subscriptions
+     SET campaign_id = ?, updated_at = datetime('now')
+     WHERE entitlement_id = ? AND (campaign_id IS NULL OR campaign_id = '')`
+  )
+    .bind(campaignId, ent.id)
+    .run()
+    .catch(() => {});
+
   await writeRedactedAuditLog(env, {
     userId: user.id,
     actorType: "user",
