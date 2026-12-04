@@ -3106,6 +3106,29 @@ export async function reconcileOrphanOrders(env, { fetchFn = fetch, limit = 50, 
     }
     if (!lookup.payment || !lookup.settled) continue;
 
+    if (lookup.is_subscription && lookup.subscription) {
+      const subData = {
+        ...lookup.subscription,
+        metadata: {
+          ...(lookup.subscription.metadata || {}),
+          order_id: order.id,
+          user_id: order.user_id,
+          plan_tier: order.plan_tier,
+        },
+      };
+      const subRec = await reconcileDodoSubscriptionEvent(env, {
+        eventType: "subscription.active",
+        eventId: null,
+        eventRec: null,
+        eventEnv: order.environment,
+        source: "reconciliation_job",
+        initialData: subData,
+      });
+      if (subRec.ok) settled++;
+      else errors++;
+      continue;
+    }
+
     const rec = await reconcileDodoPayment(
       env,
       {
@@ -4029,7 +4052,7 @@ async function reconcileDodoSubscriptionEvent(
             .bind(
               orderId,
               user.id,
-              user.email || customerEmail || "unknown@gootester.local",
+              user.email || customerEmail || "unknown@example.test",
               resolvedCampaignId,
               plan.tier,
               Math.round(amountCents / 100),

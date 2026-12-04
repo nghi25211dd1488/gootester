@@ -2106,6 +2106,10 @@ def run_v12c_daemon_cycle(
                     )
 
         if run_res is None:
+            qa_cfg = job.get("qa_config") if isinstance(job.get("qa_config"), Mapping) else {}
+            raw_android_uid = qa_cfg.get("android_user_id")
+            parsed_android_uid = int(raw_android_uid) if isinstance(raw_android_uid, int) and raw_android_uid >= 0 else None
+            allow_protected_clear = bool(qa_cfg.get("allow_session_clear")) and parsed_android_uid is not None and parsed_android_uid > 0
             run_res = run_v12c_qa_job(
                 job_id=job_id,
                 serial=config.adb_serial,
@@ -2142,6 +2146,8 @@ def run_v12c_daemon_cycle(
                 expected_apk_sha256=job.get("apk_sha256"),
                 lifecycle_policy=str(job.get("lifecycle_policy") or "patrol_hot_cache"),
                 account_rotation_manager=effective_rotation_mgr,
+                android_user_id=parsed_android_uid,
+                allow_protected_session_clear=allow_protected_clear,
             )
 
         # V12-D Express Preemption Yield: cleanly yield incomplete L2_deep back to queue so next poll serves L0_express!

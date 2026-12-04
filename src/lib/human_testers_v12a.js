@@ -3944,7 +3944,7 @@ export async function evaluateServiceWindowExpiry(env, campaignId, ctx = {}) {
   if (isCleanCompletion) {
     // BP-07: Automatically persist Final Evidence Report snapshot in `report_versions` upon contract completion
     try {
-      await generateVersionedEvidenceReport(
+      await generateReportVersionSnapshot(
         env,
         { id: ctx.actorId || "system_autonomous_v18", role: "admin" },
         campaignId,

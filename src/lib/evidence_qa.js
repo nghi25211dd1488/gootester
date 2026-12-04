@@ -1278,9 +1278,11 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
 
   // BP-02: Auto-open active service_windows immediately upon valid setup launch so the Day 1..N
   // contract clock, daily patrols, milestones & auto-stop run autonomously without waiting on manual Admin review.
+  // Respect explicit prior operator deferral (`setup_state === 'ready_for_recruitment'` from `review_setup` with `auto_orchestrate: false`).
   let autoServiceWindow = null;
   const autoStartEnabled = String(env?.AUTO_START_SERVICE_WINDOW || "true").trim().toLowerCase() !== "false";
-  if (autoStartEnabled && !optInUrlChanged && nextDeliveryState !== "blocked_capacity") {
+  const operatorManuallyDeferred = camp.setup_state === "ready_for_recruitment";
+  if (autoStartEnabled && !optInUrlChanged && !operatorManuallyDeferred && nextDeliveryState !== "blocked_capacity") {
     try {
       const existingWin = await env.DB.prepare(
         "SELECT * FROM service_windows WHERE campaign_id = ? ORDER BY attempt_no DESC LIMIT 1"

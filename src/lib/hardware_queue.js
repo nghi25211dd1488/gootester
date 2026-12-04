@@ -884,14 +884,18 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
   const rawHealth =
     body.health && typeof body.health === "object" && !Array.isArray(body.health)
       ? body.health
-      : body.connection_state !== undefined ||
-          body.battery_pct !== undefined ||
-          body.thermal_c !== undefined ||
-          body.free_storage_mb !== undefined ||
-          body.unsafe_halt_reason !== undefined
-        ? body
-        : null;
-  const reportedConnState = String(rawHealth?.connection_state || "ready").trim().toLowerCase();
+      : body.device_health && typeof body.device_health === "object" && !Array.isArray(body.device_health)
+        ? body.device_health
+        : body.connection_state !== undefined ||
+            body.battery_pct !== undefined ||
+            body.thermal_c !== undefined ||
+            body.free_storage_mb !== undefined ||
+            body.unsafe_halt_reason !== undefined
+          ? body
+          : null;
+  const reportedConnState = String(rawHealth?.connection_state || safeCaps.adb_state || "ready")
+    .trim()
+    .toLowerCase();
 
   const hbAt = new Date(auth.nowMs).toISOString();
   await env.DB.prepare(

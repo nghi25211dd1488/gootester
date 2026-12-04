@@ -1274,6 +1274,8 @@ def run_v12c_qa_job(
     expected_apk_sha256: Optional[str] = None,
     lifecycle_policy: str = "patrol_hot_cache",
     account_rotation_manager: Optional[AccountRotationManager] = None,
+    android_user_id: Optional[int] = None,
+    allow_protected_session_clear: bool = False,
 ) -> dict[str, Any]:
     """
     Execute a full V12-C sequential multi-identity hardware QA job following `02_RUNNER.md`.
@@ -1777,6 +1779,8 @@ def run_v12c_qa_job(
                         allow_app_data_isolation=allow_app_data_isolation,
                         authorized_packages=authorized_packages,
                         runtime_permissions=runtime_permissions,
+                        android_user_id=android_user_id,
+                        allow_protected_session_clear=allow_protected_session_clear,
                         runner_fn=runner_fn,
                     )
                     account_rotation_manager.isolation_checks.append(

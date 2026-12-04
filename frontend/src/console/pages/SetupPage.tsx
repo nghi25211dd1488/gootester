@@ -225,14 +225,14 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
       setApkMessage({
         tone: "success",
         text: isUniversalApk
-          ? `Auto-filled ${parsed.app_name || parsed.app_package} (${parsed.app_package}${parsed.version_name ? ` v${parsed.version_name}` : ""}). Ready to upload (${sizeMb} MB) to the P780 real-device lab on submit.`
-          : `Auto-filled ${parsed.app_name || parsed.app_package} from .aab locally. Upload a universal .apk here or on your campaign page to enable immediate P780 hardware testing.`
+          ? `Auto-filled ${parsed.app_name || parsed.app_package} (${parsed.app_package}${parsed.version_name ? ` v${parsed.version_name}` : ""}). Ready to upload (${sizeMb} MB) to the real-device QA lab on submit.`
+          : `Auto-filled ${parsed.app_name || parsed.app_package} from .aab locally. Upload a universal .apk here or on your campaign page to enable immediate real-device automated QA.`
       });
     } catch {
       setApkMessage({
         tone: "warning",
         text: isUniversalApk
-          ? "Could not parse metadata locally, but your .apk file is staged for upload to the P780 lab. Enter your app name and package ID below."
+          ? "Could not parse metadata locally, but your .apk file is staged for upload to the real-device QA lab. Enter your app name and package ID below."
           : "Could not read this file locally. You can enter your app name and package ID below."
       });
     }
@@ -507,13 +507,13 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
                         type="file"
                         accept=".apk,.aab"
                         className="c-file-input"
-                        aria-label="Upload universal APK for Day-1 P780 real-device QA"
+                        aria-label="Upload universal APK for Day-1 real-device QA"
                         onChange={(e) => void handleApkFile(e.target.files?.[0])}
                       />
                       <div className="c-stack-xs">
                         <div className="c-row">
                           <FileArchive size={16} aria-hidden="true" />
-                          <strong>Optional: Attach your universal .apk for immediate Day-1 P780 QA</strong>
+                          <strong>Optional: Attach your universal .apk for immediate Day-1 real-device QA</strong>
                         </div>
                         <span className="c-subtle">
                           Uploads directly to isolated R2 storage on submit so real-device tests start without delay.
@@ -529,7 +529,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
                           onChange={(e) => setUploadApkOnLaunch(e.target.checked)}
                         />
                         <span>
-                          Upload <strong>{selectedApkFile.name}</strong> ({(selectedApkFile.size / (1024 * 1024)).toFixed(1)} MB) to P780 QA lab on submit
+                          Upload <strong>{selectedApkFile.name}</strong> ({(selectedApkFile.size / (1024 * 1024)).toFixed(1)} MB) to real-device QA lab on submit
                           {apkUploadPct !== null ? ` — Uploading ${apkUploadPct}%...` : ""}
                         </span>
                       </label>
@@ -562,7 +562,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
                       <div className="c-stack-xs">
                         <div className="c-row">
                           <FileArchive size={16} aria-hidden="true" />
-                          <strong>Recommended: Drop your universal .apk (auto-fills &amp; powers Day-1 P780 QA)</strong>
+                          <strong>Recommended: Drop your universal .apk (auto-fills &amp; powers Day-1 real-device QA)</strong>
                         </div>
                         <span className="c-subtle">
                           Metadata is parsed locally; universal .apk files upload securely to our isolated R2 vault on submit.
@@ -578,7 +578,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
                           onChange={(e) => setUploadApkOnLaunch(e.target.checked)}
                         />
                         <span>
-                          Upload <strong>{selectedApkFile.name}</strong> ({(selectedApkFile.size / (1024 * 1024)).toFixed(1)} MB) to the P780 real-device QA lab on launch
+                          Upload <strong>{selectedApkFile.name}</strong> ({(selectedApkFile.size / (1024 * 1024)).toFixed(1)} MB) to the real-device QA lab on launch
                           {apkUploadPct !== null ? ` — Uploading ${apkUploadPct}%...` : ""}
                         </span>
                       </label>

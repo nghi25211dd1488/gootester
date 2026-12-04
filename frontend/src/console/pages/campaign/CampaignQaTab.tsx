@@ -322,7 +322,7 @@ const MultiAccountPoolSection: React.FC<{ campaignId: string }> = ({ campaignId 
       setUsername("");
       setPassword("");
       setDeeplinkUri("");
-      setPoolOk(`Encrypted test account "${cleanId}" added to P780 rotation pool.`);
+      setPoolOk(`Encrypted test account "${cleanId}" added to the real-device rotation pool.`);
       await queryClient.invalidateQueries({ queryKey: ["console", "qa-pool", campaignId] });
     } catch (err) {
       setPoolErr(err instanceof Error ? err.message : "Could not save test account.");
@@ -354,7 +354,7 @@ const MultiAccountPoolSection: React.FC<{ campaignId: string }> = ({ campaignId 
         </div>
         {rollups.length === 0 ? (
           <p className="c-subtle">
-            Daily P780 reports will populate here automatically after the first completed patrol.
+            Daily real-device reports will populate here automatically after the first completed patrol.
           </p>
         ) : (
           <div className="c-table-wrap">
@@ -412,12 +412,12 @@ const MultiAccountPoolSection: React.FC<{ campaignId: string }> = ({ campaignId 
         )}
       </div>
 
-      {/* Encrypted Multi-Account Test Pool for P780 Rotation */}
+      {/* Encrypted Multi-Account Test Pool for Real-Device Rotation */}
       <div className="c-stack-xs">
         <div className="c-row-between">
           <div className="c-row">
             <KeyRound size={15} aria-hidden="true" />
-            <h3 className="c-section-title">P780 Multi-Account Rotation Pool</h3>
+            <h3 className="c-section-title">Multi-Account Rotation Pool</h3>
           </div>
           <StatusBadge
             label={
@@ -429,7 +429,7 @@ const MultiAccountPoolSection: React.FC<{ campaignId: string }> = ({ campaignId 
           />
         </div>
         <p className="c-subtle">
-          Add app-scoped test accounts (encrypted with AES-256-GCM at rest) so P780 automatically clears sessions, logs in
+          Add app-scoped test accounts (encrypted with AES-256-GCM at rest) so our managed Android device automatically clears sessions, logs in
           sequentially, and captures per-account evidence every day of your contract.
         </p>
 
