@@ -7047,6 +7047,49 @@ const workerExport = {
             })
           );
         }
+        if (workerRes?.daily_rollup?.should_send_digest && workerRes.daily_rollup.user_id) {
+          const dr = workerRes.daily_rollup;
+          runInBackground(
+            ctx,
+            (async () => {
+              const owner = await env.DB.prepare("SELECT email, name FROM users WHERE id = ? LIMIT 1")
+                .bind(dr.user_id)
+                .first()
+                .catch(() => null);
+              if (!owner?.email) return;
+              const statusLabel =
+                dr.outcome === "smoke_passed"
+                  ? "Smoke Passed"
+                  : dr.outcome === "passed"
+                    ? "Passed"
+                    : dr.outcome;
+              const sent = await sendTransactionalEmail(env, {
+                to: owner.email,
+                subject: `[Day ${dr.day_number}] P780 Daily QA Report — ${dr.app_name} (${statusLabel})`,
+                eyebrow: `DAY ${dr.day_number} DAILY REPORT`,
+                heading: `Daily device QA completed for ${dr.app_name}`,
+                greetingName: owner.name || "",
+                bodyLines: [
+                  `UTC Date: ${dr.patrol_date} · Outcome: ${statusLabel} (${dr.session_mode === "anonymous_smoke" ? "Guest Smoke Tour" : `${dr.accounts_passed}/${dr.accounts_planned} verified accounts`}).`,
+                  `Captured Evidence: ${dr.screenshots_count} screenshot(s) uploaded to R2 · RAM: ${dr.ram_pss_mb != null ? `${Math.round(dr.ram_pss_mb)} MB` : "N/A"} · Jank: ${dr.jank_pct != null ? `${dr.jank_pct}%` : "N/A"} · Crashes: ${dr.crash_count ?? 0}.`
+                ],
+                ctaLabel: "View Daily Report & Screenshots",
+                ctaUrl: `${dashboardOrigin}/app/campaigns/${encodeURIComponent(dr.campaign_id)}`,
+                eventType: "qa_daily_digest",
+                requestId,
+                auditLogger: writeRedactedAuditLog
+              });
+              if (sent?.ok || sent?.delivered) {
+                await env.DB.prepare(
+                  "UPDATE campaign_qa_daily_rollups SET digest_email_sent_at = datetime('now') WHERE id = ?"
+                )
+                  .bind(dr.id)
+                  .run()
+                  .catch(() => {});
+              }
+            })()
+          );
+        }
         if (workerRes?.ok && workerRes.is_stream && workerRes.body) {
           const streamHeaders = new Headers({
             ...SECURITY_HEADERS,

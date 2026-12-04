@@ -2343,6 +2343,8 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
         ? "failed"
         : "partial";
   let identityCounts = null;
+  let smokePassedClean = false;
+  let resolvedSessionMode = "anonymous_smoke";
 
   if (isV12cIdentityJob) {
     const agg = await computeJobIdentityAggregation(env, job, {
@@ -2351,6 +2353,8 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     identityCounts = agg.counts;
     aggregateOutcome = agg.aggregate_outcome;
     finalJobStatus = agg.mapped_job_status;
+    smokePassedClean = Boolean(agg.smoke_passed);
+    resolvedSessionMode = agg.session_mode || "anonymous_smoke";
   }
 
   const runId = existingRun && existingRun.outcome === "running" ? existingRun.id : randomId("run_", 10);
@@ -2621,6 +2625,250 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     hotCacheSync = await syncDeviceHotCachePackages(env, auth.device_id, rawHotCache, nowIso);
   }
 
+  // Wave V18 (BP-07): Autonomous Daily Rollup, Live Campaign Vitals Sync & Milestone Report Snapshot
+  let dailyRollup = null;
+  if (finalEvidenceStatus === "verified") {
+    try {
+      const patrolDate = completedAt.slice(0, 10);
+      const [winRow, priorRollupCountRow, artCountRows, campRow, cfgRow] = await Promise.all([
+        env.DB.prepare(
+          "SELECT id, started_at, service_days, buffer_days FROM service_windows WHERE campaign_id = ? ORDER BY attempt_no DESC LIMIT 1"
+        )
+          .bind(job.campaign_id)
+          .first()
+          .catch(() => null),
+        env.DB.prepare(
+          "SELECT COUNT(DISTINCT patrol_date) AS cnt FROM campaign_qa_daily_rollups WHERE campaign_id = ? AND patrol_date < ?"
+        )
+          .bind(job.campaign_id, patrolDate)
+          .first()
+          .catch(() => ({ cnt: 0 })),
+        env.DB.prepare(
+          `SELECT kind, COUNT(*) AS cnt FROM qa_artifacts
+           WHERE run_id = ? AND artifact_status = 'present'
+           GROUP BY kind`
+        )
+          .bind(runId)
+          .all()
+          .catch(() => ({ results: [] })),
+        env.DB.prepare("SELECT id, user_id, app_name, app_package, status FROM campaigns WHERE id = ? LIMIT 1")
+          .bind(job.campaign_id)
+          .first()
+          .catch(() => null),
+        env.DB.prepare("SELECT daily_digest_enabled, auto_report_enabled FROM campaign_qa_config WHERE campaign_id = ? LIMIT 1")
+          .bind(job.campaign_id)
+          .first()
+          .catch(() => null),
+      ]);
+
+      let dayNumber = Number(priorRollupCountRow?.cnt || 0) + 1;
+      if (winRow?.started_at) {
+        const startMs = Date.parse(winRow.started_at);
+        const compMs = Date.parse(completedAt);
+        if (Number.isFinite(startMs) && Number.isFinite(compMs) && compMs >= startMs) {
+          dayNumber = Math.max(1, Math.floor((compMs - startMs) / (24 * 60 * 60 * 1000)) + 1);
+        }
+      }
+
+      let screenshotsCount = 0;
+      let logcatsCount = 0;
+      for (const ar of artCountRows?.results || []) {
+        if (ar.kind === "screenshot") screenshotsCount += Number(ar.cnt || 0);
+        if (ar.kind === "scoped_logcat") logcatsCount += Number(ar.cnt || 0);
+      }
+
+      const accountsPassed = Number(identityCounts?.completed || 0);
+      const accountsFailed = Number(identityCounts?.failed || 0);
+      const accountsBlocked = Number(identityCounts?.blocked || 0);
+      const accountsPlanned = Math.max(
+        accountsPassed + accountsFailed + accountsBlocked,
+        Number(identityCounts?.anonymous_smoke || 0)
+      );
+      const rollupOutcome = smokePassedClean
+        ? "smoke_passed"
+        : finalJobStatus === "succeeded"
+          ? "passed"
+          : aggregateOutcome === "partial"
+            ? "partial"
+            : finalJobStatus === "failed"
+              ? "failed"
+              : "inconclusive";
+      const sessionMode =
+        resolvedSessionMode === "multi_account_verified"
+          ? "multi_account_verified"
+          : "anonymous_smoke";
+      const summaryNote =
+        rollupOutcome === "smoke_passed"
+          ? `Clean guest smoke tour on ${auth.device_id} (${screenshotsCount} screenshots, ${evalRes.crash_count ?? 0} crashes).`
+          : `Automated P780 run: ${accountsPassed}/${accountsPlanned} verified accounts (${rollupOutcome}, ${screenshotsCount} screenshots).`;
+
+      const existingRollup = await env.DB.prepare(
+        "SELECT id, digest_email_sent_at FROM campaign_qa_daily_rollups WHERE campaign_id = ? AND patrol_date = ? LIMIT 1"
+      )
+        .bind(job.campaign_id, patrolDate)
+        .first()
+        .catch(() => null);
+
+      const rollupId = existingRollup?.id || randomId("qdr_", 10);
+      await env.DB.prepare(
+        `INSERT INTO campaign_qa_daily_rollups (
+           id, campaign_id, patrol_date, day_number, latest_job_id, latest_run_id, device_id,
+           session_mode, outcome, accounts_planned, accounts_passed, accounts_failed, accounts_blocked,
+           screenshots_count, logcats_count, ram_pss_mb, jank_pct, crash_count, anr_count,
+           summary_note, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(campaign_id, patrol_date) DO UPDATE SET
+           day_number = excluded.day_number,
+           latest_job_id = excluded.latest_job_id,
+           latest_run_id = excluded.latest_run_id,
+           device_id = excluded.device_id,
+           session_mode = excluded.session_mode,
+           outcome = excluded.outcome,
+           accounts_planned = MAX(campaign_qa_daily_rollups.accounts_planned, excluded.accounts_planned),
+           accounts_passed = MAX(campaign_qa_daily_rollups.accounts_passed, excluded.accounts_passed),
+           accounts_failed = excluded.accounts_failed,
+           accounts_blocked = excluded.accounts_blocked,
+           screenshots_count = MAX(campaign_qa_daily_rollups.screenshots_count, excluded.screenshots_count),
+           logcats_count = MAX(campaign_qa_daily_rollups.logcats_count, excluded.logcats_count),
+           ram_pss_mb = COALESCE(excluded.ram_pss_mb, campaign_qa_daily_rollups.ram_pss_mb),
+           jank_pct = COALESCE(excluded.jank_pct, campaign_qa_daily_rollups.jank_pct),
+           crash_count = COALESCE(excluded.crash_count, campaign_qa_daily_rollups.crash_count),
+           anr_count = COALESCE(excluded.anr_count, campaign_qa_daily_rollups.anr_count),
+           summary_note = excluded.summary_note,
+           updated_at = excluded.updated_at`
+      )
+        .bind(
+          rollupId,
+          job.campaign_id,
+          patrolDate,
+          dayNumber,
+          job.id,
+          runId,
+          auth.device_id,
+          sessionMode,
+          rollupOutcome,
+          accountsPlanned,
+          accountsPassed,
+          accountsFailed,
+          accountsBlocked,
+          screenshotsCount,
+          logcatsCount,
+          evalRes.ram_status === "measured" ? evalRes.ram_pss_mb : null,
+          evalRes.jank_status === "measured" ? evalRes.jank_pct : null,
+          evalRes.crash_status === "measured" ? evalRes.crash_count : null,
+          evalRes.anr_status === "measured" ? evalRes.anr_count : null,
+          summaryNote,
+          nowIso,
+          nowIso
+        )
+        .run();
+
+      // Update campaigns live vitals & last_patrol_date strictly from real measured P780 observations
+      await env.DB.prepare(
+        `UPDATE campaigns
+         SET last_patrol_date = ?,
+             avg_ram_mb = COALESCE(?, avg_ram_mb),
+             avg_jank_pct = COALESCE(?, avg_jank_pct),
+             crash_count = COALESCE(crash_count, 0) + ?,
+             status = CASE WHEN status = 'queued' THEN 'active' ELSE status END,
+             updated_at = ?
+         WHERE id = ?`
+      )
+        .bind(
+          patrolDate,
+          evalRes.ram_status === "measured" ? evalRes.ram_pss_mb : null,
+          evalRes.jank_status === "measured" ? evalRes.jank_pct : null,
+          evalRes.crash_status === "measured" ? Number(evalRes.crash_count || 0) : 0,
+          nowIso,
+          job.campaign_id
+        )
+        .run()
+        .catch(() => {});
+
+      // Auto-generate milestone report snapshot in `report_versions` on Day 1, 7, 14, 21 (once per UTC date)
+      const autoReportOn = cfgRow ? Number(cfgRow.auto_report_enabled ?? 1) === 1 : true;
+      const isMilestoneDay = [1, 7, 14, 21].includes(dayNumber);
+      if (autoReportOn && isMilestoneDay && campRow) {
+        const existingTodayRep = await env.DB.prepare(
+          "SELECT id FROM report_versions WHERE campaign_id = ? AND substr(generated_at, 1, 10) = ? LIMIT 1"
+        )
+          .bind(job.campaign_id, patrolDate)
+          .first()
+          .catch(() => null);
+        if (!existingTodayRep) {
+          const maxVerRow = await env.DB.prepare(
+            "SELECT COALESCE(MAX(version), 0) AS max_ver FROM report_versions WHERE campaign_id = ?"
+          )
+            .bind(job.campaign_id)
+            .first()
+            .catch(() => ({ max_ver: 0 }));
+          const nextVer = Number(maxVerRow?.max_ver || 0) + 1;
+          const repMd = [
+            `# Automated Daily QA Report v${nextVer} — ${campRow.app_name} (${campRow.app_package})`,
+            `Date (UTC): ${patrolDate} · Day ${dayNumber}`,
+            `Device: ${auth.device_id} · Mode: ${sessionMode} · Outcome: ${rollupOutcome}`,
+            `Accounts Verified: ${accountsPassed}/${accountsPlanned} · Screenshots: ${screenshotsCount}`,
+            `Measured Vitals: RAM ${evalRes.ram_pss_mb ?? "N/A"} MB | Jank ${evalRes.jank_pct ?? "N/A"}% | Crashes ${evalRes.crash_count ?? "N/A"} | ANRs ${evalRes.anr_count ?? "N/A"}`,
+          ].join("\n");
+          await env.DB.prepare(
+            `INSERT INTO report_versions (
+               id, campaign_id, version, as_of, source_refs_json,
+               structured_sections_json, markdown, generated_by, generated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, 'system_autonomous_v18', ?)`
+          )
+            .bind(
+              randomId("repv_", 10),
+              job.campaign_id,
+              nextVer,
+              nowIso,
+              JSON.stringify({ run_id: runId, job_id: job.id, rollup_id: rollupId, patrol_date: patrolDate }),
+              JSON.stringify({
+                day_number: dayNumber,
+                patrol_date: patrolDate,
+                session_mode: sessionMode,
+                outcome: rollupOutcome,
+                accounts_passed: accountsPassed,
+                accounts_planned: accountsPlanned,
+                screenshots_count: screenshotsCount,
+                ram_pss_mb: evalRes.ram_pss_mb,
+                jank_pct: evalRes.jank_pct,
+                crash_count: evalRes.crash_count,
+                anr_count: evalRes.anr_count,
+                separate_from_human_testing: true,
+              }),
+              repMd,
+              nowIso
+            )
+            .run()
+            .catch(() => {});
+        }
+      }
+
+      const digestEnabled = cfgRow ? Number(cfgRow.daily_digest_enabled ?? 1) === 1 : true;
+      const shouldSendDigest = digestEnabled && !existingRollup?.digest_email_sent_at;
+      dailyRollup = {
+        id: rollupId,
+        campaign_id: job.campaign_id,
+        app_name: campRow?.app_name || job.app_package,
+        app_package: job.app_package,
+        user_id: campRow?.user_id || null,
+        patrol_date: patrolDate,
+        day_number: dayNumber,
+        session_mode: sessionMode,
+        outcome: rollupOutcome,
+        accounts_passed: accountsPassed,
+        accounts_planned: accountsPlanned,
+        screenshots_count: screenshotsCount,
+        ram_pss_mb: evalRes.ram_pss_mb,
+        jank_pct: evalRes.jank_pct,
+        crash_count: evalRes.crash_count,
+        should_send_digest: shouldSendDigest,
+      };
+    } catch {
+      // Non-fatal on pre-0014 minimal fixtures
+    }
+  }
+
   // V12-F (WP-F4) + P1-7: Dispatch signed outbound customer webhook `qa.p780_run.completed`
   // Execute via `ctx.waitUntil` in Cloudflare Workers so `/complete` never stalls on slow customer endpoints,
   // while deterministically awaiting when no execution `ctx` is passed (e.g. unit/integration tests).
@@ -2699,6 +2947,7 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
     identity_counts: identityCounts,
     ...(hotCacheSync ? { hot_cache_sync: hotCacheSync } : {}),
     ...(accountLeasesSettled ? { account_leases_settled: accountLeasesSettled } : {}),
+    ...(dailyRollup ? { daily_rollup: dailyRollup } : {}),
     ...(webhookDispatch && webhookDispatch.dispatched > 0 ? { webhooks_dispatched: webhookDispatch.dispatched } : {}),
     artifacts_summary: {
       total: v12cArtCheck.artifacts.length,
@@ -3044,11 +3293,55 @@ export async function runQueueWatchdog(env, options = {}) {
         }
 
         const latestRel = await env.DB.prepare(
-          `SELECT id FROM app_releases WHERE campaign_id = ? ORDER BY created_at DESC, version_code DESC LIMIT 1`
+          `SELECT id, apk_r2_key, apk_sha256 FROM app_releases
+           WHERE campaign_id = ?
+           ORDER BY (apk_r2_key IS NOT NULL AND TRIM(apk_r2_key) != '') DESC, created_at DESC, version_code DESC
+           LIMIT 1`
         )
           .bind(camp.id)
           .first();
         if (!latestRel) continue;
+
+        // BP-08: Coalesce stale unstarted `daily_patrol` jobs from PRIOR UTC dates (>20h old)
+        // so extended P780 offline outages NEVER starve today's fresh patrol or burst-run 3 stale days in 4 minutes!
+        try {
+          const staleCutoffIso = new Date(nowMs - 20 * 60 * 60 * 1000).toISOString();
+          const staleDailyRows = await env.DB.prepare(
+            `SELECT id, idempotency_key, created_at FROM qa_jobs
+             WHERE campaign_id = ?
+               AND operation_type = 'daily_patrol'
+               AND status = 'queued'
+               AND julianday(created_at) <= julianday(?)`
+          )
+            .bind(camp.id, staleCutoffIso)
+            .all();
+          for (const staleJob of staleDailyRows?.results || []) {
+            const parts = String(staleJob.idempotency_key || "").split(":");
+            const staleDate = parts.length >= 4 ? parts[parts.length - 1] : String(staleJob.created_at || "").slice(0, 10);
+            if (!staleDate || staleDate >= utcDate) continue;
+            await env.DB.prepare(
+              `UPDATE qa_jobs
+               SET status = 'canceled',
+                   last_error_code = 'MISSED_DAY_DEVICE_OFFLINE',
+                   last_error_message = 'Coalesced stale queued daily patrol after device outage; replaced by fresh UTC daily patrol.',
+                   updated_at = ?
+               WHERE id = ? AND status = 'queued'`
+            )
+              .bind(nowIso, staleJob.id)
+              .run();
+            await env.DB.prepare(
+              `INSERT OR IGNORE INTO campaign_qa_daily_rollups (
+                 id, campaign_id, patrol_date, day_number, latest_job_id,
+                 session_mode, outcome, summary_note, created_at, updated_at
+               ) VALUES (?, ?, ?, 1, ?, 'anonymous_smoke', 'missed_offline', 'Device offline during scheduled UTC day; skipped stale backlog.', ?, ?)`
+            )
+              .bind(randomId("qdr_", 10), camp.id, staleDate, staleJob.id, nowIso, nowIso)
+              .run()
+              .catch(() => {});
+          }
+        } catch {
+          // Non-fatal on minimal fixtures
+        }
 
         const activeJobsRow = await env.DB.prepare(
           `SELECT COUNT(*) AS cnt FROM qa_jobs
@@ -3060,27 +3353,49 @@ export async function runQueueWatchdog(env, options = {}) {
 
         const idemKey = `daily:${camp.id}:${latestRel.id}:${utcDate}`;
 
-        // Wave 2: If campaign has 0 active rows in qa_account_pool, enable clean P780 anonymous guest smoke
-        // (`allow_anonymous_smoke = 1`, `login_recipe_mode = 'anonymous_guest_flow'`, `requested_identities_json = NULL`)
-        // so daily patrols never stall on EMPTY_IDENTITY_INVENTORY (NEVER counts toward human testers!).
+        // Wave 2 + V18 (BP-04): Inspect `qa_account_pool` actual login recipe & `campaign_qa_config`
+        // instead of hardcoding `intent_qa_fixture`!
         let activePoolCount = 0;
+        let poolPrimaryRecipe = null;
         try {
-          const poolRow = await env.DB.prepare(
-            `SELECT COUNT(*) AS cnt FROM qa_account_pool
-             WHERE campaign_id = ? AND status IN ('available', 'leased', 'cooldown')`
+          const poolStats = await env.DB.prepare(
+            `SELECT login_recipe_mode, COUNT(*) AS cnt
+             FROM qa_account_pool
+             WHERE campaign_id = ? AND status IN ('available', 'leased', 'cooldown')
+             GROUP BY login_recipe_mode
+             ORDER BY cnt DESC`
           )
             .bind(camp.id)
-            .first();
-          activePoolCount = Number(poolRow?.cnt || 0);
+            .all();
+          const pRows = poolStats?.results || [];
+          activePoolCount = pRows.reduce((sum, r) => sum + Number(r.cnt || 0), 0);
+          poolPrimaryRecipe = pRows[0]?.login_recipe_mode || null;
         } catch {
           activePoolCount = 0;
         }
-        const allowAnonSmoke = activePoolCount === 0 ? 1 : 0;
-        const dailyLoginRecipe = activePoolCount === 0 ? "anonymous_guest_flow" : "intent_qa_fixture";
+        let qaConfig = null;
+        try {
+          qaConfig = await env.DB.prepare("SELECT * FROM campaign_qa_config WHERE campaign_id = ? LIMIT 1")
+            .bind(camp.id)
+            .first();
+        } catch {
+          qaConfig = null;
+        }
+        const configuredRecipe =
+          qaConfig?.login_recipe_mode &&
+          qaConfig.login_recipe_mode !== "auto" &&
+          qaConfig.login_recipe_mode !== "android_multi_user"
+            ? qaConfig.login_recipe_mode
+            : null;
+        const allowAnonSmoke = activePoolCount === 0 && configuredRecipe !== "intent_qa_fixture" ? 1 : 0;
+        const dailyLoginRecipe =
+          allowAnonSmoke === 1
+            ? "anonymous_guest_flow"
+            : configuredRecipe || poolPrimaryRecipe || "ui_credential_form";
         const dailyMaxIdentitiesLimit = Math.min(20, Math.max(1, Number(planRules.target_testers || 12)));
         const effectiveCap = Number(planRules.effective_account_cap || dailyMaxIdentitiesLimit);
         const dailyRotationCount =
-          activePoolCount === 0
+          allowAnonSmoke === 1
             ? 1
             : [1, 3, 5, 20].includes(effectiveCap)
               ? effectiveCap
@@ -3093,9 +3408,9 @@ export async function runQueueWatchdog(env, options = {}) {
                id, campaign_id, release_id, app_package, operation_type, idempotency_key,
                status, assigned_device_id, attempt_no, max_attempts,
                requested_identities_json, max_identities_limit, rotation_count,
-               allow_anonymous_smoke, login_recipe_mode,
+               allow_anonymous_smoke, login_recipe_mode, apk_r2_key, apk_sha256,
                created_at, updated_at
-             ) VALUES (?, ?, ?, ?, 'daily_patrol', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?, ?, ?, ?)
+             ) VALUES (?, ?, ?, ?, 'daily_patrol', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(idempotency_key) DO NOTHING`
           )
             .bind(
@@ -3108,6 +3423,8 @@ export async function runQueueWatchdog(env, options = {}) {
               dailyRotationCount,
               allowAnonSmoke,
               dailyLoginRecipe,
+              latestRel.apk_r2_key || null,
+              latestRel.apk_sha256 || null,
               nowIso,
               nowIso
             )
