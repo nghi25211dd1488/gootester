@@ -6804,6 +6804,21 @@ const workerExport = {
           if (!rl.allowed) return errorEnvelope(request, rl.status, rl.code, rl.message, requestId, corsHeaders);
         }
         const workerRes = await handleWorkerRequest(request, env, { fetchFn, returnStream: true, ctx }, ctx);
+        if (workerRes?.offline_alert_transition?.opened) {
+          const tr = workerRes.offline_alert_transition;
+          runInBackground(
+            ctx,
+            sendOpsAlertEmail(env, {
+              title: `P780 Hardware Offline: ${tr.label} (${tr.connection_state})`,
+              detail: `Approved QA device '${tr.label}' (${tr.device_id}) transitioned to '${tr.connection_state}' at ${tr.observed_at}. Check USB cable / ADB authorization so daily patrols resume cleanly.`,
+              severity: "critical",
+              category: "device_offline",
+              href: `${adminOrigin}/admin/devices`,
+              requestId,
+              auditLogger: writeRedactedAuditLog
+            })
+          );
+        }
         if (workerRes?.ok && workerRes.is_stream && workerRes.body) {
           const streamHeaders = new Headers({
             ...SECURITY_HEADERS,

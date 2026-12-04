@@ -154,7 +154,15 @@ const OVERVIEW_OPTIONAL_TAIL_DEVICE_LAB_SQL = `SELECT COUNT(*) AS online_count, 
      WHERE status = 'active'
        AND owner_approved = 1
        AND last_heartbeat_at IS NOT NULL
-       AND last_heartbeat_at >= datetime('now', '-10 minutes')`;
+       AND last_heartbeat_at >= datetime('now', '-10 minutes')
+       AND (
+         capabilities_json IS NULL
+         OR TRIM(capabilities_json) = ''
+         OR (
+           json_valid(capabilities_json) = 1
+           AND LOWER(COALESCE(json_extract(capabilities_json, '$.adb_state'), 'ready')) NOT IN ('disconnected', 'offline', 'device_not_found', 'unauthorized', 'adb_missing', 'adb_timeout')
+         )
+       )`;
 
 /**
  * Builds the 4 indexed optional overview tail SELECTs (O1 wallet, O2 bundles, O3 per-campaign

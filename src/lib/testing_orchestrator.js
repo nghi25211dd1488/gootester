@@ -208,7 +208,7 @@ export async function resolveCampaignPlanRules(env, campaignId, options = {}) {
        ORDER BY q.opaque_id ASC`
     ),
     env.DB.prepare(
-      `SELECT device_id, label, status, owner_approved, observed_model, observed_android_ver, last_heartbeat_at
+      `SELECT device_id, label, status, owner_approved, observed_model, observed_android_ver, capabilities_json, last_heartbeat_at
        FROM registered_devices
        WHERE status = 'active' AND owner_approved = 1
        ORDER BY (last_heartbeat_at IS NULL) ASC, last_heartbeat_at DESC, created_at ASC`
@@ -1317,13 +1317,27 @@ export async function getCampaignLiveStatusV14(env, user, campaignId, options = 
     }
   }
 
-  const deviceLastHeartbeatAt = rules.active_devices[0]?.last_heartbeat_at || null;
-  const hbMs = deviceLastHeartbeatAt ? parseUtcMs(deviceLastHeartbeatAt) : NaN;
-  const deviceOnline = Boolean(
-    rules.active_devices.length > 0 &&
-      Number.isFinite(hbMs) &&
-      nowMs - hbMs <= DEVICE_ONLINE_HEARTBEAT_WINDOW_MS
-  );
+  const DISCONNECTED_ADB_STATES = new Set([
+    "disconnected",
+    "offline",
+    "device_not_found",
+    "unauthorized",
+    "adb_missing",
+    "adb_timeout",
+  ]);
+  const readyDevices = (rules.active_devices || []).filter((d) => {
+    const dHb = d?.last_heartbeat_at ? parseUtcMs(d.last_heartbeat_at) : NaN;
+    if (!Number.isFinite(dHb) || nowMs - dHb > DEVICE_ONLINE_HEARTBEAT_WINDOW_MS) return false;
+    const caps = parseJsonSafe(d?.capabilities_json, null);
+    if (!caps || typeof caps !== "object") return true;
+    const adbState = String(caps.adb_state || caps.connection_state || "").trim().toLowerCase();
+    return !adbState || !DISCONNECTED_ADB_STATES.has(adbState);
+  });
+  const primaryDevice = readyDevices[0] || rules.active_devices[0] || null;
+  const primaryCaps = parseJsonSafe(primaryDevice?.capabilities_json, null);
+  const deviceLastHeartbeatAt = primaryDevice?.last_heartbeat_at || null;
+  const deviceOnline = readyDevices.length > 0;
+  const deviceAdbState = primaryCaps?.adb_state || primaryCaps?.connection_state || (deviceOnline ? "ready" : "unknown");
 
   const healthSummary = {
     total_runs: runs.length,
@@ -1333,6 +1347,7 @@ export async function getCampaignLiveStatusV14(env, user, campaignId, options = 
     latest_cold_start_ms: latestColdStartMs,
     latest_memory_mb: latestMemoryMb,
     device_online: deviceOnline,
+    device_adb_state: deviceAdbState,
     device_last_heartbeat_at: deviceLastHeartbeatAt,
   };
 

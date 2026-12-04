@@ -708,11 +708,17 @@ class DeviceHotCacheManager:
         state_dir: Optional[Union[str, Path]] = None,
         max_hot_cache_apps: int = MAX_HOT_CACHE_APPS,
         min_free_data_storage_mb: int = MIN_FREE_DATA_STORAGE_MB,
+        allow_untracked_eviction: Optional[bool] = None,
         clock_fn: Optional[Callable[[], datetime]] = None,
     ) -> None:
         self.state_dir = Path(state_dir) if state_dir is not None else None
         self.max_hot_cache_apps = max(1, int(max_hot_cache_apps))
         self.min_free_data_storage_mb = max(256, int(min_free_data_storage_mb))
+        if allow_untracked_eviction is None:
+            env_flag = str(os.environ.get("GOOTESTER_ALLOW_UNTRACKED_EVICTION") or "").strip().lower()
+            self.allow_untracked_eviction = env_flag in ("1", "true", "yes")
+        else:
+            self.allow_untracked_eviction = bool(allow_untracked_eviction)
         self._clock_fn = clock_fn
         self._lock = threading.Lock()
         self._memory_index: dict[str, dict[str, Any]] = {}
@@ -1154,7 +1160,9 @@ class DeviceHotCacheManager:
                 for pkg, meta in index.items()
                 if pkg != package_name
                 and not is_protected_resident_package(pkg)
-                and bool(meta.get("installed_by_daemon", True))
+                and bool(meta.get("installed_by_daemon", False))
+                and meta.get("evictable", True) is not False
+                and not bool(meta.get("preexisting_resident", False))
             ]
             over_cap = len(other_entries) >= self.max_hot_cache_apps
             low_storage = free_mb is not None and free_mb < self.min_free_data_storage_mb
@@ -1209,6 +1217,8 @@ class DeviceHotCacheManager:
                 "version_name": post_info.get("version_name"),
                 "apk_sha256": verified_sha,
                 "installed_by_daemon": True,
+                "evictable": True,
+                "preexisting_resident": False,
                 "installed_at": now_iso,
                 "last_used_at": now_iso,
                 "hit_count": 0,
@@ -1363,17 +1373,28 @@ class DeviceHotCacheManager:
         self,
         serial: str,
         runner_fn: Optional[RunnerFn] = None,
+        *,
+        allow_untracked_eviction: Optional[bool] = None,
     ) -> dict[str, Any]:
         """
-        Startup Hot-Cache Reconciliation:
+        Startup Hot-Cache Reconciliation (BP-09a Hardened):
         - Runs `adb -s <serial> shell pm list packages -3` to list third-party packages on device.
         - Filters out `PROTECTED_RESIDENT_PACKAGES` and system/test tooling packages
           (`com.android.*`, `com.google.*`, `androidx.test.*`, `io.appium.*`, `com.github.uiautomator*`).
-        - Adds any untracked third-party packages into the hot-cache index JSON with
-          `recovered_on_startup=True` so LRU eviction can reclaim `/data` storage even after
-          a local state reset.
+        - FAIL-CLOSED SAFETY: By default (`allow_untracked_eviction=False`), pre-existing untracked
+          third-party apps on the device (such as personal banking/wallet/messaging apps) are recorded
+          strictly as `installed_by_daemon=False, evictable=False, preexisting_resident=True` so LRU
+          eviction can NEVER uninstall them! Existing contaminated startup-recovered entries with
+          `apk_sha256=None` are also healed in place to `evictable=False`.
+        - Only when `allow_untracked_eviction=True` (explicit dedicated wipe-safe lab mode) are
+          untracked orphans marked evictable for `/data` reclamation.
         - Best-effort and fail-safe: never raises if the device is temporarily offline.
         """
+        can_evict_untracked = (
+            self.allow_untracked_eviction
+            if allow_untracked_eviction is None
+            else bool(allow_untracked_eviction)
+        )
         rc, out, _ = safe_adb_exec(
             serial, "shell", "pm", "list", "packages", "-3", timeout=15, runner_fn=runner_fn
         )
@@ -1386,6 +1407,7 @@ class DeviceHotCacheManager:
                 "reason": reason,
                 "discovered_count": 0,
                 "added_packages": [],
+                "healed_packages": [],
                 "skipped_protected": [],
                 "total_tracked": tracked,
             }
@@ -1410,9 +1432,27 @@ class DeviceHotCacheManager:
 
         now_iso = _now_iso(self._clock_fn)
         added_packages: list[str] = []
+        healed_packages: list[str] = []
         with self._lock:
             index = self._load_index()
             already_tracked = 0
+            # Auto-heal previously contaminated startup-recovered entries when fail-closed safety is active
+            if not can_evict_untracked:
+                for existing_pkg, existing_meta in list(index.items()):
+                    if (
+                        existing_meta.get("recovered_on_startup") is True
+                        and not existing_meta.get("apk_sha256")
+                        and (
+                            existing_meta.get("installed_by_daemon") is True
+                            or existing_meta.get("evictable", True) is not False
+                            or not existing_meta.get("preexisting_resident")
+                        )
+                    ):
+                        existing_meta["installed_by_daemon"] = False
+                        existing_meta["evictable"] = False
+                        existing_meta["preexisting_resident"] = True
+                        healed_packages.append(existing_pkg)
+
             for pkg in discovered:
                 if pkg in index:
                     already_tracked += 1
@@ -1422,16 +1462,18 @@ class DeviceHotCacheManager:
                     "version_code": None,
                     "version_name": None,
                     "apk_sha256": None,
-                    "installed_by_daemon": True,
+                    "installed_by_daemon": bool(can_evict_untracked),
+                    "evictable": bool(can_evict_untracked),
+                    "preexisting_resident": not bool(can_evict_untracked),
                     "recovered_on_startup": True,
                     "recovered_at": now_iso,
                     "installed_at": now_iso,
                     "last_used_at": "1970-01-01T00:00:00Z",
                     "hit_count": 0,
-                    "lifecycle_policy": "patrol_hot_cache",
+                    "lifecycle_policy": "patrol_hot_cache" if can_evict_untracked else "preexisting_protected",
                 }
                 added_packages.append(pkg)
-            if added_packages:
+            if added_packages or healed_packages:
                 self._save_index(index)
             total_tracked = len(index)
 
@@ -1440,24 +1482,35 @@ class DeviceHotCacheManager:
             "reason": "ok",
             "discovered_count": len(discovered),
             "added_packages": added_packages,
+            "healed_packages": healed_packages,
             "skipped_protected": skipped_protected,
             "already_tracked_count": already_tracked,
             "total_tracked": total_tracked,
+            "allow_untracked_eviction": can_evict_untracked,
         }
 
     def get_hot_cache_summary(self) -> dict[str, Any]:
         with self._lock:
             index = self._load_index()
-            entries = sorted(
+            all_entries = sorted(
                 index.values(),
                 key=lambda e: str(e.get("last_used_at") or ""),
                 reverse=True,
             )
+            daemon_entries = [
+                e
+                for e in all_entries
+                if bool(e.get("installed_by_daemon", False))
+                and e.get("evictable", True) is not False
+                and not bool(e.get("preexisting_resident", False))
+            ]
+            preexisting_count = len(all_entries) - len(daemon_entries)
             return {
-                "active_count": len(entries),
+                "active_count": len(daemon_entries),
+                "preexisting_protected_count": preexisting_count,
                 "max_hot_cache_apps": self.max_hot_cache_apps,
                 "min_free_data_storage_mb": self.min_free_data_storage_mb,
                 "protected_resident_exact": sorted(PROTECTED_RESIDENT_EXACT_PACKAGES),
                 "protected_resident_prefixes": list(PROTECTED_RESIDENT_PREFIXES),
-                "entries": entries,
+                "entries": daemon_entries,
             }

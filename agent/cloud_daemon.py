@@ -2234,12 +2234,16 @@ def run_v12c_daemon_cycle(
             elif (
                 isinstance(raw_text, str)
                 and len(raw_text) > 0
-                and clean_art.get("kind") == "scoped_logcat"
+                and clean_art.get("kind") in ("scoped_logcat", "manifest")
                 and clean_art.get("redacted") is True
                 and not clean_art.get("r2_object_key")
             ):
                 upload_bytes = raw_text.encode("utf-8")
-                upload_ct = "text/plain; charset=utf-8"
+                upload_ct = (
+                    "application/json; charset=utf-8"
+                    if clean_art.get("kind") == "manifest"
+                    else "text/plain; charset=utf-8"
+                )
 
             if upload_bytes is not None and clean_art.get("status") == "present":
                 _renew_lease(300, force=False)

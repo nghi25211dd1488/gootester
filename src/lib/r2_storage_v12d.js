@@ -1351,9 +1351,11 @@ export async function uploadRedactedArtifactToR2(env, job, auth, body = {}, nowI
       ? body.content_type.trim().slice(0, 120)
       : kind === "screenshot"
         ? "image/png"
-        : kind === "ui_xml"
-          ? "application/xml"
-          : "text/plain; charset=utf-8";
+        : kind === "manifest"
+          ? "application/json; charset=utf-8"
+          : kind === "ui_xml"
+            ? "application/xml"
+            : "text/plain; charset=utf-8";
   const caseId = typeof body.case_id === "string" && body.case_id.trim() ? body.case_id.trim().slice(0, 80) : null;
   const opaqueId = isValidOpaqueId(body.opaque_id) ? body.opaque_id.trim() : null;
   const source = typeof body.source === "string" && body.source.trim() ? body.source.trim().slice(0, 64) : "worker_v2_r2";

@@ -30,6 +30,8 @@ GFXINFO_JANK_RE = re.compile(r"Janky frames:\s*(\d+)\s*\(([\d.]+)%\)")
 GFXINFO_TOTAL_FRAMES_RE = re.compile(r"Total frames rendered:\s*(\d+)")
 KEYGUARD_STATUS_BAR_RE = re.compile(r"\bisStatusBarKeyguard\s*=\s*(true|false)\b", re.IGNORECASE)
 KEYGUARD_LOCKSCREEN_RE = re.compile(r"\bmShowingLockscreen\s*=\s*(true|false)\b", re.IGNORECASE)
+KEYGUARD_SHOWING_RE = re.compile(r"\bisKeyguardShowing\s*=\s*(true|false)\b", re.IGNORECASE)
+KEYGUARD_DREAMING_RE = re.compile(r"\bmDreamingLockscreen\s*=\s*(true|false)\b", re.IGNORECASE)
 
 REDACT_PATTERNS = (
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[REDACTED_EMAIL]"),
@@ -251,22 +253,43 @@ def is_keyguard_locked(
     runner_fn: Optional[RunnerFn] = None,
 ) -> Optional[bool]:
     """
-    Inspect `adb -s <serial> shell dumpsys window policy` for active lockscreen/keyguard:
-    - Returns `True` if `isStatusBarKeyguard=true` or `mShowingLockscreen=true`.
-    - Returns `False` if either field is explicitly `false` and neither is `true`.
-    - Returns `None` if output is unreadable, empty, or does not report keyguard fields.
+    Inspect `dumpsys window policy` (and fallback to `dumpsys window` on Android 10/11+
+    devices such as TINNO P780 where `isKeyguardShowing=` lives under `dumpsys window`):
+    - Returns `True` if any keyguard/lockscreen indicator is `true`.
+    - Returns `False` if indicator(s) are explicitly `false` and none are `true`.
+    - Returns `None` if output is unreadable, empty, or reports no keyguard fields.
     """
+    patterns = (
+        KEYGUARD_STATUS_BAR_RE,
+        KEYGUARD_LOCKSCREEN_RE,
+        KEYGUARD_SHOWING_RE,
+        KEYGUARD_DREAMING_RE,
+    )
+
+    def _scan_keyguard_values(raw_text: str) -> list[bool]:
+        found: list[bool] = []
+        if not raw_text:
+            return found
+        for pattern in patterns:
+            for match in pattern.finditer(raw_text):
+                found.append(match.group(1).strip().lower() == "true")
+        return found
+
     rc, out, _ = safe_adb_exec(
         serial, "shell", "dumpsys", "window", "policy", timeout=8, runner_fn=runner_fn
     )
     if rc != 0 or not out:
         return None
 
-    observed_values: list[bool] = []
-    for pattern in (KEYGUARD_STATUS_BAR_RE, KEYGUARD_LOCKSCREEN_RE):
-        for match in pattern.finditer(out):
-            val = match.group(1).strip().lower() == "true"
-            observed_values.append(val)
+    observed_values = _scan_keyguard_values(out)
+    if not observed_values:
+        # Android 10/11+ (e.g. TINNO P780 SDK 30) reports `isKeyguardShowing=true|false`
+        # under `dumpsys window` instead of `dumpsys window policy`.
+        rc_win, out_win, _ = safe_adb_exec(
+            serial, "shell", "dumpsys", "window", timeout=8, runner_fn=runner_fn
+        )
+        if rc_win == 0 and out_win:
+            observed_values = _scan_keyguard_values(out_win)
 
     if not observed_values:
         return None
@@ -793,6 +816,18 @@ def _parse_meminfo_output(rc_mem: int, mem_out: str) -> tuple[Optional[float], s
     return None, "parse_error"
 
 
+def _extract_gfxinfo_total_frames(gfx_out: str) -> Optional[int]:
+    if not gfx_out:
+        return None
+    m_total = GFXINFO_TOTAL_FRAMES_RE.search(gfx_out)
+    if not m_total:
+        return None
+    try:
+        return int(m_total.group(1))
+    except ValueError:
+        return None
+
+
 def _parse_gfxinfo_output(rc_gfx: int, gfx_out: str) -> tuple[Optional[float], str]:
     if rc_gfx == 124:
         return None, "timeout"
@@ -855,6 +890,7 @@ def collect_app_vitals(
     # 2. GFX Jank % via `dumpsys gfxinfo <package>`
     rc_gfx, gfx_out, _ = adb_exec(serial, "shell", "dumpsys", "gfxinfo", package_name, timeout=10, runner_fn=runner_fn)
     jank_pct, jank_status = _parse_gfxinfo_output(rc_gfx, gfx_out)
+    gfx_total_frames = _extract_gfxinfo_total_frames(gfx_out) if rc_gfx == 0 else None
 
     # 3. Scoped Crash & ANR count via `logcat -d -b crash` (NEVER clears global device logs!)
     logcat_args = ["shell", "logcat", "-d", "-b", "crash"]
@@ -873,6 +909,7 @@ def collect_app_vitals(
         "ram_status": ram_status,
         "jank_pct": jank_pct,
         "jank_status": jank_status,
+        "gfx_total_frames": gfx_total_frames,
         "crash_count": crash_count,
         "crash_status": crash_status,
         "anr_count": anr_count,
@@ -951,6 +988,7 @@ def collect_app_vitals_compound(
 
         ram_mb, ram_status = _parse_meminfo_output(0, mem_section.strip())
         jank_pct, jank_status = _parse_gfxinfo_output(0, gfx_section.strip())
+        gfx_total_frames = _extract_gfxinfo_total_frames(gfx_section.strip())
         crash_count, crash_status, anr_count, anr_status, redacted_crash_excerpt = _parse_crash_logcat_output(
             log_rc, log_section, package_name
         )
@@ -959,6 +997,7 @@ def collect_app_vitals_compound(
             "ram_status": ram_status,
             "jank_pct": jank_pct,
             "jank_status": jank_status,
+            "gfx_total_frames": gfx_total_frames,
             "crash_count": crash_count,
             "crash_status": crash_status,
             "anr_count": anr_count,

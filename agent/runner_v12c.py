@@ -976,6 +976,40 @@ def _execute_single_test_case(
                     if use_compound_vitals
                     else collect_app_vitals(serial, case.package, runner_fn=runner_fn)
                 )
+                # BP-10b: Cold-start gfxinfo skew guard — when fewer than 25 frames have rendered
+                # right after launch and jank reads >=50%, perform 2 gentle bounded vertical swipes
+                # and re-sample so customer reports reflect steady-state rendering instead of splash frames.
+                first_frames = vitals.get("gfx_total_frames")
+                first_jank = vitals.get("jank_pct")
+                if (
+                    vitals.get("jank_status") == "measured"
+                    and isinstance(first_frames, int)
+                    and 0 < first_frames < 25
+                    and isinstance(first_jank, (int, float))
+                    and first_jank >= 50.0
+                ):
+                    safe_adb_exec(
+                        serial, "shell", "input", "swipe", "360", "1050", "360", "450", "320",
+                        timeout=6, runner_fn=runner_fn,
+                    )
+                    sleep_fn(0.35)
+                    safe_adb_exec(
+                        serial, "shell", "input", "swipe", "360", "450", "360", "1050", "320",
+                        timeout=6, runner_fn=runner_fn,
+                    )
+                    sleep_fn(0.35)
+                    stabilized = (
+                        collect_app_vitals_compound(serial, case.package, runner_fn=runner_fn)
+                        if use_compound_vitals
+                        else collect_app_vitals(serial, case.package, runner_fn=runner_fn)
+                    )
+                    new_frames = stabilized.get("gfx_total_frames")
+                    if (
+                        stabilized.get("jank_status") == "measured"
+                        and isinstance(new_frames, int)
+                        and new_frames > first_frames
+                    ):
+                        vitals = stabilized
                 step_logs.append(
                     {
                         "step": idx,
@@ -2446,6 +2480,8 @@ def _finalize_v12c_result(
             "source": "runner_v12c",
             "sha256": manifest_sha,
             "byte_size": len(manifest_bytes),
+            "content_type": "application/json; charset=utf-8",
+            "content_text": manifest_bytes.decode("utf-8"),
             "redacted": True,
             "status": "present",
             "created_at": completed_iso,

@@ -907,6 +907,7 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
 
   // Only auto-resolve stale/offline device alerts when the physical USB device is actually ready;
   // when connection_state is offline/disconnected/unauthorized, open or reopen an offline alert!
+  let offlineAlertTransition = null;
   try {
     if (reportedConnState === "ready") {
       await env.DB.prepare(
@@ -919,6 +920,13 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
         .bind(hbAt, `device_stale:${auth.device_id}`, `device_offline:${auth.device_id}`)
         .run();
     } else {
+      const prevAlert = await env.DB.prepare(
+        `SELECT state FROM ops_alerts WHERE dedup_key = ? LIMIT 1`
+      )
+        .bind(`device_offline:${auth.device_id}`)
+        .first()
+        .catch(() => null);
+      const isNewDisconnect = !prevAlert || prevAlert.state === "resolved";
       await env.DB.prepare(
         `INSERT INTO ops_alerts (id, dedup_key, severity, category, title, detail, related_entity_type, related_entity_id, href, state, updated_at)
          VALUES (?, ?, 'critical', 'device_offline', ?, ?, 'device', ?, '/admin/devices', 'open', ?)
@@ -938,6 +946,15 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
           hbAt
         )
         .run();
+      if (isNewDisconnect) {
+        offlineAlertTransition = {
+          opened: true,
+          device_id: auth.device_id,
+          label: auth.device.label || auth.device_id,
+          connection_state: reportedConnState,
+          observed_at: hbAt,
+        };
+      }
     }
   } catch {
     // Non-fatal on pre-0004 DBs without ops_alerts
@@ -978,6 +995,7 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
 
   return {
     ok: true,
+    offline_alert_transition: offlineAlertTransition,
     status: 200,
     device_id: auth.device_id,
     device_status: auth.device.status,
@@ -2308,14 +2326,21 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
   }
 
   const runId = existingRun && existingRun.outcome === "running" ? existingRun.id : randomId("run_", 10);
-  const startedAt =
+  const rawStartedAt =
     typeof body.started_at === "string" && body.started_at.trim()
       ? body.started_at.trim()
       : job.lease_started_at || nowIso;
-  const completedAt =
+  const rawCompletedAt =
     typeof body.completed_at === "string" && body.completed_at.trim()
       ? body.completed_at.trim()
       : nowIso;
+  const startedMs = Date.parse(rawStartedAt);
+  const completedMs = Date.parse(rawCompletedAt);
+  const startedAt =
+    Number.isFinite(startedMs) && Number.isFinite(completedMs) && startedMs > completedMs
+      ? rawCompletedAt
+      : rawStartedAt;
+  const completedAt = rawCompletedAt;
 
   const stmts = [
     env.DB.prepare(
@@ -2344,6 +2369,11 @@ export async function handleWorkerV2Complete(request, rawBodyText, env, options 
          anr_status = excluded.anr_status,
          steps_json = excluded.steps_json,
          manifest_sha256 = excluded.manifest_sha256,
+         started_at = CASE
+           WHEN excluded.started_at IS NOT NULL AND (qa_runs.started_at IS NULL OR excluded.started_at < qa_runs.started_at)
+             THEN excluded.started_at
+           ELSE qa_runs.started_at
+         END,
          completed_at = excluded.completed_at`
     ).bind(
       runId,

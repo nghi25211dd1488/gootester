@@ -312,6 +312,26 @@ class TestWave2LockscreenAndDozeDisable(unittest.TestCase):
         self.assertIsNone(
             is_keyguard_locked(SIM_SERIAL, runner_fn=lambda _c, _t: (0, "unrelated window output", ""))
         )
+        # Android 11 (TINNO P780 SDK 30): `dumpsys window policy` omits legacy keys;
+        # fallback to `dumpsys window` reads `isKeyguardShowing=true|false`.
+        def fake_android11_locked(cmd: list[str], _t: int) -> tuple[int, str, str]:
+            sub = " ".join(cmd[3:])
+            if sub == "shell dumpsys window policy":
+                return 0, "  deviceHasKeyguard=true\n  screenState=SCREEN_STATE_ON\n", ""
+            if sub == "shell dumpsys window":
+                return 0, "  mShowingDream=false isKeyguardShowing=true\n", ""
+            return 0, "", ""
+
+        def fake_android11_unlocked(cmd: list[str], _t: int) -> tuple[int, str, str]:
+            sub = " ".join(cmd[3:])
+            if sub == "shell dumpsys window policy":
+                return 0, "  deviceHasKeyguard=true\n  screenState=SCREEN_STATE_ON\n", ""
+            if sub == "shell dumpsys window":
+                return 0, "  mShowingDream=false isKeyguardShowing=false\n", ""
+            return 0, "", ""
+
+        self.assertIs(is_keyguard_locked(SIM_SERIAL, runner_fn=fake_android11_locked), True)
+        self.assertIs(is_keyguard_locked(SIM_SERIAL, runner_fn=fake_android11_unlocked), False)
         self.assertIsNone(
             is_keyguard_locked(SIM_SERIAL, runner_fn=lambda _c, _t: (1, "", "error"))
         )
@@ -534,7 +554,12 @@ class TestWave2ChunkedStreamingApkDownload(unittest.TestCase):
 class TestWave2StartupHotCacheReconciliation(unittest.TestCase):
     def test_reconcile_on_device_packages_filters_protected_and_enables_lru_eviction(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            mgr = DeviceHotCacheManager(state_dir=Path(td), max_hot_cache_apps=15, min_free_data_storage_mb=2048)
+            mgr = DeviceHotCacheManager(
+                state_dir=Path(td),
+                max_hot_cache_apps=15,
+                min_free_data_storage_mb=2048,
+                allow_untracked_eviction=True,
+            )
 
             # Seed one already-tracked package so reconciliation preserves its metadata untouched
             existing_sha = "a" * 64
@@ -637,6 +662,77 @@ class TestWave2StartupHotCacheReconciliation(unittest.TestCase):
             self.assertIn(prep["evicted_packages"][0], ("com.customer.orphan01", "com.customer.orphan02"))
             self.assertIn("com.takolingo.app", device_pkgs)
             self.assertIn("com.customer.tracked", device_pkgs)
+
+    def test_reconcile_default_protects_preexisting_personal_apps_from_eviction(self) -> None:
+        """BP-09a regression guard: default fail-closed mode MUST NEVER evict pre-existing personal apps."""
+        with tempfile.TemporaryDirectory() as td:
+            mgr = DeviceHotCacheManager(state_dir=Path(td), max_hot_cache_apps=2, min_free_data_storage_mb=2048)
+            personal_pkgs = [
+                "com.tronlinkpro.wallet",
+                "jp.co.rakuten_bank.rakutenbank",
+                "jp.co.rakuten_sec.ispeed",
+                "com.whatsapp",
+                "org.telegram.messenger",
+            ]
+            mgr._save_index(
+                {
+                    pkg: {
+                        "package_name": pkg,
+                        "apk_sha256": None,
+                        "installed_by_daemon": True,
+                        "recovered_on_startup": True,
+                        "last_used_at": "1970-01-01T00:00:00Z",
+                    }
+                    for pkg in personal_pkgs
+                }
+            )
+            pm_list_out = "\n".join(f"package:{p}" for p in personal_pkgs)
+            uninstalled: list[str] = []
+            device_pkgs = set(personal_pkgs)
+
+            def fake_adb(cmd: list[str], _t: int) -> tuple[int, str, str]:
+                sub = " ".join(cmd[3:])
+                if sub == "shell pm list packages -3":
+                    return 0, pm_list_out, ""
+                if "df -k /data" in sub:
+                    return 0, "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/dm-0 90000000 10000000 1024000 90% /data", ""
+                if "cmd package uninstall" in sub:
+                    uninstalled.append(cmd[-1])
+                    device_pkgs.discard(cmd[-1])
+                    return 0, "Success", ""
+                if "pm path" in sub:
+                    return (0, f"package:/data/app/{cmd[-1]}/base.apk", "") if cmd[-1] in device_pkgs else (1, "", "")
+                if "dumpsys package" in sub:
+                    return 0, "versionCode=5\nversionName=1.0.5", ""
+                if cmd[3:4] == ["install"]:
+                    device_pkgs.add("com.customer.safeaut")
+                    return 0, "Success", ""
+                return 0, "Success", ""
+
+            rec = mgr.reconcile_on_device_packages(SIM_SERIAL, runner_fn=fake_adb)
+            self.assertTrue(rec["ok"])
+            self.assertEqual(sorted(rec["healed_packages"]), sorted(personal_pkgs))
+            summary = mgr.get_hot_cache_summary()
+            self.assertEqual(summary["active_count"], 0)
+            self.assertEqual(summary["preexisting_protected_count"], len(personal_pkgs))
+
+            apk_path = Path(td) / "safeaut.apk"
+            apk_bytes = b"PK\x03\x04SAFE_CUSTOMER_APK"
+            apk_path.write_bytes(apk_bytes)
+            prep = mgr.prepare_app_for_job(
+                SIM_SERIAL,
+                "com.customer.safeaut",
+                apk_path=apk_path,
+                expected_apk_sha256=hashlib.sha256(apk_bytes).hexdigest(),
+                expected_version_code=5,
+                authorized_packages=["com.customer.safeaut"],
+                runner_fn=fake_adb,
+            )
+            self.assertTrue(prep["ok"], prep)
+            self.assertEqual(prep["evicted_packages"], [])
+            self.assertEqual(uninstalled, [])
+            for pkg in personal_pkgs:
+                self.assertIn(pkg, device_pkgs)
 
     def test_main_runs_startup_reconciliation_safely_when_offline(self) -> None:
         with tempfile.TemporaryDirectory() as td:
