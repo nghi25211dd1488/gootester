@@ -19,7 +19,6 @@ routes = [
   { pattern = "www.gootester.com", custom_domain = true },
   { pattern = "dashboard.gootester.com", custom_domain = true },
   { pattern = "admin.gootester.com", custom_domain = true },
-  { pattern = "totentung.tech", custom_domain = true },
   { pattern = "gootester.totentung.tech", custom_domain = true }
 ]
 

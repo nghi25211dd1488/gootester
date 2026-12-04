@@ -768,3 +768,148 @@ test("V18-06: Native R2 chunked multipart APK upload bypasses Cloudflare 100 MB 
     db.close();
   }
 });
+
+test("V18-07: Smart Pre-Poll Keyguard Gate (`ready_locked`) & Physical-First 24/7 Cloud Android Parallel Failover", async () => {
+  const { db, env, alice } = await createSeededEnv();
+  const CLOUD_ID = "dev_cloud_android_v18_01";
+  const CLOUD_SECRET = "synthetic_v18_cloud_secret_2026_02";
+  env.WORKER_DEVICE_KEYS_JSON = JSON.stringify({
+    [DEV_ID]: DEV_SECRET,
+    [CLOUD_ID]: CLOUD_SECRET,
+  });
+  try {
+    await registerDevice(env, {
+      device_id: CLOUD_ID,
+      label: "Cloud Android ARM64 Runner #1",
+      secret: CLOUD_SECRET,
+      owner_approved: 1,
+    });
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare("UPDATE registered_devices SET last_heartbeat_at = ?, capabilities_json = ? WHERE device_id = ?")
+      .bind(nowIso, JSON.stringify({ adb_state: "ready", device_class: "cloud_android_container", v12c_capable: true }), CLOUD_ID)
+      .run();
+
+    await db
+      .prepare(
+        `INSERT INTO campaigns (id, user_id, app_name, app_package, plan_tier, status, group_confirmed, setup_state, created_at)
+         VALUES ('camp_v18_247', 'usr_v18_alice', 'AlwaysOnApp', 'com.v18.alwayson', 'standard', 'active', 1, 'attested', datetime('now'))`
+      )
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO campaign_entitlements (id, campaign_id, user_id, source_type, status, plan_tier, testers_target, duration_days, buffer_days, created_at)
+         VALUES ('ent_v18_247', 'camp_v18_247', 'usr_v18_alice', 'dodo_paid', 'active', 'standard', 15, 14, 2, datetime('now'))`
+      )
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO app_releases (id, campaign_id, app_package, version_name, version_code, source_origin, idempotency_key, payload_sha256, created_by, created_at)
+         VALUES ('rel_v18_247', 'camp_v18_247', 'com.v18.alwayson', '1.0.0', 1, 'console_upload', 'up_247_1', ?, 'usr_v18_alice', datetime('now'))`
+      )
+      .bind("a".repeat(64))
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO qa_jobs (id, campaign_id, release_id, app_package, operation_type, idempotency_key, status, attempt_no, max_attempts, allow_anonymous_smoke, login_recipe_mode, created_at, updated_at)
+         VALUES ('job_v18_247_1', 'camp_v18_247', 'rel_v18_247', 'com.v18.alwayson', 'daily_patrol', 'idem_247_1', 'queued', 0, 3, 1, 'anonymous_guest_flow', ?, ?)`
+      )
+      .bind(nowIso, nowIso)
+      .run();
+
+    // 1. While P780 is UNLOCKED & IDLE, Cloud Android defers fresh jobs (<45s) to P780 first!
+    const cloudPoll1Body = JSON.stringify({ device_id: CLOUD_ID, device_class: "cloud_android_container" });
+    const cloudPoll1Signed = await signWorkerV2Request({
+      deviceId: CLOUD_ID,
+      secret: CLOUD_SECRET,
+      method: "POST",
+      urlOrPath: "/api/worker/v2/poll",
+      rawBody: cloudPoll1Body,
+    });
+    const cloudPoll1 = await handleWorkerRequest(
+      new Request("https://gootester.com/api/worker/v2/poll", {
+        method: "POST",
+        headers: { ...cloudPoll1Signed.headers },
+        body: cloudPoll1Body,
+      }),
+      env
+    );
+    assert.equal(cloudPoll1.ok, true);
+    assert.equal(cloudPoll1.job, null);
+    assert.equal(cloudPoll1.reason, "deferring_to_physical_handset");
+
+    // 2. P780 locks its screen -> sends `adb_state='ready_locked'`, `keyguard_locked=true`
+    //    MUST NOT open a critical `device_offline` alert!
+    const lockHbBody = JSON.stringify({
+      device_id: DEV_ID,
+      observed_model: "P780",
+      observed_android_ver: "Android 11",
+      capabilities: { adb_state: "ready_locked", keyguard_locked: true, device_class: "physical_handset", v12c_capable: true },
+    });
+    const lockHbSigned = await signWorkerV2Request({
+      deviceId: DEV_ID,
+      secret: DEV_SECRET,
+      method: "POST",
+      urlOrPath: "/api/worker/v2/heartbeat",
+      rawBody: lockHbBody,
+    });
+    const lockHbRes = await handleWorkerRequest(
+      new Request("https://gootester.com/api/worker/v2/heartbeat", {
+        method: "POST",
+        headers: { ...lockHbSigned.headers },
+        body: lockHbBody,
+      }),
+      env
+    );
+    assert.equal(lockHbRes.ok, true);
+    assert.equal(lockHbRes.offline_alert_transition, null, "ready_locked MUST NOT trigger critical device_offline alert!");
+
+    // 3. Defense-in-depth: even if locked P780 calls /poll, server refuses with `device_keyguard_locked`
+    const lockedPollBody = JSON.stringify({ device_id: DEV_ID });
+    const lockedPollSigned = await signWorkerV2Request({
+      deviceId: DEV_ID,
+      secret: DEV_SECRET,
+      method: "POST",
+      urlOrPath: "/api/worker/v2/poll",
+      rawBody: lockedPollBody,
+    });
+    const lockedPollRes = await handleWorkerRequest(
+      new Request("https://gootester.com/api/worker/v2/poll", {
+        method: "POST",
+        headers: { ...lockedPollSigned.headers },
+        body: lockedPollBody,
+      }),
+      env
+    );
+    assert.equal(lockedPollRes.job, null);
+    assert.equal(lockedPollRes.reason, "device_keyguard_locked");
+
+    // 4. Now Cloud Android immediately claims the fresh job with ZERO delay!
+    const cloudPoll2Body = JSON.stringify({ device_id: CLOUD_ID, device_class: "cloud_android_container" });
+    const cloudPoll2Signed = await signWorkerV2Request({
+      deviceId: CLOUD_ID,
+      secret: CLOUD_SECRET,
+      method: "POST",
+      urlOrPath: "/api/worker/v2/poll",
+      rawBody: cloudPoll2Body,
+    });
+    const cloudPoll2 = await handleWorkerRequest(
+      new Request("https://gootester.com/api/worker/v2/poll", {
+        method: "POST",
+        headers: { ...cloudPoll2Signed.headers },
+        body: cloudPoll2Body,
+      }),
+      env
+    );
+    assert.equal(cloudPoll2.ok, true);
+    assert.equal(cloudPoll2.job?.id, "job_v18_247_1", "Cloud Android MUST immediately claim job when P780 is locked!");
+
+    // 5. Customer live-status honestly reports `device_online = true` via Cloud Android worker!
+    const liveStatus = await getCampaignLiveStatusV14(env, alice, "camp_v18_247");
+    assert.equal(liveStatus.health_summary.device_online, true);
+    assert.equal(liveStatus.health_summary.device_class, "cloud_android_container");
+    assert.equal(liveStatus.health_summary.active_workers_count, 1);
+  } finally {
+    db.close();
+  }
+});

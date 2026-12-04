@@ -1328,12 +1328,14 @@ export async function getCampaignLiveStatusV14(env, user, campaignId, options = 
     "unauthorized",
     "adb_missing",
     "adb_timeout",
+    "ready_locked",
   ]);
   const readyDevices = (rules.active_devices || []).filter((d) => {
     const dHb = d?.last_heartbeat_at ? parseUtcMs(d.last_heartbeat_at) : NaN;
     if (!Number.isFinite(dHb) || nowMs - dHb > DEVICE_ONLINE_HEARTBEAT_WINDOW_MS) return false;
     const caps = parseJsonSafe(d?.capabilities_json, null);
     if (!caps || typeof caps !== "object") return true;
+    if (caps.keyguard_locked === true) return false;
     const adbState = String(caps.adb_state || caps.connection_state || "").trim().toLowerCase();
     return !adbState || !DISCONNECTED_ADB_STATES.has(adbState);
   });
@@ -1342,6 +1344,8 @@ export async function getCampaignLiveStatusV14(env, user, campaignId, options = 
   const deviceLastHeartbeatAt = primaryDevice?.last_heartbeat_at || null;
   const deviceOnline = readyDevices.length > 0;
   const deviceAdbState = primaryCaps?.adb_state || primaryCaps?.connection_state || (deviceOnline ? "ready" : "unknown");
+  const deviceClass = primaryCaps?.device_class || "physical_handset";
+  const deviceKeyguardLocked = Boolean(primaryCaps?.keyguard_locked === true || deviceAdbState === "ready_locked");
 
   const healthSummary = {
     total_runs: runs.length,
@@ -1352,6 +1356,9 @@ export async function getCampaignLiveStatusV14(env, user, campaignId, options = 
     latest_memory_mb: latestMemoryMb,
     device_online: deviceOnline,
     device_adb_state: deviceAdbState,
+    device_class: deviceClass,
+    device_keyguard_locked: deviceKeyguardLocked,
+    active_workers_count: readyDevices.length,
     device_last_heartbeat_at: deviceLastHeartbeatAt,
   };
 

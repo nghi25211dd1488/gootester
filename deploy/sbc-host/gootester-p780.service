@@ -1,0 +1,21 @@
+[Unit]
+Description=GOOtester 24/7 Physical Android USB QA Daemon (Protocol v2)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gootester
+Group=plugdev
+WorkingDirectory=/opt/gootester
+EnvironmentFile=/etc/gootester/device.env
+ExecStartPre=/usr/bin/adb start-server
+ExecStart=/usr/bin/python3 -m agent.cloud_daemon --device-class usb_sbc_handset --qa-intent-switch --interval 12 --log-file /var/lib/gootester/logs/p780-daemon.log
+Restart=always
+RestartSec=5
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

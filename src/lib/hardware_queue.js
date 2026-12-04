@@ -909,11 +909,11 @@ export async function handleWorkerV2Heartbeat(request, rawBodyText, env, options
     .bind(observedModel, observedAndroidVer, JSON.stringify(safeCaps), hbAt, auth.device_id)
     .run();
 
-  // Only auto-resolve stale/offline device alerts when the physical USB device is actually ready;
-  // when connection_state is offline/disconnected/unauthorized, open or reopen an offline alert!
+  // Only auto-resolve stale/offline device alerts when the physical USB device is connected (`ready` or `ready_locked`);
+  // when connection_state is offline/disconnected/unauthorized, open or reopen a critical offline alert!
   let offlineAlertTransition = null;
   try {
-    if (reportedConnState === "ready") {
+    if (reportedConnState === "ready" || reportedConnState === "ready_locked") {
       await env.DB.prepare(
         `UPDATE ops_alerts
          SET state = 'resolved',
@@ -1115,6 +1115,66 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
   if (deviceCaps.adb_available === false) {
     return { ok: true, status: 200, job: null, reason: "device_incompatible_adb_unavailable" };
   }
+  const pollingAdbState = String(deviceCaps.adb_state || "").trim().toLowerCase();
+  if (pollingAdbState === "ready_locked" || deviceCaps.keyguard_locked === true) {
+    return { ok: true, status: 200, job: null, reason: "device_keyguard_locked" };
+  }
+  const pollingDeviceClass = String(body.device_class || deviceCaps.device_class || "physical_handset")
+    .trim()
+    .toLowerCase();
+  const isCloudContainerWorker = pollingDeviceClass === "cloud_android_container";
+  const physicalGraceMs =
+    typeof options.physicalGraceMs === "number" && options.physicalGraceMs >= 0
+      ? options.physicalGraceMs
+      : 45_000;
+
+  // V18.2 Physical-First Parallel Routing:
+  // When a 24/7 Cloud Android container polls, check whether an unlocked, idle physical handset is currently
+  // online (fresh heartbeat <= 3 min). If yes, give fresh jobs (<45s old) a short window for the physical
+  // handset to claim first; if the physical handset is offline (MacBook OFF), locked (`ready_locked`),
+  // busy with another job, or the job has waited >=45s, the Cloud worker claims it immediately in parallel!
+  let idlePhysicalHandsetAvailable = false;
+  if (isCloudContainerWorker && physicalGraceMs > 0) {
+    try {
+      const peerRes = await env.DB.prepare(
+        `SELECT device_id, last_heartbeat_at, capabilities_json
+         FROM registered_devices
+         WHERE status = 'active' AND owner_approved = 1 AND device_id != ?`
+      )
+        .bind(auth.device_id)
+        .all();
+      const freshCutoffMs = auth.nowMs - 3 * 60 * 1000;
+      const busyRes = await env.DB.prepare(
+        `SELECT DISTINCT assigned_device_id
+         FROM qa_jobs
+         WHERE assigned_device_id IS NOT NULL
+           AND status IN ('leased', 'running', 'evidence_validation')
+           AND julianday(leased_until) > julianday(?)`
+      )
+        .bind(nowIso)
+        .all();
+      const busySet = new Set((busyRes.results || []).map((r) => r.assigned_device_id));
+      for (const peer of peerRes.results || []) {
+        if (busySet.has(peer.device_id)) continue;
+        const hbMs = peer.last_heartbeat_at ? parseUtcMs(peer.last_heartbeat_at) : NaN;
+        if (!Number.isFinite(hbMs) || hbMs < freshCutoffMs) continue;
+        let pCaps = {};
+        try {
+          pCaps = JSON.parse(peer.capabilities_json || "{}") || {};
+        } catch {
+          pCaps = {};
+        }
+        const pClass = String(pCaps.device_class || "physical_handset").trim().toLowerCase();
+        if (pClass === "cloud_android_container") continue;
+        const pState = String(pCaps.adb_state || "ready").trim().toLowerCase();
+        if (pState !== "ready" || pCaps.keyguard_locked === true) continue;
+        idlePhysicalHandsetAvailable = true;
+        break;
+      }
+    } catch {
+      idlePhysicalHandsetAvailable = false;
+    }
+  }
   const allowedOps = Array.isArray(body.supported_operations)
     ? body.supported_operations.map((v) => String(v))
     : Array.isArray(deviceCaps.supported_operations)
@@ -1132,7 +1192,15 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
     (body.capabilities && typeof body.capabilities === "object" && body.capabilities.v12c_capable === false);
 
   const rankedCandidates = rankCandidatesWithWfq(candidatesRes.results || [], recentLaneCounts, auth.nowMs);
+  let deferredToPhysicalCount = 0;
   for (const cand of rankedCandidates) {
+    if (idlePhysicalHandsetAvailable && !cand.assigned_device_id) {
+      const createdMs = parseUtcMs(cand.created_at);
+      if (Number.isFinite(createdMs) && auth.nowMs - createdMs < physicalGraceMs) {
+        deferredToPhysicalCount += 1;
+        continue;
+      }
+    }
     const candLane = cand.queue_lane || "L1_standard";
     if (allowedLanes && !allowedLanes.has(candLane)) {
       continue;
@@ -1345,6 +1413,9 @@ export async function handleWorkerV2Poll(request, rawBodyText, env, options = {}
     }
   }
 
+  if (deferredToPhysicalCount > 0) {
+    return { ok: true, status: 200, job: null, reason: "deferring_to_physical_handset" };
+  }
   return { ok: true, status: 200, job: null };
 }
 

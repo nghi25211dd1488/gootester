@@ -50,6 +50,7 @@ from agent.adb_core import (
     attempt_adb_usb_recovery,
     collect_device_preflight,
     get_device_telemetry,
+    is_keyguard_locked,
     is_protected_resident_package,
     is_valid_android_package,
     redact_log_text,
@@ -328,6 +329,15 @@ class DaemonHttpError(RuntimeError):
         self.body_text = body_text
 
 
+VALID_DEVICE_CLASSES = frozenset(
+    {
+        "physical_handset",
+        "usb_sbc_handset",
+        "cloud_android_container",
+    }
+)
+
+
 @dataclass(frozen=True)
 class DaemonConfig:
     cloud_url: str
@@ -337,6 +347,7 @@ class DaemonConfig:
     state_dir: Path
     authorized_packages: Optional[frozenset[str]] = None
     allow_live_env: bool = False
+    device_class: str = "physical_handset"
 
 
 def rfc3986_encode(value: str) -> str:
@@ -491,6 +502,9 @@ def resolve_daemon_config(env_map: Optional[Mapping[str, str]] = None) -> Daemon
         frozenset(p.strip() for p in allowlist_raw.split(",") if p.strip()) if allowlist_raw else None
     )
 
+    raw_device_class = (env.get("GOOTESTER_DEVICE_CLASS") or "physical_handset").strip().lower()
+    device_class = raw_device_class if raw_device_class in VALID_DEVICE_CLASSES else "physical_handset"
+
     return DaemonConfig(
         cloud_url=cloud_url,
         device_id=device_id,
@@ -499,6 +513,7 @@ def resolve_daemon_config(env_map: Optional[Mapping[str, str]] = None) -> Daemon
         state_dir=state_dir,
         authorized_packages=authorized_pkgs,
         allow_live_env=allow_live,
+        device_class=device_class,
     )
 
 
@@ -1688,12 +1703,22 @@ def run_v12c_daemon_cycle(
                     emit_console=True,
                     to_stderr=True,
                 )
+    keyguard_locked: Optional[bool] = None
+    if preflight["ready"] and config.device_class != "cloud_android_container":
+        keyguard_locked = is_keyguard_locked(config.adb_serial, runner_fn=runner_fn)
+    effective_adb_state = (
+        "ready_locked"
+        if (preflight["ready"] and keyguard_locked is True)
+        else preflight["connection_state"]
+    )
     hb_payload: dict[str, Any] = {
         "device_id": config.device_id,
         "model": preflight["model"],
         "android_ver": preflight["os_version"],
         "capabilities": {
-            "adb_state": preflight["connection_state"],
+            "adb_state": effective_adb_state,
+            "device_class": config.device_class,
+            "keyguard_locked": keyguard_locked,
             "sdk_int": preflight["sdk_int"],
             "battery_pct": preflight["battery_pct"],
             "thermal_c": preflight["thermal_c"],
@@ -1749,8 +1774,24 @@ def run_v12c_daemon_cycle(
             offline_out["adb_recovery"] = adb_recovery_res
         return offline_out
 
+    # V18.2 Smart Pre-Poll Keyguard Gate: when a physical device has its secure lockscreen engaged
+    # (`keyguard_locked is True`), report `adb_state='ready_locked'` in heartbeat and skip `/poll`
+    # cleanly so parallel 24/7 Cloud Android workers claim queued jobs without lockscreen failures.
+    if preflight["ready"] and keyguard_locked is True:
+        return {
+            "ok": True,
+            "stage": "idle_keyguard_locked",
+            "keyguard_locked": True,
+            "connection_state": "ready_locked",
+            "device_class": config.device_class,
+            "heartbeat": hb_res["data"],
+            "flush": flush_summary,
+            "job_executed": None,
+        }
+
     poll_payload: dict[str, Any] = {
         "device_id": config.device_id,
+        "device_class": config.device_class,
         "supported_operations": sorted(ALLOWED_OPERATION_TYPES),
     }
     duty_cycle = classify_thermal_battery_duty_cycle(
@@ -2492,6 +2533,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         default=None,
         help="Optional rotating log file path (10 MiB max, 5 backups; also configurable via GOOTESTER_LOG_FILE)",
     )
+    parser.add_argument(
+        "--device-class",
+        type=str,
+        default=None,
+        choices=sorted(VALID_DEVICE_CLASSES),
+        help="Worker device class (`physical_handset`, `usb_sbc_handset`, or `cloud_android_container`)",
+    )
     args = parser.parse_args(argv)
 
     log_file_path = args.log_file or (os.environ.get("GOOTESTER_LOG_FILE") or "").strip() or None
@@ -2499,7 +2547,10 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     try:
         try:
-            config = resolve_daemon_config(os.environ)
+            env_map = dict(os.environ)
+            if args.device_class:
+                env_map["GOOTESTER_DEVICE_CLASS"] = args.device_class
+            config = resolve_daemon_config(env_map)
         except DaemonConfigError as exc:
             _daemon_log("error", f"CONFIG ERROR: {exc}", emit_console=True, to_stderr=True)
             return 2
@@ -2576,16 +2627,34 @@ def main(argv: Optional[list[str]] = None) -> int:
             engine_tag = "v12c" if use_v12c else "v12"
             _daemon_log(
                 "info",
-                f"[agent-{engine_tag}] Started device={config.device_id} target={config.cloud_url} protocol=v2",
+                f"[agent-{engine_tag}] Started device={config.device_id} class={config.device_class} target={config.cloud_url} protocol=v2",
                 serials=[config.adb_serial],
                 emit_console=True,
             )
             interval = max(10, int(args.interval))
+            was_keyguard_locked = False
             while not stop_requested:
                 executed_job = False
                 recovered_now = False
                 try:
                     res = cycle_fn(config)
+                    is_now_locked = res.get("stage") == "idle_keyguard_locked"
+                    if is_now_locked and not was_keyguard_locked:
+                        _daemon_log(
+                            "info",
+                            f"[agent-{engine_tag}] Device screen is locked (ready_locked); deferring jobs to parallel workers until unlocked.",
+                            serials=[config.adb_serial],
+                            emit_console=True,
+                        )
+                        was_keyguard_locked = True
+                    elif not is_now_locked and was_keyguard_locked and res.get("ok"):
+                        _daemon_log(
+                            "info",
+                            f"[agent-{engine_tag}] Device unlocked; resuming normal job polling.",
+                            serials=[config.adb_serial],
+                            emit_console=True,
+                        )
+                        was_keyguard_locked = False
                     if not use_v12c:
                         if res.get("stage") == "device_offline" and res.get("adb_state") in (
                             "device_offline",

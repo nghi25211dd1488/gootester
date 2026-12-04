@@ -3,6 +3,7 @@ __pycache__/
 .wrangler/
 .DS_Store
 .env*
+!.env.*.example
 accounts.json
 config.json
 reports/

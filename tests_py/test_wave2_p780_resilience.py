@@ -1031,5 +1031,48 @@ class TestWave2RotatingFileLogger(unittest.TestCase):
             self.assertFalse(Path(f"{rot_path}.3").exists())
 
 
+class TestV18SmartKeyguardPrePollGate(unittest.TestCase):
+    def test_locked_physical_device_sends_ready_locked_heartbeat_and_skips_poll(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = _make_config(Path(td))
+            calls: list[tuple[str, dict[str, Any]]] = []
+
+            def fake_http(method: str, url: str, _headers: dict[str, str], body: bytes, _timeout: int) -> tuple[int, str]:
+                parsed_body = json.loads(body.decode("utf-8")) if body else {}
+                calls.append((url, parsed_body))
+                return 200, json.dumps({"ok": True})
+
+            def locked_adb(args: list[str], timeout: int = 15) -> tuple[int, str, str]:
+                cmd = " ".join(str(a) for a in args)
+                if "get-state" in cmd:
+                    return 0, "device\n", ""
+                if "dumpsys window" in cmd:
+                    return 0, "mDreamingLockscreen=true isKeyguardShowing=true\n", ""
+                if "dumpsys battery" in cmd:
+                    return 0, "level: 78\ntemperature: 310\n", ""
+                if "df -k" in cmd:
+                    return 0, "Filesystem 1K-blocks Used Available Use% Mounted on\n/data 100000000 10000000 90000000 10% /data\n", ""
+                if "ro.product.model" in cmd:
+                    return 0, "P780\n", ""
+                if "ro.build.version.release" in cmd:
+                    return 0, "11\n", ""
+                if "ro.build.version.sdk" in cmd:
+                    return 0, "30\n", ""
+                return 0, "", ""
+
+            res = run_v12c_daemon_cycle(cfg, runner_fn=locked_adb, http_fn=fake_http, sleep_fn=lambda _s: None)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["stage"], "idle_keyguard_locked")
+            self.assertTrue(res["keyguard_locked"])
+            self.assertEqual(res["connection_state"], "ready_locked")
+            # MUST call /heartbeat with adb_state=ready_locked, and MUST NOT call /poll!
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(calls[0][0].endswith("/api/worker/v2/heartbeat"))
+            caps = calls[0][1]["capabilities"]
+            self.assertEqual(caps["adb_state"], "ready_locked")
+            self.assertTrue(caps["keyguard_locked"])
+            self.assertEqual(caps["device_class"], "physical_handset")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,20 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    GOOTESTER_STATE_DIR=/var/lib/gootester \
+    GOOTESTER_DEVICE_CLASS=cloud_android_container
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      adb \
+      ca-certificates \
+      procps \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/gootester
+COPY agent ./agent
+COPY deploy/cloud-runner/entrypoint.sh /usr/local/bin/gootester-entrypoint.sh
+RUN chmod +x /usr/local/bin/gootester-entrypoint.sh \
+    && mkdir -p /var/lib/gootester/logs /var/lib/gootester/apk_cache
+
+ENTRYPOINT ["/usr/local/bin/gootester-entrypoint.sh"]
