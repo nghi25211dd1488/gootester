@@ -1043,13 +1043,27 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     )
     .run();
 
-  const release = await env.DB.prepare(
+  let release = await env.DB.prepare(
     `SELECT * FROM app_releases
      WHERE campaign_id = ? AND version_code = ? AND version_name = ?
      LIMIT 1`
   )
     .bind(camp.id, vCode, vName)
     .first();
+
+  // BP-03: If the matched release lacks an uploaded R2 APK, prefer the latest release for this campaign that HAS one
+  if (release && !release.apk_r2_key) {
+    const releaseWithApk = await env.DB.prepare(
+      `SELECT * FROM app_releases
+       WHERE campaign_id = ? AND apk_r2_key IS NOT NULL AND TRIM(apk_r2_key) != ''
+       ORDER BY created_at DESC, version_code DESC
+       LIMIT 1`
+    )
+      .bind(camp.id)
+      .first()
+      .catch(() => null);
+    if (releaseWithApk) release = releaseWithApk;
+  }
 
   if (String(env?.CAMPAIGN_LAUNCH_ENABLED || "").trim().toLowerCase() === "false") {
     return {
@@ -1103,8 +1117,9 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
            id, campaign_id, release_id, app_package, operation_type, idempotency_key,
            status, assigned_device_id, attempt_no, max_attempts,
            requested_identities_json, allow_anonymous_smoke, login_recipe_mode,
+           apk_r2_key, apk_sha256,
            created_at, updated_at
-         ) VALUES (?, ?, ?, ?, 'launch_smoke_tour', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, 'launch_smoke_tour', ?, 'queued', NULL, 0, 3, NULL, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(idempotency_key) DO NOTHING`
       )
         .bind(
@@ -1115,6 +1130,8 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
           launchJobIdemKey,
           allowAnonSmoke,
           launchLoginRecipe,
+          release.apk_r2_key || null,
+          release.apk_sha256 || null,
           ts,
           ts
         )
@@ -1238,6 +1255,101 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
     // graceful fallback on minimal pre-0004 fixtures
   }
 
+  // BP-02: Auto-open active service_windows immediately upon valid setup launch so the Day 1..N
+  // contract clock, daily patrols, milestones & auto-stop run autonomously without waiting on manual Admin review.
+  let autoServiceWindow = null;
+  const autoStartEnabled = String(env?.AUTO_START_SERVICE_WINDOW || "true").trim().toLowerCase() !== "false";
+  if (autoStartEnabled && !optInUrlChanged && nextDeliveryState !== "blocked_capacity") {
+    try {
+      const existingWin = await env.DB.prepare(
+        "SELECT * FROM service_windows WHERE campaign_id = ? ORDER BY attempt_no DESC LIMIT 1"
+      )
+        .bind(camp.id)
+        .first()
+        .catch(() => null);
+
+      const tierKey = ["basic", "standard", "premium"].includes(String(camp.plan_tier || "").toLowerCase())
+        ? String(camp.plan_tier).toLowerCase()
+        : "standard";
+      const tierDefaults =
+        tierKey === "basic"
+          ? { testers: 12, days: 14, buffer: 0 }
+          : tierKey === "premium"
+            ? { testers: 25, days: 21, buffer: 3 }
+            : { testers: 15, days: 14, buffer: 2 };
+      const resolvedDays = Math.max(1, Number(entitlement?.duration_days || camp.target_days || tierDefaults.days));
+      const resolvedBuffer = Math.max(0, Number(entitlement?.buffer_days ?? tierDefaults.buffer));
+      const resolvedTesters = Math.min(25, Math.max(1, Number(entitlement?.testers_target || tierDefaults.testers)));
+      const termsVer = String(entitlement?.terms_version || "v12-2026-11-25");
+
+      if (!existingWin) {
+        const startMs = Date.parse(ts) || Date.now();
+        const serviceEndAt = new Date(startMs + resolvedDays * 24 * 60 * 60 * 1000).toISOString();
+        const bufferEndAt = new Date(startMs + (resolvedDays + resolvedBuffer) * 24 * 60 * 60 * 1000).toISOString();
+        const newWinId = randomId("swin_", 10);
+        await env.DB.prepare(
+          `INSERT INTO service_windows (
+             id, campaign_id, attempt_no, plan_tier, service_days, buffer_days, terms_version,
+             status, setup_ready_at, recruitment_started_at, started_at, service_end_at, buffer_end_at,
+             started_by, created_at, updated_at
+           ) VALUES (?, ?, 1, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+          .bind(
+            newWinId,
+            camp.id,
+            tierKey,
+            resolvedDays,
+            resolvedBuffer,
+            termsVer,
+            ts,
+            ts,
+            ts,
+            serviceEndAt,
+            bufferEndAt,
+            user.id,
+            ts,
+            ts
+          )
+          .run();
+        autoServiceWindow = {
+          id: newWinId,
+          attempt_no: 1,
+          status: "active",
+          started_at: ts,
+          service_end_at: serviceEndAt,
+          buffer_end_at: bufferEndAt,
+          service_days: resolvedDays,
+          buffer_days: resolvedBuffer,
+        };
+      } else {
+        autoServiceWindow = existingWin;
+      }
+
+      // Advance bound service_entitlement to in_service and ensure default autonomous QA config exists
+      await env.DB.prepare(
+        `UPDATE service_entitlements
+         SET state = 'in_service', updated_at = datetime('now')
+         WHERE id IN (SELECT entitlement_id FROM entitlement_bindings WHERE campaign_id = ?)
+           AND state IN ('available', 'bound')`
+      )
+        .bind(camp.id)
+        .run()
+        .catch(() => {});
+
+      await env.DB.prepare(
+        `INSERT INTO campaign_qa_config (
+           campaign_id, login_recipe_mode, target_accounts_per_day, created_at, updated_at
+         ) VALUES (?, 'auto', ?, ?, ?)
+         ON CONFLICT(campaign_id) DO NOTHING`
+      )
+        .bind(camp.id, resolvedTesters, ts, ts)
+        .run()
+        .catch(() => {});
+    } catch {
+      // Non-fatal on minimal pre-0003/pre-0014 test fixtures
+    }
+  }
+
   await writeAuditSafe(env, {
     userId: user.id,
     actorType: "user",
@@ -1257,12 +1369,15 @@ export async function launchCampaignV12(env, user, input = {}, ctx = {}) {
       play_changes_sent_for_review: playChangesSentForReview,
       tester_brief_saved: Boolean(savedTesterBrief),
       allow_anonymous_smoke: job ? Number(job.allow_anonymous_smoke || 0) === 1 : null,
+      auto_service_window_id: autoServiceWindow?.id || null,
+      apk_r2_attached: Boolean(release?.apk_r2_key),
     },
   });
 
   return {
     ok: true,
     status: 200,
+    service_window: autoServiceWindow,
     campaign_id: camp.id,
     onboarding_step: 4,
     campaign_status: nextCampaignStatus,

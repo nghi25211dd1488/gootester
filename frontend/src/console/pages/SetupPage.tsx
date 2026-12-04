@@ -113,6 +113,9 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
     fileName: string;
   } | null>(null);
   const [draggingApk, setDraggingApk] = useState(false);
+  const [selectedApkFile, setSelectedApkFile] = useState<File | null>(null);
+  const [uploadApkOnLaunch, setUploadApkOnLaunch] = useState(true);
+  const [apkUploadPct, setApkUploadPct] = useState<number | null>(null);
 
   // Form state — Section 2 (Play Console Setup)
   const [optInUrl, setOptInUrl] = useState("");
@@ -180,11 +183,15 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
     }
   }, [briefQuery.data, activeCampaignId]);
 
-  // Lazy-import apkParser ONLY when user drops or picks an .apk/.aab file!
+  // Lazy-import apkParser ONLY when user drops or picks an .apk/.aab file,
+  // and keep .apk files staged for direct streaming upload to R2 on setup launch (BP-03)!
   const handleApkFile = async (file: File | null | undefined) => {
     if (!file) return;
     setApkMessage(null);
     setApkScan(null);
+    const isUniversalApk = file.name.toLowerCase().endsWith(".apk");
+    setSelectedApkFile(isUniversalApk ? file : null);
+    setUploadApkOnLaunch(isUniversalApk);
     try {
       const { parseApkFileLocally } = await import("../lib/apkParser");
       const parsed = await parseApkFileLocally(file);
@@ -214,14 +221,19 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
         nativeAbis: parsed.native_abis,
         fileName: file.name
       });
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
       setApkMessage({
         tone: "success",
-        text: `Auto-filled ${parsed.app_name || parsed.app_package} (${parsed.app_package}${parsed.version_name ? ` v${parsed.version_name}` : ""}) locally in your browser.`
+        text: isUniversalApk
+          ? `Auto-filled ${parsed.app_name || parsed.app_package} (${parsed.app_package}${parsed.version_name ? ` v${parsed.version_name}` : ""}). Ready to upload (${sizeMb} MB) to the P780 real-device lab on submit.`
+          : `Auto-filled ${parsed.app_name || parsed.app_package} from .aab locally. Upload a universal .apk here or on your campaign page to enable immediate P780 hardware testing.`
       });
     } catch {
       setApkMessage({
         tone: "warning",
-        text: "Could not read this file locally. You can enter your app name and package ID below."
+        text: isUniversalApk
+          ? "Could not parse metadata locally, but your .apk file is staged for upload to the P780 lab. Enter your app name and package ID below."
+          : "Could not read this file locally. You can enter your app name and package ID below."
       });
     }
   };
@@ -290,8 +302,20 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
     if (hasErr) return;
 
     setSubmitting(true);
+    setApkUploadPct(null);
     try {
       const targetCampaignId = await ensureBoundCampaignId();
+
+      // BP-03: Stream-upload staged universal .apk to R2 BEFORE launching so Day-1 P780 QA never fails APK_SOURCE_MISSING!
+      if (selectedApkFile && uploadApkOnLaunch) {
+        setApkUploadPct(5);
+        await consoleApi.uploadReleaseBinary(targetCampaignId, selectedApkFile, {
+          version_code: versionCode,
+          version_name: versionName.trim() || undefined,
+          onProgress: (pct) => setApkUploadPct(pct)
+        });
+        setApkUploadPct(100);
+      }
 
       // Best-effort preflight check (non-blocking if Google Play returns 404 before track propagation)
       await consoleApi
@@ -307,7 +331,9 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
           campaign_id: targetCampaignId,
           play_optin_url: optInUrl.trim(),
           group_saved_attested: true,
-          group_confirmed: true
+          group_confirmed: true,
+          version_name: versionName.trim() || undefined,
+          version_code: versionCode
         },
         launchKey
       );
@@ -455,12 +481,59 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
                 </div>
 
                 {isEditingExisting ? (
-                  <div className="c-card c-card-subtle c-card-tight c-row-between">
-                    <div>
-                      <div className="c-section-title">{appName || campaignQuery.data?.campaign.app_name}</div>
-                      <div className="c-mono c-muted">{appPackage || campaignQuery.data?.campaign.app_package}</div>
+                  <div className="c-stack-sm">
+                    <div className="c-card c-card-subtle c-card-tight c-row-between">
+                      <div>
+                        <div className="c-section-title">{appName || campaignQuery.data?.campaign.app_name}</div>
+                        <div className="c-mono c-muted">{appPackage || campaignQuery.data?.campaign.app_package}</div>
+                      </div>
+                      {versionName ? <span className="c-subtle">v{versionName}</span> : null}
                     </div>
-                    {versionName ? <span className="c-subtle">v{versionName}</span> : null}
+                    <div
+                      className="c-dropzone"
+                      data-dragging={draggingApk}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDraggingApk(true);
+                      }}
+                      onDragLeave={() => setDraggingApk(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDraggingApk(false);
+                        void handleApkFile(e.dataTransfer.files?.[0]);
+                      }}
+                    >
+                      <input
+                        type="file"
+                        accept=".apk,.aab"
+                        className="c-file-input"
+                        aria-label="Upload universal APK for Day-1 P780 real-device QA"
+                        onChange={(e) => void handleApkFile(e.target.files?.[0])}
+                      />
+                      <div className="c-stack-xs">
+                        <div className="c-row">
+                          <FileArchive size={16} aria-hidden="true" />
+                          <strong>Optional: Attach your universal .apk for immediate Day-1 P780 QA</strong>
+                        </div>
+                        <span className="c-subtle">
+                          Uploads directly to isolated R2 storage on submit so real-device tests start without delay.
+                        </span>
+                      </div>
+                    </div>
+                    {apkMessage ? <Alert tone={apkMessage.tone}>{apkMessage.text}</Alert> : null}
+                    {selectedApkFile ? (
+                      <label className="c-checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={uploadApkOnLaunch}
+                          onChange={(e) => setUploadApkOnLaunch(e.target.checked)}
+                        />
+                        <span>
+                          Upload <strong>{selectedApkFile.name}</strong> ({(selectedApkFile.size / (1024 * 1024)).toFixed(1)} MB) to P780 QA lab on submit
+                          {apkUploadPct !== null ? ` — Uploading ${apkUploadPct}%...` : ""}
+                        </span>
+                      </label>
+                    ) : null}
                   </div>
                 ) : (
                   <>
@@ -489,13 +562,27 @@ export const SetupPage: React.FC<SetupPageProps> = ({ mode = "plan" }) => {
                       <div className="c-stack-xs">
                         <div className="c-row">
                           <FileArchive size={16} aria-hidden="true" />
-                          <strong>Optional: Drop an .apk file to auto-fill</strong>
+                          <strong>Recommended: Drop your universal .apk (auto-fills &amp; powers Day-1 P780 QA)</strong>
                         </div>
                         <span className="c-subtle">
-                          Inspected 100% locally in your browser — nothing is uploaded here.
+                          Metadata is parsed locally; universal .apk files upload securely to our isolated R2 vault on submit.
                         </span>
                       </div>
                     </div>
+
+                    {selectedApkFile ? (
+                      <label className="c-checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={uploadApkOnLaunch}
+                          onChange={(e) => setUploadApkOnLaunch(e.target.checked)}
+                        />
+                        <span>
+                          Upload <strong>{selectedApkFile.name}</strong> ({(selectedApkFile.size / (1024 * 1024)).toFixed(1)} MB) to the P780 real-device QA lab on launch
+                          {apkUploadPct !== null ? ` — Uploading ${apkUploadPct}%...` : ""}
+                        </span>
+                      </label>
+                    ) : null}
 
                     {apkMessage ? <Alert tone={apkMessage.tone}>{apkMessage.text}</Alert> : null}
 

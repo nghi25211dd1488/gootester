@@ -508,6 +508,8 @@ export const consoleApi = {
       group_confirmed?: boolean;
       countries_saved_attested?: boolean;
       target_countries?: string[];
+      version_name?: string;
+      version_code?: number;
     },
     idempotencyKey?: string
   ) {
