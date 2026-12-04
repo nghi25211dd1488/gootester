@@ -317,10 +317,15 @@ import {
 } from "./lib/agent_api_v12e.js";
 
 import {
+  abortChunkedApkMultipartUpload,
+  completeChunkedApkMultipartUpload,
   fetchArtifactRawForTenant,
   generateR2PresignedPutUrl,
+  initChunkedApkMultipartUpload,
   listCampaignArtifacts,
-  pruneExpiredR2Artifacts
+  MAX_CHUNKED_APK_BYTES,
+  pruneExpiredR2Artifacts,
+  uploadChunkedApkMultipartPart
 } from "./lib/r2_storage_v12d.js";
 
 import { handleMcpHttpRequest } from "./lib/mcp_server_v12e.js";
@@ -4494,6 +4499,95 @@ const workerExport = {
           const campaignId = decodeURIComponent(custBinaryApkMatch[1]);
           const res = await customerUploadReleaseBinary(env, user, campaignId, request, { clientIp, requestId });
           return mapResultToResponse(request, res, requestId, corsHeaders);
+        }
+
+        // V18.1 Native R2 Chunked Multipart APK Upload (supports >100 MB universal APKs up to 250 MiB, bypassing Cloudflare 100 MB single-request proxy cap)
+        const custMpApkMatch = /^\/api\/app\/campaigns\/([^/]+)\/releases\/upload-multipart\/(init|part|complete|abort)$/.exec(url.pathname);
+        if (custMpApkMatch) {
+          const campaignId = decodeURIComponent(custMpApkMatch[1]);
+          const mpAction = custMpApkMatch[2];
+          const camp = await env.DB.prepare("SELECT id, user_id, version_code, version_name FROM campaigns WHERE id = ? LIMIT 1")
+            .bind(campaignId)
+            .first();
+          if (!camp) {
+            return errorEnvelope(request, 404, "CAMPAIGN_NOT_FOUND", "Campaign not found.", requestId, corsHeaders);
+          }
+          if (user.role !== "admin" && camp.user_id !== user.id) {
+            return errorEnvelope(request, 403, "FORBIDDEN", "You do not own this campaign.", requestId, corsHeaders);
+          }
+
+          if (mpAction === "init") {
+            if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await initChunkedApkMultipartUpload(env, {
+              campaignId: camp.id,
+              versionCode: parsedBody.data?.version_code ?? camp.version_code ?? 1,
+              versionName: parsedBody.data?.version_name ?? camp.version_name ?? "1.0.0",
+              totalSizeBytes: parsedBody.data?.total_size_bytes,
+              contentType: parsedBody.data?.content_type || "application/vnd.android.package-archive",
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+
+          if (mpAction === "part") {
+            if (method !== "PUT") return methodNotAllowed(request, ["PUT"], requestId, corsHeaders);
+            const res = await uploadChunkedApkMultipartPart(env, {
+              campaignId: camp.id,
+              objectKey: url.searchParams.get("object_key") || "",
+              uploadId: url.searchParams.get("upload_id") || "",
+              partNumber: Number(url.searchParams.get("part_number")),
+              request,
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
+
+          if (mpAction === "complete") {
+            if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+            const parsedBody = await readValidatedJson(request, 32768);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const mpRes = await completeChunkedApkMultipartUpload(env, {
+              campaignId: camp.id,
+              objectKey: parsedBody.data?.object_key,
+              uploadId: parsedBody.data?.upload_id,
+              parts: parsedBody.data?.parts,
+            });
+            if (!mpRes.ok) {
+              return mapResultToResponse(request, mpRes, requestId, corsHeaders);
+            }
+            const finRes = await finalizeUploadedReleaseApk(
+              env,
+              user,
+              camp.id,
+              {
+                object_key: mpRes.object_key,
+                version_code: parsedBody.data?.version_code,
+                version_name: parsedBody.data?.version_name,
+                apk_sha256: parsedBody.data?.apk_sha256,
+                auto_run: Boolean(parsedBody.data?.auto_run),
+              },
+              { clientIp, requestId, maxBinaryApkBytes: MAX_CHUNKED_APK_BYTES }
+            );
+            return mapResultToResponse(request, finRes, requestId, corsHeaders);
+          }
+
+          if (mpAction === "abort") {
+            if (method !== "POST") return methodNotAllowed(request, ["POST"], requestId, corsHeaders);
+            const parsedBody = await readValidatedJson(request, 8192);
+            if (!parsedBody.ok) {
+              return errorEnvelope(request, parsedBody.status, parsedBody.code, parsedBody.message, requestId, corsHeaders);
+            }
+            const res = await abortChunkedApkMultipartUpload(env, {
+              campaignId: camp.id,
+              objectKey: parsedBody.data?.object_key,
+              uploadId: parsedBody.data?.upload_id,
+            });
+            return mapResultToResponse(request, res, requestId, corsHeaders);
+          }
         }
 
         // V14 Real-Time Live Status & Customer Self-Serve Plan-Compliant QA Trigger

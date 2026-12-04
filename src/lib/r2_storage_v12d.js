@@ -16,6 +16,8 @@ import { isValidOpaqueId, redactV12cText } from "./hardware_v12c.js";
 export const R2_EVIDENCE_BUCKET_URI_PREFIX = "r2://gootester-evidence/";
 export const MAX_R2_ARTIFACT_BYTES = 15 * 1024 * 1024; // 15 MiB per uploaded artifact
 export const MAX_BINARY_APK_BYTES = 150 * 1024 * 1024; // 150 MiB max streaming binary APK upload
+export const MAX_CHUNKED_APK_BYTES = 250 * 1024 * 1024; // 250 MiB max chunked multipart APK upload (bypasses Cloudflare 100 MB edge cap)
+export const CHUNKED_MULTIPART_PART_BYTES = 32 * 1024 * 1024; // 32 MiB per chunk (under 100 MB proxy cap, above 5 MiB R2 min)
 export const R2_MULTIPART_PART_BYTES = 5 * 1024 * 1024; // 5 MiB part buffer (peak RAM <= 6 MiB)
 const APK_INSPECT_WINDOW_BYTES = 64 * 1024; // 64 KiB head + 64 KiB rolling tail ring buffer
 const HEX64_RE = /^[0-9a-f]{64}$/;
@@ -140,6 +142,100 @@ export function createInMemoryR2Bucket({ multipart = false } = {}) {
   };
 
   if (multipart) {
+    const buildMultipartHandle = (record) => ({
+      key: record.key,
+      uploadId: record.uploadId,
+      async uploadPart(partNumber, value) {
+        if (record.aborted || record.completed) {
+          throw new Error("Multipart upload is no longer active.");
+        }
+        const num = Number(partNumber);
+        if (!Number.isInteger(num) || num < 1 || num > 10000) {
+          throw new RangeError("Invalid multipart partNumber.");
+        }
+        let bytes;
+        if (value instanceof Uint8Array) {
+          bytes = new Uint8Array(value);
+        } else if (value instanceof ArrayBuffer) {
+          bytes = new Uint8Array(value);
+        } else if (typeof value === "string") {
+          bytes = TE.encode(value);
+        } else if (value && typeof value.getReader === "function") {
+          const chunks = [];
+          let total = 0;
+          const reader = value.getReader();
+          try {
+            while (true) {
+              const { done, value: chunk } = await reader.read();
+              if (done) break;
+              const u8 = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+              chunks.push(u8);
+              total += u8.byteLength;
+            }
+          } finally {
+            try {
+              reader.releaseLock();
+            } catch {
+              // ignore
+            }
+          }
+          bytes = new Uint8Array(total);
+          let off = 0;
+          for (const c of chunks) {
+            bytes.set(c, off);
+            off += c.byteLength;
+          }
+        } else {
+          throw new TypeError("uploadPart expects Uint8Array, ArrayBuffer, ReadableStream, or string.");
+        }
+        const etag = `etag_${record.uploadId}_p${num}_${bytes.byteLength}`;
+        record.parts.set(num, { partNumber: num, etag, bytes });
+        return { partNumber: num, etag };
+      },
+      async complete(uploadedParts) {
+        if (record.aborted || record.completed) {
+          throw new Error("Multipart upload is no longer active.");
+        }
+        if (!Array.isArray(uploadedParts) || uploadedParts.length === 0) {
+          throw new Error("At least one uploaded part is required to complete multipart upload.");
+        }
+        const ordered = [];
+        let total = 0;
+        for (const item of uploadedParts) {
+          const p = record.parts.get(Number(item.partNumber));
+          if (!p || p.etag !== item.etag) {
+            throw new Error(`Missing or mismatched part ${item.partNumber}.`);
+          }
+          ordered.push(p.bytes);
+          total += p.bytes.byteLength;
+        }
+        const merged = new Uint8Array(total);
+        let offset = 0;
+        for (const partBytes of ordered) {
+          merged.set(partBytes, offset);
+          offset += partBytes.byteLength;
+        }
+        record.completed = true;
+        activeMultiparts.delete(record.uploadId);
+        store.set(record.key, {
+          key: record.key,
+          bytes: merged,
+          size: merged.byteLength,
+          httpMetadata: { ...record.httpMetadata },
+          customMetadata: { ...record.customMetadata },
+          uploaded: new Date().toISOString(),
+        });
+        return { key: record.key, size: merged.byteLength, etag: `mp_complete_${record.uploadId}` };
+      },
+      async abort() {
+        if (record.aborted || record.completed) return;
+        record.aborted = true;
+        record.parts.clear();
+        activeMultiparts.delete(record.uploadId);
+        abortedMultiparts.push(record.key);
+      },
+    });
+
     bucket.createMultipartUpload = async (key, options = {}) => {
       const uploadId = `mp_${++uploadCounter}`;
       const record = {
@@ -152,75 +248,15 @@ export function createInMemoryR2Bucket({ multipart = false } = {}) {
         completed: false,
       };
       activeMultiparts.set(uploadId, record);
+      return buildMultipartHandle(record);
+    };
 
-      return {
-        key: record.key,
-        uploadId,
-        async uploadPart(partNumber, value) {
-          if (record.aborted || record.completed) {
-            throw new Error("Multipart upload is no longer active.");
-          }
-          const num = Number(partNumber);
-          if (!Number.isInteger(num) || num < 1 || num > 10000) {
-            throw new RangeError("Invalid multipart partNumber.");
-          }
-          let bytes;
-          if (value instanceof Uint8Array) {
-            bytes = new Uint8Array(value);
-          } else if (value instanceof ArrayBuffer) {
-            bytes = new Uint8Array(value);
-          } else if (typeof value === "string") {
-            bytes = TE.encode(value);
-          } else {
-            throw new TypeError("uploadPart expects Uint8Array, ArrayBuffer, or string.");
-          }
-          const etag = `etag_${uploadId}_p${num}_${bytes.byteLength}`;
-          record.parts.set(num, { partNumber: num, etag, bytes });
-          return { partNumber: num, etag };
-        },
-        async complete(uploadedParts) {
-          if (record.aborted || record.completed) {
-            throw new Error("Multipart upload is no longer active.");
-          }
-          if (!Array.isArray(uploadedParts) || uploadedParts.length === 0) {
-            throw new Error("At least one uploaded part is required to complete multipart upload.");
-          }
-          const ordered = [];
-          let total = 0;
-          for (const item of uploadedParts) {
-            const p = record.parts.get(Number(item.partNumber));
-            if (!p || p.etag !== item.etag) {
-              throw new Error(`Missing or mismatched part ${item.partNumber}.`);
-            }
-            ordered.push(p.bytes);
-            total += p.bytes.byteLength;
-          }
-          const merged = new Uint8Array(total);
-          let offset = 0;
-          for (const partBytes of ordered) {
-            merged.set(partBytes, offset);
-            offset += partBytes.byteLength;
-          }
-          record.completed = true;
-          activeMultiparts.delete(uploadId);
-          store.set(record.key, {
-            key: record.key,
-            bytes: merged,
-            size: merged.byteLength,
-            httpMetadata: { ...record.httpMetadata },
-            customMetadata: { ...record.customMetadata },
-            uploaded: new Date().toISOString(),
-          });
-          return { key: record.key, size: merged.byteLength, etag: `mp_complete_${uploadId}` };
-        },
-        async abort() {
-          if (record.aborted || record.completed) return;
-          record.aborted = true;
-          record.parts.clear();
-          activeMultiparts.delete(uploadId);
-          abortedMultiparts.push(record.key);
-        },
-      };
+    bucket.resumeMultipartUpload = (key, uploadId) => {
+      const record = activeMultiparts.get(String(uploadId));
+      if (!record || record.key !== String(key)) {
+        throw new Error(`Multipart upload '${uploadId}' for key '${key}' not found.`);
+      }
+      return buildMultipartHandle(record);
     };
   }
 
@@ -1961,4 +1997,229 @@ export async function pruneExpiredR2Artifacts(env, { nowIso = new Date().toISOSt
     checked_at: effectiveNowIso,
     bucket_mode: mode,
   };
+}
+
+function isScopedMultipartStagingKey(campaignId, objectKey) {
+  const cleanCamp = sanitizeKeySegment(campaignId);
+  const cleanKey = String(objectKey || "").trim().replace(/^\/+/, "");
+  const expectedPrefix = `apks/${cleanCamp}/mp_`;
+  return (
+    cleanKey.startsWith(expectedPrefix) &&
+    cleanKey.endsWith(".apk") &&
+    !cleanKey.includes("..") &&
+    !cleanKey.includes("\\") &&
+    /^[A-Za-z0-9/._-]{1,256}$/.test(cleanKey)
+  );
+}
+
+/**
+ * Native Cloudflare R2 Chunked Multipart Upload (Init):
+ * Enables >100 MB universal APKs (e.g., 137 MB Flutter/React Native APKs like Takolio, up to 250 MiB)
+ * to upload cleanly in 32 MiB chunks through Cloudflare Workers without hitting Cloudflare's 100 MB
+ * single-request proxy cap and without requiring external S3 access keys.
+ */
+export async function initChunkedApkMultipartUpload(
+  env,
+  {
+    campaignId,
+    versionCode = 1,
+    versionName = "1.0.0",
+    totalSizeBytes,
+    contentType = "application/vnd.android.package-archive",
+    maxBytes = MAX_CHUNKED_APK_BYTES,
+  }
+) {
+  const total = Number(totalSizeBytes);
+  if (!Number.isFinite(total) || total <= 0) {
+    return { ok: false, status: 400, code: "INVALID_TOTAL_SIZE", error: "total_size_bytes must be a positive integer." };
+  }
+  if (total > maxBytes) {
+    return {
+      ok: false,
+      status: 413,
+      code: "APK_TOO_LARGE",
+      error: `APK size (${total} bytes) exceeds maximum supported limit of ${maxBytes} bytes.`,
+    };
+  }
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  const { bucket, mode } = r2;
+  if (typeof bucket.createMultipartUpload !== "function" || typeof bucket.resumeMultipartUpload !== "function") {
+    return {
+      ok: false,
+      status: 503,
+      code: "R2_MULTIPART_UNAVAILABLE",
+      error: "R2 native multipart upload is unavailable in this runtime.",
+    };
+  }
+
+  const cleanCamp = sanitizeKeySegment(campaignId);
+  const vCodeInt = Math.max(1, Math.floor(Number(versionCode) || 1));
+  const objectKey = `apks/${cleanCamp}/mp_${randomId("u_", 10)}_v${vCodeInt}.apk`;
+  const mp = await bucket.createMultipartUpload(objectKey, {
+    httpMetadata: { contentType },
+    customMetadata: {
+      campaign_id: cleanCamp,
+      version_code: String(vCodeInt),
+      version_name: String(versionName || "1.0.0").slice(0, 64),
+      total_size_bytes: String(Math.floor(total)),
+    },
+  });
+
+  return {
+    ok: true,
+    status: 201,
+    upload_id: mp.uploadId,
+    object_key: objectKey,
+    chunk_size_bytes: CHUNKED_MULTIPART_PART_BYTES,
+    max_bytes: maxBytes,
+    bucket_mode: mode,
+  };
+}
+
+/**
+ * Native Cloudflare R2 Chunked Multipart Upload (Upload Part):
+ * Streams a single <= 64 MiB chunk directly to R2 (`resumeMultipartUpload().uploadPart()`).
+ */
+export async function uploadChunkedApkMultipartPart(
+  env,
+  {
+    campaignId,
+    objectKey,
+    uploadId,
+    partNumber,
+    request,
+    maxPartBytes = 64 * 1024 * 1024,
+  }
+) {
+  const cleanKey = String(objectKey || "").trim().replace(/^\/+/, "");
+  const cleanUploadId = String(uploadId || "").trim();
+  const partNum = Number(partNumber);
+  if (!cleanUploadId || !isScopedMultipartStagingKey(campaignId, cleanKey)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN_MULTIPART_KEY",
+      error: "Invalid upload_id or object_key outside campaign scope.",
+    };
+  }
+  if (!Number.isInteger(partNum) || partNum < 1 || partNum > 100) {
+    return { ok: false, status: 400, code: "INVALID_PART_NUMBER", error: "part_number must be an integer between 1 and 100." };
+  }
+  const declaredLen = Number(request?.headers?.get("Content-Length") || 0);
+  if (Number.isFinite(declaredLen) && declaredLen > maxPartBytes) {
+    return {
+      ok: false,
+      status: 413,
+      code: "CHUNK_TOO_LARGE",
+      error: `Multipart chunk exceeds maximum part limit of ${maxPartBytes} bytes.`,
+    };
+  }
+  if (!request?.body) {
+    return { ok: false, status: 400, code: "EMPTY_PART_BODY", error: "Part body cannot be empty." };
+  }
+
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  const { bucket } = r2;
+  if (typeof bucket.resumeMultipartUpload !== "function") {
+    return { ok: false, status: 503, code: "R2_MULTIPART_UNAVAILABLE", error: "R2 multipart resume is unavailable." };
+  }
+
+  try {
+    const mp = bucket.resumeMultipartUpload(cleanKey, cleanUploadId);
+    // Cloudflare R2 `uploadPart` accepts a fixed-length ReadableStream (when Content-Length is known)
+    // or an ArrayBuffer; passing `request.body` when Content-Length is set avoids buffering in RAM.
+    const bodyPayload =
+      Number.isFinite(declaredLen) && declaredLen > 0
+        ? request.body
+        : await request.arrayBuffer();
+    const uploaded = await mp.uploadPart(partNum, bodyPayload);
+    return {
+      ok: true,
+      status: 200,
+      part_number: partNum,
+      etag: uploaded?.etag || `part-${partNum}`,
+      object_key: cleanKey,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 400,
+      code: "MULTIPART_PART_UPLOAD_FAILED",
+      error: String(err?.message || "Failed to upload multipart chunk.").slice(0, 200),
+    };
+  }
+}
+
+/**
+ * Native Cloudflare R2 Chunked Multipart Upload (Complete):
+ * Finalizes all uploaded parts into a single R2 object so `finalizeUploadedReleaseApk` can verify ZIP/APK & SHA-256.
+ */
+export async function completeChunkedApkMultipartUpload(
+  env,
+  { campaignId, objectKey, uploadId, parts }
+) {
+  const cleanKey = String(objectKey || "").trim().replace(/^\/+/, "");
+  const cleanUploadId = String(uploadId || "").trim();
+  if (!cleanUploadId || !isScopedMultipartStagingKey(campaignId, cleanKey)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN_MULTIPART_KEY",
+      error: "Invalid upload_id or object_key outside campaign scope.",
+    };
+  }
+  if (!Array.isArray(parts) || parts.length === 0 || parts.length > 100) {
+    return { ok: false, status: 400, code: "INVALID_PARTS_LIST", error: "parts must be a non-empty array of { part_number, etag }." };
+  }
+  const normalizedParts = parts
+    .map((p) => ({
+      partNumber: Number(p?.partNumber ?? p?.part_number),
+      etag: String(p?.etag || "").trim(),
+    }))
+    .filter((p) => Number.isInteger(p.partNumber) && p.partNumber >= 1 && p.etag.length > 0)
+    .sort((a, b) => a.partNumber - b.partNumber);
+  if (normalizedParts.length !== parts.length) {
+    return { ok: false, status: 400, code: "MALFORMED_PART_ENTRY", error: "Every part entry must have a valid part_number and etag." };
+  }
+
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  const { bucket } = r2;
+  try {
+    const mp = bucket.resumeMultipartUpload(cleanKey, cleanUploadId);
+    const done = await mp.complete(normalizedParts);
+    return {
+      ok: true,
+      status: 200,
+      object_key: cleanKey,
+      byte_size: Number(done?.size ?? 0),
+      parts_count: normalizedParts.length,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 400,
+      code: "MULTIPART_COMPLETE_FAILED",
+      error: String(err?.message || "Failed to complete multipart upload.").slice(0, 200),
+    };
+  }
+}
+
+export async function abortChunkedApkMultipartUpload(env, { campaignId, objectKey, uploadId }) {
+  const cleanKey = String(objectKey || "").trim().replace(/^\/+/, "");
+  const cleanUploadId = String(uploadId || "").trim();
+  if (!cleanUploadId || !isScopedMultipartStagingKey(campaignId, cleanKey)) {
+    return { ok: false, status: 403, code: "FORBIDDEN_MULTIPART_KEY", error: "Invalid upload_id or object_key." };
+  }
+  const r2 = resolveR2Bucket(env);
+  if (!r2.ok) return r2;
+  try {
+    const mp = r2.bucket.resumeMultipartUpload(cleanKey, cleanUploadId);
+    await mp.abort();
+  } catch {
+    // idempotent cleanup
+  }
+  return { ok: true, status: 200, aborted: true, object_key: cleanKey };
 }

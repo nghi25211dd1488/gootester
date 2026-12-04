@@ -185,7 +185,7 @@ export const CampaignSetupTab: React.FC<CampaignSetupTabProps> = ({
               <span className="c-subtle">
                 {selectedApk
                   ? `${(selectedApk.size / (1024 * 1024)).toFixed(1)} MB${apkMeta?.versionName ? ` · v${apkMeta.versionName}` : ""}`
-                  : "Up to 150 MB · Inspected locally before upload"}
+                  : "Up to 250 MB · Inspected locally before upload"}
               </span>
             </div>
           </div>

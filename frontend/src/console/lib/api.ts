@@ -701,6 +701,100 @@ export const consoleApi = {
       apk_size_bytes: number | null;
     };
   }> {
+    const MULTIPART_THRESHOLD_BYTES = 64 * 1024 * 1024;
+    if (file.size > MULTIPART_THRESHOLD_BYTES) {
+      return (async () => {
+        const initRes = await consoleFetch<{
+          ok: true;
+          upload_id: string;
+          object_key: string;
+          chunk_size_bytes: number;
+          data?: { upload_id?: string; object_key?: string; chunk_size_bytes?: number };
+        }>(`/api/app/campaigns/${encodeURIComponent(campaignId)}/releases/upload-multipart/init`, {
+          method: "POST",
+          body: {
+            version_code: opts?.version_code,
+            version_name: opts?.version_name,
+            total_size_bytes: file.size,
+            content_type: "application/vnd.android.package-archive"
+          },
+          signal: opts?.signal
+        });
+        const uploadId = initRes.upload_id || initRes.data?.upload_id || "";
+        const objectKey = initRes.object_key || initRes.data?.object_key || "";
+        const chunkSize = Math.max(5 * 1024 * 1024, Number(initRes.chunk_size_bytes || initRes.data?.chunk_size_bytes || 32 * 1024 * 1024));
+        const parts: Array<{ part_number: number; etag: string }> = [];
+        try {
+          let offset = 0;
+          let partNumber = 1;
+          while (offset < file.size) {
+            const end = Math.min(file.size, offset + chunkSize);
+            const slice = file.slice(offset, end);
+            const partQs = new URLSearchParams({
+              upload_id: uploadId,
+              object_key: objectKey,
+              part_number: String(partNumber)
+            });
+            const partResp = await fetch(
+              `/api/app/campaigns/${encodeURIComponent(campaignId)}/releases/upload-multipart/part?${partQs.toString()}`,
+              {
+                method: "PUT",
+                credentials: "include",
+                headers: {
+                  Accept: "application/json",
+                  "Content-Type": "application/octet-stream"
+                },
+                body: slice,
+                signal: opts?.signal
+              }
+            );
+            const partData = await partResp.json().catch(() => null);
+            if (!partResp.ok) {
+              throw extractApiError(
+                partResp.status,
+                partData,
+                partResp.headers.get("X-Request-Id"),
+                partResp.headers.get("Retry-After")
+              );
+            }
+            const etag = partData?.etag || partData?.data?.etag || `part-${partNumber}`;
+            parts.push({ part_number: partNumber, etag });
+            offset = end;
+            partNumber += 1;
+            if (opts?.onProgress) {
+              opts.onProgress(Math.min(96, Math.round((offset / file.size) * 95)));
+            }
+          }
+          const completed = await consoleFetch<Awaited<ReturnType<typeof consoleApi.uploadReleaseBinary>>>(
+            `/api/app/campaigns/${encodeURIComponent(campaignId)}/releases/upload-multipart/complete`,
+            {
+              method: "POST",
+              body: {
+                upload_id: uploadId,
+                object_key: objectKey,
+                parts,
+                version_code: opts?.version_code,
+                version_name: opts?.version_name,
+                apk_sha256: opts?.apk_sha256,
+                auto_run: Boolean(opts?.autoRun)
+              },
+              signal: opts?.signal
+            }
+          );
+          if (opts?.onProgress) opts.onProgress(100);
+          return completed;
+        } catch (err) {
+          if (uploadId && objectKey) {
+            void consoleFetch(`/api/app/campaigns/${encodeURIComponent(campaignId)}/releases/upload-multipart/abort`, {
+              method: "POST",
+              body: { upload_id: uploadId, object_key: objectKey }
+            }).catch(() => {});
+          }
+          throw err;
+        }
+      })();
+    }
+
     const qs = new URLSearchParams();
     if (opts?.version_code !== undefined) qs.set("version_code", String(opts.version_code));
     if (opts?.version_name) qs.set("version_name", opts.version_name);

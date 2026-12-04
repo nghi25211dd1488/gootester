@@ -1014,6 +1014,10 @@ export async function getCampaignLiveStatusV14(env, user, campaignId, options = 
   const reviewChanges =
     camp.setup_state === "review_required" ||
     rules.setup_review?.admin_review_state === "changes_requested";
+  const serviceWindowActive = Boolean(
+    rules.service_window?.status === "active" && rules.service_window?.started_at && !reviewChanges
+  );
+  const testingReadyOrActive = reviewAccepted || serviceWindowActive;
   const reviewPending = camp.setup_state === "attested" || (groupDone && optinDone);
   const googleGroupLabel =
     (typeof camp.google_group === "string" && camp.google_group.trim()) || defaultGoogleGroup;
@@ -1050,16 +1054,16 @@ export async function getCampaignLiveStatusV14(env, user, campaignId, options = 
     {
       key: "review",
       label: "Setup verified & testing active",
-      status: reviewAccepted
+      status: testingReadyOrActive
         ? "done"
         : reviewChanges
           ? "blocked"
           : reviewPending
             ? "active"
             : "pending",
-      detail: reviewAccepted
+      detail: testingReadyOrActive
         ? rules.service_window?.started_at
-          ? `Testing active · Day ${rules.elapsed_days} of ${rules.service_days}`
+          ? `Testing active · Day ${Math.max(1, Math.ceil(Number(rules.elapsed_days || 0)))} of ${rules.service_days}`
           : "Setup verified — testing active"
         : reviewChanges
           ? rules.setup_review?.admin_review_note || "Action needed on Play Console setup"
@@ -1416,10 +1420,29 @@ export async function getCampaignLiveStatusV14(env, user, campaignId, options = 
     pipelineStage = "queued_for_device";
   } else if (!rules.entitlement_active || !groupDone || !optinDone) {
     pipelineStage = "setup_required";
-  } else if (!reviewAccepted) {
+  } else if (!testingReadyOrActive) {
     pipelineStage = "reviewing_setup";
   } else {
     pipelineStage = "daily_monitoring";
+  }
+
+  let dailyRollups = [];
+  try {
+    const rollRes = await env.DB.prepare(
+      `SELECT id, patrol_date, day_number, latest_job_id, latest_run_id, device_id,
+              session_mode, outcome, accounts_planned, accounts_passed, accounts_failed, accounts_blocked,
+              screenshots_count, logcats_count, ram_pss_mb, jank_pct, crash_count, anr_count,
+              summary_note, digest_email_sent_at, updated_at
+       FROM campaign_qa_daily_rollups
+       WHERE campaign_id = ?
+       ORDER BY patrol_date DESC
+       LIMIT 35`
+    )
+      .bind(camp.id)
+      .all();
+    dailyRollups = rollRes.results || [];
+  } catch {
+    dailyRollups = [];
   }
 
   const isJobActive = Boolean(activeOrLatestJob && ACTIVE_QA_JOB_STATUSES.has(activeOrLatestJob.status));
@@ -1439,6 +1462,7 @@ export async function getCampaignLiveStatusV14(env, user, campaignId, options = 
     health_summary: healthSummary,
     human_testing: humanTesting,
     latest_screenshots: latestScreenshots,
+    daily_rollups: dailyRollups,
     manual_run: manualRun,
     recommended_poll_ms: recommendedPollMs,
   };

@@ -653,3 +653,105 @@ test("V18-04 & V18-05 (BP-04/06/08/09b): Self-serve encrypted QA pool honors ui_
     db.close();
   }
 });
+
+test("V18-06: Native R2 chunked multipart APK upload bypasses Cloudflare 100 MB edge limit cleanly", async () => {
+  const { db, env, aliceCookie } = await createSeededEnv();
+  const { createInMemoryR2Bucket } = await import("../src/lib/r2_storage_v12d.js");
+  const { createHash } = await import("node:crypto");
+  env.QA_ARTIFACTS_BUCKET = createInMemoryR2Bucket({ multipart: true });
+  try {
+    await db
+      .prepare(
+        `INSERT INTO campaigns (id, user_id, app_name, app_package, plan_tier, status, group_confirmed, setup_state, created_at)
+         VALUES ('camp_v18_mp', 'usr_v18_alice', 'TakolioLarge', 'app.takolio.mobile', 'standard', 'active', 1, 'attested', datetime('now'))`
+      )
+      .run();
+
+    // Synthesize a valid minimal ZIP/APK payload split across 2 multipart chunks
+    const part1 = new Uint8Array(64 * 1024);
+    part1[0] = 0x50;
+    part1[1] = 0x4b;
+    part1[2] = 0x03;
+    part1[3] = 0x04;
+    const manifestMarker = new TextEncoder().encode("AndroidManifest.xmlclasses.dex");
+    part1.set(manifestMarker, 30);
+    const part2 = new Uint8Array(48 * 1024);
+    part2.fill(0x41);
+    const merged = new Uint8Array(part1.byteLength + part2.byteLength);
+    merged.set(part1, 0);
+    merged.set(part2, part1.byteLength);
+    const expectedSha = createHash("sha256").update(merged).digest("hex");
+
+    const initResp = await worker.fetch(
+      new Request(`${ORIGIN}/api/app/campaigns/camp_v18_mp/releases/upload-multipart/init`, {
+        method: "POST",
+        headers: { Cookie: aliceCookie, Origin: ORIGIN, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          version_code: 7,
+          version_name: "1.0.0",
+          total_size_bytes: merged.byteLength,
+        }),
+      }),
+      env
+    );
+    assert.equal(initResp.status, 201);
+    const initJson = await initResp.json();
+    const uploadId = initJson.upload_id || initJson.data?.upload_id;
+    const objectKey = initJson.object_key || initJson.data?.object_key;
+    assert.ok(uploadId && objectKey);
+
+    const p1Resp = await worker.fetch(
+      new Request(
+        `${ORIGIN}/api/app/campaigns/camp_v18_mp/releases/upload-multipart/part?upload_id=${encodeURIComponent(uploadId)}&object_key=${encodeURIComponent(objectKey)}&part_number=1`,
+        {
+          method: "PUT",
+          headers: { Cookie: aliceCookie, Origin: ORIGIN, "Content-Type": "application/octet-stream", "Content-Length": String(part1.byteLength) },
+          body: part1,
+        }
+      ),
+      env
+    );
+    assert.equal(p1Resp.status, 200);
+    const p1Json = await p1Resp.json();
+
+    const p2Resp = await worker.fetch(
+      new Request(
+        `${ORIGIN}/api/app/campaigns/camp_v18_mp/releases/upload-multipart/part?upload_id=${encodeURIComponent(uploadId)}&object_key=${encodeURIComponent(objectKey)}&part_number=2`,
+        {
+          method: "PUT",
+          headers: { Cookie: aliceCookie, Origin: ORIGIN, "Content-Type": "application/octet-stream", "Content-Length": String(part2.byteLength) },
+          body: part2,
+        }
+      ),
+      env
+    );
+    assert.equal(p2Resp.status, 200);
+    const p2Json = await p2Resp.json();
+
+    const compResp = await worker.fetch(
+      new Request(`${ORIGIN}/api/app/campaigns/camp_v18_mp/releases/upload-multipart/complete`, {
+        method: "POST",
+        headers: { Cookie: aliceCookie, Origin: ORIGIN, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          upload_id: uploadId,
+          object_key: objectKey,
+          parts: [
+            { part_number: 1, etag: p1Json.etag || p1Json.data?.etag },
+            { part_number: 2, etag: p2Json.etag || p2Json.data?.etag },
+          ],
+          version_code: 7,
+          version_name: "1.0.0",
+          apk_sha256: expectedSha,
+        }),
+      }),
+      env
+    );
+    assert.equal(compResp.status, 201);
+    const relRow = await db.prepare("SELECT * FROM app_releases WHERE campaign_id = 'camp_v18_mp'").first();
+    assert.equal(relRow.apk_sha256, expectedSha);
+    assert.equal(relRow.apk_size_bytes, merged.byteLength);
+    assert.equal(relRow.apk_r2_key, objectKey);
+  } finally {
+    db.close();
+  }
+});
