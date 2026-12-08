@@ -262,7 +262,7 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       }
     }
     assert.equal(allLocs.length, WAVE_A_INDEXABLE_PATHS.length);
-    assert.equal(WAVE_A_INDEXABLE_PATHS.length, 258);
+    assert.equal(WAVE_A_INDEXABLE_PATHS.length, 344);
     assert.equal(new Set(allLocs).size, WAVE_A_INDEXABLE_PATHS.length);
     for (const loc of allLocs) {
       const p = new URL(loc).pathname;
@@ -270,25 +270,36 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       assert.ok(!/\.(json|xml|txt|md)$/i.test(p), `Non-HTML machine file leaked into sitemap: ${loc}`);
     }
 
-    // 3. Graduated Wave A / Wave 8 routes emit index, follow & NO X-Robots-Tag; remaining Wave C locales stay 200 + noindex, follow + zero broken hreflang
+    // 3. Graduated Wave A / Wave 8 / Wave 9 routes (including all 16 global locales) emit index, follow & NO X-Robots-Tag
     for (const waveAPath of [
       "/",
       "/pricing",
       "/tools/android-15-16kb-bundle-auditor",
       "/blog/google-play-12-testers-14-days-complete-guide",
       "/blog/testers-community-alternatives-google-play-12-testers-2026",
+      "/blog/google-play-app-stuck-in-review-7-days-troubleshooting-guide",
+      "/blog/google-play-vs-apple-app-store-indie-developer-guide-2026",
+      "/blog/complete-2026-google-play-indie-android-launch-master-checklist",
       "/compare/gootester-vs-testers-community",
-      "/compare/gootester-vs-12tester",
+      "/compare/google-play-vs-apple-app-store-indie-2026",
+      "/compare/google-play-closed-testing-vs-testflight",
       "/hire-12-google-play-testers",
-      "/no-code-android-closed-testing",
+      "/android-closed-testing-qa-dashboard",
+      "/google-play-closed-testing-bundles",
       "/errors/testers-opted-in-count-stuck-at-zero",
       "/errors/billing-library-version-deprecated-upgrade-required",
+      "/errors/app-stuck-in-review-more-than-7-days",
       "/frameworks/replit-agent-android",
       "/frameworks/flutterflow",
+      "/frameworks/nativescript",
       "/declarations/health-apps-declaration",
       "/declarations/play-age-signals-and-minor-safety",
       "/vi",
-      "/ja/guides/12-testers-14-days"
+      "/ko",
+      "/de",
+      "/ja/guides/12-testers-14-days",
+      "/ko/guides/12-testers-14-days",
+      "/th/guides/developer-verification-2027"
     ]) {
       const r = await worker.fetch(new Request(`https://gootester.com${waveAPath}`), env);
       assert.equal(r.status, 200);
@@ -297,22 +308,12 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       assert.ok(h.includes('content="index, follow'));
     }
 
-    for (const waveCPath of [
-      "/ko",
-      "/de",
-      "/fr",
-      "/tr",
-      "/hi",
-      "/ko/guides/12-testers-14-days",
-      "/th/guides/developer-verification-2027"
-    ]) {
-      const r = await worker.fetch(new Request(`https://gootester.com${waveCPath}`), env);
-      assert.equal(r.status, 200, `Wave C ${waveCPath} must stay 200 OK for users`);
-      assert.equal(r.headers.get("X-Robots-Tag"), "noindex, follow");
-      const h = await r.text();
-      assert.ok(h.includes('<meta name="robots" content="noindex, follow" />'));
-      assert.ok(!h.includes("hreflang="), `Noindexed Wave C route ${waveCPath} must not emit hreflang links`);
-      assert.ok(stripTagsToWords(h) > 100, `Wave C route ${waveCPath} must keep rich SSR HTML`);
+    // Reciprocal hreflang check across all 16 graduated global locales on / and /ko
+    const rootHtml = await (await worker.fetch(new Request("https://gootester.com/"), env)).text();
+    const koHtml = await (await worker.fetch(new Request("https://gootester.com/ko"), env)).text();
+    for (const lang of ["en", "vi", "pt", "es", "id", "tr", "ko", "ja", "de", "fr", "hi", "pl", "it", "nl", "th", "zh", "x-default"]) {
+      assert.ok(rootHtml.includes(`hreflang="${lang}"`), `/ missing hreflang="${lang}"`);
+      assert.ok(koHtml.includes(`hreflang="${lang}"`), `/ko missing reciprocal hreflang="${lang}"`);
     }
 
     // 4. Wave D literal duplicate blog posts return 301 Permanent Redirect to canonical targets

@@ -230,7 +230,9 @@ const BOFU_ROOT_SLUGS = new Set([
   "hire-12-google-play-testers",
   "no-code-android-closed-testing",
   "google-play-14-day-closed-testing-service",
-  "android-16-api-36-compliance-testing"
+  "android-16-api-36-compliance-testing",
+  "android-closed-testing-qa-dashboard",
+  "google-play-closed-testing-bundles"
 ]);
 
 const I18N_LANG_SLUGS = new Set([
@@ -486,6 +488,8 @@ export function AppRouter() {
         <Route path="/no-code-android-closed-testing" element={<BofuSolutionRoute.Component />} />
         <Route path="/google-play-14-day-closed-testing-service" element={<BofuSolutionRoute.Component />} />
         <Route path="/android-16-api-36-compliance-testing" element={<BofuSolutionRoute.Component />} />
+        <Route path="/android-closed-testing-qa-dashboard" element={<BofuSolutionRoute.Component />} />
+        <Route path="/google-play-closed-testing-bundles" element={<BofuSolutionRoute.Component />} />
         <Route path="/vi" element={<LocalizedLandingRoute.Component />} />
         <Route path="/pt" element={<LocalizedLandingRoute.Component />} />
         <Route path="/es" element={<LocalizedLandingRoute.Component />} />

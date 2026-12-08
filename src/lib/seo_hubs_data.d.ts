@@ -29,7 +29,9 @@ export type BofuSolutionSlug =
   | "hire-12-google-play-testers"
   | "no-code-android-closed-testing"
   | "google-play-14-day-closed-testing-service"
-  | "android-16-api-36-compliance-testing";
+  | "android-16-api-36-compliance-testing"
+  | "android-closed-testing-qa-dashboard"
+  | "google-play-closed-testing-bundles";
 
 export type CompareGuideSlug =
   | "best-google-play-closed-testing-services-2026"
@@ -47,7 +49,11 @@ export type CompareGuideSlug =
   | "gootester-vs-ontest-app"
   | "gootester-vs-closedtestpro"
   | "gootester-vs-fasttesters-and-realapptesters"
-  | "google-play-closed-testing-vs-firebase-app-distribution";
+  | "google-play-closed-testing-vs-firebase-app-distribution"
+  | "google-play-vs-apple-app-store-indie-2026"
+  | "gootester-vs-betatribe-and-testerbee"
+  | "gootester-vs-intesters-and-testmyapps"
+  | "google-play-closed-testing-vs-testflight";
 
 export type SampleReportBlueprintId =
   | "human-continuity-lineage-blueprint"

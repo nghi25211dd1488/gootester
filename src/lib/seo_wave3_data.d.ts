@@ -22,7 +22,11 @@ export type FrameworkPlaybookSlug =
   | "kodular-app-inventor"
   | "bubble-median-wrapper"
   | "construct-3-gdevelop"
-  | "unreal-engine-android";
+  | "unreal-engine-android"
+  | "nativescript"
+  | "cordova-apache"
+  | "libgdx-android"
+  | "defold-gamemaker-android";
 
 export type PlayConsoleErrorSlug =
   | "item-not-found-testing-url"
@@ -54,7 +58,13 @@ export type PlayConsoleErrorSlug =
   | "play-age-signals-significant-change-blocked"
   | "sms-call-log-permission-declaration-rejected"
   | "admob-ad-serving-limited-during-closed-testing"
-  | "play-integrity-classic-api-deprecated-error";
+  | "play-integrity-classic-api-deprecated-error"
+  | "app-stuck-in-review-more-than-7-days"
+  | "device-not-compatible-with-this-version"
+  | "deceptive-behavior-impersonation-metadata-rejection"
+  | "query-all-packages-permission-rejected"
+  | "background-location-permission-video-rejected"
+  | "pre-registration-locked-production-access-required";
 
 export type PlayConsoleErrorSeverity =
   | "Blocker"

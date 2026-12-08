@@ -22,6 +22,7 @@
 import { WAVE6_PLAY_ERRORS } from "./seo_wave6_hubs.js";
 import { WAVE7_FRAMEWORKS, WAVE7_PLAY_ERRORS } from "./seo_wave7_hubs.js";
 import { WAVE8_FRAMEWORKS, WAVE8_PLAY_ERRORS } from "./seo_wave8_hubs.js";
+import { WAVE9_FRAMEWORKS, WAVE9_PLAY_ERRORS } from "./seo_wave9_hubs.js";
 
 function deepFreeze(obj) {
   if (!obj || typeof obj !== "object" || Object.isFrozen(obj)) {
@@ -1363,10 +1364,12 @@ package/signed=true`
     ]
   },
   ...WAVE7_FRAMEWORKS,
-  ...WAVE8_FRAMEWORKS
+  ...WAVE8_FRAMEWORKS,
+  ...WAVE9_FRAMEWORKS
 ]);
 
 export const PLAY_CONSOLE_ERRORS = deepFreeze([
+  ...WAVE9_PLAY_ERRORS,
   ...WAVE8_PLAY_ERRORS,
   ...WAVE7_PLAY_ERRORS,
   ...WAVE6_PLAY_ERRORS,

@@ -52,10 +52,26 @@ export const WAVE_D_REDIRECTS = Object.freeze({
 /**
  * Only currently indexable locales may appear in `<link rel="alternate" hreflang="...">`
  * and `/sitemap-i18n.xml`.
- * Tier-1 Android Indie Markets graduated in Wave 8: EN + VI, PT, ES, ID, JA.
- * Remaining 10 locales stay cleanly in Wave C (`200 OK`, `noindex, follow`).
+ * Wave 9 Full Global Graduation: All 16 supported languages (EN + 15 translated hubs & 60 guides = 75 i18n URLs).
  */
-export const ACTIVE_INDEXABLE_LOCALES = Object.freeze(["en", "vi", "pt", "es", "id", "ja"]);
+export const ACTIVE_INDEXABLE_LOCALES = Object.freeze([
+  "en",
+  "vi",
+  "pt",
+  "es",
+  "id",
+  "tr",
+  "ko",
+  "ja",
+  "de",
+  "fr",
+  "hi",
+  "pl",
+  "it",
+  "nl",
+  "th",
+  "zh"
+]);
 
 const ACTIVE_NON_EN_LOCALES = Object.freeze(ACTIVE_INDEXABLE_LOCALES.filter((l) => l !== "en"));
 const ACTIVE_NON_EN_LOCALE_SET = new Set(ACTIVE_NON_EN_LOCALES);

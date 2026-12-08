@@ -374,7 +374,8 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.ok(homeHtml.includes('<link rel="alternate" hreflang="en" href="https://gootester.com/" />'));
     assert.ok(homeHtml.includes('<link rel="alternate" hreflang="x-default" href="https://gootester.com/" />'));
     assert.ok(homeHtml.includes('<link rel="alternate" hreflang="vi" href="https://gootester.com/vi" />'));
-    assert.ok(!homeHtml.includes('hreflang="ko"'), "Wave C noindex locales must NOT be emitted in hreflang");
+    assert.ok(homeHtml.includes('<link rel="alternate" hreflang="ko" href="https://gootester.com/ko" />'));
+    assert.ok(homeHtml.includes('<link rel="alternate" hreflang="ja" href="https://gootester.com/ja" />'));
     assert.ok(
       homeHtml.includes('<link rel="alternate" type="text/plain" title="LLMs Context" href="https://gootester.com/llms.txt" />')
     );
@@ -523,7 +524,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const blogApiResp = await worker.fetch(new Request("https://gootester.com/api/public/blog"), env);
     assert.equal(blogApiResp.status, 200);
     const blogApiJson = await blogApiResp.json();
-    assert.equal(blogApiJson.data.total_articles, 100);
+    assert.equal(blogApiJson.data.total_articles, 120);
     assert.equal(blogApiJson.data.categories.length, 6);
 
     // 8. Phase 2 SEO/GEO v2: RSS 2.0, .md Markdown Mirrors, Tools, Compare, Glossary, BOFU & Wave C i18n Hubs
@@ -565,7 +566,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.equal(glossaryResp.status, 200);
     assert.ok((await glossaryResp.text()).includes('"@type":"DefinedTermSet"'));
 
-    // Tier-1 graduated i18n hub (/vi) is index, follow with reciprocal hreflang ONLY for active locales (never Wave C /ko)
+    // Graduated global i18n hub (/vi) is index, follow with reciprocal hreflang across all 16 active locales
     const viResp = await worker.fetch(new Request("https://gootester.com/vi"), env);
     assert.equal(viResp.status, 200);
     assert.equal(viResp.headers.get("X-Robots-Tag"), null);
@@ -573,12 +574,12 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.ok(viHtml.includes('<html lang="vi"'));
     assert.ok(viHtml.includes('content="index, follow'));
     assert.ok(viHtml.includes('hreflang="pt"'));
-    assert.ok(!viHtml.includes('hreflang="ko"'), "Graduated Tier-1 i18n hub must not emit hreflang to Wave C noindex locales");
+    assert.ok(viHtml.includes('hreflang="ko"'));
 
     assert.ok(sitemapXml.includes("xmlns:image="));
     assert.ok(sitemapXml.includes("<image:loc>https://gootester.com/assets/blog/"));
-    assert.ok(sitemapXml.includes('hreflang="vi"'), "Graduated Tier-1 locale vi should appear in XML sitemap hreflang");
-    assert.ok(!sitemapXml.includes('hreflang="ko"'), "Wave C noindex locales must not appear in XML sitemap hreflang");
+    assert.ok(sitemapXml.includes('hreflang="vi"'));
+    assert.ok(sitemapXml.includes('hreflang="ko"'));
 
     // 9. Wave 3 Silo Hubs, Framework Playbooks, Error Guides, /facts.json & /sitemap-index.xml
     const topicResp = await worker.fetch(
@@ -607,15 +608,16 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     const factsJson = await factsResp.json();
     assert.equal(factsJson.entity.managed_google_group, "gootester-community@googlegroups.com");
     assert.equal(factsJson.entity.production_approval_guaranteed, false);
-    assert.equal(factsJson.knowledge_hubs.blog_guides_count, 100);
+    assert.equal(factsJson.knowledge_hubs.blog_guides_count, 120);
     assert.equal(factsJson.knowledge_hubs.free_tools_count, 16);
-    assert.equal(factsJson.knowledge_hubs.framework_playbooks_count, 24);
-    assert.equal(factsJson.knowledge_hubs.error_diagnostics_count, 30);
+    assert.equal(factsJson.knowledge_hubs.framework_playbooks_count, 28);
+    assert.equal(factsJson.knowledge_hubs.error_diagnostics_count, 36);
     assert.equal(factsJson.knowledge_hubs.app_content_declarations_count, 12);
-    assert.equal(factsJson.knowledge_hubs.compare_guides_count, 16);
-    assert.equal(factsJson.knowledge_hubs.bofu_solutions_count, 13);
+    assert.equal(factsJson.knowledge_hubs.compare_guides_count, 20);
+    assert.equal(factsJson.knowledge_hubs.bofu_solutions_count, 15);
     assert.equal(factsJson.knowledge_hubs.i18n_pillar_guides_count, 60);
     assert.equal(factsJson.knowledge_hubs.supported_locales.length, 16);
+    assert.equal(factsJson.knowledge_hubs.wave_a_indexed_urls_count, 344);
 
     const smIdxResp = await worker.fetch(new Request("https://gootester.com/sitemap-index.xml"), env);
     assert.equal(smIdxResp.status, 200);
@@ -638,14 +640,15 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
     assert.ok(intHtml.includes('"@type":"SoftwareSourceCode"'));
     assert.ok(intHtml.includes("gootester-ci-release-action"));
 
-    // 11. Wave C Internationalization Hubs (remaining 10 locales stay 200 OK, noindex, follow; zero broken hreflang)
+    // 11. Full Global Internationalization Hubs (all 16 locales graduated to index, follow with reciprocal hreflang)
     for (const lang of ["ko", "de", "fr", "hi", "tr"]) {
       const lResp = await worker.fetch(new Request(`https://gootester.com/${lang}`), env);
       assert.equal(lResp.status, 200, `Expected 200 for /${lang}`);
-      assert.equal(lResp.headers.get("X-Robots-Tag"), "noindex, follow");
+      assert.equal(lResp.headers.get("X-Robots-Tag"), null);
       const lHtml = await lResp.text();
       assert.ok(lHtml.includes(`<html lang="${lang}"`));
-      assert.ok(lHtml.includes('<meta name="robots" content="noindex, follow" />'));
+      assert.ok(lHtml.includes('content="index, follow'));
+      assert.ok(lHtml.includes('hreflang="en"'));
     }
 
     const koGuideResp = await worker.fetch(
@@ -653,11 +656,11 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
       env
     );
     assert.equal(koGuideResp.status, 200);
-    assert.equal(koGuideResp.headers.get("X-Robots-Tag"), "noindex, follow");
+    assert.equal(koGuideResp.headers.get("X-Robots-Tag"), null);
     const koGuideHtml = await koGuideResp.text();
     assert.ok(koGuideHtml.includes('<html lang="ko"'));
     assert.ok(koGuideHtml.includes('"@type":"TechArticle"'));
-    assert.ok(!blogArticleHtml.includes('hreflang="ko"'), "Wave A English guide must not emit hreflang to noindex Wave C guide");
+    assert.ok(blogArticleHtml.includes('hreflang="ko"'), "Graduated English pillar guide must emit reciprocal hreflang to /ko guide");
 
     const benchResp = await worker.fetch(
       new Request("https://gootester.com/benchmarks/google-play-closed-testing-2026"),
@@ -710,6 +713,15 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
       "/blog/testers-community-alternatives-google-play-12-testers-2026",
       "/blog/flutterflow-google-play-closed-testing-12-testers-guide",
       "/blog/google-play-billing-library-8-migration-guide-2026-deadline",
+      "/blog/google-play-app-stuck-in-review-7-days-troubleshooting-guide",
+      "/blog/google-play-vs-apple-app-store-indie-developer-guide-2026",
+      "/blog/complete-2026-google-play-indie-android-launch-master-checklist",
+      "/compare/google-play-vs-apple-app-store-indie-2026",
+      "/compare/google-play-closed-testing-vs-testflight",
+      "/frameworks/nativescript",
+      "/errors/app-stuck-in-review-more-than-7-days",
+      "/android-closed-testing-qa-dashboard",
+      "/google-play-closed-testing-bundles",
       "/pl",
       "/it",
       "/nl",

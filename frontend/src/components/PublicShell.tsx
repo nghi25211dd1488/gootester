@@ -262,6 +262,9 @@ export const PublicFooter: React.FC = () => {
                 <SafeLink to="/no-code-android-closed-testing">No-code Android closed testing</SafeLink>
               </li>
               <li>
+                <SafeLink to="/google-play-closed-testing-bundles">Multi-app testing bundles</SafeLink>
+              </li>
+              <li>
                 <SafeLink to="/production-access-rejection-recovery">Rejection recovery</SafeLink>
               </li>
               <li>

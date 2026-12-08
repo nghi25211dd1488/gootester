@@ -25,6 +25,9 @@ import { CLUSTER_13_GLOBAL_MARKETS_MONETIZATION_ARTICLES } from "./blog/cluster_
 import { CLUSTER_14_COMPETITOR_ALTERNATIVES_BOFU_ARTICLES } from "./blog/cluster_14_competitor_alternatives_bofu.js";
 import { CLUSTER_15_NOCODE_BUILDERS_PLAYBOOKS_ARTICLES } from "./blog/cluster_15_nocode_builders_playbooks.js";
 import { CLUSTER_16_2026_2027_PLAY_POLICY_FIXES_ARTICLES } from "./blog/cluster_16_2026_2027_play_policy_fixes.js";
+import { CLUSTER_17_REVIEW_QUEUES_AND_APPEALS_ARTICLES } from "./blog/cluster_17_review_queues_and_appeals.js";
+import { CLUSTER_18_MONETIZATION_STORE_STRATEGY_ARTICLES } from "./blog/cluster_18_monetization_store_strategy.js";
+import { CLUSTER_19_DEVICE_COMPATIBILITY_AND_AGENCY_QA_ARTICLES } from "./blog/cluster_19_device_compatibility_and_agency_qa.js";
 
 export const BLOG_CATEGORIES = Object.freeze([
   Object.freeze({
@@ -155,7 +158,10 @@ const RAW_ARTICLES = [
   ...CLUSTER_13_GLOBAL_MARKETS_MONETIZATION_ARTICLES,
   ...CLUSTER_14_COMPETITOR_ALTERNATIVES_BOFU_ARTICLES,
   ...CLUSTER_15_NOCODE_BUILDERS_PLAYBOOKS_ARTICLES,
-  ...CLUSTER_16_2026_2027_PLAY_POLICY_FIXES_ARTICLES
+  ...CLUSTER_16_2026_2027_PLAY_POLICY_FIXES_ARTICLES,
+  ...CLUSTER_17_REVIEW_QUEUES_AND_APPEALS_ARTICLES,
+  ...CLUSTER_18_MONETIZATION_STORE_STRATEGY_ARTICLES,
+  ...CLUSTER_19_DEVICE_COMPATIBILITY_AND_AGENCY_QA_ARTICLES
 ];
 
 export const BLOG_ARTICLES = Object.freeze(

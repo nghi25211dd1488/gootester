@@ -27,6 +27,7 @@ import { WAVE6_I18N_LANDING_HUBS } from "./seo_wave6_i18n.js";
 import { WAVE7_FREE_TOOLS, WAVE7_COMPARE_GUIDES } from "./seo_wave7_hubs.js";
 import { WAVE7_I18N_LANDING_HUBS } from "./seo_wave7_i18n.js";
 import { WAVE8_BOFU_SOLUTIONS, WAVE8_COMPARE_GUIDES } from "./seo_wave8_hubs.js";
+import { WAVE9_BOFU_SOLUTIONS, WAVE9_COMPARE_GUIDES } from "./seo_wave9_hubs.js";
 
 function deepFreeze(obj) {
   if (!obj || typeof obj !== "object" || Object.isFrozen(obj)) {
@@ -1187,7 +1188,8 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
     ]
   },
   ...WAVE6_BOFU_SOLUTIONS,
-  ...WAVE8_BOFU_SOLUTIONS
+  ...WAVE8_BOFU_SOLUTIONS,
+  ...WAVE9_BOFU_SOLUTIONS
 ]);
 
 export const COMPARE_GUIDES_CATALOG = deepFreeze([
@@ -2001,7 +2003,8 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
     ]
   },
   ...WAVE7_COMPARE_GUIDES,
-  ...WAVE8_COMPARE_GUIDES
+  ...WAVE8_COMPARE_GUIDES,
+  ...WAVE9_COMPARE_GUIDES
 ]);
 
 export const SAMPLE_REPORTS_BLUEPRINTS = deepFreeze([
