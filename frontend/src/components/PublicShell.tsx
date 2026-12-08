@@ -256,6 +256,12 @@ export const PublicFooter: React.FC = () => {
                 <SafeLink to="/google-play-12-testers">12 testers for Google Play</SafeLink>
               </li>
               <li>
+                <SafeLink to="/hire-12-google-play-testers">Hire 12 Google Play testers</SafeLink>
+              </li>
+              <li>
+                <SafeLink to="/no-code-android-closed-testing">No-code Android closed testing</SafeLink>
+              </li>
+              <li>
                 <SafeLink to="/production-access-rejection-recovery">Rejection recovery</SafeLink>
               </li>
               <li>

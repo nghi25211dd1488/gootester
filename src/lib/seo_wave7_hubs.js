@@ -22,6 +22,8 @@
  * - Every item exposes an Answer-First `directAnswer` (45–58 words) for GEO citation extraction.
  */
 
+import { WAVE8_DECLARATIONS } from "./seo_wave8_hubs.js";
+
 function deepFreeze(obj) {
   if (!obj || typeof obj !== "object" || Object.isFrozen(obj)) {
     return obj;
@@ -1122,7 +1124,8 @@ export const APP_CONTENT_DECLARATIONS = deepFreeze([
       "google-play-data-safety-permissions-policy-rejections-guide",
       "google-play-personal-vs-organization-developer-account-duns"
     ]
-  }
+  },
+  ...WAVE8_DECLARATIONS
 ]);
 
 /* ============================================================================

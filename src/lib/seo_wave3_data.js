@@ -21,6 +21,7 @@
 
 import { WAVE6_PLAY_ERRORS } from "./seo_wave6_hubs.js";
 import { WAVE7_FRAMEWORKS, WAVE7_PLAY_ERRORS } from "./seo_wave7_hubs.js";
+import { WAVE8_FRAMEWORKS, WAVE8_PLAY_ERRORS } from "./seo_wave8_hubs.js";
 
 function deepFreeze(obj) {
   if (!obj || typeof obj !== "object" || Object.isFrozen(obj)) {
@@ -1361,10 +1362,12 @@ package/signed=true`
       "fix-google-play-closed-testing-item-not-found-404-error"
     ]
   },
-  ...WAVE7_FRAMEWORKS
+  ...WAVE7_FRAMEWORKS,
+  ...WAVE8_FRAMEWORKS
 ]);
 
 export const PLAY_CONSOLE_ERRORS = deepFreeze([
+  ...WAVE8_PLAY_ERRORS,
   ...WAVE7_PLAY_ERRORS,
   ...WAVE6_PLAY_ERRORS,
   {

@@ -5,7 +5,7 @@
   <rect x="32" y="24" width="736" height="50" rx="14" fill="#161E19"/>
   <circle cx="56" cy="49" r="6" fill="#2456B5"/>
   <text x="74" y="46" fill="#F5F7F1" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="800">ENGINEERING WORKFLOW DIAGRAM — GOOGLE GROUPS VS. STATIC EMAIL LISTS</text>
-  <text x="74" y="63" fill="#B8C4B9" font-family="JetBrains Mono, monospace" font-size="10">GOOtester V12 Architecture · Dynamic Roster · Manual Re-Reviews · testers@gootester.com</text>
+  <text x="74" y="63" fill="#B8C4B9" font-family="JetBrains Mono, monospace" font-size="10">GOOtester V12 Architecture · Dynamic Roster · Manual Re-Reviews · gootester-community@googlegroups.com</text>
 
   <!-- 4 Workflow Stages -->
   <rect x="32" y="96" width="170" height="152" rx="16" fill="#FFFFFF" stroke="#151A16" stroke-width="2"/>
@@ -22,7 +22,7 @@
   <rect x="236" y="114" width="66" height="24" rx="12" fill="#161E19"/>
   <text x="269" y="130" text-anchor="middle" fill="#C1FA45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="800">STEP 02</text>
   <text x="236" y="166" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="800">Bind Managed Group</text>
-  <text x="236" y="188" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">testers@gootester.com</text>
+  <text x="236" y="188" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">gootester-community@googlegroups.com</text>
   <rect x="236" y="214" width="138" height="18" rx="9" fill="#F0F1E8"/>
   <circle cx="247" cy="223" r="4" fill="#151A16"/>
   <text x="257" y="227" fill="#151A16" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">CHECKPOINT PASS</text>

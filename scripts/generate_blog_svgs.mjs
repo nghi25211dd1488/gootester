@@ -41,7 +41,7 @@ const ARTICLE_VISUAL_SPECS = [
     metricC: { label: "Play Console Access", value: "Zero Credentials", tone: "blue" },
     stages: [
       { step: "01", title: "Register Package", sub: "Gradle / Expo / Flutter" },
-      { step: "02", title: "Google Group", sub: "testers@gootester.com" },
+      { step: "02", title: "Google Group", sub: "gootester-community@googlegroups.com" },
       { step: "03", title: "14-Day Continuity", sub: "12-25 Human Testers" },
       { step: "04", title: "Production Access", sub: "3-Question Evidence Kit" }
     ]
@@ -144,7 +144,7 @@ const ARTICLE_VISUAL_SPECS = [
     metricB: { label: "Top Root Cause", value: "Unpublished Group", tone: "amber" },
     metricC: { label: "Verified State", value: "200 OK Opt-In Ready", tone: "green" },
     stages: [
-      { step: "01", title: "Add Google Group", sub: "testers@gootester.com" },
+      { step: "01", title: "Add Google Group", sub: "gootester-community@googlegroups.com" },
       { step: "02", title: "Enable Countries", sub: "All Global Regions" },
       { step: "03", title: "Publishing Overview", sub: "Send Changes for Review" },
       { step: "04", title: "Preflight Check", sub: "Opt-In Link Live" }
@@ -159,10 +159,10 @@ const ARTICLE_VISUAL_SPECS = [
     subline: "Dynamic Tester Routing Without Sharing Credentials",
     metricA: { label: "Google Group Mode", value: "Dynamic Roster", tone: "green" },
     metricB: { label: "CSV Email Lists", value: "Manual Re-Reviews", tone: "amber" },
-    metricC: { label: "Managed Group", value: "testers@gootester.com", tone: "lime" },
+    metricC: { label: "Managed Group", value: "gootester-community@googlegroups.com", tone: "lime" },
     stages: [
       { step: "01", title: "Closed Track Testers", sub: "Select Google Groups" },
-      { step: "02", title: "Bind Managed Group", sub: "testers@gootester.com" },
+      { step: "02", title: "Bind Managed Group", sub: "gootester-community@googlegroups.com" },
       { step: "03", title: "Save & Publish", sub: "One-Time Track Review" },
       { step: "04", title: "Instant Replacements", sub: "Zero Console Edits" }
     ]
@@ -371,7 +371,7 @@ const ARTICLE_VISUAL_SPECS = [
     stages: [
       { step: "01", title: "Configure app.json", sub: "expo.android.package" },
       { step: "02", title: "Run EAS Production", sub: "eas build -p android" },
-      { step: "03", title: "Upload AAB to Closed", sub: "Bind testers@gootester.com" },
+      { step: "03", title: "Upload AAB to Closed", sub: "Bind gootester-community@googlegroups.com" },
       { step: "04", title: "Sync CI Releases", sub: "2-3 Iterative Builds" }
     ]
   },
@@ -562,7 +562,7 @@ const ARTICLE_VISUAL_SPECS = [
     stages: [
       { step: "01", title: "Compare 5 Channels", sub: "Time vs Dropout Risk" },
       { step: "02", title: "Select Per-App Plan", sub: "$6 / $12 / $20 One-Time" },
-      { step: "03", title: "Verify Google Group", sub: "testers@gootester.com" },
+      { step: "03", title: "Verify Google Group", sub: "gootester-community@googlegroups.com" },
       { step: "04", title: "14-Day Managed Run", sub: "Export Evidence Report" }
     ]
   },
@@ -612,7 +612,7 @@ const ARTICLE_VISUAL_SPECS = [
     metricC: { label: "Keystore Custody", value: "100% Developer Owned", tone: "blue" },
     stages: [
       { step: "01", title: "Keep Console Private", sub: "Zero Third-Party Users" },
-      { step: "02", title: "Add Google Group Email", sub: "testers@gootester.com" },
+      { step: "02", title: "Add Google Group Email", sub: "gootester-community@googlegroups.com" },
       { step: "03", title: "Share Only Opt-In URL", sub: "Public Testing Link" },
       { step: "04", title: "100% Isolation", sub: "Zero Association Risk" }
     ]
@@ -683,7 +683,7 @@ const ARTICLE_VISUAL_SPECS = [
     stages: [
       { step: "01", title: "Create New App ID", sub: "Play Console Draft" },
       { step: "02", title: "Per-App Gate", sub: "12 Testers Triggered" },
-      { step: "03", title: "14-Day Cohort", sub: "testers@gootester.com" },
+      { step: "03", title: "14-Day Cohort", sub: "gootester-community@googlegroups.com" },
       { step: "04", title: "Unlock App Production", sub: "Independent Approval" }
     ]
   },
@@ -1070,7 +1070,7 @@ function renderRightVisualPanel(spec) {
       `<circle cx="482" cy="159" r="13" fill="#237A2A"/>`,
       `<path d="M477 159L480.5 162.5L487.5 155.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
       `<text x="504" y="154" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Google Group Authorized</text>`,
-      `<text x="504" y="172" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="11">testers@gootester.com · 170+ Regions</text>`,
+      `<text x="504" y="172" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="11">gootester-community@googlegroups.com · 170+ Regions</text>`,
       `<rect x="458" y="196" width="138" height="54" rx="12" fill="#EBF9CC" stroke="#151A16" stroke-width="1.5"/>`,
       `<text x="472" y="218" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">PUBLISHING OVERVIEW</text>`,
       `<text x="472" y="236" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="800">Changes Live</text>`,
@@ -1267,7 +1267,7 @@ const OG_CARDS = [
     eyebrow: "GOOTESTER DIAGNOSTICS · PLAY CONSOLE SETUP",
     title: "Fix Opt-In HTTP 404 & Play Signing Errors",
     subtitle: "Step-by-Step Playbooks for Google Groups, Publishing Overview & SHA-1 Certs",
-    pills: ["testers@gootester.com", "170+ Global Regions", "Zero Credentials Shared"]
+    pills: ["gootester-community@googlegroups.com", "170+ Global Regions", "Zero Credentials Shared"]
   },
   {
     id: "og-blog-rejection",
@@ -1300,7 +1300,7 @@ const OG_CARDS = [
   {
     id: "og-tools",
     eyebrow: "GOOTESTER FREE DEVELOPER TOOLS",
-    title: "6 Free Google Play Closed Testing Tools",
+    title: "16 Free Google Play Closed Testing Tools",
     subtitle: "14-Day Calculator · Eligibility Checker · Opt-In Validator · 3-Question Builder · API 35/16KB Auditor",
     pills: ["100% Free · Zero Login", "Instant Browser Audit", "gootester.com/tools"]
   },

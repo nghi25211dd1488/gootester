@@ -267,16 +267,18 @@ export const DeclarationDetailPage: React.FC = () => {
                         <SafeInlineText text={p} />
                       </p>
                     ))}
-                    <ul className="gt-feature-list">
-                      {sec.bullets.map((b, bIdx) => (
-                        <li key={bIdx}>
-                          <CheckCircle2 size={16} className="gt-pill-icon" aria-hidden="true" />
-                          <span>
-                            <SafeInlineText text={b} />
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+                    {sec.bullets && sec.bullets.length > 0 ? (
+                      <ul className="gt-feature-list">
+                        {sec.bullets.map((b, bIdx) => (
+                          <li key={bIdx}>
+                            <CheckCircle2 size={16} className="gt-pill-icon" aria-hidden="true" />
+                            <span>
+                              <SafeInlineText text={b} />
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </section>
                 </Card>
               ))}

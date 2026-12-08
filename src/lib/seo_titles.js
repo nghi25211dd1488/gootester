@@ -22,7 +22,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-home.png",
     markdownMirrorPath: "/index.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/pricing": Object.freeze({
     title: "Google Play Closed Testing Pricing ($6–$20/App) — GOOtester",
@@ -32,7 +32,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-pricing.png",
     markdownMirrorPath: "/pricing.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/how-it-works": Object.freeze({
     title: "How 14-Day Google Play Closed Testing Works — GOOtester",
@@ -42,7 +42,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "article",
     ogImagePath: "/assets/og/og-how-it-works.png",
     markdownMirrorPath: "/how-it-works.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/faq": Object.freeze({
     title: "Google Play 12-Tester Closed Testing FAQ — GOOtester",
@@ -52,7 +52,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-home.png",
     markdownMirrorPath: "/faq.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/blog": Object.freeze({
     title: "Android Release & Play Closed Testing Blog — GOOtester",
@@ -62,7 +62,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-blog-policy.png",
     markdownMirrorPath: "/blog.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/tools": Object.freeze({
     title: "16 Free Google Play Closed Testing Tools — GOOtester",
@@ -72,7 +72,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-tools.png",
     markdownMirrorPath: "/tools.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/compare": Object.freeze({
     title: "Google Play Closed Testing Options Compared — GOOtester",
@@ -82,7 +82,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-compare.png",
     markdownMirrorPath: "/compare.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/sample-reports": Object.freeze({
     title: "Sample Closed Testing & ADB QA Reports — GOOtester",
@@ -92,7 +92,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-sample-reports.png",
     markdownMirrorPath: "/sample-reports.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/glossary": Object.freeze({
     title: "Google Play Closed Testing & Vitals Glossary — GOOtester",
@@ -102,7 +102,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-glossary.png",
     markdownMirrorPath: "/glossary.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/frameworks": Object.freeze({
     title: "Android .aab Closed Testing by Framework — GOOtester",
@@ -112,7 +112,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-blog-frameworks.png",
     markdownMirrorPath: "/frameworks.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/errors": Object.freeze({
     title: "Google Play Console Closed Testing Error Fixes — GOOtester",
@@ -122,7 +122,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-blog-troubleshooting.png",
     markdownMirrorPath: "/errors.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/declarations": Object.freeze({
     title: "Google Play App Content Declarations Guide — GOOtester",
@@ -132,7 +132,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-blog-policy.png",
     markdownMirrorPath: "/declarations.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/benchmarks/google-play-closed-testing-2026": Object.freeze({
     title: "2026 Play Closed Testing Survival Benchmarks — GOOtester",
@@ -142,7 +142,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "article",
     ogImagePath: "/assets/og/og-sample-reports.png",
     markdownMirrorPath: "/benchmarks/google-play-closed-testing-2026.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/methodology": Object.freeze({
     title: "Evidence Provenance & Testing Methodology — GOOtester",
@@ -152,7 +152,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-sample-reports.png",
     markdownMirrorPath: "/methodology.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/integrations": Object.freeze({
     title: "GitHub Action & CI/CD Closed Testing Sync — GOOtester",
@@ -162,7 +162,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-tools.png",
     markdownMirrorPath: "/integrations.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/support": Object.freeze({
     title: "Google Play Closed Testing Support Center — GOOtester",
@@ -172,7 +172,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-home.png",
     markdownMirrorPath: "/support.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/legal/terms": Object.freeze({
     title: "Terms of Service & Closed Testing Scope — GOOtester",
@@ -182,7 +182,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-home.png",
     markdownMirrorPath: "/legal/terms.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/legal/privacy": Object.freeze({
     title: "Privacy Policy & Tester Data Protection — GOOtester",
@@ -192,7 +192,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-home.png",
     markdownMirrorPath: "/legal/privacy.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   }),
   "/legal/refund": Object.freeze({
     title: "Retest & Refund Policy for Closed Testing — GOOtester",
@@ -202,7 +202,7 @@ export const CORE_ROUTE_SEO = Object.freeze({
     ogType: "website",
     ogImagePath: "/assets/og/og-home.png",
     markdownMirrorPath: "/legal/refund.md",
-    lastmod: "2026-11-27"
+    lastmod: "2026-12-08"
   })
 });
 

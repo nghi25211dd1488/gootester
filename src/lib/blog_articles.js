@@ -22,6 +22,9 @@ import { CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES } from "./blog/cluster_10_2027_
 import { CLUSTER_11_SCALE_TRANSFERS_AI_ARTICLES } from "./blog/cluster_11_scale_transfers_ai.js";
 import { CLUSTER_12_2027_VERIFICATION_DECLARATIONS_ARTICLES } from "./blog/cluster_12_2027_verification_declarations.js";
 import { CLUSTER_13_GLOBAL_MARKETS_MONETIZATION_ARTICLES } from "./blog/cluster_13_global_markets_monetization.js";
+import { CLUSTER_14_COMPETITOR_ALTERNATIVES_BOFU_ARTICLES } from "./blog/cluster_14_competitor_alternatives_bofu.js";
+import { CLUSTER_15_NOCODE_BUILDERS_PLAYBOOKS_ARTICLES } from "./blog/cluster_15_nocode_builders_playbooks.js";
+import { CLUSTER_16_2026_2027_PLAY_POLICY_FIXES_ARTICLES } from "./blog/cluster_16_2026_2027_play_policy_fixes.js";
 
 export const BLOG_CATEGORIES = Object.freeze([
   Object.freeze({
@@ -149,7 +152,10 @@ const RAW_ARTICLES = [
   ...CLUSTER_10_2027_POLICY_ANXIETY_ARTICLES,
   ...CLUSTER_11_SCALE_TRANSFERS_AI_ARTICLES,
   ...CLUSTER_12_2027_VERIFICATION_DECLARATIONS_ARTICLES,
-  ...CLUSTER_13_GLOBAL_MARKETS_MONETIZATION_ARTICLES
+  ...CLUSTER_13_GLOBAL_MARKETS_MONETIZATION_ARTICLES,
+  ...CLUSTER_14_COMPETITOR_ALTERNATIVES_BOFU_ARTICLES,
+  ...CLUSTER_15_NOCODE_BUILDERS_PLAYBOOKS_ARTICLES,
+  ...CLUSTER_16_2026_2027_PLAY_POLICY_FIXES_ARTICLES
 ];
 
 export const BLOG_ARTICLES = Object.freeze(

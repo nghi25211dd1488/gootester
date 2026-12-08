@@ -709,7 +709,7 @@ export async function configureBilling(appUserId: string): Promise<void> {
   // ============================================================================
   {
     slug: "firebase-crashlytics-anr-symbolication-ndk-proguard-aab-guide",
-    title: "Deobfuscating Closed Testing Crashes & ANRs: R8 `mapping.txt`, NDK Debug Symbols & Crashlytics Guide",
+    title: "Deobfuscating Closed Testing Crashes & ANRs: R8 mapping.txt, NDK Debug Symbols & Crashlytics Guide",
     subtitle:
       "Eliminate unreadable `a.b.c(Unknown Source)` stack traces and Play Console 'Missing native debug symbols' warnings across Kotlin, Flutter, React Native, and Unity `.aab` releases.",
     directAnswer:

@@ -1,15 +1,29 @@
 /**
- * GOOtester — Strategic Indexation Tiering Manifest (Wave A / B / C / D)
- * ----------------------------------------------------------------------
+ * GOOtester — Strategic Indexation Tiering Manifest (Wave A / B / C / D — Wave 8 Scale-Up)
+ * -----------------------------------------------------------------------------------------
  * Single source of truth controlling:
  *  - `<meta name="robots">` and `X-Robots-Tag` headers on public HTML routes
- *  - XML Sitemap inclusion (`/sitemap-index.xml` and child sitemaps)
+ *  - XML Sitemap inclusion (`/sitemap-index.xml` and all 7 child sitemaps)
  *  - Reciprocal `hreflang` emission (zero `hreflang` links to `noindex` locales!)
  *  - Wave D `301 Permanent Redirect` duplicate consolidation
  *
- * ZERO routes are deleted: Wave B & Wave C routes stay `200 OK` for direct users
- * and interactive navigation while carrying `noindex, follow` until graduated.
+ * Wave 8 Graduation Architecture (258 Canonical Indexable HTML URLs):
+ *  - All 19 Core commercial/documentation routes
+ *  - All 16 Interactive Free Developer Tools
+ *  - All 13 BOFU Commercial Solution landing pages + 16 Comparison Matrices (including direct competitor vs pages)
+ *  - All 6 Engineering Blog Topic Hubs + 97 unique canonical Blog Guides (excluding 3 Wave D 301 duplicates)
+ *  - All 24 Framework & No-Code Playbooks + 30 Play Console Error Diagnostics + 12 App Content Declarations
+ *  - Tier-1 International Android Markets (`vi`, `pt`, `es`, `id`, `ja`): 5 localized hubs + 20 localized guides (25 URLs)
+ *
+ * ZERO routes are deleted: remaining 10 Wave C locales (`tr`, `ko`, `de`, `fr`, `hi`, `pl`, `it`, `nl`, `th`, `zh`)
+ * stay `200 OK` for direct users while carrying `noindex, follow` until graduated in future waves.
  */
+
+import { BLOG_ARTICLES, BLOG_CATEGORIES } from "./blog_articles.js";
+import { BOFU_SOLUTIONS_CATALOG, COMPARE_GUIDES_CATALOG, FREE_TOOLS_CATALOG } from "./seo_hubs_data.js";
+import { FRAMEWORK_PLAYBOOKS, PLAY_CONSOLE_ERRORS } from "./seo_wave3_data.js";
+import { APP_CONTENT_DECLARATIONS } from "./seo_wave7_hubs.js";
+import { I18N_PILLAR_GUIDES } from "./seo_wave6_i18n.js";
 
 export const INDEX_TIERS = Object.freeze({
   WAVE_A: "wave_a",
@@ -24,10 +38,27 @@ export const INDEX_ROBOTS_NOINDEX_FOLLOW = "noindex, follow";
 export const INDEX_ROBOTS_NOINDEX_NOFOLLOW = "noindex, nofollow";
 
 /**
- * Only currently indexable locales may appear in `<link rel="alternate" hreflang="...">`.
- * Hold all 15 translated locales in Wave C until Wave A English authority stabilizes.
+ * Wave D: Literal duplicate blog articles consolidated permanently via 301 Redirect.
  */
-export const ACTIVE_INDEXABLE_LOCALES = Object.freeze(["en"]);
+export const WAVE_D_REDIRECTS = Object.freeze({
+  "/blog/install-and-test-android-aab-locally-bundletool-guide":
+    "/blog/install-aab-locally-bundletool-android-testing",
+  "/blog/how-to-remove-or-pause-closed-testing-after-production-access":
+    "/blog/how-to-end-or-remove-closed-testing-after-production-access",
+  "/blog/unity-godot-mobile-game-closed-testing-vitals-pad-guide":
+    "/blog/unity-godot-indie-mobile-games-google-play-closed-testing"
+});
+
+/**
+ * Only currently indexable locales may appear in `<link rel="alternate" hreflang="...">`
+ * and `/sitemap-i18n.xml`.
+ * Tier-1 Android Indie Markets graduated in Wave 8: EN + VI, PT, ES, ID, JA.
+ * Remaining 10 locales stay cleanly in Wave C (`200 OK`, `noindex, follow`).
+ */
+export const ACTIVE_INDEXABLE_LOCALES = Object.freeze(["en", "vi", "pt", "es", "id", "ja"]);
+
+const ACTIVE_NON_EN_LOCALES = Object.freeze(ACTIVE_INDEXABLE_LOCALES.filter((l) => l !== "en"));
+const ACTIVE_NON_EN_LOCALE_SET = new Set(ACTIVE_NON_EN_LOCALES);
 
 export const WAVE_A_CORE_PATHS = Object.freeze([
   "/",
@@ -51,38 +82,20 @@ export const WAVE_A_CORE_PATHS = Object.freeze([
   "/legal/refund"
 ]);
 
-export const WAVE_A_TOOL_PATHS = Object.freeze([
-  "/tools/closed-testing-timeline-calculator",
-  "/tools/do-i-need-12-testers-checker",
-  "/tools/play-testing-link-validator",
-  "/tools/production-access-questionnaire-builder",
-  "/tools/release-notes-changelog-generator",
-  "/tools/android-15-16kb-bundle-auditor",
-  "/tools/google-play-privacy-policy-data-deletion-generator",
-  "/tools/play-store-data-safety-sdk-mapper",
-  "/tools/digital-asset-links-assetlinks-generator",
-  "/tools/app-ads-txt-admob-validator",
-  "/tools/closed-testing-cost-roi-calculator",
-  "/tools/play-store-metadata-character-policy-checker",
-  "/tools/google-play-pre-submission-readiness-audit",
-  "/tools/android-developer-verification-2027-checker",
-  "/tools/play-console-app-content-declaration-finder",
-  "/tools/aab-version-code-abi-scheme-calculator"
-]);
+export const WAVE_A_TOOL_PATHS = Object.freeze(
+  FREE_TOOLS_CATALOG.map((item) => `/tools/${item.slug}`)
+);
 
 export const WAVE_A_BOFU_COMPARE_PATHS = Object.freeze([
-  "/google-play-12-testers",
-  "/production-access-rejection-recovery",
-  "/vibe-coding-android-publishing",
-  "/compare/best-google-play-closed-testing-services-2026",
-  "/compare/managed-testing-vs-test-for-test-exchange-apps",
-  "/compare/personal-account-closed-testing-vs-duns-organization"
+  ...BOFU_SOLUTIONS_CATALOG.map((item) => item.canonicalPath),
+  ...COMPARE_GUIDES_CATALOG.map((item) => `/compare/${item.slug}`)
 ]);
 
 /**
  * 12 Flagship non-overlapping cornerstone blog posts (2 per each of the 6 clusters).
+ * Used to pin Page 1 of `/blog` and keep `/llms.txt` under its strict 10 KB budget.
  */
-export const WAVE_A_BLOG_PATHS = Object.freeze([
+export const FLAGSHIP_BLOG_PATHS = Object.freeze([
   // Cluster 1: policy-compliance
   "/blog/google-play-12-testers-14-days-complete-guide",
   "/blog/how-google-play-counts-14-consecutive-days-opt-in-clock",
@@ -104,19 +117,58 @@ export const WAVE_A_BLOG_PATHS = Object.freeze([
 ]);
 
 /**
- * 9 Highest-demand distinct error, framework & declaration pages
- * (zero intent overlap with the 12 flagship blog pillars).
+ * All 6 Engineering Blog Topic Hubs + all 97 non-duplicate canonical Blog Articles (103 URLs).
+ */
+export const WAVE_A_BLOG_PATHS = Object.freeze([
+  ...BLOG_CATEGORIES.map((cat) => `/blog/topic/${cat.id}`),
+  ...BLOG_ARTICLES.map((art) => `/blog/${art.slug}`).filter((p) => !WAVE_D_REDIRECTS[p])
+]);
+
+/**
+ * All 24 Framework Playbooks + 30 Play Console Error Diagnostics + 12 App Content Declarations (66 URLs).
  */
 export const WAVE_A_SPECIALIST_PATHS = Object.freeze([
+  ...FRAMEWORK_PLAYBOOKS.map((fw) => `/frameworks/${fw.slug}`),
+  ...PLAY_CONSOLE_ERRORS.map((err) => `/errors/${err.slug}`),
+  ...APP_CONTENT_DECLARATIONS.map((decl) => decl.canonicalPath)
+]);
+
+/**
+ * Graduated Tier-1 International Android Market Hubs + Localized Pillar Guides (25 URLs across vi, pt, es, id, ja).
+ */
+export const WAVE_A_I18N_PATHS = Object.freeze([
+  ...ACTIVE_NON_EN_LOCALES.map((lang) => `/${lang}`),
+  ...I18N_PILLAR_GUIDES.filter((g) => ACTIVE_NON_EN_LOCALE_SET.has(g.langCode)).map(
+    (g) => g.canonicalPath
+  )
+]);
+
+/**
+ * Curated ~64 core canonical URLs included verbatim in `/llms-full.txt` so the compendium
+ * stays fast and clean inside its 18–45 KB token budget while XML sitemaps index all 258 URLs.
+ */
+export const FLAGSHIP_LLMS_PATHS = Object.freeze([
+  ...WAVE_A_CORE_PATHS,
+  ...WAVE_A_TOOL_PATHS,
+  "/google-play-12-testers",
+  "/hire-12-google-play-testers",
+  "/no-code-android-closed-testing",
+  "/production-access-rejection-recovery",
+  "/vibe-coding-android-publishing",
+  "/compare/best-google-play-closed-testing-services-2026",
+  "/compare/gootester-vs-testers-community",
+  "/compare/gootester-vs-12tester",
+  "/compare/gootester-vs-ontest-app",
+  ...FLAGSHIP_BLOG_PATHS,
   "/errors/testers-opted-in-count-stuck-at-zero",
   "/errors/closed-testing-days-counter-not-updating",
-  "/errors/unverified-developer-install-blocked-brazil-indonesia-thailand",
+  "/errors/billing-library-version-deprecated-upgrade-required",
+  "/frameworks/flutterflow",
   "/frameworks/google-ai-studio",
   "/frameworks/replit-agent-android",
-  "/frameworks/kotlin-jetpack-compose",
   "/declarations/health-apps-declaration",
-  "/declarations/ai-generated-content-policy",
-  "/declarations/child-safety-standards-csae"
+  "/declarations/play-age-signals-and-minor-safety",
+  "/declarations/ai-generated-content-policy"
 ]);
 
 export const WAVE_A_INDEXABLE_PATHS = Object.freeze([
@@ -124,24 +176,13 @@ export const WAVE_A_INDEXABLE_PATHS = Object.freeze([
   ...WAVE_A_TOOL_PATHS,
   ...WAVE_A_BOFU_COMPARE_PATHS,
   ...WAVE_A_BLOG_PATHS,
-  ...WAVE_A_SPECIALIST_PATHS
+  ...WAVE_A_SPECIALIST_PATHS,
+  ...WAVE_A_I18N_PATHS
 ]);
 
 export const WAVE_A_INDEXABLE_SET = new Set(WAVE_A_INDEXABLE_PATHS);
 
-/**
- * Wave D: Literal duplicate blog articles consolidated permanently via 301 Redirect.
- */
-export const WAVE_D_REDIRECTS = Object.freeze({
-  "/blog/install-and-test-android-aab-locally-bundletool-guide":
-    "/blog/install-aab-locally-bundletool-android-testing",
-  "/blog/how-to-remove-or-pause-closed-testing-after-production-access":
-    "/blog/how-to-end-or-remove-closed-testing-after-production-access",
-  "/blog/unity-godot-mobile-game-closed-testing-vitals-pad-guide":
-    "/blog/unity-godot-indie-mobile-games-google-play-closed-testing"
-});
-
-const WAVE_C_I18N_PATH_RE = /^\/(vi|pt|es|id|tr|ko|ja|de|fr|hi|pl|it|nl|th|zh)(?:\/guides\/[a-z0-9-]+)?$/;
+const ALL_I18N_PATH_RE = /^\/(vi|pt|es|id|tr|ko|ja|de|fr|hi|pl|it|nl|th|zh)(?:\/guides\/[a-z0-9-]+)?$/;
 
 function normalizePolicyPath(rawPath) {
   const s = String(rawPath || "/").trim();
@@ -150,7 +191,10 @@ function normalizePolicyPath(rawPath) {
 }
 
 export function isWaveCInternationalPath(normPath) {
-  return WAVE_C_I18N_PATH_RE.test(normalizePolicyPath(normPath));
+  const normalized = normalizePolicyPath(normPath);
+  const match = normalized.match(ALL_I18N_PATH_RE);
+  if (!match) return false;
+  return !ACTIVE_NON_EN_LOCALE_SET.has(match[1]);
 }
 
 export function getWaveDRedirectTarget(normPath) {
@@ -190,7 +234,7 @@ export function getRouteIndexPolicy(normPath) {
     };
   }
 
-  if (WAVE_C_I18N_PATH_RE.test(normalized)) {
+  if (isWaveCInternationalPath(normalized)) {
     return {
       path: normalized,
       tier: INDEX_TIERS.WAVE_C,

@@ -23,7 +23,9 @@ export type AppContentDeclarationSlug =
   | "foreground-service-permissions"
   | "government-apps-and-official-affiliation"
   | "target-audience-and-families-policy"
-  | "vpn-and-exact-alarm-special-access";
+  | "vpn-and-exact-alarm-special-access"
+  | "play-age-signals-and-minor-safety"
+  | "sms-call-log-and-credential-manager";
 
 export type Wave7FreeToolSlug =
   | "google-play-pre-submission-readiness-audit"

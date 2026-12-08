@@ -241,15 +241,15 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
   const db = createMigratedD1();
   const env = buildEnv(db);
   try {
-    // 1. Sitemap Index contains only non-empty child sitemaps (6 children, no sitemap-i18n.xml)
+    // 1. Sitemap Index contains all 7 non-empty child sitemaps (including Tier-1 sitemap-i18n.xml)
     const idxResp = await worker.fetch(new Request("https://gootester.com/sitemap-index.xml"), env);
     assert.equal(idxResp.status, 200);
     const idxXml = await idxResp.text();
     const childUrls = [...idxXml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(childUrls.length, 6, `Expected 6 non-empty child sitemaps, got ${childUrls.join(", ")}`);
-    assert.ok(!childUrls.some((u) => u.includes("sitemap-i18n.xml")));
+    assert.equal(childUrls.length, 7, `Expected 7 non-empty child sitemaps, got ${childUrls.join(", ")}`);
+    assert.ok(childUrls.some((u) => u.includes("sitemap-i18n.xml")));
 
-    // 2. Union of all child sitemaps equals exact 62 Wave A URLs with zero non-HTML and zero changefreq/priority
+    // 2. Union of all child sitemaps equals exact 258 Wave A/8 indexable URLs with zero non-HTML and zero changefreq/priority
     const allLocs = [];
     for (const childUrl of childUrls) {
       const cResp = await worker.fetch(new Request(childUrl), env);
@@ -262,6 +262,7 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       }
     }
     assert.equal(allLocs.length, WAVE_A_INDEXABLE_PATHS.length);
+    assert.equal(WAVE_A_INDEXABLE_PATHS.length, 258);
     assert.equal(new Set(allLocs).size, WAVE_A_INDEXABLE_PATHS.length);
     for (const loc of allLocs) {
       const p = new URL(loc).pathname;
@@ -269,15 +270,25 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       assert.ok(!/\.(json|xml|txt|md)$/i.test(p), `Non-HTML machine file leaked into sitemap: ${loc}`);
     }
 
-    // 3. Wave A routes emit index, follow & NO X-Robots-Tag; Wave B/C emit 200 + noindex, follow + zero broken hreflang
+    // 3. Graduated Wave A / Wave 8 routes emit index, follow & NO X-Robots-Tag; remaining Wave C locales stay 200 + noindex, follow + zero broken hreflang
     for (const waveAPath of [
       "/",
       "/pricing",
       "/tools/android-15-16kb-bundle-auditor",
       "/blog/google-play-12-testers-14-days-complete-guide",
+      "/blog/testers-community-alternatives-google-play-12-testers-2026",
+      "/compare/gootester-vs-testers-community",
+      "/compare/gootester-vs-12tester",
+      "/hire-12-google-play-testers",
+      "/no-code-android-closed-testing",
       "/errors/testers-opted-in-count-stuck-at-zero",
+      "/errors/billing-library-version-deprecated-upgrade-required",
       "/frameworks/replit-agent-android",
-      "/declarations/health-apps-declaration"
+      "/frameworks/flutterflow",
+      "/declarations/health-apps-declaration",
+      "/declarations/play-age-signals-and-minor-safety",
+      "/vi",
+      "/ja/guides/12-testers-14-days"
     ]) {
       const r = await worker.fetch(new Request(`https://gootester.com${waveAPath}`), env);
       assert.equal(r.status, 200);
@@ -286,21 +297,22 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       assert.ok(h.includes('content="index, follow'));
     }
 
-    for (const waveBCPath of [
-      "/vi",
-      "/ja/guides/12-testers-14-days",
-      "/blog/topic/policy-compliance",
-      "/frameworks/godot",
-      "/errors/version-code-already-used",
-      "/for-indie-game-studios"
+    for (const waveCPath of [
+      "/ko",
+      "/de",
+      "/fr",
+      "/tr",
+      "/hi",
+      "/ko/guides/12-testers-14-days",
+      "/th/guides/developer-verification-2027"
     ]) {
-      const r = await worker.fetch(new Request(`https://gootester.com${waveBCPath}`), env);
-      assert.equal(r.status, 200, `Wave B/C ${waveBCPath} must stay 200 OK for users`);
+      const r = await worker.fetch(new Request(`https://gootester.com${waveCPath}`), env);
+      assert.equal(r.status, 200, `Wave C ${waveCPath} must stay 200 OK for users`);
       assert.equal(r.headers.get("X-Robots-Tag"), "noindex, follow");
       const h = await r.text();
       assert.ok(h.includes('<meta name="robots" content="noindex, follow" />'));
-      assert.ok(!h.includes("hreflang="), `Noindexed Wave B/C route ${waveBCPath} must not emit hreflang links`);
-      assert.ok(stripTagsToWords(h) > 100, `Wave B/C route ${waveBCPath} must keep rich SSR HTML`);
+      assert.ok(!h.includes("hreflang="), `Noindexed Wave C route ${waveCPath} must not emit hreflang links`);
+      assert.ok(stripTagsToWords(h) > 100, `Wave C route ${waveCPath} must keep rich SSR HTML`);
     }
 
     // 4. Wave D literal duplicate blog posts return 301 Permanent Redirect to canonical targets
@@ -386,7 +398,7 @@ test("P0-5 & P1-1: Zero false approval guarantees, unified Google Group, zero ra
       if (p === "/blog") {
         assert.ok(Buffer.byteLength(graphStr, "utf8") < 4096, `/blog JSON-LD must be < 4 KB, got ${Buffer.byteLength(graphStr)}`);
       }
-      if (p.startsWith("/blog/")) {
+      if (p.startsWith("/blog/") && !p.startsWith("/blog/topic/")) {
         assert.ok(graphStr.includes(EDITORIAL_TEAM_URL), `Blog article ${p} must reference unified editorial team author`);
       }
     }

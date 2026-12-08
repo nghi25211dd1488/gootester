@@ -16,7 +16,13 @@ export type FrameworkPlaybookSlug =
   | "bolt-new-to-google-play"
   | "lovable-supabase-android"
   | "lynx-js-android"
-  | "jetpack-compose-ai-studio";
+  | "jetpack-compose-ai-studio"
+  | "flutterflow"
+  | "thunkable"
+  | "kodular-app-inventor"
+  | "bubble-median-wrapper"
+  | "construct-3-gdevelop"
+  | "unreal-engine-android";
 
 export type PlayConsoleErrorSlug =
   | "item-not-found-testing-url"
@@ -42,7 +48,13 @@ export type PlayConsoleErrorSlug =
   | "unverified-developer-install-blocked-brazil-indonesia-thailand"
   | "health-apps-declaration-organization-account-required"
   | "webview-spam-minimum-functionality-rejection"
-  | "play-app-signing-key-upgrade-lost-keystore-reset";
+  | "play-app-signing-key-upgrade-lost-keystore-reset"
+  | "billing-library-version-deprecated-upgrade-required"
+  | "android-16-edge-to-edge-system-bar-overlap"
+  | "play-age-signals-significant-change-blocked"
+  | "sms-call-log-permission-declaration-rejected"
+  | "admob-ad-serving-limited-during-closed-testing"
+  | "play-integrity-classic-api-deprecated-error";
 
 export type PlayConsoleErrorSeverity =
   | "Blocker"

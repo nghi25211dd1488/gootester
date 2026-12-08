@@ -38,7 +38,7 @@
   <circle cx="76" cy="289" r="8" fill="#237A2A"/>
   <path d="M72.5 289L75 291.5L79.5 286.5" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="94" y="286" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="800">Upload AAB to Closed → Sync CI Releases</text>
-  <text x="94" y="300" fill="#237A2A" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">Bind testers@gootester.com · 2-3 Iterative Builds</text>
+  <text x="94" y="300" fill="#237A2A" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">Bind gootester-community@googlegroups.com · 2-3 Iterative Builds</text>
 
   <!-- Right Dynamic Technical Visual Panel -->
   <rect x="440" y="70" width="324" height="258" rx="20" fill="#FFFFFF" stroke="#151A16" stroke-width="2"/>

@@ -41,7 +41,7 @@
   <rect x="596" y="96" width="170" height="152" rx="16" fill="#EBF9CC" stroke="#237A2A" stroke-width="2"/>
   <rect x="612" y="114" width="66" height="24" rx="12" fill="#237A2A"/>
   <text x="645" y="130" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="11" font-weight="800">STEP 04</text>
-  <text x="612" y="166" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="800">Bind `testers@gooteste</text>
+  <text x="612" y="166" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="800">Bind `gootester-commun</text>
   <text x="612" y="188" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">Select Google Groups (`t</text>
   <rect x="612" y="214" width="138" height="18" rx="9" fill="#F0F1E8"/>
   <circle cx="623" cy="223" r="4" fill="#237A2A"/>

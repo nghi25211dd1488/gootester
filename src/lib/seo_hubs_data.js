@@ -26,6 +26,7 @@ import { WAVE6_FREE_TOOLS, WAVE6_BOFU_SOLUTIONS } from "./seo_wave6_hubs.js";
 import { WAVE6_I18N_LANDING_HUBS } from "./seo_wave6_i18n.js";
 import { WAVE7_FREE_TOOLS, WAVE7_COMPARE_GUIDES } from "./seo_wave7_hubs.js";
 import { WAVE7_I18N_LANDING_HUBS } from "./seo_wave7_i18n.js";
+import { WAVE8_BOFU_SOLUTIONS, WAVE8_COMPARE_GUIDES } from "./seo_wave8_hubs.js";
 
 function deepFreeze(obj) {
   if (!obj || typeof obj !== "object" || Object.isFrozen(obj)) {
@@ -1185,7 +1186,8 @@ export const BOFU_SOLUTIONS_CATALOG = deepFreeze([
       "flutter-appbundle-google-play-closed-testing-12-testers-guide"
     ]
   },
-  ...WAVE6_BOFU_SOLUTIONS
+  ...WAVE6_BOFU_SOLUTIONS,
+  ...WAVE8_BOFU_SOLUTIONS
 ]);
 
 export const COMPARE_GUIDES_CATALOG = deepFreeze([
@@ -1998,7 +2000,8 @@ export const COMPARE_GUIDES_CATALOG = deepFreeze([
       "profiling-android-ram-pss-and-ui-frame-jank-on-real-devices"
     ]
   },
-  ...WAVE7_COMPARE_GUIDES
+  ...WAVE7_COMPARE_GUIDES,
+  ...WAVE8_COMPARE_GUIDES
 ]);
 
 export const SAMPLE_REPORTS_BLUEPRINTS = deepFreeze([

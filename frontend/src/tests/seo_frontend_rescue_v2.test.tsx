@@ -113,11 +113,17 @@ describe("SEO/GEO Rescue V2 — Frontend Performance, WRS Hydration, CSP & Conte
   it("preloadRouteForPathname eliminates WRS 'Loading...' blanking across all core & detail templates", async () => {
     const paths = [
       "/frameworks/replit-agent-android",
+      "/frameworks/flutterflow",
       "/tools/android-15-16kb-bundle-auditor",
       "/errors/item-not-found-testing-url",
+      "/errors/billing-library-version-deprecated-upgrade-required",
       "/declarations/health-apps-declaration",
+      "/declarations/play-age-signals-and-minor-safety",
+      "/compare/gootester-vs-testers-community",
+      "/hire-12-google-play-testers",
       "/blog",
       "/blog/google-play-12-testers-14-days-complete-guide",
+      "/blog/testers-community-alternatives-google-play-12-testers-2026",
       "/blog/topic/policy-compliance",
       "/methodology",
       "/faq",

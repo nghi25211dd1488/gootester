@@ -55,6 +55,8 @@ import {
 } from "./seo_titles.js";
 import {
   ACTIVE_INDEXABLE_LOCALES,
+  FLAGSHIP_BLOG_PATHS,
+  FLAGSHIP_LLMS_PATHS,
   INDEX_ROBOTS_ALLOW,
   INDEX_ROBOTS_NOINDEX_FOLLOW,
   INDEX_ROBOTS_NOINDEX_NOFOLLOW,
@@ -76,7 +78,7 @@ export const INDEXNOW_KEY = "7f4e9c2a1b8d463095e1c7a3d8b204f6";
 export const GITHUB_ACTION_REPO_URL = "https://github.com/nghi25211dd1488/gootester-ci-release-action";
 export const BLOG_PAGE_SIZE = 12;
 
-const DEFAULT_CONTENT_LASTMOD = "2026-11-27";
+const DEFAULT_CONTENT_LASTMOD = "2026-12-08";
 
 const BLOG_CATEGORY_OG_PNG = Object.freeze({
   "policy-compliance": "/assets/og/og-blog-policy.png",
@@ -560,10 +562,10 @@ jobs:
  */
 export function getOrderedCanonicalBlogArticles() {
   const canonical = BLOG_ARTICLES.filter((art) => !WAVE_D_REDIRECTS[`/blog/${art.slug}`]);
-  const waveAOrder = new Map(WAVE_A_BLOG_PATHS.map((p, idx) => [p, idx]));
+  const flagshipOrder = new Map(FLAGSHIP_BLOG_PATHS.map((p, idx) => [p, idx]));
   return [...canonical].sort((a, b) => {
-    const aIdx = waveAOrder.has(`/blog/${a.slug}`) ? waveAOrder.get(`/blog/${a.slug}`) : 10_000 + a.guideNumber;
-    const bIdx = waveAOrder.has(`/blog/${b.slug}`) ? waveAOrder.get(`/blog/${b.slug}`) : 10_000 + b.guideNumber;
+    const aIdx = flagshipOrder.has(`/blog/${a.slug}`) ? flagshipOrder.get(`/blog/${a.slug}`) : 10_000 - a.guideNumber;
+    const bIdx = flagshipOrder.has(`/blog/${b.slug}`) ? flagshipOrder.get(`/blog/${b.slug}`) : 10_000 - b.guideNumber;
     return aIdx - bIdx;
   });
 }
@@ -1951,6 +1953,8 @@ export function buildPrerenderedBodyHtml(
     `          <li><a href="${pub}/how-it-works">How it works</a></li>`,
     `          <li><a href="${pub}/pricing">Per-app plans ($6–$20)</a></li>`,
     `          <li><a href="${pub}/google-play-12-testers">12 testers for Google Play</a></li>`,
+    `          <li><a href="${pub}/hire-12-google-play-testers">Hire 12 Google Play testers</a></li>`,
+    `          <li><a href="${pub}/no-code-android-closed-testing">No-code Android closed testing</a></li>`,
     `          <li><a href="${pub}/production-access-rejection-recovery">Rejection recovery</a></li>`,
     `          <li><a href="${pub}/vibe-coding-android-publishing">Vibe coding Android publishing</a></li>`,
     `          <li><a href="${pub}/sample-reports">Sample deliverable blueprints</a></li>`,
@@ -1980,6 +1984,7 @@ export function buildPrerenderedBodyHtml(
     `          <li><a href="${pub}/legal/privacy">Privacy Policy</a></li>`,
     `          <li><a href="${pub}/legal/refund">Retest &amp; Refund Policy</a></li>`,
     `          <li><a href="${pub}/blog/rss.xml">RSS Feed</a> · <a href="${pub}/openapi.json">OpenAPI 3.1</a> · <a href="${pub}/llms.txt">llms.txt</a></li>`,
+    `          <li>Global Guides: ${ACTIVE_INDEXABLE_LOCALES.filter((l) => l !== "en").map((l) => `<a href="${pub}/${escapeHtml(l)}">${escapeHtml(l.toUpperCase())}</a>`).join(" · ")}</li>`,
     `          <li><a href="${dash}/login">Customer console sign in</a></li>`,
     `        </ul>`,
     `      </div>`,
@@ -2260,7 +2265,7 @@ export function buildPrerenderedBodyHtml(
       .filter((a) => a.category === topicCat.id)
       .map(
         (a) =>
-          `<article class="gt-plan-card"><h2 class="gt-card-title"><a href="${pub}/blog/${escapeHtml(a.slug)}">${escapeHtml(a.title)}</a></h2><p class="gt-small gt-muted">${formatSafeInlineMarkdown(a.subtitle)}</p></article>`
+          `<article class="gt-plan-card"><h2 class="gt-card-title"><a href="${pub}/blog/${escapeHtml(a.slug)}">${formatSafeInlineMarkdown(a.title)}</a></h2><p class="gt-small gt-muted">${formatSafeInlineMarkdown(a.subtitle)}</p></article>`
       )
       .join("\n");
     mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="topic-hub-heading" class="gt-page-title gt-blog-h1">${escapeHtml(topicCat.label)}</h1><p class="gt-hero-sub">${escapeHtml(topicCat.description)}</p><div class="gt-grid-3">${clusterCards}</div></div></section>`;
@@ -2452,7 +2457,8 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     const faqsHtml = renderVisibleFaqsSectionHtml(bofuItem.faqs);
-    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><p class="gt-hero-eyebrow">${escapeHtml(bofuItem.eyebrow)}</p><h1 id="bofu-hero-heading" class="gt-hero-h1">${escapeHtml(bofuItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(bofuItem.subtitle)}</p>${pricingCardsHtml}${secs}${faqsHtml}</div></section>`;
+    const relatedSolutionsHtml = `<nav aria-label="Related Android Closed Testing Solutions" class="gt-card"><h2>All Google Play Closed Testing Solutions (${BOFU_SOLUTIONS_CATALOG.length})</h2><ul>${BOFU_SOLUTIONS_CATALOG.map((s) => `<li><a href="${pub}${escapeHtml(s.canonicalPath)}">${escapeHtml(s.title)}</a></li>`).join("\n")}</ul></nav>`;
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><p class="gt-hero-eyebrow">${escapeHtml(bofuItem.eyebrow)}</p><h1 id="bofu-hero-heading" class="gt-hero-h1">${escapeHtml(bofuItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(bofuItem.subtitle)}</p>${pricingCardsHtml}${secs}${faqsHtml}${relatedSolutionsHtml}</div></section>`;
   } else if (normalized === "/benchmarks/google-play-closed-testing-2026") {
     const renderBenchTbl = (tbl) =>
       `<section class="gt-card"><h2>${escapeHtml(tbl.caption)}</h2><div class="gt-table-region"><table class="gt-table"><thead><tr>${(tbl.headers || [])
@@ -2585,9 +2591,12 @@ export function injectSeoHead(
 
     // CRITICAL HREFLANG RULE: Emit hreflang ONLY on Wave-A indexable pages & ONLY for active indexable locales!
     if (isWaveIndexable) {
-      const isRootLanding = normPath === "/" || normPath === "/index.html";
+      const isRootOrI18nLanding =
+        normPath === "/" ||
+        normPath === "/index.html" ||
+        SUPPORTED_HREFLANG_HUBS.some((hl) => hl.hreflang !== "x-default" && hl.path === normPath);
       const pillarHreflangCluster = getPillarTopicHreflangCluster(normPath);
-      if (isRootLanding) {
+      if (isRootOrI18nLanding) {
         for (const hl of SUPPORTED_HREFLANG_HUBS) {
           const hlUrl = `${publicOrigin}${hl.path === "/" ? "/" : hl.path}`;
           extraTags.push(
@@ -2700,7 +2709,7 @@ export function buildLlmsTxt({
   const dash = String(dashboardOrigin || CANONICAL_DASHBOARD_ORIGIN).replace(/\/+$/, "");
 
   const topTools = FREE_TOOLS_CATALOG.slice(0, 8);
-  const cornerstoneGuides = WAVE_A_BLOG_PATHS.map((p) => getBlogArticleBySlug(p.slice("/blog/".length))).filter(Boolean);
+  const cornerstoneGuides = FLAGSHIP_BLOG_PATHS.map((p) => getBlogArticleBySlug(p.slice("/blog/".length))).filter(Boolean);
 
   return [
     "# GOOtester",
@@ -2780,7 +2789,7 @@ export function buildLlmsFullTxt({
     .map((r) => `| ${r.join(" | ")} |`)
     .join("\n");
 
-  const waveALinks = WAVE_A_INDEXABLE_PATHS.map((p) => {
+  const waveALinks = FLAGSHIP_LLMS_PATHS.map((p) => {
     const mdPath = resolveMarkdownMirrorPathForRoute(p);
     return `- ${pub}${p === "/" ? "/" : p}${mdPath ? ` (Markdown: ${pub}${mdPath})` : ""}`;
   }).join("\n");
@@ -2859,7 +2868,7 @@ export function buildLlmsFullTxt({
     "",
     faqSection,
     "",
-    `## 10. Curated Wave-A Canonical Documentation Index (${WAVE_A_INDEXABLE_PATHS.length} Core URLs)`,
+    `## 10. Curated Flagship Documentation Index (${FLAGSHIP_LLMS_PATHS.length} Core URLs · ${WAVE_A_INDEXABLE_PATHS.length} Total Indexed URLs in Sitemap)`,
     waveALinks,
     ""
   ].join("\n");

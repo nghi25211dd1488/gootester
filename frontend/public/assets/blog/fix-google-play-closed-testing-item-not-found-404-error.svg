@@ -26,7 +26,7 @@
   <circle cx="76" cy="200" r="8" fill="#C1FA45" stroke="#151A16" stroke-width="1.2"/>
   <text x="76" y="203" text-anchor="middle" fill="#151A16" font-family="JetBrains Mono, monospace" font-size="9" font-weight="800">1</text>
   <text x="94" y="198" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Add Google Group</text>
-  <text x="94" y="211" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="10">testers@gootester.com</text>
+  <text x="94" y="211" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="10">gootester-community@googlegroups.com</text>
 
   <rect x="56" y="226" width="344" height="36" rx="10" fill="#F7F6EF" stroke="#D5D9CE" stroke-width="1"/>
   <circle cx="76" cy="244" r="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.2"/>

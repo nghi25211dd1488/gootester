@@ -32,7 +32,7 @@
   <circle cx="76" cy="244" r="8" fill="#E9F5E4" stroke="#237A2A" stroke-width="1.2"/>
   <text x="76" y="247" text-anchor="middle" fill="#237A2A" font-family="JetBrains Mono, monospace" font-size="9" font-weight="800">2</text>
   <text x="94" y="242" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Bind Managed Group</text>
-  <text x="94" y="255" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="10">testers@gootester.com</text>
+  <text x="94" y="255" fill="#525D54" font-family="JetBrains Mono, monospace" font-size="10">gootester-community@googlegroups.com</text>
 
   <rect x="56" y="270" width="344" height="38" rx="10" fill="#EBF9CC" stroke="#151A16" stroke-width="1.2"/>
   <circle cx="76" cy="289" r="8" fill="#237A2A"/>
@@ -75,5 +75,5 @@
   <rect x="532" y="346" width="232" height="68" rx="16" fill="#C1FA45" stroke="#151A16" stroke-width="2"/>
   <circle cx="552" cy="368" r="5" fill="#151A16"/>
   <text x="564" y="372" fill="#525D54" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">MANAGED GROUP</text>
-  <text x="552" y="396" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="800">testers@gootester.com</text>
+  <text x="552" y="396" fill="#151A16" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="800">gootester-community@googlegroups.com</text>
 </svg>
