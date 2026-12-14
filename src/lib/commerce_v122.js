@@ -2820,7 +2820,12 @@ function evaluatePromoRow(promo, tierKey, nowMs) {
     return { ok: false, status: 409, code: "PROMO_REVOKED", message: "This promo code has been revoked." };
   }
   if (promo.status === "exhausted" || Number(promo.redeemed_count || 0) >= Number(promo.max_redemptions || 0)) {
-    return { ok: false, status: 409, code: "PROMO_EXHAUSTED", message: "This promo code has reached its redemption limit." };
+    return {
+      ok: false,
+      status: 409,
+      code: "PROMO_EXHAUSTED",
+      message: "This promo code has run out. Please come back for the next batch."
+    };
   }
   if (promo.status !== "active") {
     return { ok: false, status: 409, code: "PROMO_UNAVAILABLE", message: "This promo code is not active." };
@@ -3120,7 +3125,12 @@ export async function redeemUnboundPromoV122(
     const latestPromo = await env.DB.prepare("SELECT * FROM promo_codes WHERE id = ? LIMIT 1").bind(promo.id).first();
     const recheck = evaluatePromoRow(latestPromo, intent.plan_tier, nowMs);
     if (!recheck.ok) return recheck;
-    return { ok: false, status: 409, code: "PROMO_EXHAUSTED", message: "This promo code has reached its redemption limit." };
+    return {
+      ok: false,
+      status: 409,
+      code: "PROMO_EXHAUSTED",
+      message: "This promo code has run out. Please come back for the next batch."
+    };
   }
 
   // 5. Commit $0 Order, Global Settlement Receipt (source=promo_100), Unbound Entitlement & Promo Claim

@@ -225,7 +225,7 @@ const HUMAN_STATUS_MAP: Record<string, HumanStatusMeta> = {
   },
   exhausted: {
     label: "All uses claimed",
-    helper: "Promo code has reached its maximum redemption limit.",
+    helper: "This promo code has run out. Please come back for the next batch.",
     tone: "neutral"
   },
   revoked: {

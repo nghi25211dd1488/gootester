@@ -145,7 +145,12 @@ function evaluatePromoEligibility(promo, tierKey, nowMs) {
     return { ok: false, status: 409, code: "PROMO_REVOKED", message: "This promo code has been revoked." };
   }
   if (promo.status === "exhausted" || Number(promo.redeemed_count || 0) >= Number(promo.max_redemptions || 0)) {
-    return { ok: false, status: 409, code: "PROMO_EXHAUSTED", message: "This promo code has reached its redemption limit." };
+    return {
+      ok: false,
+      status: 409,
+      code: "PROMO_EXHAUSTED",
+      message: "This promo code has run out. Please come back for the next batch."
+    };
   }
   if (promo.status !== "active") {
     return { ok: false, status: 409, code: "PROMO_UNAVAILABLE", message: "This promo code is not active." };
@@ -483,7 +488,7 @@ export async function redeemPromoCode(env, user, input = {}, ctx = {}) {
       ok: false,
       status: 409,
       code: "PROMO_EXHAUSTED",
-      message: "This promo code has reached its redemption limit."
+      message: "This promo code has run out. Please come back for the next batch."
     };
   }
 

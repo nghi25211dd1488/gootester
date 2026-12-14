@@ -2716,6 +2716,10 @@ test("Wave5-PromoEngine: 100% promo preview/redeem, atomic max_redemptions=1 rac
   assert.equal(winners.length, 1, "Exactly one concurrent redeemer may claim max_redemptions=1");
   assert.equal(losers.length, 1);
   assert.equal(losers[0].json.error.code, "PROMO_EXHAUSTED");
+  assert.equal(
+    losers[0].json.error.message,
+    "This promo code has run out. Please come back for the next batch."
+  );
 
   const winner = winners[0];
   const winnerCookie = winner === raceA ? c1Cookie : c2Cookie;
