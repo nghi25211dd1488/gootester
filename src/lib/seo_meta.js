@@ -78,7 +78,7 @@ export const INDEXNOW_KEY = "7f4e9c2a1b8d463095e1c7a3d8b204f6";
 export const GITHUB_ACTION_REPO_URL = "https://github.com/nghi25211dd1488/gootester-ci-release-action";
 export const BLOG_PAGE_SIZE = 12;
 
-const DEFAULT_CONTENT_LASTMOD = "2026-12-08";
+const DEFAULT_CONTENT_LASTMOD = "2026-12-15";
 
 const BLOG_CATEGORY_OG_PNG = Object.freeze({
   "policy-compliance": "/assets/og/og-blog-policy.png",
@@ -1733,8 +1733,34 @@ function renderVisibleFaqsSectionHtml(faqs, heading = "Frequently Asked Question
   return `<section class="gt-card gt-stack-md"><h2 class="gt-section-title">${escapeHtml(heading)}</h2>${items}</section>`;
 }
 
+function getCircularSiblings(list, currentItem, count = 4) {
+  if (!Array.isArray(list) || list.length <= 1) return [];
+  const idx = list.indexOf(currentItem);
+  const start = idx >= 0 ? idx : 0;
+  const out = [];
+  const limit = Math.min(count, list.length - 1);
+  for (let step = 1; step <= limit; step++) {
+    out.push(list[(start + step) % list.length]);
+  }
+  return out;
+}
+
 function renderPrerenderedBlogArticleHtml(article, { pub, dash }) {
-  const related = getRelatedBlogArticles(article, 3);
+  const ordered = getOrderedCanonicalBlogArticles();
+  const curIdx = ordered.findIndex((a) => a.slug === article.slug);
+  const adjacent = [];
+  if (curIdx >= 0 && ordered.length > 1) {
+    adjacent.push(ordered[(curIdx + 1) % ordered.length]);
+    if (ordered.length > 2) adjacent.push(ordered[(curIdx - 1 + ordered.length) % ordered.length]);
+  }
+  const seenSlugs = new Set([article.slug]);
+  const related = [];
+  for (const cand of [...getRelatedBlogArticles(article, 3), ...adjacent]) {
+    if (!cand || seenSlugs.has(cand.slug)) continue;
+    seenSlugs.add(cand.slug);
+    related.push(cand);
+    if (related.length >= 4) break;
+  }
   const takeawaysHtml = (article.keyTakeaways || [])
     .map((t) => `<li>${formatSafeInlineMarkdown(t)}</li>`)
     .join("\n");
@@ -2071,7 +2097,7 @@ export function buildPrerenderedBodyHtml(
       ).join("")}<li><a href="${pub}/tools">All ${FREE_TOOLS_CATALOG.length} Free Developer Tools</a></li><li><a href="${pub}/frameworks">All ${FRAMEWORK_PLAYBOOKS.length} Framework Playbooks (.aab)</a></li><li><a href="${pub}/declarations">All ${APP_CONTENT_DECLARATIONS.length} App Content Declarations</a></li></ul></article>`,
       `    <article class="gt-card"><h3>Play Console Errors (${PLAY_CONSOLE_ERRORS.length}) &amp; Comparisons (${COMPARE_GUIDES_CATALOG.length})</h3><ul>${PLAY_CONSOLE_ERRORS.slice(0, 5).map(
         (er) => `<li><a href="${pub}/errors/${escapeHtml(er.slug)}">${escapeHtml(er.title)}</a></li>`
-      ).join("")}<li><a href="${pub}/errors">All ${PLAY_CONSOLE_ERRORS.length} Play Console Error Fixes</a></li><li><a href="${pub}/compare">All ${COMPARE_GUIDES_CATALOG.length} Testing Model Comparisons</a></li><li><a href="${pub}/benchmarks/google-play-closed-testing-2026">2026 Statistical Benchmarks</a></li><li><a href="${pub}/methodology">Provenance &amp; Methodology</a></li></ul></article>`,
+      ).join("")}<li><a href="${pub}/errors">All ${PLAY_CONSOLE_ERRORS.length} Play Console Error Fixes</a></li><li><a href="${pub}/compare/best-google-play-closed-testing-services-2026">Best Google Play Closed Testing Services (2026)</a></li><li><a href="${pub}/google-play-closed-testing-cost">Google Play Closed Testing Cost ($6–$20)</a></li><li><a href="${pub}/google-play-closed-testing-bundles">Multi-App Closed Testing Bundles</a></li><li><a href="${pub}/compare/gootester-vs-testers-community">GOOtester vs. Testers Community</a></li><li><a href="${pub}/compare/gootester-vs-betatribe-and-testerbee">GOOtester vs. BetaTribe &amp; TesterBee</a></li><li><a href="${pub}/compare">All ${COMPARE_GUIDES_CATALOG.length} Testing Model Comparisons</a></li><li><a href="${pub}/benchmarks/google-play-closed-testing-2026">2026 Statistical Benchmarks</a></li><li><a href="${pub}/methodology">Provenance &amp; Methodology</a></li></ul></article>`,
       `  </div>`,
       `</div></section>`
     ].join("\n");
@@ -2081,7 +2107,7 @@ export function buildPrerenderedBodyHtml(
       `  <p class="gt-hero-eyebrow">Per-app Google Play Closed Testing for Indie Android &amp; AI Studio / Vibe-Coded Apps</p>`,
       `  <h1 class="gt-hero-h1">Google Play Closed Testing (12 Testers for 14 Days) — You build the app. We handle the testing.</h1>`,
       `  <p class="gt-hero-sub">${escapeHtml(seo.description)}</p>`,
-      `  <img src="/assets/landing/hero-closed-testing-console.png" alt="GOOtester Android closed testing workflow with 12+ consented human testers and 14-day continuity" width="920" height="686" />`,
+      `  <img src="/assets/landing/hero-closed-testing-console.png" alt="GOOtester Android closed testing workflow with 12+ consented human testers and 14-day continuity" width="920" height="686" loading="lazy" />`,
       `  <div class="gt-row"><a href="${dash}/register?plan=standard" class="gt-cta-link gt-cta-primary">Get started ($6–$20 / app)</a> <a href="${pub}/tools/closed-testing-timeline-calculator" class="gt-cta-link gt-cta-secondary">14-Day Timeline Calculator</a> <a href="${pub}/how-it-works" class="gt-cta-link gt-cta-secondary">See how it works</a></div>`,
       `</div></section>`,
       `<section class="gt-public-section"><div class="gt-container-public">`,
@@ -2136,6 +2162,16 @@ export function buildPrerenderedBodyHtml(
       `      <li><strong>Retest &amp; refund policy:</strong> Review our <a href="${pub}/legal/refund">Retest &amp; Refund Policy</a>, <a href="${pub}/legal/terms">Terms of Service</a>, and <a href="${pub}/legal/privacy">Privacy Policy</a> before checkout.</li>`,
       `    </ul>`,
       `  </section>`,
+      `  <nav aria-label="Pricing comparisons and bundles" class="gt-card gt-stack-sm">`,
+      `    <h2 class="gt-section-title">Compare Models, Bundles &amp; Evidence Blueprints</h2>`,
+      `    <ul class="gt-feature-list">`,
+      `      <li><a href="${pub}/compare/best-google-play-closed-testing-services-2026">2026 Google Play Closed Testing Services Compared ($6–$20 vs. Subscriptions &amp; DIY)</a></li>`,
+      `      <li><a href="${pub}/google-play-closed-testing-cost">Complete Google Play Closed Testing Cost Breakdown (2026)</a></li>`,
+      `      <li><a href="${pub}/google-play-closed-testing-bundles">Multi-App Closed Testing Bundles (3-Pack -15% · 5-Pack -20%)</a></li>`,
+      `      <li><a href="${pub}/sample-reports">Sample Deliverable &amp; ARM64 ADB QA Blueprints</a></li>`,
+      `      <li><a href="${pub}/benchmarks/google-play-closed-testing-2026">12 vs. 15 vs. 25 Tester Survival Math Benchmarks</a></li>`,
+      `    </ul>`,
+      `  </nav>`,
       `</div></section>`
     ].join("\n");
   } else if (normalized === "/how-it-works") {
@@ -2293,7 +2329,10 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     const faqsHtml = renderVisibleFaqsSectionHtml(frameworkItem.faqs);
-    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="fw-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(frameworkItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(frameworkItem.subtitle)}</p><pre class="gt-code-pre"><code>${escapeHtml(frameworkItem.buildCommand)}</code></pre><pre class="gt-code-pre"><code>${escapeHtml(frameworkItem.configSnippet?.code || "")}</code></pre>${gotchasHtml}${secs}${faqsHtml}</div></section>`;
+    const siblingFwHtml = `<nav aria-label="Related Android framework playbooks" class="gt-card"><h2>Related Android Framework Playbooks</h2><ul>${getCircularSiblings(FRAMEWORK_PLAYBOOKS, frameworkItem, 4)
+      .map((s) => `<li><a href="${pub}/frameworks/${escapeHtml(s.slug)}">${escapeHtml(s.stackName)} — ${escapeHtml(s.title)}</a></li>`)
+      .join("\n")}<li><a href="${pub}/frameworks">All ${FRAMEWORK_PLAYBOOKS.length} Android Framework Playbooks</a></li><li><a href="${pub}/tools/android-15-16kb-bundle-auditor">Free Android 15/16 16 KB Bundle Auditor</a></li></ul></nav>`;
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="fw-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(frameworkItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(frameworkItem.subtitle)}</p><pre class="gt-code-pre"><code>${escapeHtml(frameworkItem.buildCommand)}</code></pre><pre class="gt-code-pre"><code>${escapeHtml(frameworkItem.configSnippet?.code || "")}</code></pre>${gotchasHtml}${secs}${faqsHtml}${siblingFwHtml}</div></section>`;
   } else if (normalized === "/errors") {
     const errCards = PLAY_CONSOLE_ERRORS.map(
       (e) =>
@@ -2316,7 +2355,10 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     const faqsHtml = renderVisibleFaqsSectionHtml(errorItem.faqs);
-    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="err-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(errorItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(errorItem.subtitle)}</p><pre class="gt-code-pre"><code>${escapeHtml(errorItem.errorBannerText)}</code></pre><section class="gt-card"><h2>Step-by-Step Resolution</h2><ol>${steps}</ol>${diagSnippet}</section>${secs}${faqsHtml}</div></section>`;
+    const siblingErrHtml = `<nav aria-label="Related Play Console error diagnostics" class="gt-card"><h2>Related Play Console Error Diagnostics</h2><ul>${getCircularSiblings(PLAY_CONSOLE_ERRORS, errorItem, 4)
+      .map((s) => `<li><a href="${pub}/errors/${escapeHtml(s.slug)}">${escapeHtml(s.title)}</a></li>`)
+      .join("\n")}<li><a href="${pub}/errors">All ${PLAY_CONSOLE_ERRORS.length} Play Console Error Fixes</a></li><li><a href="${pub}/tools/play-testing-link-validator">Free Opt-In Link &amp; 404 Validator</a></li></ul></nav>`;
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="err-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(errorItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(errorItem.subtitle)}</p><pre class="gt-code-pre"><code>${escapeHtml(errorItem.errorBannerText)}</code></pre><section class="gt-card"><h2>Step-by-Step Resolution</h2><ol>${steps}</ol>${diagSnippet}</section>${secs}${faqsHtml}${siblingErrHtml}</div></section>`;
   } else if (normalized === "/declarations") {
     const declCards = APP_CONTENT_DECLARATIONS.map(
       (d) =>
@@ -2342,7 +2384,10 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     const faqsHtml = renderVisibleFaqsSectionHtml(declarationItem.faqs);
-    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="decl-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(declarationItem.title)}</h1><aside class="gt-card"><strong>Direct Answer Summary:</strong> ${formatSafeInlineMarkdown(declarationItem.directAnswer)}</aside><p class="gt-mono">${escapeHtml(declarationItem.consoleLocation)}</p><section class="gt-card"><h2>Step-by-Step Walkthrough</h2><ol>${steps}</ol></section>${trapsHtml}${secs}${faqsHtml}</div></section>`;
+    const siblingDeclHtml = `<nav aria-label="Related Play Console declarations" class="gt-card"><h2>Related Play Console App Content Declarations</h2><ul>${getCircularSiblings(APP_CONTENT_DECLARATIONS, declarationItem, 4)
+      .map((s) => `<li><a href="${pub}${escapeHtml(s.canonicalPath)}">${escapeHtml(s.title)}</a></li>`)
+      .join("\n")}<li><a href="${pub}/declarations">All ${APP_CONTENT_DECLARATIONS.length} App Content Declarations</a></li></ul></nav>`;
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="decl-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(declarationItem.title)}</h1><aside class="gt-card"><strong>Direct Answer Summary:</strong> ${formatSafeInlineMarkdown(declarationItem.directAnswer)}</aside><p class="gt-mono">${escapeHtml(declarationItem.consoleLocation)}</p><section class="gt-card"><h2>Step-by-Step Walkthrough</h2><ol>${steps}</ol></section>${trapsHtml}${secs}${faqsHtml}${siblingDeclHtml}</div></section>`;
   } else if (normalized === "/methodology") {
     const pillarsHtml = METHODOLOGY_PILLARS.map(
       (mp) =>
@@ -2383,7 +2428,10 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     const faqsHtml = renderVisibleFaqsSectionHtml(toolItem.faqs);
-    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="tool-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(toolItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(toolItem.subtitle)}</p><section class="gt-card"><h2>How to Use</h2><ol>${stepsList}</ol></section>${docsList}${faqsHtml}</div></section>`;
+    const siblingToolsHtml = `<nav aria-label="More free Google Play developer tools" class="gt-card"><h2>More Free Google Play Closed Testing Tools</h2><ul>${getCircularSiblings(FREE_TOOLS_CATALOG, toolItem, 4)
+      .map((s) => `<li><a href="${pub}/tools/${escapeHtml(s.slug)}">${escapeHtml(s.title)}</a></li>`)
+      .join("\n")}<li><a href="${pub}/tools">All ${FREE_TOOLS_CATALOG.length} Free Developer Tools</a></li><li><a href="${pub}/pricing">One-Time Per-App Closed Testing Pricing ($6–$20)</a></li></ul></nav>`;
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="tool-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(toolItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(toolItem.subtitle)}</p><section class="gt-card"><h2>How to Use</h2><ol>${stepsList}</ol></section>${docsList}${faqsHtml}${siblingToolsHtml}</div></section>`;
   } else if (normalized === "/compare") {
     const compCards = COMPARE_GUIDES_CATALOG.map(
       (c) =>
@@ -2407,7 +2455,15 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     const faqsHtml = renderVisibleFaqsSectionHtml(compareItem.faqs);
-    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="compare-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(compareItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(compareItem.subtitle)}</p><aside class="gt-blog-takeaways-box"><p>${formatSafeInlineMarkdown(compareItem.verdictSummary)}</p></aside>${matrixTable}${secs}${faqsHtml}</div></section>`;
+    const siblingCompareItems = getCircularSiblings(COMPARE_GUIDES_CATALOG, compareItem, 5);
+    const flagshipCompareLink =
+      compareItem.slug !== "best-google-play-closed-testing-services-2026"
+        ? `<li><a href="${pub}/compare/best-google-play-closed-testing-services-2026">2026 Master Comparison: Managed Per-App ($6–$20) vs. Subscriptions &amp; DIY</a></li>`
+        : "";
+    const siblingCompareHtml = `<nav aria-label="Related closed testing comparisons" class="gt-card"><h2>Related Closed Testing Comparisons</h2><ul>${flagshipCompareLink}${siblingCompareItems
+      .map((s) => `<li><a href="${pub}/compare/${escapeHtml(s.slug)}">${escapeHtml(s.title)}</a></li>`)
+      .join("\n")}<li><a href="${pub}/google-play-closed-testing-cost">Complete Google Play Closed Testing Cost Guide ($6–$20)</a></li><li><a href="${pub}/compare">All ${COMPARE_GUIDES_CATALOG.length} Comparison Matrices</a></li></ul></nav>`;
+    mainBody = `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg"><h1 id="compare-detail-heading" class="gt-page-title gt-blog-h1">${escapeHtml(compareItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(compareItem.subtitle)}</p><aside class="gt-blog-takeaways-box"><p>${formatSafeInlineMarkdown(compareItem.verdictSummary)}</p></aside>${matrixTable}${secs}${faqsHtml}${siblingCompareHtml}</div></section>`;
   } else if (normalized === "/integrations") {
     mainBody = [
       `<section class="gt-public-hero"><div class="gt-container-public gt-stack-lg">`,
@@ -2486,7 +2542,14 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     const faqsHtml = renderVisibleFaqsSectionHtml(i18nGuideItem.faqs, "FAQ");
-    mainBody = `<article class="gt-public-hero" lang="${escapeHtml(i18nGuideItem.langCode)}"><div class="gt-container-public gt-stack-lg"><h1 id="i18n-guide-heading" class="gt-page-title gt-blog-h1">${escapeHtml(i18nGuideItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(i18nGuideItem.subtitle)}</p><aside class="gt-card"><p>${formatSafeInlineMarkdown(i18nGuideItem.directAnswer)}</p></aside>${secsHtml}${faqsHtml}<p><a href="${pub}/${escapeHtml(i18nGuideItem.langCode)}">${escapeHtml(i18nGuideItem.backToHubLabel)}</a> · <a href="${pub}${escapeHtml(i18nGuideItem.englishCanonicalEquivalent)}">English Guide</a></p></div></article>`;
+    const siblingLangGuidesHtml = getI18nGuidesByLang(i18nGuideItem.langCode)
+      .filter((g) => g.canonicalPath !== i18nGuideItem.canonicalPath)
+      .map((g) => `<li><a href="${pub}${escapeHtml(g.canonicalPath)}">${escapeHtml(g.title)}</a></li>`)
+      .join("\n");
+    const i18nSiblingsNav = siblingLangGuidesHtml
+      ? `<nav aria-label="Related localized guides" class="gt-card"><ul>${siblingLangGuidesHtml}</ul></nav>`
+      : "";
+    mainBody = `<article class="gt-public-hero" lang="${escapeHtml(i18nGuideItem.langCode)}"><div class="gt-container-public gt-stack-lg"><h1 id="i18n-guide-heading" class="gt-page-title gt-blog-h1">${escapeHtml(i18nGuideItem.title)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(i18nGuideItem.subtitle)}</p><aside class="gt-card"><p>${formatSafeInlineMarkdown(i18nGuideItem.directAnswer)}</p></aside>${secsHtml}${faqsHtml}${i18nSiblingsNav}<p><a href="${pub}/${escapeHtml(i18nGuideItem.langCode)}">${escapeHtml(i18nGuideItem.backToHubLabel)}</a> · <a href="${pub}${escapeHtml(i18nGuideItem.englishCanonicalEquivalent)}">English Guide</a></p></div></article>`;
   } else if (i18nItem) {
     const plansHtml = (i18nItem.plans || [])
       .map(
@@ -2501,7 +2564,12 @@ export function buildPrerenderedBodyHtml(
       )
       .join("\n");
     const faqsHtml = renderVisibleFaqsSectionHtml(i18nItem.faqs, i18nItem.faqsHeading || "FAQ");
-    mainBody = `<section class="gt-public-hero" lang="${escapeHtml(i18nItem.langCode)}"><div class="gt-container-public gt-stack-lg"><p class="gt-hero-eyebrow">${escapeHtml(i18nItem.eyebrow)}</p><h1 id="i18n-hero-heading" class="gt-hero-h1">${escapeHtml(i18nItem.heroTitle)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(i18nItem.heroSubtitle)}</p><ul>${guidesListHtml}</ul><div class="gt-grid-3">${plansHtml}</div>${faqsHtml}</div></section>`;
+    const otherLangHubsHtml = SUPPORTED_HREFLANG_HUBS.filter(
+      (h) => h.hreflang !== "x-default" && h.path !== `/${i18nItem.langCode}`
+    )
+      .map((h) => `<a href="${pub}${h.path}">${escapeHtml(h.hreflang.toUpperCase())}</a>`)
+      .join(" · ");
+    mainBody = `<section class="gt-public-hero" lang="${escapeHtml(i18nItem.langCode)}"><div class="gt-container-public gt-stack-lg"><p class="gt-hero-eyebrow">${escapeHtml(i18nItem.eyebrow)}</p><h1 id="i18n-hero-heading" class="gt-hero-h1">${escapeHtml(i18nItem.heroTitle)}</h1><p class="gt-hero-sub">${formatSafeInlineMarkdown(i18nItem.heroSubtitle)}</p><ul>${guidesListHtml}</ul><div class="gt-grid-3">${plansHtml}</div>${faqsHtml}<nav aria-label="Languages" class="gt-card"><p class="gt-small">${otherLangHubsHtml}</p></nav></div></section>`;
   } else {
     mainBody = [
       `<section class="gt-public-section"><div class="gt-container-public">`,
@@ -2654,7 +2722,7 @@ export function injectSeoHead(
 
   if (!hardNoIndex && (normPath === "/" || normPath === "/index.html")) {
     extraTags.push(
-      `    <link rel="preload" as="image" href="/assets/landing/hero-closed-testing-console.png" type="image/png" fetchpriority="high" />`
+      `    <link rel="preload" as="image" href="/assets/brand/mascot-goo-3d.png" type="image/png" fetchpriority="high" />`
     );
   }
 
@@ -2739,6 +2807,10 @@ export function buildLlmsTxt({
     `- [Health Apps Declaration Walkthrough](${pub}/declarations/health-apps-declaration.md)`,
     `- [AI-Generated Content Policy Form](${pub}/declarations/ai-generated-content-policy.md)`,
     `- [2026 Closed Testing Services Compared](${pub}/compare/best-google-play-closed-testing-services-2026.md)`,
+    `- [Google Play Closed Testing Cost ($6–$20)](${pub}/google-play-closed-testing-cost.md)`,
+    `- [Multi-App Closed Testing Bundles (-15% / -20%)](${pub}/google-play-closed-testing-bundles.md)`,
+    `- [GOOtester vs. Testers Community](${pub}/compare/gootester-vs-testers-community.md)`,
+    `- [GOOtester vs. BetaTribe & TesterBee](${pub}/compare/gootester-vs-betatribe-and-testerbee.md)`,
     "",
     "## Machine-Readable APIs & Full Context",
     `- [Canonical Facts JSON](${pub}/facts.json): Structured pricing, policy dates, and Google Group (\`${CANONICAL_GOOGLE_GROUP}\`).`,
@@ -2806,6 +2878,10 @@ export function buildLlmsFullTxt({
     "| Basic Plan ($6.00 USD / app) | $6.00 USD | 12 testers | 14 days | 0 days | 14 days | Optional | No |",
     "| Standard Plan ($12.00 USD / app · Recommended) | $12.00 USD | 15 testers (+3 margin) | 14 days | +2 days | 16 days | Included (separate panel) | No |",
     "| Premium Plan ($20.00 USD / app) | $20.00 USD | 25 testers (+13 margin) | 21 days | +3 days | 24 days | Included (separate panel) | No |",
+    "",
+    "- **Multi-App Studio Bundles**: 3-App Bundle (**15% off**) and 5-App Bundle (**20% off**) for developers shipping multiple Android packages; Referral Program (**Give $2 / Get $2** wallet credit).",
+    "- **Large APK / Universal Build QA Support**: Direct chunked R2 upload for universal APKs up to **250 MB** for optional physical ARM64 ADB smoke, RAM PSS, UI frame jank, crash/ANR, and real screenshot evidence.",
+    "- **Factual Market Price Position**: At **$6 USD one-time** (Basic) to **$12 USD** (Standard with 15 testers + 2 buffer days + separate ARM64 ADB QA), GOOtester undercuts typical $15–$40 managed services and avoids automated-only device-open shortcuts that blur bots with human opt-ins.",
     "",
     "### Provenance & Security Invariants",
     `- **Managed Google Group**: \`${CANONICAL_GOOGLE_GROUP}\` (configured inside Play Console -> Closed Testing -> Testers -> Google Groups).`,
@@ -3545,7 +3621,8 @@ export function buildFactsJson({
   const pub = String(publicOrigin || CANONICAL_PUBLIC_ORIGIN).replace(/\/+$/, "");
   const dash = String(dashboardOrigin || CANONICAL_DASHBOARD_ORIGIN).replace(/\/+$/, "");
   return {
-    schema_version: "2026-11-27",
+    schema_version: "2026-12-15",
+    last_verified_utc: "2026-12-15T00:00:00Z",
     entity: {
       name: "GOOtester",
       canonical_url: `${pub}/`,
@@ -3594,6 +3671,14 @@ export function buildFactsJson({
         recurring_subscription: false
       }
     ],
+    multi_app_bundles: [
+      { pack: "3-app", discount_pct: 15 },
+      { pack: "5-app", discount_pct: 20 }
+    ],
+    referral_program: { give_usd: 2, get_usd: 2 },
+    apk_qa_upload_limit_mb: 250,
+    market_pricing_benchmark:
+      "Lowest transparent one-time per-app consented human closed testing entry tier ($6 Basic, $12 Standard, $20 Premium) vs. typical $15-$40 managed services, strictly separating human opt-ins from supplemental physical ARM64 ADB QA.",
     provenance_invariants: [
       "Service clock never starts at checkout; it begins only after Play Console Google Group setup is verified and real recruitment starts.",
       "Automated physical-device ADB QA runs (RAM PSS, UI frame jank %, crash/ANR counts) are strictly separated and never counted as human testers.",

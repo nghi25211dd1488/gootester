@@ -627,7 +627,7 @@ test("SUBDOMAIN-3: SEO metadata, canonical tags, JSON-LD structured data, robots
 
     // 10. Wave 5 Knowledge Graph sameAs, PNG Organization Logo, Early Hints + Markdown Alternate Link & /integrations Hub
     const homeLinkHeader = homeResp.headers.get("Link") || "";
-    assert.ok(homeLinkHeader.includes("</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image"));
+    assert.ok(homeLinkHeader.includes("</assets/brand/mascot-goo-3d.png>; rel=preload; as=image"));
     assert.ok(homeLinkHeader.includes('<https://gootester.com/index.md>; rel="alternate"; type="text/markdown"'));
     assert.equal(homeResp.headers.get("Vary"), "Accept");
     assert.ok(homeHtml.includes("https://github.com/nghi25211dd1488/gootester-ci-release-action"));

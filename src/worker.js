@@ -656,7 +656,7 @@ async function serveProtectedStaticHtml(
     headers.set("Vary", "Accept");
     if (!isStaging) {
       if (normPath === "/" || normPath === "/index.html") {
-        headers.append("Link", "</assets/landing/hero-closed-testing-console.png>; rel=preload; as=image");
+        headers.append("Link", "</assets/brand/mascot-goo-3d.png>; rel=preload; as=image");
       }
       const mdMirrorPath = resolveMarkdownMirrorPathForRoute(normPath);
       if (mdMirrorPath) {

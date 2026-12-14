@@ -348,7 +348,7 @@ android {
     title: "Google Play Privacy Policy & Mandatory Web Account Deletion URL Guide (2026): Hosting Compliant Pages Free",
     subtitle:
       "Prevent App Content and Data Safety rejections during Closed Testing by hosting fast, public HTTPS Privacy Policy and Web Account Deletion pages with exact retention disclosures.",
-    metaTitle: "Google Play Privacy Policy & Account Deletion URL Guide — GOOtester",
+    metaTitle: "Play Privacy Policy & Account Deletion Guide — GOOtester",
     metaDescription:
       "Pass Google Play's Privacy Policy and mandatory Web Account Deletion URL checks in 2026. Host compliant free HTTPS pages and avoid Data Safety rejections.",
     category: "play-console-troubleshooting",

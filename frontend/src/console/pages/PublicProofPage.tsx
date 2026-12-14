@@ -124,7 +124,24 @@ export const PublicProofPage: React.FC = () => {
           <div className="c-proof-brand-group">
             <a href="/" className="c-brand">
               <span className="c-brand-mark" aria-hidden="true">
-                G
+                <svg viewBox="0 0 64 64" width="22" height="22" fill="none" focusable="false">
+                  <path
+                    d="M 43.7 19.9 A 16.8 16.8 0 1 0 48.8 32.0 L 48.8 31.2 L 39.4 31.2"
+                    fill="none"
+                    stroke="#153325"
+                    strokeWidth="6.4"
+                    strokeLinecap="butt"
+                    strokeLinejoin="miter"
+                  />
+                  <path
+                    d="M 23.6 32.0 L 29.0 37.4 L 39.8 26.6"
+                    fill="none"
+                    stroke="#153325"
+                    strokeWidth="5.6"
+                    strokeLinecap="butt"
+                    strokeLinejoin="miter"
+                  />
+                </svg>
               </span>
               <span className="c-brand-word">
                 GOOtester<span className="c-brand-dot" aria-hidden="true">.</span>

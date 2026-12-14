@@ -677,7 +677,7 @@ curl -sS --fail-with-body -X POST "https://gootester.com/api/v1/ci/release" \\
     title: "Fixing Google Sign-In & Firebase Auth ApiException: 10 (DEVELOPER_ERROR) in Closed Testing: Play App Signing SHA-1 vs. Upload Key",
     subtitle:
       "Eliminate broken OAuth sign-ins across your 12 closed testers by registering Google Play App Signing SHA-1 and SHA-256 certificates in Firebase and Google Cloud Console while pairing Credential Manager with your Web Client ID.",
-    metaTitle: "Fix Google Sign-In ApiException: 10 SHA-1 Play Signing — GOOtester",
+    metaTitle: "Fix Google Sign-In SHA-1 Mismatch on Play — GOOtester",
     metaDescription:
       "Fix Google Sign-In and Firebase Auth ApiException: 10 (DEVELOPER_ERROR) in Closed Testing by registering Play App Signing SHA-1, SHA-256, and Web Client IDs.",
     category: "play-console-troubleshooting",

@@ -1745,7 +1745,7 @@ adb shell am start -a android.intent.action.VIEW \\
     title: "Fix Google Sign-In ApiException: 10 (DEVELOPER_ERROR) in Google Play Closed Testing",
     subtitle:
       "Eliminate broken 'Sign in with Google' and Firebase Auth login walls on Play-signed Closed Testing builds by registering your Play App Signing SHA-1/SHA-256 and Web Client ID.",
-    metaTitle: "Fix Google Sign-In ApiException: 10 in Closed Testing — GOOtester",
+    metaTitle: "Fix Google Sign-In ApiException 10 Error — GOOtester",
     metaDescription:
       "Fix com.google.android.gms.common.api.ApiException: 10 (DEVELOPER_ERROR) in Google Play Closed Testing by registering Play App Signing SHA-1 and Web ID.",
     canonicalPath: "/errors/google-sign-in-api-exception-10",

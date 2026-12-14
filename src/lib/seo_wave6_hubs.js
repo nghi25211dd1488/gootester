@@ -48,8 +48,7 @@ export const WAVE6_FREE_TOOLS = deepFreeze([
     shortTitle: "Privacy & Data Deletion Generator",
     subtitle:
       "Generate a clean, host-ready HTML/Markdown Privacy Policy and dedicated Account & Data Deletion web page tailored to Google Play Console's App Content and Data Safety requirements.",
-    metaTitle:
-      "Google Play Privacy Policy & Account Deletion URL Generator — GOOtester",
+    metaTitle: "Free Play Privacy & Account Deletion Tool — GOOtester",
     metaDescription:
       "Free Google Play privacy policy and account deletion URL generator. Build static HTML and Markdown disclosures for App Content and Data Safety compliance.",
     badge: "Policy Generator",
