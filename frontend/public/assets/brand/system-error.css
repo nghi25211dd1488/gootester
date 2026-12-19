@@ -1,0 +1,129 @@
+/* GOOtester Strict-CSP System Error Stylesheet (Botanical Emerald & Electric Lime) */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body.page-center {
+  margin: 0;
+  min-height: 100vh;
+  padding: 24px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 20% 15%, rgba(190, 249, 70, 0.16), transparent 45%), #F6F9F5;
+  color: #0E241B;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.card-white {
+  background: #FFFFFF;
+  border: 1px solid #D9E4DA;
+  border-radius: 20px;
+  padding: 36px 32px;
+  box-shadow: 0 20px 48px rgba(14, 36, 27, 0.08);
+}
+
+.card-narrow {
+  width: 100%;
+  max-width: 480px;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.badge-danger {
+  background: #FEECEE;
+  color: #9F1239;
+  border: 1px solid #FECDD3;
+}
+
+.heading-md {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #0E241B;
+}
+
+.text-sm {
+  font-size: 14.5px;
+}
+
+.text-muted {
+  color: #455D52;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+.mb-sm {
+  margin-bottom: 12px;
+}
+
+.mb-md {
+  margin-bottom: 24px;
+}
+
+.row-center {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.btn-forest,
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.btn-forest {
+  background: #0E241B;
+  color: #BEF946;
+  border: 1px solid #0E241B;
+}
+
+.btn-forest:hover {
+  background: #163A2B;
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  background: #FFFFFF;
+  color: #0E241B;
+  border: 1px solid #C5D5C8;
+}
+
+.btn-secondary:hover {
+  background: #EEF5EC;
+  border-color: #0E241B;
+}
+
+:focus-visible {
+  outline: 3px solid #15803D;
+  outline-offset: 2px;
+}

@@ -375,7 +375,7 @@ export const CLUSTER_8_ADVANCED_BUILDS_ARTICLES = [
         callout: {
           tone: "warning",
           title: "Check Transitive Native .so Files in Multiplatform Wrappers",
-          body: "Even if you write zero C++ code yourself, KMP database encryption, WebRTC, or local LLM libraries bundle arm64-v8a .so binaries. Verify 2**14 (16 KB) ELF alignment in APK Analyzer before starting your 14-day closed test."
+          body: "Even if you write zero C++ code yourself, KMP database encryption, WebRTC, or local LLM libraries bundle `arm64-v8a` `.so` binaries. Verify `2**14` (16 KB) ELF alignment in APK Analyzer before starting your 14-day closed test."
         }
       },
       {

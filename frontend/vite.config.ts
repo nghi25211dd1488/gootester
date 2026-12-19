@@ -37,6 +37,9 @@ export default defineConfig({
             if (id.includes("/zod/")) {
               return "vendor-zod";
             }
+            if (id.includes("node_modules/three")) {
+              return "vendor-three";
+            }
             if (id.includes("lucide-react")) {
               return "vendor-icons";
             }
@@ -72,6 +75,9 @@ export default defineConfig({
           }
           if (id.includes("/routes/admin/") || id.includes("/features/ops/")) {
             return "chunk-admin";
+          }
+          if (id.includes("/src/components/three/")) {
+            return "vendor-three";
           }
           if (
             id.includes("/src/components/") ||

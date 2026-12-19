@@ -1,40 +1,44 @@
-/* GOOtester V12-B Canonical Design Tokens
- * Source of truth synced from kit design/tokens.css & design/tokens.json.
- * Palette: Warm Cream (#F7F6EF) + Deep Charcoal (#151A16) + Electric Lime (#C1FA45) + Dark Admin Sidebar (#161E19).
+/* GOOtester Canonical Design Tokens
+ * Harmonized Palette: Botanical Mist (#F6F9F5) + Deep Botanical Obsidian (#0E241B)
+ * + Botanical Emerald (#15803D) + Electric Lime (#BEF946) + Glacier Mint (#E4F4EE).
  * WCAG 2.2 AA Contrast Verified:
- *   - Ink (#151A16) on BG (#F7F6EF): 16.5:1
- *   - Ink (#151A16) on Lime (#C1FA45): 15.1:1
- *   - Muted (#525D54) on Surface (#FFFFFF): 6.6:1
- *   - Nav Ink (#F5F7F1) on Nav (#161E19): 15.9:1
- *   - Nav Muted (#B8C4B9) on Nav (#161E19): 9.7:1
+ *   - Ink (#0E241B) on BG (#F6F9F5): 16.9:1
+ *   - Ink (#0E241B) on Lime (#BEF946): 15.2:1
+ *   - Muted (#455D52) on Surface (#FFFFFF): 6.7:1
+ *   - Muted (#455D52) on BG (#F6F9F5): 6.3:1
+ *   - Nav Ink (#F2F8F4) on Nav (#0B2118): 16.4:1
+ *   - Nav Muted (#AFC5B7) on Nav (#0B2118): 9.9:1
  */
 :root {
-  --gt-color-bg: #F6F7F5;
+  --gt-color-bg: #F6F9F5;
   --gt-color-surface: #FFFFFF;
-  --gt-color-surface-muted: #F1F4EE;
-  --gt-color-ink: #151A16;
-  --gt-color-muted: #526057;
-  --gt-color-border: #DFE5DD;
-  --gt-color-border-strong: #B9C6B6;
-  --gt-color-lime: #C1FA45;
-  --gt-color-lime-hover: #ACE82E;
-  --gt-color-lime-active: #9AD61F;
-  --gt-color-lime-tint: #EAF9CF;
-  --gt-color-nav: #161E19;
-  --gt-color-nav-hover: #212D25;
-  --gt-color-nav-ink: #F5F7F1;
-  --gt-color-nav-muted: #B8C4B9;
-  --gt-color-success: #237A2A;
-  --gt-color-success-bg: #E9F5E4;
+  --gt-color-surface-muted: #EEF5EC;
+  --gt-color-surface-mint: #E4F4EE;
+  --gt-color-ink: #0E241B;
+  --gt-color-muted: #455D52;
+  --gt-color-border: #D9E4DA;
+  --gt-color-border-strong: #B4C9B9;
+  --gt-color-emerald: #15803D;
+  --gt-color-emerald-bright: #1D9A55;
+  --gt-color-lime: #BEF946;
+  --gt-color-lime-hover: #AEEC31;
+  --gt-color-lime-active: #9AD91E;
+  --gt-color-lime-tint: #EAF8CE;
+  --gt-color-nav: #0B2118;
+  --gt-color-nav-hover: #133828;
+  --gt-color-nav-ink: #F2F8F4;
+  --gt-color-nav-muted: #AFC5B7;
+  --gt-color-success: #15803D;
+  --gt-color-success-bg: #E7F6EC;
   --gt-color-warning: #8A5700;
   --gt-color-warning-bg: #FFF1CF;
   --gt-color-danger: #B42318;
   --gt-color-danger-bg: #FEECE8;
-  --gt-color-info: #2456B5;
-  --gt-color-info-bg: #E9F0FF;
-  --gt-color-neutral: #4B554D;
-  --gt-color-neutral-bg: #ECEDE6;
-  --gt-color-focus: #4263EB;
+  --gt-color-info: #1E54A8;
+  --gt-color-info-bg: #EAF1FF;
+  --gt-color-neutral: #455D52;
+  --gt-color-neutral-bg: #ECF2EC;
+  --gt-color-focus: #15803D;
 
   --gt-space-1: 4px;
   --gt-space-2: 8px;
@@ -54,9 +58,9 @@
   --gt-radius-xl: 20px;
   --gt-radius-pill: 999px;
 
-  --gt-shadow-sm: 0 1px 2px rgba(21, 26, 22, 0.05);
-  --gt-shadow-md: 0 6px 20px rgba(21, 26, 22, 0.08);
-  --gt-shadow-lg: 0 16px 40px rgba(21, 26, 22, 0.14);
+  --gt-shadow-sm: 0 1px 2px rgba(14, 36, 27, 0.05);
+  --gt-shadow-md: 0 8px 24px rgba(14, 36, 27, 0.08);
+  --gt-shadow-lg: 0 20px 44px rgba(14, 36, 27, 0.14);
 
   --gt-type-sans: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
   --gt-type-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

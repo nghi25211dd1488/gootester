@@ -1,22 +1,22 @@
 /**
- * GOOtester — Strategic Indexation Tiering Manifest (Wave A / B / C / D — Wave 8 Scale-Up)
- * -----------------------------------------------------------------------------------------
+ * GOOtester — Strategic Indexation Tiering Manifest (Wave A / B / C / D — GSC Quality Focus)
+ * ------------------------------------------------------------------------------------------
  * Single source of truth controlling:
  *  - `<meta name="robots">` and `X-Robots-Tag` headers on public HTML routes
- *  - XML Sitemap inclusion (`/sitemap-index.xml` and all 7 child sitemaps)
+ *  - XML Sitemap inclusion (`/sitemap-index.xml` and all 6 active English child sitemaps)
  *  - Reciprocal `hreflang` emission (zero `hreflang` links to `noindex` locales!)
  *  - Wave D `301 Permanent Redirect` duplicate consolidation
  *
- * Wave 8 Graduation Architecture (258 Canonical Indexable HTML URLs):
+ * GSC-Backed English Authority Architecture (269 Canonical Indexable HTML URLs):
  *  - All 19 Core commercial/documentation routes
  *  - All 16 Interactive Free Developer Tools
- *  - All 13 BOFU Commercial Solution landing pages + 16 Comparison Matrices (including direct competitor vs pages)
- *  - All 6 Engineering Blog Topic Hubs + 97 unique canonical Blog Guides (excluding 3 Wave D 301 duplicates)
- *  - All 24 Framework & No-Code Playbooks + 30 Play Console Error Diagnostics + 12 App Content Declarations
- *  - Tier-1 International Android Markets (`vi`, `pt`, `es`, `id`, `ja`): 5 localized hubs + 20 localized guides (25 URLs)
+ *  - All 15 BOFU Commercial Solution landing pages + 20 Comparison Matrices
+ *  - All 6 Engineering Blog Topic Hubs + 117 unique canonical Blog Guides (excluding 3 Wave D 301 duplicates)
+ *  - All 28 Framework & No-Code Playbooks + 36 Play Console Error Diagnostics + 12 App Content Declarations
  *
- * ZERO routes are deleted: remaining 10 Wave C locales (`tr`, `ko`, `de`, `fr`, `hi`, `pl`, `it`, `nl`, `th`, `zh`)
- * stay `200 OK` for direct users while carrying `noindex, follow` until graduated in future waves.
+ * ZERO routes are deleted: all 15 non-English localized hubs and 60 translated pillar guides (75 Wave C URLs)
+ * remain `200 OK` for direct human visitors with `noindex, follow` so Googlebot focuses 100% of crawl budget
+ * on high-depth canonical English documentation until domain authority justifies gradual locale graduation.
  */
 
 import { BLOG_ARTICLES, BLOG_CATEGORIES } from "./blog_articles.js";
@@ -52,26 +52,11 @@ export const WAVE_D_REDIRECTS = Object.freeze({
 /**
  * Only currently indexable locales may appear in `<link rel="alternate" hreflang="...">`
  * and `/sitemap-i18n.xml`.
- * Wave 9 Full Global Graduation: All 16 supported languages (EN + 15 translated hubs & 60 guides = 75 i18n URLs).
+ * GSC Quality Focus: Keep canonical English (`en`, 269 high-depth pages) indexed while holding
+ * the 75 translated Wave C hubs/guides as `200 OK` + `noindex, follow` for humans so crawl
+ * budget concentrates on converting English queries instead of diluting across rejected locales.
  */
-export const ACTIVE_INDEXABLE_LOCALES = Object.freeze([
-  "en",
-  "vi",
-  "pt",
-  "es",
-  "id",
-  "tr",
-  "ko",
-  "ja",
-  "de",
-  "fr",
-  "hi",
-  "pl",
-  "it",
-  "nl",
-  "th",
-  "zh"
-]);
+export const ACTIVE_INDEXABLE_LOCALES = Object.freeze(["en"]);
 
 const ACTIVE_NON_EN_LOCALES = Object.freeze(ACTIVE_INDEXABLE_LOCALES.filter((l) => l !== "en"));
 const ACTIVE_NON_EN_LOCALE_SET = new Set(ACTIVE_NON_EN_LOCALES);

@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
- * Post-build helper for GOOtester V12-B Vite bundle:
+ * Post-build helper for GOOtester Vite bundle:
  * - Copies dist/index.html -> dist/v12b-app.html (SPA marker consumed by src/worker.js)
- * - Copies public/styles/editorial.css -> dist/styles/editorial.css (fallback for server 403 HTML)
- * - Verifies dist/index.html has ZERO inline <script>, ZERO inline <style>, ZERO inline style= or on*=
+ * - Verifies dist/index.html and dist/console.html have ZERO inline <script>, ZERO inline <style>, ZERO inline style= or on*=
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -40,12 +39,6 @@ const consolePath = path.join(DIST, "console.html");
 const consoleChecked = fs.existsSync(consolePath);
 if (consoleChecked) {
   assertStrictHtmlCsp(consolePath, "dist/console.html");
-}
-
-const editorialSrc = path.join(ROOT, "public", "styles", "editorial.css");
-if (fs.existsSync(editorialSrc)) {
-  fs.mkdirSync(path.join(DIST, "styles"), { recursive: true });
-  fs.copyFileSync(editorialSrc, path.join(DIST, "styles", "editorial.css"));
 }
 
 console.log(

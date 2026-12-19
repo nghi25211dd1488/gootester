@@ -388,7 +388,7 @@ function renderForbiddenAdminHtml(userEmail, { consoleHref = "/app", homeHref = 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>403 Restricted — GOOtester</title>
-<link rel="stylesheet" href="/styles/editorial.css">
+<link rel="stylesheet" href="/assets/brand/system-error.css">
 </head>
 <body class="page-center">
   <main class="card-white card-narrow text-center" role="main">
@@ -613,7 +613,7 @@ async function serveProtectedStaticHtml(
     });
   }
   const reqMethod = request.method === "HEAD" ? "HEAD" : "GET";
-  // Prefer requested shell (e.g. /console.html for /app*), then built V12-B SPA shell (/v12b-app.html), falling back to V12-A HTML in public/
+  // Prefer requested modern SPA shell (e.g. /console.html for /app*), otherwise /v12b-app.html
   let assetResp = prefetchedAssetResp && prefetchedAssetResp.status !== 404 ? prefetchedAssetResp : null;
   if (!assetResp && preferAssetPath) {
     const preferredResp = await env.ASSETS.fetch(new Request(new URL(preferAssetPath, request.url), { method: reqMethod }));
@@ -1405,6 +1405,16 @@ const workerExport = {
         }
         if (hostInfo.isDashboardHost || hostInfo.isAdminHost) {
           return buildRedirectResponse(`${publicOrigin}${normPath}`, 301);
+        }
+        // Permanently redirect legacy broken root legal markdown URLs discovered in GSC
+        const legacyLegalMdRedirects = {
+          "/terms.md": "/legal/terms",
+          "/privacy.md": "/legal/privacy",
+          "/cookies.md": "/legal/privacy"
+        };
+        if (legacyLegalMdRedirects[normPath]) {
+          const targetBase = hostInfo.isGootesterFamily ? publicOrigin : url.origin;
+          return buildRedirectResponse(`${targetBase}${legacyLegalMdRedirects[normPath]}`, 301);
         }
         const mdBody = buildMarkdownMirrorForPath(normPath, { publicOrigin });
         if (mdBody) {

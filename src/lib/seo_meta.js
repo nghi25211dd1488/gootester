@@ -78,7 +78,7 @@ export const INDEXNOW_KEY = "7f4e9c2a1b8d463095e1c7a3d8b204f6";
 export const GITHUB_ACTION_REPO_URL = "https://github.com/nghi25211dd1488/gootester-ci-release-action";
 export const BLOG_PAGE_SIZE = 12;
 
-const DEFAULT_CONTENT_LASTMOD = "2026-12-15";
+const DEFAULT_CONTENT_LASTMOD = "2026-12-19";
 
 const BLOG_CATEGORY_OG_PNG = Object.freeze({
   "policy-compliance": "/assets/og/og-blog-policy.png",
@@ -1014,9 +1014,9 @@ export function buildStructuredDataForRoute(
             primaryImageOfPage: {
               "@type": "ImageObject",
               "@id": `${base}/#hero-image`,
-              url: `${base}/assets/landing/hero-closed-testing-console.png`,
-              width: 920,
-              height: 686,
+              url: `${base}/assets/og/og-home.png`,
+              width: 1200,
+              height: 630,
               caption:
                 "GOOtester Android closed testing workflow showing 12 to 25 consented human testers, 14-day continuity window, and separate physical-device ARM64 ADB QA"
             }
@@ -1030,7 +1030,7 @@ export function buildStructuredDataForRoute(
           applicationCategory: "DeveloperApplication",
           operatingSystem: "Android, Web",
           url: pageUrl,
-          image: `${base}/assets/landing/hero-closed-testing-console.png`,
+          image: `${base}/assets/og/og-home.png`,
           provider: { "@id": `${base}/#organization` },
           featureList: [
             "12 to 25 real consented human testers for Google Play 14-day closed testing",
@@ -1948,7 +1948,10 @@ export function buildPrerenderedBodyHtml(
   const navHtml = [
     `<header class="gt-public-header">`,
     `  <div class="gt-container-public gt-public-header__inner">`,
-    `    <a href="${pub}/"><strong>GOOtester</strong></a>`,
+    `    <a href="${pub}/" class="gt-brand-mark" aria-label="GOOtester Home">`,
+    `      <img src="/assets/brand/favicon.svg" alt="" width="28" height="28" class="gt-brand-mark__icon" />`,
+    `      <span class="gt-brand-mark__word"><strong>GOO</strong><span>tester</span></span>`,
+    `    </a>`,
     `    <nav class="gt-public-nav" aria-label="Primary">`,
     `      <a href="${pub}/how-it-works" class="gt-public-nav__link">How It Works</a>`,
     `      <a href="${pub}/pricing" class="gt-public-nav__link">Pricing</a>`,
@@ -2010,7 +2013,13 @@ export function buildPrerenderedBodyHtml(
     `          <li><a href="${pub}/legal/privacy">Privacy Policy</a></li>`,
     `          <li><a href="${pub}/legal/refund">Retest &amp; Refund Policy</a></li>`,
     `          <li><a href="${pub}/blog/rss.xml">RSS Feed</a> · <a href="${pub}/openapi.json">OpenAPI 3.1</a> · <a href="${pub}/llms.txt">llms.txt</a></li>`,
-    `          <li>Global Guides: ${ACTIVE_INDEXABLE_LOCALES.filter((l) => l !== "en").map((l) => `<a href="${pub}/${escapeHtml(l)}">${escapeHtml(l.toUpperCase())}</a>`).join(" · ")}</li>`,
+    ...(ACTIVE_INDEXABLE_LOCALES.length > 1
+      ? [
+          `          <li>Global Guides: ${ACTIVE_INDEXABLE_LOCALES.filter((l) => l !== "en")
+            .map((l) => `<a href="${pub}/${escapeHtml(l)}">${escapeHtml(l.toUpperCase())}</a>`)
+            .join(" · ")}</li>`
+        ]
+      : []),
     `          <li><a href="${dash}/login">Customer console sign in</a></li>`,
     `        </ul>`,
     `      </div>`,
@@ -2103,32 +2112,56 @@ export function buildPrerenderedBodyHtml(
     ].join("\n");
 
     mainBody = [
-      `<section class="gt-public-hero"><div class="gt-container-public">`,
-      `  <p class="gt-hero-eyebrow">Per-app Google Play Closed Testing for Indie Android &amp; AI Studio / Vibe-Coded Apps</p>`,
-      `  <h1 class="gt-hero-h1">Google Play Closed Testing (12 Testers for 14 Days) — You build the app. We handle the testing.</h1>`,
-      `  <p class="gt-hero-sub">${escapeHtml(seo.description)}</p>`,
-      `  <img src="/assets/landing/hero-closed-testing-console.png" alt="GOOtester Android closed testing workflow with 12+ consented human testers and 14-day continuity" width="920" height="686" loading="lazy" />`,
-      `  <div class="gt-row"><a href="${dash}/register?plan=standard" class="gt-cta-link gt-cta-primary">Get started ($6–$20 / app)</a> <a href="${pub}/tools/closed-testing-timeline-calculator" class="gt-cta-link gt-cta-secondary">14-Day Timeline Calculator</a> <a href="${pub}/how-it-works" class="gt-cta-link gt-cta-secondary">See how it works</a></div>`,
-      `</div></section>`,
-      `<section class="gt-public-section"><div class="gt-container-public">`,
-      `  <h2 class="gt-section-title">Why Independent Android Developers &amp; Vibe Coders Choose GOOtester</h2>`,
-      `  <p class="gt-muted">Google Play requires personal developer accounts created after November 13, 2023 to complete a closed test with at least 12 testers continuously opted-in for 14 consecutive days (updated from the former 20-tester requirement in December 2024). GOOtester coordinates real consented human testers, keeps automated physical-device ARM64 ADB QA strictly separate, and never asks for your Play Console login.</p>`,
-      `  <div class="gt-grid-3">`,
-      `    <article class="gt-card"><img src="/assets/landing/pillar-human-testers.png" alt="12 to 25 consented human Android testers" width="840" height="564" loading="lazy" /><h3>12–25 Real Consented Human Testers</h3></article>`,
-      `    <article class="gt-card"><img src="/assets/landing/pillar-physical-adb-qa.png" alt="Physical ARM64 Android ADB diagnostics" width="840" height="564" loading="lazy" /><h3>Separate Physical-Device ARM64 ADB QA</h3></article>`,
-      `    <article class="gt-card"><img src="/assets/landing/pillar-production-kit.png" alt="Multi-release Production Access evidence dossier" width="840" height="564" loading="lazy" /><h3>Multi-Release Production Access Kit</h3></article>`,
-      `  </div>`,
-      `  ${pricingCardsHtml}`,
-      `</div></section>`,
-      `<section class="gt-public-section"><div class="gt-container-public">`,
-      `  <h2 class="gt-section-title">How 14-Day Google Play Closed Testing Works</h2>`,
-      `  ${stepsHtml}`,
-      `</div></section>`,
-      `<section class="gt-public-section"><div class="gt-container-public">`,
-      `  <h2 class="gt-section-title">Frequently Asked Questions &amp; Rejection Recovery</h2>`,
-      `  ${faqListHtml}`,
-      `</div></section>`,
-      homeHubDirectoryHtml
+      `<div class="gt-lp">`,
+      `  <section class="gt-lp-hero" aria-labelledby="landing-hero-heading">`,
+      `    <div class="gt-container-public gt-lp-hero-grid">`,
+      `      <div>`,
+      `        <p class="gt-lp-eyebrow-pill"><span>Google Play closed testing · 14-day workflow</span></p>`,
+      `        <h1 id="landing-hero-heading" class="gt-lp-hero-h1"><span class="gt-lp-hero-h1-line">Get 12–25 real</span><span class="gt-lp-hero-h1-line">Android testers</span><span class="gt-lp-hero-h1-line">for 14+ days.</span></h1>`,
+      `        <p class="gt-lp-hero-sub">Coordinate consented human testers via Google Groups (<span class="gt-mono">${escapeHtml(CANONICAL_GOOGLE_GROUP)}</span>) with zero Play Console passwords shared. Track real human participation separately from physical ARM64 ADB diagnostics — one-time payment per app.</p>`,
+      `        <div class="gt-lp-cta-row">`,
+      `          <a href="${dash}/register?plan=standard" class="gt-lp-pill-primary"><span>Get testers from $6.00</span></a>`,
+      `          <a href="${pub}/how-it-works" class="gt-lp-ghost-link"><span>See how it works</span></a>`,
+      `        </div>`,
+      `        <p class="gt-lp-trust-line"><span>Zero Play Console passwords · Official Google Group opt-in · Separate physical ARM64 QA</span></p>`,
+      `      </div>`,
+      `      <div class="gt-lp-hero-visual" role="region" aria-label="Illustrative preview of the 14-day closed testing journey">`,
+      `        <div class="gt-lp-hero-stage">`,
+      `          <div class="gt-lp-phone-stage-center">`,
+      `            <div class="gt-lp-phone-card">`,
+      `              <div class="gt-lp-phone-screen">`,
+      `                <img src="/assets/brand/mascot-goo-3d.png" width="128" height="128" alt="GOOtester mascot" class="gt-lp-phone-mascot" loading="eager" decoding="async" />`,
+      `                <p class="gt-lp-phone-kicker">Google Play closed testing</p>`,
+      `                <p class="gt-lp-phone-title">Real testers. All 14 days.</p>`,
+      `              </div>`,
+      `            </div>`,
+      `          </div>`,
+      `        </div>`,
+      `      </div>`,
+      `    </div>`,
+      `  </section>`,
+      `  <section class="gt-lp-facts-strip" aria-label="Verified policy and pricing facts">`,
+      `    <div class="gt-container-public gt-lp-facts-grid">`,
+      `      <div class="gt-lp-fact-col"><h2 class="gt-lp-fact-title">12–25 real testers</h2><p class="gt-lp-fact-desc">Consented people on their own Android phones via <span class="gt-mono">${escapeHtml(CANONICAL_GOOGLE_GROUP)}</span> — zero Play Console credentials shared.</p></div>`,
+      `      <div class="gt-lp-fact-col"><h2 class="gt-lp-fact-title">One-time per app ($6–$20)</h2><p class="gt-lp-fact-desc">Basic (12 testers / 14d), Standard (15 / 16d), and Premium (25 / 24d). Zero subscriptions.</p></div>`,
+      `      <div class="gt-lp-fact-col"><h2 class="gt-lp-fact-title">Zero conflation QA</h2><p class="gt-lp-fact-desc">Consented human testers tracked strictly apart from automated physical ARM64 ADB runs.</p></div>`,
+      `    </div>`,
+      `  </section>`,
+      `  <section class="gt-public-section"><div class="gt-container-public gt-stack-md">`,
+      `    <h2 class="gt-section-title">One-Time Per-App Closed Testing Plans</h2>`,
+      `    <p class="gt-muted">Google Play requires personal developer accounts created after November 13, 2023 to complete a closed test with at least 12 testers continuously opted-in for 14 consecutive days (updated from the former 20-tester requirement in December 2024). GOOtester coordinates real consented human testers, keeps automated physical-device ARM64 ADB QA strictly separate, and never asks for your Play Console login.</p>`,
+      `    ${pricingCardsHtml}`,
+      `  </div></section>`,
+      `  <section class="gt-public-section"><div class="gt-container-public gt-stack-md">`,
+      `    <h2 class="gt-section-title">How 14-Day Google Play Closed Testing Works</h2>`,
+      `    ${stepsHtml}`,
+      `  </div></section>`,
+      `  <section class="gt-public-section"><div class="gt-container-public gt-stack-md">`,
+      `    <h2 class="gt-section-title">Frequently Asked Questions &amp; Rejection Recovery</h2>`,
+      `    ${faqListHtml}`,
+      `  </div></section>`,
+      `  ${homeHubDirectoryHtml}`,
+      `</div>`
     ].join("\n");
   } else if (normalized === "/pricing") {
     mainBody = [
@@ -2979,6 +3012,7 @@ export function buildRobotsTxt({ hostInfo = {}, env = {}, publicOrigin = CANONIC
   const buildAiBotBlock = (agentName, includeFacts = false) => [
     `User-agent: ${agentName}`,
     "Allow: /",
+    "Allow: /*.md$",
     "Allow: /llms.txt",
     "Allow: /llms-full.txt",
     ...(includeFacts ? ["Allow: /facts.json"] : []),
@@ -2998,6 +3032,7 @@ export function buildRobotsTxt({ hostInfo = {}, env = {}, publicOrigin = CANONIC
     "Allow: /.well-known/mcp.json",
     "Allow: /speculation-rules.json",
     "Allow: /badge/closed-testing.svg",
+    "Disallow: /*.md$",
     ...sharedPrivateDisallows,
     "",
     "# AI Search & Generative Engine Crawlers (GEO Enabled)",
@@ -3621,8 +3656,8 @@ export function buildFactsJson({
   const pub = String(publicOrigin || CANONICAL_PUBLIC_ORIGIN).replace(/\/+$/, "");
   const dash = String(dashboardOrigin || CANONICAL_DASHBOARD_ORIGIN).replace(/\/+$/, "");
   return {
-    schema_version: "2026-12-15",
-    last_verified_utc: "2026-12-15T00:00:00Z",
+    schema_version: "2026-12-19",
+    last_verified_utc: "2026-12-19T00:00:00Z",
     entity: {
       name: "GOOtester",
       canonical_url: `${pub}/`,
@@ -3739,11 +3774,9 @@ function buildSitemapEntriesBySection({ publicOrigin = CANONICAL_PUBLIC_ORIGIN, 
       : "";
 
   const homeImagesXml = [
-    ["/assets/landing/hero-closed-testing-console.png", "GOOtester Google Play Closed Testing 12 Testers 14 Days Workflow"],
-    ["/assets/landing/pillar-human-testers.png", "12 to 25 Real Consented Human Android Testers with Dropout Margin"],
-    ["/assets/landing/pillar-physical-adb-qa.png", "Physical ARM64 Android Smartphone ADB Hardware QA Diagnostics"],
-    ["/assets/landing/pillar-production-kit.png", "Multi-Release Android App Bundle Production Access Evidence Kit"],
-    ["/assets/landing/workflow-vibe-coding-aab.png", "Flutter Expo Capacitor AI Studio Code to Android App Bundle Workflow"]
+    ["/assets/og/og-home.png", "GOOtester Google Play Closed Testing — 12 to 25 Real Testers for 14+ Days"],
+    ["/assets/brand/mascot-goo-3d.png", "GOOtester 3D Android Closed Testing Mascot"],
+    ["/assets/brand/logo-512.png", "GOOtester Brand Mark and Logo"]
   ]
     .map(
       ([imgPath, imgTitle]) =>

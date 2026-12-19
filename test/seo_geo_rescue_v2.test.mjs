@@ -175,6 +175,7 @@ test("P0-2: robots.txt /error$ anchor unblocks /errors/*, hardens all AI crawler
     assert.equal(resp.status, 200);
     const text = await resp.text();
 
+    assert.ok(text.includes("Disallow: /*.md$"));
     assert.ok(text.includes("Disallow: /error$"));
     assert.ok(text.includes("Disallow: /403$"));
     assert.ok(text.includes("Disallow: /404$"));
@@ -197,6 +198,7 @@ test("P0-2: robots.txt /error$ anchor unblocks /errors/*, hardens all AI crawler
       const block = blocks.find((b) => b.startsWith(`User-agent: ${bot}\n`));
       assert.ok(block, `Missing User-agent block for ${bot}`);
       for (const reqRule of [
+        "Allow: /*.md$",
         "Disallow: /api/",
         "Disallow: /app/",
         "Disallow: /admin/",
@@ -241,15 +243,15 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
   const db = createMigratedD1();
   const env = buildEnv(db);
   try {
-    // 1. Sitemap Index contains all 7 non-empty child sitemaps (including Tier-1 sitemap-i18n.xml)
+    // 1. Sitemap Index contains all 6 non-empty English child sitemaps (GSC quality focus; noindex i18n excluded)
     const idxResp = await worker.fetch(new Request("https://gootester.com/sitemap-index.xml"), env);
     assert.equal(idxResp.status, 200);
     const idxXml = await idxResp.text();
     const childUrls = [...idxXml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(childUrls.length, 7, `Expected 7 non-empty child sitemaps, got ${childUrls.join(", ")}`);
-    assert.ok(childUrls.some((u) => u.includes("sitemap-i18n.xml")));
+    assert.equal(childUrls.length, 6, `Expected 6 non-empty English child sitemaps, got ${childUrls.join(", ")}`);
+    assert.ok(!childUrls.some((u) => u.includes("sitemap-i18n.xml")));
 
-    // 2. Union of all child sitemaps equals exact 258 Wave A/8 indexable URLs with zero non-HTML and zero changefreq/priority
+    // 2. Union of all child sitemaps equals exact 269 Wave A English canonical URLs with zero non-HTML and zero changefreq/priority
     const allLocs = [];
     for (const childUrl of childUrls) {
       const cResp = await worker.fetch(new Request(childUrl), env);
@@ -262,7 +264,7 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       }
     }
     assert.equal(allLocs.length, WAVE_A_INDEXABLE_PATHS.length);
-    assert.equal(WAVE_A_INDEXABLE_PATHS.length, 344);
+    assert.equal(WAVE_A_INDEXABLE_PATHS.length, 269);
     assert.equal(new Set(allLocs).size, WAVE_A_INDEXABLE_PATHS.length);
     for (const loc of allLocs) {
       const p = new URL(loc).pathname;
@@ -270,7 +272,7 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       assert.ok(!/\.(json|xml|txt|md)$/i.test(p), `Non-HTML machine file leaked into sitemap: ${loc}`);
     }
 
-    // 3. Graduated Wave A / Wave 8 / Wave 9 routes (including all 16 global locales) emit index, follow & NO X-Robots-Tag
+    // 3. Graduated Wave A English canonical routes emit index, follow & NO X-Robots-Tag
     for (const waveAPath of [
       "/",
       "/pricing",
@@ -293,13 +295,7 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       "/frameworks/flutterflow",
       "/frameworks/nativescript",
       "/declarations/health-apps-declaration",
-      "/declarations/play-age-signals-and-minor-safety",
-      "/vi",
-      "/ko",
-      "/de",
-      "/ja/guides/12-testers-14-days",
-      "/ko/guides/12-testers-14-days",
-      "/th/guides/developer-verification-2027"
+      "/declarations/play-age-signals-and-minor-safety"
     ]) {
       const r = await worker.fetch(new Request(`https://gootester.com${waveAPath}`), env);
       assert.equal(r.status, 200);
@@ -308,12 +304,31 @@ test("P0-4: Strategic Wave A/B/C/D Indexation Tiering, clean XML Sitemaps & zero
       assert.ok(h.includes('content="index, follow'));
     }
 
-    // Reciprocal hreflang check across all 16 graduated global locales on / and /ko
+    // 3b. Wave C international hubs/guides stay 200 OK for humans with noindex, follow & ZERO hreflang pointers from /
     const rootHtml = await (await worker.fetch(new Request("https://gootester.com/"), env)).text();
-    const koHtml = await (await worker.fetch(new Request("https://gootester.com/ko"), env)).text();
-    for (const lang of ["en", "vi", "pt", "es", "id", "tr", "ko", "ja", "de", "fr", "hi", "pl", "it", "nl", "th", "zh", "x-default"]) {
-      assert.ok(rootHtml.includes(`hreflang="${lang}"`), `/ missing hreflang="${lang}"`);
-      assert.ok(koHtml.includes(`hreflang="${lang}"`), `/ko missing reciprocal hreflang="${lang}"`);
+    assert.ok(rootHtml.includes('hreflang="en"'), `/ missing hreflang="en"`);
+    assert.ok(rootHtml.includes('hreflang="x-default"'), `/ missing hreflang="x-default"`);
+    assert.ok(rootHtml.includes("Get 12–25 real"), "SSR / must match React LandingPage H1");
+    assert.ok(rootHtml.includes("/assets/brand/mascot-goo-3d.png"), "SSR / must render preloaded mascot-goo-3d.png");
+    assert.ok(!rootHtml.includes("hero-closed-testing-console.png"), "SSR / must not render legacy V12-B hero image");
+    for (const i18nPath of ["/vi", "/ko", "/de", "/ja/guides/12-testers-14-days", "/ko/guides/12-testers-14-days", "/th/guides/developer-verification-2027"]) {
+      const r = await worker.fetch(new Request(`https://gootester.com${i18nPath}`), env);
+      assert.equal(r.status, 200, `Wave C ${i18nPath} must stay 200 OK for humans`);
+      assert.equal(r.headers.get("X-Robots-Tag"), "noindex, follow");
+      const h = await r.text();
+      assert.ok(h.includes('content="noindex, follow"'));
+      assert.ok(!rootHtml.includes(`href="https://gootester.com${i18nPath}"`), `/ must not emit hreflang to noindexed ${i18nPath}`);
+    }
+
+    // 3c. Legacy broken root legal markdown URLs from GSC permanently redirect to canonical HTML legal pages
+    for (const [legacyMd, targetHtml] of [
+      ["/terms.md", "/legal/terms"],
+      ["/privacy.md", "/legal/privacy"],
+      ["/cookies.md", "/legal/privacy"]
+    ]) {
+      const r = await worker.fetch(new Request(`https://gootester.com${legacyMd}`), env);
+      assert.equal(r.status, 301, `Legacy ${legacyMd} must 301 redirect`);
+      assert.equal(r.headers.get("Location"), `https://gootester.com${targetHtml}`);
     }
 
     // 4. Wave D literal duplicate blog posts return 301 Permanent Redirect to canonical targets

@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./design/tokens.css";
 import "./design/base.css";
+import "./styles/site.css";
 import { App } from "./app/App";
 import { preloadRouteForPathname } from "./app/router";
 

@@ -317,7 +317,7 @@ export const FRAMEWORK_PLAYBOOKS = deepFreeze([
       {
         title: "Missing ProGuard keep rules for TurboModules and Retrofit DTOs",
         detail:
-          "Turning on minifyEnabled in bare React Native strips @DoNotStrip JNI bindings and JSON model fields unless proguard-rules.pro preserves com.facebook.jni.**, com.facebook.react.turbomodule.**, and your API serialization classes. Always verify release split APKs locally using bundletool before inviting closed testers."
+          "Turning on `minifyEnabled` in bare React Native strips `@DoNotStrip` JNI bindings and JSON model fields unless `proguard-rules.pro` preserves `com.facebook.jni.**`, `com.facebook.react.turbomodule.**`, and your API serialization classes. Always verify release split APKs locally using `bundletool` before inviting closed testers."
       },
       {
         title: "ABI split configurations conflicting with Android App Bundle delivery",
@@ -2165,7 +2165,7 @@ keytool -export -rfc -keystore new-upload-key.jks -alias upload -file upload_cer
       {
         title: "Verify every arm64-v8a .so locally with llvm-objdump before re-uploading",
         detail:
-          "Unzip your compiled .aab and inspect base/lib/arm64-v8a/*.so with llvm-objdump -p, confirming every LOAD segment ends with align 2**14 (or 2**16) and zero 2**12 entries remain."
+          "Unzip your compiled `.aab` and inspect `base/lib/arm64-v8a/*.so` with `llvm-objdump -p`, confirming every `LOAD` segment ends with `align 2**14` (or `2**16`) and zero `2**12` entries remain."
       }
     ],
     diagnosticSnippet: {

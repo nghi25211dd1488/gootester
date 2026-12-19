@@ -594,7 +594,13 @@ export const LandingPage: React.FC = () => {
 
               <div className="gt-lp-visual-footer">
                 <p className="gt-lp-illustrative-note">
-                  Illustrative preview — live tester &amp; QA metrics appear after verified events.
+                  <span className="gt-lp-globe-hint">
+                    <Globe size={13} aria-hidden="true" />
+                    <span>Interactive 3D · Drag to orbit</span>
+                  </span>
+                  <span>
+                    Illustrative preview — live tester &amp; QA metrics appear after verified events.
+                  </span>
                 </p>
                 <button
                   type="button"
